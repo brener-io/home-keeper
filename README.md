@@ -3,14 +3,34 @@
 Stops a repo's markdown and agent files from bloating.
 
 Agents write notes faster than anyone deletes them. `AGENTS.md` grows until nobody follows it, the root fills with
-one-off files, and old notes sit unread. A written limit that nothing checks doesn't hold, so this is the check.
+one-off files, and old notes sit unread. The page that explains the system stops matching the system. home-keeper has one
+part for each of these:
 
-It is one Python file with no AI and nothing to install. It needs git and Python 3.9 or later, which macOS already has.
+| Part | What it does | What it is |
+| --- | --- | --- |
+| [The check](#the-three-rules) | Stops notes piling up, on every save and commit | One Python file, no AI |
+| [`home-repair`](#repair-a-messy-repo) | Cleans up a repo that is already a mess, after you agree the plan | A skill for your coding agent |
+| [`home-architecture`](#write-the-architecture-down) | Works out how the system is really built, and writes it as one page | A skill for your coding agent |
+
+```mermaid
+flowchart LR
+    messy["A messy repo"] --> repair["home-repair<br/>once"]
+    repair --> tidy["A tidy repo"]
+    tidy --> check["The check<br/>every save and commit"]
+    check --> tidy
+    system["Code and live platform"] --> arch["home-architecture<br/>when it has changed"]
+    arch --> page["ARCHITECTURE.md"]
+    page --> tidy
+```
+
+The check needs git and Python 3.9 or later, which macOS already has.
 
 - [Quick start](#quick-start)
 - [The three rules](#the-three-rules)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
+- [Repair a messy repo](#repair-a-messy-repo)
+- [Write the architecture down](#write-the-architecture-down)
 - [Commands](#commands)
 - [Settings](#settings)
 - [Everyday jobs](#everyday-jobs)
@@ -19,7 +39,7 @@ It is one Python file with no AI and nothing to install. It needs git and Python
 
 ## Quick start
 
-From a clone of this repo:
+**The check.** From a clone of this repo:
 
 ```sh
 python3 home_keeper.py install ~/path/to/repo
@@ -40,6 +60,15 @@ home-keeper: refused
   - IDEAS.md is not on the list of notes allowed in the root folder.
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
+
+**The skills.** Inside the project that needs them:
+
+```sh
+npx skills add ashbrener/home-keeper
+```
+
+Then type `/home-repair` or `/home-architecture`. They run only when you ask for them by name. `home-repair` brings the
+check with it, and offers to set it up at the end.
 
 ## The three rules
 
@@ -139,11 +168,48 @@ Add this to the repo's `.claude/settings.json`:
 
 It never blocks a save, even in block mode.
 
+## Repair a messy repo
+
+The check stops things getting worse. [`/home-repair`](skills/home-repair/SKILL.md) deals with what is already there.
+
+```mermaid
+flowchart TD
+    list["List every note:<br/>size, last change, links, rules broken"] --> read["Read each one and<br/>check it against the code"]
+    read --> plan["Show one numbered plan"]
+    plan --> yes{"You choose<br/>which numbers"}
+    yes -- "none" --> stop["Nothing changes"]
+    yes -- "all, or some" --> branch["Do those on a branch:<br/>move, fix, merge, cut, delete"]
+    branch --> links["Fix every mention<br/>of the old names"]
+    links --> pr["You read it and merge"]
+```
+
+Every note gets one verdict: keep, fix, move, merge, cut, turn into an issue, or delete. The plan puts whatever loses text
+first, and lists each fact that would go. Decision records are never reworded, and a note git can't bring back is never
+deleted.
+
+## Write the architecture down
+
+[`/home-architecture`](skills/home-architecture/SKILL.md) works backwards from the code and the live platform to one short
+`ARCHITECTURE.md` with diagrams. Run it again when the system has changed.
+
+```mermaid
+flowchart LR
+    code["Code and deploy files"] --> facts["Facts, each<br/>with its source"]
+    live["Live platform,<br/>read only, after your yes"] --> facts
+    facts --> compare["Where code, platform<br/>and old notes disagree"]
+    notes["Old notes"] --> compare
+    compare --> you{"You settle what<br/>can't be looked up"}
+    you --> page["ARCHITECTURE.md"]
+```
+
+Old notes are only clues. Anything it couldn't see is listed on the page as not checked.
+
 ## Commands
 
 | Command | What it reads | Who runs it |
 | --- | --- | --- |
 | `check` | Every note on disk. Lists old problems as well as new ones. | You |
+| `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
 | `check --staged` | What is about to be committed. Shows only what gets worse. | The git hook |
 | `hook` | The one note that was just saved | Claude Code |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
@@ -180,8 +246,10 @@ stops the check with a message.
 
 ## What it can't do
 
+The check has no AI in it, so:
+
 - It can't tell whether a note is true, only whether it is short, in place and linked.
-- It doesn't tidy the mess you already have. It lists it.
+- It doesn't tidy the mess you already have. It lists it, and [`home-repair`](#repair-a-messy-repo) tidies it.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
 ## Working on it
@@ -189,10 +257,14 @@ stops the check with a message.
 [`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](TASKS.md) says what is next.
 
 ```text
-home_keeper.py    # the whole tool
-tests/            # run the real script on real, throwaway git repos
-.home-keeper/     # this repo's own settings
+skills/home-repair/        # the skill, and home_keeper.py, the whole check
+skills/home-architecture/  # the other skill
+home_keeper.py             # a link to the script, for short commands
+tests/                     # run the real script on real, throwaway git repos
+.home-keeper/              # this repo's own settings
 ```
+
+The script lives inside the skill because the skills installer copies only a skill's own folder, and drops links.
 
 This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, not a copy, so the
 version being worked on is the one that checks every save and commit. After cloning, run `python3 home_keeper.py install .`

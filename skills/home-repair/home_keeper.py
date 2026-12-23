@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""
+home-keeper: stops a repo's markdown and agent files from bloating.
+
+  home_keeper.py check             everything on disk, old problems included
+  home_keeper.py list              every note: size, last change, links to it, rules it breaks
+  home_keeper.py check --staged    only what this commit makes worse (git pre-commit)
+  home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse)
+  home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
+
+Every rule compares with the last commit: a problem that was already there is
+listed but never refused, unless it gets worse. Needs Python 3.9 and git.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+HOME = ".home-keeper"
+CONFIG = f"{HOME}/config.json"
+DEFAULTS: dict[str, Any] = {
+    "mode": "warn",
+    "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
+    "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md"],
+    "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
+}
+MODES = ("off", "warn", "block")
+LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
+PRE_COMMIT = f"""#!/bin/sh
+# home-keeper
+[ -f {HOME}/home_keeper.py ] || exit 0
+exec python3 {HOME}/home_keeper.py check --staged
+"""
+
+Notes = dict[str, str]  # path -> text
+Problems = dict[tuple[str, str], tuple[int, str]]  # (rule, path) -> (size, message)
+
+
+class SetupError(Exception):
+    """
+    Something is wrong with the setup, not with the notes.
+    """
+
+
+def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
+    done = subprocess.run(
+        ["git", "-C", str(root), *args],
+        input=stdin,
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode:
+        raise SetupError(done.stderr.decode(errors="replace").strip())
+    return done.stdout
+
+
+def find_root(folder: Path | str) -> Path:
+    return Path(git(folder, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
+
+
+def load_config(root: Path) -> dict[str, Any]:
+    path = root / CONFIG
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SetupError(f"No {CONFIG} here. Set it up with: home_keeper.py install {root}") from None
+    except ValueError as error:
+        raise SetupError(f"{path} is not valid JSON: {error}") from None
+    if not isinstance(config, dict):
+        raise SetupError(f"{path} must hold one JSON object")
+    unknown = set(config) - set(DEFAULTS)
+    if unknown:
+        raise SetupError(f"{path}: unknown setting {', '.join(sorted(unknown))}")
+    config = {**DEFAULTS, **config}
+    if config["mode"] not in MODES:
+        raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
+    limits = config["limits"]
+    if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
+        raise SetupError(f"{path}: limits must give each file a whole number of words")
+    for name in ("root_allow", "ignore"):
+        if not isinstance(config[name], list):
+            raise SetupError(f"{path}: {name} must be a list")
+    return config
+
+
+# Reading the notes
+
+
+def is_note(path: str) -> bool:
+    return path.lower().endswith((".md", ".mdx"))
+
+
+def note_names(output: bytes) -> list[str]:
+    names = output.decode(errors="surrogateescape").split("\0")
+    return [name for name in names if is_note(name)]
+
+
+def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
+    """
+    Read many files from git in one go. The prefix is "HEAD:", or ":" for what is staged.
+    """
+    if not paths:
+        return {}
+    asked = "".join(f"{prefix}{path}\n" for path in paths).encode(errors="surrogateescape")
+    data = git(root, "cat-file", "--batch", stdin=asked)
+    notes: Notes = {}
+    at = 0
+    for path in paths:
+        end = data.index(b"\n", at)
+        header = data[at:end].split()
+        at = end + 1
+        if header[-1] == b"missing":
+            continue
+        size = int(header[-1])
+        notes[path] = data[at : at + size].decode(errors="replace")
+        at += size + 1
+    return notes
+
+
+def has_a_commit(root: Path) -> bool:
+    try:
+        git(root, "rev-parse", "--verify", "--quiet", "HEAD")
+    except SetupError:
+        return False
+    return True
+
+
+def notes_in_last_commit(root: Path) -> Notes:
+    if not has_a_commit(root):
+        return {}
+    return read_blobs(root, note_names(git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")), "HEAD:")
+
+
+def notes_staged(root: Path) -> Notes:
+    return read_blobs(root, note_names(git(root, "ls-files", "-z", "--cached")), ":")
+
+
+def notes_on_disk(root: Path) -> Notes:
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return {
+        name: (root / name).read_text(encoding="utf-8", errors="replace")
+        for name in set(note_names(listed))
+        if (root / name).is_file()
+    }
+
+
+def last_changes(root: Path) -> dict[str, str]:
+    """
+    The day each note last changed. A note with changes git does not hold is left out.
+    """
+    if not has_a_commit(root):
+        return {}
+    days: dict[str, str] = {}
+    day = ""
+    # Asking for notes only means every other word git prints is a day.
+    log = git(root, "log", "-z", "--format=%cs", "--name-only", "--", ":(icase)*.md", ":(icase)*.mdx")
+    for word in log.decode(errors="surrogateescape").split("\0"):
+        word = word.strip("\n")
+        if is_note(word):
+            days.setdefault(word, day)
+        elif word:
+            day = word
+    unsaved = git(root, "diff", "-z", "--name-only", "HEAD")
+    return {path: day for path, day in days.items() if path not in note_names(unsaved)}
+
+
+# The three rules
+
+
+def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
+    return {
+        path: text
+        for path, text in notes.items()
+        if not any(fnmatchcase(path, pattern) for pattern in config["ignore"])
+    }
+
+
+def find_links(notes: Notes) -> dict[str, set[str]]:
+    """
+    Map every note or folder that is mentioned to the notes that mention it.
+    """
+    links: dict[str, set[str]] = {}
+    for source, text in notes.items():
+        for found in re.findall(r"[\w./%-]+", text):
+            word = unquote(found.rstrip("."))
+            if not (is_note(word) or word.endswith("/")):
+                continue
+            for base in (posixpath.dirname(source), ""):
+                target = posixpath.normpath(posixpath.join(base, word.lstrip("/")))
+                links.setdefault(target, set()).add(source)
+    return links
+
+
+def find_sources(path: str, links: dict[str, set[str]]) -> set[str]:
+    """
+    The other notes that link to this one, or to its folder.
+    """
+    return (links.get(path, set()) | links.get(posixpath.dirname(path), set())) - {path}
+
+
+def find_problems(notes: Notes, config: dict[str, Any]) -> Problems:
+    notes = without_ignored(notes, config)
+    links = find_links(notes)
+    problems: Problems = {}
+    for path, text in sorted(notes.items()):
+        size = len(text.split())
+        limit = next((limit for pattern, limit in config["limits"].items() if fnmatchcase(path, pattern)), None)
+        if limit is not None and size > limit:
+            problems["size", path] = (
+                size,
+                f"{path} is {size} words, limit {limit}. Cut what is finished or no longer true.",
+            )
+
+        folder, name = posixpath.split(path)
+        if not folder:
+            if name not in config["root_allow"]:
+                problems["root", path] = (0, f"{path} is not on the list of notes allowed in the root folder.")
+        elif name not in LOADED_WITHOUT_A_LINK and not find_sources(path, links):
+            problems["unlinked", path] = (
+                0,
+                f"{path}: no other note links to it, so nobody will read it. Link it or delete it.",
+            )
+    return problems
+
+
+def split_new_from_old(now: Problems, before: Problems) -> tuple[list[str], list[str]]:
+    """
+    Separate problems that are new or worse from those that were already there.
+    """
+    new: list[str] = []
+    old: list[str] = []
+    for key, (size, message) in now.items():
+        worse = key not in before or size > before[key][0]
+        (new if worse else old).append(message)
+    return new, old
+
+
+# Commands
+
+
+def show(title: str, messages: list[str]) -> None:
+    if messages:
+        print(f"home-keeper: {title}")
+        for message in messages:
+            print(f"  - {message}")
+
+
+def check(root: Path, staged: bool) -> int:
+    config = load_config(root)
+    if config["mode"] == "off":
+        return 0
+    notes = notes_staged(root) if staged else notes_on_disk(root)
+    now = find_problems(notes, config)
+    new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
+    block = config["mode"] == "block"
+    show("refused" if block else "warning only", new)
+    if not staged:
+        show("already there (these may only get better)", old)
+        if not now:
+            print(f"home-keeper: all clear, {len(notes)} files read")
+    return 1 if new and block else 0
+
+
+def list_notes(root: Path) -> int:
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    notes = without_ignored(notes_on_disk(root), config)
+    links = find_links(notes)
+    problems = find_problems(notes, config)
+    days = last_changes(root)
+    print("| Note | Words | Last changed | Links to it | Breaks |")
+    print("| --- | --- | --- | --- | --- |")
+    for path, text in sorted(notes.items()):
+        broken = ", ".join(rule for rule, where in problems if where == path)
+        day = days.get(path, "not committed")
+        print(f"| {path} | {len(text.split())} | {day} | {len(find_sources(path, links))} | {broken} |")
+    words = sum(len(text.split()) for text in notes.values())
+    print(f"\n{len(notes)} note{'' if len(notes) == 1 else 's'}, {words} words")
+    return 0
+
+
+def hook() -> int:
+    saved = Path(json.load(sys.stdin).get("tool_input", {}).get("file_path") or "")
+    if not is_note(saved.name) or not saved.is_file():
+        return 0
+    try:
+        root = find_root(saved.parent)
+    except SetupError:
+        return 0  # not in a git repo
+    if not (root / CONFIG).is_file():
+        return 0
+    config = load_config(root)
+    if config["mode"] == "off":
+        return 0
+    path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
+    now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}
+    new, _ = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
+    if new:
+        output = {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "home-keeper: " + " ".join(new),
+        }
+        print(json.dumps({"hookSpecificOutput": output}))
+    return 0
+
+
+def install(folder: str) -> int:
+    root = find_root(folder)
+    copy = root / HOME / "home_keeper.py"
+    copy.parent.mkdir(exist_ok=True)
+    if Path(__file__).resolve() != copy.resolve():
+        shutil.copyfile(__file__, copy)
+    if not (root / CONFIG).exists():
+        (root / CONFIG).write_text(json.dumps(DEFAULTS, indent=2) + "\n", encoding="utf-8")
+    print(f"Copied into {copy.parent}. Settings: {root / CONFIG}")
+
+    commit_hook = root / git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().rstrip("\n")
+    if commit_hook.exists() and "# home-keeper" not in commit_hook.read_text(errors="replace"):
+        print(f"This repo already has a pre-commit hook, so I left it alone. Add this line to {commit_hook}:")
+        print(f"  python3 {HOME}/home_keeper.py check --staged || exit 1")
+    else:
+        commit_hook.parent.mkdir(parents=True, exist_ok=True)
+        commit_hook.write_text(PRE_COMMIT)
+        commit_hook.chmod(0o755)
+        print(f"Commit check added: {commit_hook}")
+    print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check").add_argument("--staged", action="store_true")
+    commands.add_parser("list")
+    commands.add_parser("hook")
+    commands.add_parser("install").add_argument("repo")
+    args = parser.parse_args()
+    try:
+        if args.command == "check":
+            return check(find_root("."), args.staged)
+        if args.command == "list":
+            return list_notes(find_root("."))
+        if args.command == "hook":
+            return hook()
+        return install(args.repo)
+    except SetupError as problem:
+        print(f"home-keeper: {problem}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

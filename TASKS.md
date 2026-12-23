@@ -11,7 +11,14 @@ Do the next unticked item. Delete finished steps once the next one starts; git k
 - [ ] Two weeks of use: did files stay small, and did it get in the way?
 - [ ] The owner decides: switch that repo to block mode, and which repo is next
 
+## Step 2: put right what is already there
+
+- [x] `list`, `home-repair` and `home-architecture`
+- [ ] `home-repair` on one real repo, and what it got wrong is fixed
+- [ ] `home-architecture` on one real system, and what it got wrong is fixed
+
 ## Needs the owner's yes before any work
 
-- Step 2: compare a repo's architecture page with what is really deployed, and fail if something is missing.
+- An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
+  missing.
 - A licence. Until then, all rights reserved.
