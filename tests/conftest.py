@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).parent.parent / "home_keeper.py"
+CONFIG = {
+    "mode": "block",
+    "limits": {"AGENTS.md": 10, "STATUS.md": 10},
+    "root_allow": ["AGENTS.md", "STATUS.md", "README.md"],
+    "ignore": ["vendor/*"],
+}
+
+
+class Repo:
+    """
+    A real, throwaway git repo that the real script runs against.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        self.env.update(
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@example.com",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@example.com",
+        )
+
+    def run(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            args,
+            cwd=self.path,
+            env=self.env,
+            input=stdin,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def git(self, *args: str) -> None:
+        done = self.run("git", *args)
+        assert done.returncode == 0, done.stderr
+
+    def keeper(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        return self.run(sys.executable, str(SCRIPT), *args, stdin=stdin)
+
+    def configure(self, **changes: object) -> None:
+        self.write(".home-keeper/config.json", json.dumps({**CONFIG, **changes}))
+
+    def write(self, path: str, text: str) -> None:
+        target = self.path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def commit(self) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "x")
+
+    def try_commit(self) -> subprocess.CompletedProcess[str]:
+        """
+        Commit with the hooks on, the way a person would.
+        """
+        self.git("add", "-A")
+        return self.run("git", "commit", "-q", "-m", "x")
+
+    def check_staged(self) -> subprocess.CompletedProcess[str]:
+        self.git("add", "-A")
+        return self.keeper("check", "--staged")
+
+    def save_event(self, path: str) -> subprocess.CompletedProcess[str]:
+        """
+        What Claude Code sends the hook after an agent writes a file.
+        """
+        event = {"tool_name": "Write", "tool_input": {"file_path": str(self.path / path)}}
+        return self.keeper("hook", stdin=json.dumps(event))
+
+
+@pytest.fixture
+def bare_repo(tmp_path: Path) -> Repo:
+    """
+    A git repo that does not use home-keeper yet.
+    """
+    path = tmp_path.resolve() / "repo"
+    path.mkdir()
+    repo = Repo(path)
+    repo.git("init", "-q", "-b", "main")
+    return repo
+
+
+@pytest.fixture
+def repo(bare_repo: Repo) -> Repo:
+    """
+    A git repo with home-keeper's settings in place, in block mode.
+    """
+    bare_repo.configure()
+    return bare_repo
