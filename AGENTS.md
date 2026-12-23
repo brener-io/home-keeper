@@ -23,6 +23,17 @@ run `npx skills update`. Two things differ here:
 - The oldest Python is 3.9, not 3.12.
 - Tests run the real script on a real, throwaway git repo.
 
+## Matt Pocock's skills
+
+From `mattpocock/skills`, for working on this repo:
+
+- `/grill-with-docs` before a new idea or a change of direction. It asks the owner; never answer for them.
+- `tdd` for every change to the script, `writing-for-agents` for every change to a skill or to this file.
+- `code-review` by a fresh agent before another repo installs a new version.
+- `/retro` at the end of a long session.
+
+`TASKS.md` is the plan. Don't add specs or tickets beside it.
+
 ## Before a commit
 
 ```bash

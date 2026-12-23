@@ -2,6 +2,16 @@
 
 Do the next unticked item. Delete finished steps once the next one starts; git keeps them.
 
+## First: use what exists, or build?
+
+Build nothing new until this is settled. The owner would rather use a good tool than write one.
+
+- [ ] Compare `docs-cleaner` (`daymade/claude-code-skills`, MIT) with `home-repair` on the same throwaway repo
+- [ ] Compare Repowise (`repowise-dev/repowise`, AGPL-3.0) with `home-architecture` on the same code: its `doc-drift`
+      command and its generated docs
+- [ ] Look for anything better known that stops new notes piling up when an agent saves or commits
+- [ ] `/grill-with-docs` with the owner: which parts stay, and which are dropped for someone else's
+
 ## Step 1: three rules, in warn mode
 
 - [x] The script, its tests and its docs
