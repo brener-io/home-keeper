@@ -1,0 +1,22 @@
+{
+  "mode": "warn",
+  "limits": {
+    "AGENTS.md": 800,
+    "CLAUDE.md": 800,
+    "STATUS.md": 700
+  },
+  "root_allow": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "STATUS.md",
+    "README.md",
+    "TASKS.md",
+    "ARCHITECTURE.md"
+  ],
+  "ignore": [
+    ".claude/*",
+    ".agents/*",
+    ".github/*",
+    "node_modules/*"
+  ]
+}
