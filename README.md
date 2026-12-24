@@ -3,14 +3,14 @@
 Stops a repo's markdown and agent files from bloating.
 
 Agents write notes faster than anyone deletes them. `AGENTS.md` grows until nobody follows it, the root fills with
-one-off files, and old notes sit unread. The page that explains the system stops matching the system. home-keeper has one
+one-off files, and old notes sit unread. The pages that explain the system stop matching the system. home-keeper has one
 part for each of these:
 
 | Part | What it does | What it is |
 | --- | --- | --- |
 | [The check](#the-three-rules) | Stops notes piling up, on every save and commit | One Python file, no AI |
 | [`home-repair`](#repair-a-messy-repo) | Cleans up a repo that is already a mess, after you agree the plan | A skill for your coding agent |
-| [`home-architecture`](#write-the-architecture-down) | Works out how the system is really built, and writes it as one page | A skill for your coding agent |
+| [`home-architecture`](#write-the-architecture-down) | Works out how the system is really built, and writes it as a map with a page for each area | A skill for your coding agent |
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
     tidy --> check["The check<br/>every save and commit"]
     check --> tidy
     system["Code and live platform"] --> arch["home-architecture<br/>when it has changed"]
-    arch --> page["ARCHITECTURE.md"]
+    arch --> page["A map, and a page<br/>for each area"]
     page --> tidy
 ```
 
@@ -189,8 +189,15 @@ records are never reworded, and a note git can't bring back is never deleted.
 
 ## Write the architecture down
 
-[`/home-architecture`](skills/home-architecture/SKILL.md) works backwards from the code and the live platform to one short
-`ARCHITECTURE.md` with diagrams. Run it again when the system has changed.
+[`/home-architecture`](skills/home-architecture/SKILL.md) works backwards from the code and the live platform to a few
+short pages with diagrams. Run it again when the system has changed, and it redoes only the pages whose code has moved.
+
+```text
+ARCHITECTURE.md        one line that points to the map
+docs/architecture/
+  README.md            the map: the areas, how they connect, the rules that hold everywhere
+  billing.md           one page for each area. A small system needs only the map.
+```
 
 ```mermaid
 flowchart LR
@@ -199,10 +206,12 @@ flowchart LR
     facts --> compare["Where code, platform<br/>and old notes disagree"]
     notes["Old notes"] --> compare
     compare --> you{"You settle what<br/>can't be looked up"}
-    you --> page["ARCHITECTURE.md"]
+    you --> map["The map"]
+    map --> page["A page for each area,<br/>busiest first"]
 ```
 
-Old notes are only clues. Anything it couldn't see is listed on the page as not checked.
+Old notes are only clues. Anything it couldn't see is listed on the page as not checked. If the repo has the check, the
+skill offers to add word limits for these files, so the root file stays at one line.
 
 ## Commands
 

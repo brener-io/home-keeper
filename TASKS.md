@@ -31,14 +31,12 @@ docs/adr/              why things were chosen
 - Each page starts with the code it covers, such as `Covers: src/billing/`. Split by what the system does, not by feature
   or spec. Each fact lives in one place. Old specs are clues, then history.
 
-To do:
-
-- [ ] Change `home-architecture` to write this layout: the map first, then one area at a time, busiest first
-- [ ] Decide what the default settings and the README say about it
-- [ ] Settle what the skill's first trial found unclear: how to cite planned work; whether deploy-file comments count as a
-      source; how to check that diagrams draw; whether diagrams count towards the word limit; where to show notes that
-      disagree with each other; where detail goes when a long page is cut; where to report a missing safeguard; how much
-      to read in a big repo
+- [x] Change `home-architecture` to write this layout: the map first, then one area at a time, busiest first
+- [x] Settle the default settings: they stay as they are. The skill sets the limits in the repo it runs on, after a yes,
+      because a repo with its own limits never picks up new defaults.
+- [x] Settle what the skill's first trial found unclear. Drawing the diagrams needs `mmdc`, and installing that needs a yes.
+- [x] Try it on a made-up repo with three areas. On 2026-12-24 it put right all 5 mistakes planted in the old page, and all
+      3 diagrams drew. Four unclear spots were fixed afterwards, and that wording hasn't been run.
 
 ## Step 1: three rules, in warn mode
 
