@@ -72,3 +72,7 @@ one real repo. The checks on save and commit can't see a note going out of date 
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - A licence. Until then, all rights reserved.
+- Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
+  tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
+  before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and
+  `openclaw/openclaw`, all MIT. None mentions flaky tests. The owner ruled out the one in `garrytan/gstack`.
