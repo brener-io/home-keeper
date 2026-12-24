@@ -52,7 +52,8 @@ docs/adr/              why things were chosen
 
 - [x] `list`, `home-repair` and `home-architecture`
 - [x] `home-repair` on one real repo, as far as the plan. What was unclear is fixed, and that wording hasn't been run.
-- [ ] The owner picks the numbers, and `home-repair` carries out that plan
+- [ ] The owner picks the numbers, and `home-repair` carries out that plan. Picked on 2026-12-24, and the first pull request
+      is open. Tick this when it is merged and nothing turned out to be missing.
 - [ ] `home-repair` on a second real repo, as far as the plan
 - [ ] `home-architecture` on one real system, and what it got wrong is fixed
 

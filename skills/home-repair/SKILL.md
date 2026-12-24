@@ -93,7 +93,8 @@ that wasn't agreed stays as it is. Creating issues needs its own yes, because ot
 
 On a new branch, with one commit for each kind of change, in this order: move, fix, issue, merge, cut, delete.
 Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove the text it
-came from. A merged note goes in the same commit that merges it.
+came from. A merged note goes in the same commit that merges it. If a fact's new home can't be edited yet, leave the fact
+where it is and tell the person it is waiting.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:
