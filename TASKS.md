@@ -74,3 +74,6 @@ one real repo. The checks on save and commit can't see a note going out of date 
   tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
   before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and
   `openclaw/openclaw`, all MIT. None mentions flaky tests. The owner ruled out the one in `garrytan/gstack`.
+  Evidence from two large test suites the same day: useless tests were few (under 1%) and took almost no time. Start-up
+  work and tests of old database changes took most of it. Many tests that looked useless were the only guard on something
+  agreed. So measure time first, and only report. Recommended: no third skill.
