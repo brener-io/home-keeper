@@ -1,5 +1,5 @@
 {
-  "mode": "warn",
+  "mode": "block",
   "limits": {
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
@@ -11,7 +11,8 @@
     "STATUS.md",
     "README.md",
     "TASKS.md",
-    "ARCHITECTURE.md"
+    "ARCHITECTURE.md",
+    "GLOSSARY.md"
   ],
   "ignore": [
     ".claude/*",

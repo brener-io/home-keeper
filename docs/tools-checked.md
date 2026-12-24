@@ -1,22 +1,22 @@
 # Existing tools, checked
 
-Read at the source on 2026-12-24. **None of them has been run yet.** The verdicts are proposals: the owner hasn't agreed
-to them.
+Read at the source on 2026-12-24. **None of them has been run yet.**
 
 No single tool found does all four jobs: stop new clutter, repair old clutter, describe the architecture, and work in any
 repo with any agent.
 
-## Proposed verdicts
+## Tool decisions
 
-| Piece | Verdict | Why |
-| --- | --- | --- |
-| `home_keeper.py` | Keep, frozen | Nothing found replaces it |
-| `home-repair` | Keep, and add two ideas from `docs-cleaner` | Ours lists the whole repo and checks notes against the code. Theirs is better at proving nothing was lost. |
-| One short architecture map | Keep | One place for people and agents to start |
-| `home-architecture` | Keep, frozen until Repowise is tested | It finds sentences that are wrong though every link works |
-| Repowise | Test first | It could do the routine checking |
-| ripwire, lychee | Drop | Mostly overlap with Repowise's check |
-| agnix | Drop for now | Mainly checks agent settings, a different problem |
+| Piece | Decision | Owner agreed | Why |
+| --- | --- | --- | --- |
+| `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
+| `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs is better at proving nothing was lost. |
+| Repowise | Test first | 2026-12-24 | It could do the routine checking |
+| The architecture layout in `TASKS.md` | Keep, whatever the Repowise test shows. Build it after the test. | 2026-12-24 | Repowise could check the pages or help draw diagrams, not replace them |
+| `home-architecture` | Keep, frozen until Repowise is tested | 2026-12-24 | It finds sentences that are wrong though every link works |
+| ripwire | Drop, unless Repowise fails | 2026-12-24 | Its doc check skips links, headings and commands |
+| lychee | Drop, unless Repowise fails | 2026-12-24 | It only checks links, and Repowise checks those inside a repo |
+| agnix | Drop, unless Repowise fails | 2026-12-24 | Mainly checks agent settings, a different problem |
 
 ## What each one does
 
@@ -32,8 +32,9 @@ repo with any agent.
   global Claude setup, and reports anonymous usage. `--no-prose` turns none of that off. Its command reference lists
   `--no-editor-setup`, `--no-claude-md`, `--no-agents`, `--no-hook` and `--no-distill-hook` for the rest, and
   `REPOWISE_TELEMETRY_DISABLED=1` for usage reports.
-- **ripwire** (`redhat-et/ripwire`, Apache-2.0). Offline. Has `--doc-drift`. Installing it for Claude Code adds a
-  session-start hook unless turned off.
+- **ripwire** (`redhat-et/ripwire`, Apache-2.0). Offline, and mainly a code search tool for agents. `--doc-drift` checks
+  file and line references, names from the code, and numbers a doc quotes from the code. It doesn't check links,
+  headings or commands. Installing it for Claude Code adds a session-start hook unless turned off.
 - **agnix** (`agent-sh/agnix`, Apache-2.0). Warns when an instruction file passes 200 lines, and about broken links.
   Its usage reporting is off by default.
 - **ECC** (`affaan-m/ECC`, MIT). A save hook warns about scratch names such as `NOTES.md` and never blocks.
@@ -45,9 +46,12 @@ Not checked closely: mex, dox, deepwiki-open.
 
 ## The Repowise test
 
-Needs the owner's yes, because it downloads software.
+The owner agreed to this plan on 2026-12-24. The first `home-architecture` trial found 12 mistakes in one private repo's
+docs. None was a dead path, link, heading or command, so Repowise's basic check can't be scored on them.
 
-1. Copy one real repo whose architecture page has already been compared with its code by hand, so the answers are known.
-2. Install Repowise in a throwaway environment, with the extras above turned off. Run it only on the copy.
-3. Count the known mistakes it finds, the ones it misses, and its false alarms.
-4. Look at the architecture views it draws without AI. Could they replace any part of our page?
+1. Clone that repo at the commit the trial used, so untracked files don't come along. Don't name it here.
+2. Plant 10 mistakes in the clone: dead paths, links, headings and commands.
+3. Install Repowise in a throwaway environment. Run only `doc-drift --check`, with usage reports off and the network
+   blocked. It needs no `init`, so it adds no hooks and edits no files.
+4. **It passes** if it finds at least 8 of the 10, and no more than one in five of its warnings is wrong.
+5. Look at the real mistakes it finds. If there are none, lean towards not adding it, even if it passes.

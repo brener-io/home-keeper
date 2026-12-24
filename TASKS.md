@@ -5,10 +5,11 @@ Do the next unticked item. Delete finished steps once the next one starts; git k
 ## First: use what exists, or build?
 
 Build nothing new until this is settled, the architecture changes below included. The owner would rather use a good tool
-than write one. [`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the proposed verdicts.
+than write one. [`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the tool decisions.
 
 - [x] Look for anything better known that stops new notes piling up when an agent saves or commits: nothing found
-- [ ] `/grill-with-docs` with the owner: agree the verdicts, and whether to download Repowise
+- [x] `/grill-with-docs` with the owner: every tool decision agreed on 2026-12-24
+- [ ] Allow `GLOSSARY.md` in the root by default: the script, its tests and the README. Agreed 2026-12-24.
 - [ ] Test Repowise on a throwaway copy, as `docs/tools-checked.md` describes
 - [ ] Add the two `docs-cleaner` ideas to `home-repair`, then compare the two on the same throwaway repo
 
@@ -44,7 +45,7 @@ To do:
 
 - [x] The script, its tests and its docs
 - [x] A pull request that tries it on one repo, in warn mode, deleting nothing
-- [x] It runs on itself, in warn mode
+- [x] It runs on itself, in block mode since 2026-12-24, with both skills linked
 - [ ] That pull request is reviewed and merged, and the save warning is seen in a live Claude Code session
 - [ ] Two weeks of use: did files stay small, and did it get in the way?
 - [ ] The owner decides: switch that repo to block mode, and which repo is next
