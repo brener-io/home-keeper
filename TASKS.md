@@ -8,8 +8,9 @@ Settled on 2026-12-24: nothing that exists replaces the script or the two skills
 [`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the tool decisions. The owner would rather use a
 good tool than write one, so look there, then outside, before building anything new.
 
-- [ ] Add the two `docs-cleaner` ideas to `home-repair`
-- [ ] Compare the two on the same made-up repo
+- [x] Add the two `docs-cleaner` ideas to `home-repair`
+- [x] Compare the two on the same made-up repo
+- [ ] On the first real repo the owner agrees to, see whether the fact list catches anything. If not, cut it.
 
 ## Architecture: one map, then a page for each area
 

@@ -1,6 +1,6 @@
 # Existing tools, checked
 
-Read at the source on 2026-12-24. **Only Repowise has been run.**
+Read at the source on 2026-12-24. **Only Repowise and `docs-cleaner` have been run.**
 
 No single tool found does all four jobs: stop new clutter, repair old clutter, describe the architecture, and work in any
 repo with any agent.
@@ -10,7 +10,7 @@ repo with any agent.
 | Piece | Decision | Owner agreed | Why |
 | --- | --- | --- | --- |
 | `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
-| `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs is better at proving nothing was lost. |
+| `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs says more about proving nothing was lost. See [the comparison](#home-repair-and-docs-cleaner-compared). |
 | Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
 | The architecture layout in `TASKS.md` | Keep. Build it after `home-repair` is done. | 2026-12-24 | One place for people and agents to start |
 | `home-architecture` | Keep, and change it to write that layout | 2026-12-24 | It finds sentences that are wrong though every link works |
@@ -72,3 +72,22 @@ Run on 2026-12-24 with version 0.65.0. **It failed on both counts.**
   warning was wrong.
 - **Real mistakes found: none.** A separate check of the links and paths in the repo's own notes found none either. The 12
   known mistakes were all in what the sentences said.
+
+## `home-repair` and `docs-cleaner` compared
+
+Run on 2026-12-24. A small repo was made up for it: 14 notes, 696 words, 22 facts worth keeping, and wrong claims planted
+among them. Three fresh agents each cleaned up their own copy, with the plan treated as agreed. The session that made up
+the repo also scored the results, by reading them against its list.
+
+| | Notes | Words | Facts kept | Outdated notes left |
+| --- | --- | --- | --- | --- |
+| `docs-cleaner` | 10 | 677 | 22 of 22 | 2, in `docs/old/` |
+| `home-repair` before the two ideas | 8 | 628 | 22 of 22 | 0 |
+| `home-repair` with the two ideas | 8 | 602 | 22 of 22 | 0 |
+
+- **The fact list wasn't shown to help.** The old version lost nothing either. Notes this short may be too easy to lose
+  facts from.
+- **Pointing at values did change the result.** The old version still copied the port, the number of tries and two time
+  limits into the notes. The new one names the setting instead.
+- One run each, so small differences mean little.
+- The agents found four unclear spots in `home-repair`. They were fixed afterwards, and that wording hasn't been run.

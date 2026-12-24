@@ -184,8 +184,8 @@ flowchart TD
 ```
 
 Every note gets one verdict: keep, fix, move, merge, cut, turn into an issue, or delete. The plan puts whatever loses text
-first, and lists each fact that would go. Decision records are never reworded, and a note git can't bring back is never
-deleted.
+first, and lists each fact that would go. Afterwards it checks that every other fact reached its new home. Decision
+records are never reworded, and a note git can't bring back is never deleted.
 
 ## Write the architecture down
 

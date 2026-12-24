@@ -26,8 +26,8 @@ It prints every note with its size, last change, how many notes link to it and w
 `not committed` can't be brought back by git, so it is only ever moved or kept.
 
 Give **Keep** to anything a tool writes or reads by name: changelogs, licences, generated docs, issue templates, test data,
-and skills. Architecture decision records (ADRs) are history: move them if needed, never reword or merge them. If
-nothing links to one, the row to fix is the note that should.
+and skills. That holds even where `list` says it breaks the root rule. Architecture decision records (ADRs) are history:
+move them if needed, never reword or merge them. If nothing links to one, the row to fix is the note that should.
 
 ## 2. Read and decide
 
@@ -35,7 +35,7 @@ Read every other note in full, and check what it claims against the code. With m
 reading out by folder.
 
 Give each note one verdict. When its parts need different ones, use the verdict for the part worth keeping, and say in the
-reason what happens to the rest.
+reason what happens to the rest. A note that needs moving and fixing is a **Move**, with the fix in the reason.
 
 | Verdict | When |
 | --- | --- |
@@ -51,10 +51,24 @@ Aim for this shape, bent to fit what the repo already does:
 
 - **Root:** `README.md`, `AGENTS.md`, `CLAUDE.md`, and `STATUS.md` or `ARCHITECTURE.md` if they are used.
 - **`docs/`:** everything else, in folders named after the subject.
-- **One home for each fact.** Where two notes disagree, the code settles what is true. Where the code can't settle it,
-  ask.
+- **One home for each fact.** Every other note links to it. Where two notes disagree, the code settles what is true. Where
+  the code can't settle it, ask.
+- **Point at what can be looked up.** Where a file or a command gives the value, such as a version, a count or a setting,
+  name that file or command in its place. Write down a limit that somebody else sets, because no file here holds it. An
+  observation with a date on it stays as it was written.
 
-**Done when** every row of the list has a verdict and a reason you could defend by pointing at a file.
+Then make the **fact list**, in a temporary file outside the repo. It covers every note that will lose or change text. Give
+each fact one line: what it says, where it is now, and the note it will live in, or `lost` and why. These go missing most
+easily when text gets shorter:
+
+- what happens if you don't
+- which symptom means which cause
+- the order of steps
+- "only applies to X"
+- limits and exceptions
+
+**Done when** every row of the list has a verdict and a reason you could defend by pointing at a file, and every fact in
+those notes is on the fact list with a home or a reason.
 
 ## 3. Show the plan and wait
 
@@ -62,7 +76,7 @@ Show one numbered table with every note in it: note, words, verdict, where it go
 row that loses text first. Under it, show:
 
 - the notes and words before, and what they would be after
-- each fact that would be lost, and why it is safe to lose
+- each fact marked `lost`, and why it is safe to lose
 - each question only the person can answer, with your pick
 - anything broken outside the notes, which you report and leave alone
 - whether to set up home-keeper at the end, so it stays tidy
@@ -72,9 +86,9 @@ that wasn't agreed stays as it is. Creating issues needs its own yes, because ot
 
 ## 4. Do it
 
-On a new branch, with one commit for each kind of change, in this order: move, fix, merge, cut, issue, delete.
-Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove the note it
-came from.
+On a new branch, with one commit for each kind of change, in this order: move, fix, issue, merge, cut, delete.
+Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove the text it
+came from. A merged note goes in the same commit that merges it.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:
@@ -97,9 +111,10 @@ Tell the person that git hooks aren't part of a clone, so each person runs `inst
 Run `list` again and compare it with the plan. **Done when:**
 
 - every agreed number is done, and nothing else changed
+- you have gone down the fact list and found each fact in its new home, with its conditions and limits still there
 - no old name is left anywhere, except where history mentions it on purpose
 - the repo's own checks give the same result as before you started
 - the changes are on a branch or pull request for the person to read, not merged
 
 Report the notes and words before and after, and how to get a deleted note back:
-`git checkout <the commit that deleted it>^ -- <path>`.
+`git checkout <the commit that removed it>^ -- <path>`.
