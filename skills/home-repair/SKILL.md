@@ -14,7 +14,11 @@ person the line.
 ## 1. List
 
 Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes, stop and say so.
-Run the repo's own checks and note what already fails, so you can tell later what you broke.
+Run the repo's own checks and note what already fails, so you can tell later what you broke. Say which ones you couldn't
+run, and why.
+
+Read the repo's own rules for agents. If they don't allow a clean-up like this one, ask before going on. Look for open
+pull requests and other branches that touch the notes, and suggest in the plan whether to wait for them.
 
 Run the `home_keeper.py` that sits beside this file, from inside the repo:
 
@@ -26,7 +30,7 @@ It prints every note with its size, last change, how many notes link to it and w
 `not committed` can't be brought back by git, so it is only ever moved or kept.
 
 Give **Keep** to anything a tool writes or reads by name: changelogs, licences, generated docs, issue templates, test data,
-and skills. That holds even where `list` says it breaks the root rule. Architecture decision records (ADRs) are history:
+and skills. That holds even where `list` says it breaks a rule. Architecture decision records (ADRs) are history:
 move them if needed, never reword or merge them. If nothing links to one, the row to fix is the note that should.
 
 ## 2. Read and decide
@@ -54,13 +58,14 @@ Aim for this shape, bent to fit what the repo already does:
 - **One home for each fact.** Every other note links to it. Where two notes disagree, the code settles what is true. Where
   the code can't settle it, ask.
 - **Point at what can be looked up.** Where a file or a command gives the value, such as a version, a count or a setting,
-  name that file or command in its place. Write down a limit that somebody else sets, because no file here holds it. An
-  observation with a date on it stays as it was written.
+  name that file or command in its place. Write down a limit that somebody else sets, because no file here holds it. A
+  dated observation can be cut, but if you keep it, keep its wording.
 
 Then make the **fact list**, in a temporary file outside the repo. It covers every note that will lose or change text. Give
-each fact one line: what it says, where it is now, and the note it will live in, or `lost` and why. These go missing most
-easily when text gets shorter:
+each fact one line: what it says, where it is now, and the note it will live in, or `lost` and why. In a long log, facts
+that share a home can share a line. These go missing most easily when text gets shorter:
 
+- a problem that is still open, inside an old log. Give it its own line.
 - what happens if you don't
 - which symptom means which cause
 - the order of steps
@@ -73,7 +78,7 @@ those notes is on the fact list with a home or a reason.
 ## 3. Show the plan and wait
 
 Show one numbered table with every note in it: note, words, verdict, where it goes, and why in a few words. Put every
-row that loses text first. Under it, show:
+row that loses text first, whatever its verdict. Under it, show:
 
 - the notes and words before, and what they would be after
 - each fact marked `lost`, and why it is safe to lose

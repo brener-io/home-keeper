@@ -10,7 +10,8 @@ good tool than write one, so look there, then outside, before building anything 
 
 - [x] Add the two `docs-cleaner` ideas to `home-repair`
 - [x] Compare the two on the same made-up repo
-- [ ] On the first real repo the owner agrees to, see whether the fact list catches anything. If not, cut it.
+- [x] See whether the fact list catches anything on a real repo. It did on 2026-12-24: a problem noted as still open,
+      inside an old log that was about to be cut. It stays.
 
 ## Architecture: one map, then a page for each area
 
@@ -50,7 +51,9 @@ docs/adr/              why things were chosen
 ## Step 2: put right what is already there
 
 - [x] `list`, `home-repair` and `home-architecture`
-- [ ] `home-repair` on one real repo, and what it got wrong is fixed
+- [x] `home-repair` on one real repo, as far as the plan. What was unclear is fixed, and that wording hasn't been run.
+- [ ] The owner picks the numbers, and `home-repair` carries out that plan
+- [ ] `home-repair` on a second real repo, as far as the plan
 - [ ] `home-architecture` on one real system, and what it got wrong is fixed
 
 ## Step 3: a regular check for notes that are no longer true
