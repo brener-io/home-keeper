@@ -2,16 +2,14 @@
 
 Do the next unticked item. Delete finished steps once the next one starts; git keeps them.
 
-## First: use what exists, or build?
+## First: `home-repair`
 
-Build nothing new until this is settled, the architecture changes below included. The owner would rather use a good tool
-than write one. [`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the tool decisions.
+Settled on 2026-12-24: nothing that exists replaces the script or the two skills.
+[`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the tool decisions. The owner would rather use a
+good tool than write one, so look there, then outside, before building anything new.
 
-- [x] Look for anything better known that stops new notes piling up when an agent saves or commits: nothing found
-- [x] `/grill-with-docs` with the owner: every tool decision agreed on 2026-12-24
-- [x] Allow `GLOSSARY.md` in the root by default
-- [ ] Test Repowise on a throwaway copy, as `docs/tools-checked.md` describes
-- [ ] Add the two `docs-cleaner` ideas to `home-repair`, then compare the two on the same throwaway repo
+- [ ] Add the two `docs-cleaner` ideas to `home-repair`
+- [ ] Compare the two on the same made-up repo
 
 ## Architecture: one map, then a page for each area
 

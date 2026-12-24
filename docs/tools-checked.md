@@ -1,6 +1,6 @@
 # Existing tools, checked
 
-Read at the source on 2026-12-24. **None of them has been run yet.**
+Read at the source on 2026-12-24. **Only Repowise has been run.**
 
 No single tool found does all four jobs: stop new clutter, repair old clutter, describe the architecture, and work in any
 repo with any agent.
@@ -11,12 +11,12 @@ repo with any agent.
 | --- | --- | --- | --- |
 | `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
 | `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs is better at proving nothing was lost. |
-| Repowise | Test first | 2026-12-24 | It could do the routine checking |
-| The architecture layout in `TASKS.md` | Keep, whatever the Repowise test shows. Build it after the test. | 2026-12-24 | Repowise could check the pages or help draw diagrams, not replace them |
-| `home-architecture` | Keep, frozen until Repowise is tested | 2026-12-24 | It finds sentences that are wrong though every link works |
-| ripwire | Drop, unless Repowise fails | 2026-12-24 | Its doc check skips links, headings and commands |
-| lychee | Drop, unless Repowise fails | 2026-12-24 | It only checks links, and Repowise checks those inside a repo |
-| agnix | Drop, unless Repowise fails | 2026-12-24 | Mainly checks agent settings, a different problem |
+| Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
+| The architecture layout in `TASKS.md` | Keep. Build it after `home-repair` is done. | 2026-12-24 | One place for people and agents to start |
+| `home-architecture` | Keep, and change it to write that layout | 2026-12-24 | It finds sentences that are wrong though every link works |
+| ripwire | Drop | 2026-12-24 | Can't tell whether a sentence is true, and that is where the known mistakes were |
+| lychee | Drop | 2026-12-24 | The same, and it only checks links |
+| agnix | Drop | 2026-12-24 | Mainly checks agent settings, a different problem |
 
 ## What each one does
 
@@ -55,3 +55,20 @@ docs. None was a dead path, link, heading or command, so Repowise's basic check 
    blocked. It needs no `init`, so it adds no hooks and edits no files.
 4. **It passes** if it finds at least 8 of the 10, and no more than one in five of its warnings is wrong.
 5. Look at the real mistakes it finds. If there are none, lean towards not adding it, even if it passes.
+
+### The result
+
+Run on 2026-12-24 with version 0.65.0. **It failed on both counts.**
+
+| | Needed | Got |
+| --- | --- | --- |
+| Planted mistakes found | 8 of 10 | 7 of 10 |
+| Warnings that were wrong | 1 in 5 at most | 25 of 32 |
+
+- **Found:** every dead link, every renamed heading, and dead paths to files.
+- **Missed:** a dead path to a folder, and both dead commands. That repo has no `Makefile` or `package.json`, which may be
+  why it said nothing about commands.
+- **Wrong:** all 25 were in installed skills, which describe files a project might have. In the repo's own notes, no
+  warning was wrong.
+- **Real mistakes found: none.** A separate check of the links and paths in the repo's own notes found none either. The 12
+  known mistakes were all in what the sentences said.
