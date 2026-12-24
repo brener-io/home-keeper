@@ -55,6 +55,17 @@ To do:
 - [ ] `home-repair` on one real repo, and what it got wrong is fixed
 - [ ] `home-architecture` on one real system, and what it got wrong is fixed
 
+## Step 3: a regular check for notes that are no longer true
+
+The owner asked for this on 2026-12-24, and thought monthly might be too rare. It waits until `home-repair` has worked on
+one real repo. The checks on save and commit can't see a note going out of date when only the code changes.
+
+- [ ] Try it on one repo: weekly, one job for the repo and not one for each session. It stops at once if nothing has changed
+      since the last run. Otherwise it reads only the notes about code that changed, reports, and changes nothing.
+- [ ] Use scheduling that already exists, and settle where it runs: a cloud job would send a private repo's code off this
+      machine, which needs its own yes
+- [ ] After a month, ask the owner whether weekly is right
+
 ## Needs the owner's yes before any work
 
 - A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
