@@ -87,8 +87,7 @@ How the system is built: [the architecture map](docs/architecture/README.md).
 ## 5. Write the area pages, one at a time
 
 If the map has room for everything the area pages would say, stop at the map. Otherwise take the busiest area first.
-Read its code, show the draft,
-save it after a yes, and ask whether to go on to the next. Aim for at most 800 words:
+Read its code, show the draft, save it after a yes, and ask whether to go on to the next. Aim for at most 800 words:
 
 1. **Covers:** the paths it describes, such as `Covers: src/billing/`, as the first line under the title.
 2. **What it does**, and what it leaves to other areas.
