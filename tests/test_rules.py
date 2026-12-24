@@ -107,6 +107,22 @@ def test_ways_to_link_a_note(repo: Repo, text: str) -> None:
     assert_passes(repo.check_staged())
 
 
+@pytest.mark.parametrize("name", ["Q&A.md", "c++.md", "it's.md", "p,q.md", "my note.md"])
+@pytest.mark.parametrize("link", ["[x](<docs/{}>)", "`docs/{}`"])
+def test_a_name_with_unusual_letters_can_be_linked(repo: Repo, name: str, link: str) -> None:
+    repo.write(f"docs/{name}", "x")
+    repo.write("README.md", link.format(name))
+    assert_passes(repo.check_staged())
+
+
+@pytest.mark.parametrize("text", ["yes / no", "./", "a // b"])
+def test_a_stray_slash_is_not_a_link_to_the_folder(repo: Repo, text: str) -> None:
+    repo.write("README.md", "docs/index.md")
+    repo.write("docs/index.md", text)
+    repo.write("docs/plan.md", "x")
+    assert_refused(repo.check_staged(), "docs/plan.md")
+
+
 def test_a_link_is_read_from_the_folder_of_the_file_that_holds_it(repo: Repo) -> None:
     repo.write("README.md", "docs/index.md")
     repo.write("docs/index.md", "[plan](plan.md) [up](../notes/up.md)")

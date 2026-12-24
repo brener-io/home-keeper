@@ -79,7 +79,8 @@ check with it, and offers to set it up at the end.
 | **Every other note is linked from another note.** | A note nobody links is a note nobody reads. | Link it from where a reader would look, or delete it. |
 
 **An old problem is never refused.** Every rule compares with the last commit, so you can add home-keeper to a messy repo
-today. It only stops things getting worse: a file over its limit may shrink or stay the same size, but not grow.
+today. It only stops things getting worse: a file over its limit may shrink or stay the same size, but not grow. A renamed note
+counts as a new one.
 
 ### What counts as a link
 
@@ -119,8 +120,12 @@ your-repo/
 ├── .home-keeper/
 │   ├── home_keeper.py     # a copy of the script
 │   └── config.json        # your settings
+├── AGENTS.md              # one line added: leave out personal details and other projects
 └── .git/hooks/pre-commit  # runs the check on each commit
 ```
+
+The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
+gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `install` once on their own machine. If the
 repo already has a `pre-commit` hook, home-keeper leaves it alone and prints the line to add.
@@ -175,17 +180,22 @@ The check stops things getting worse. [`/home-repair`](skills/home-repair/SKILL.
 ```mermaid
 flowchart TD
     list["List every note:<br/>size, last change, links, rules broken"] --> read["Read each one and<br/>check it against the code"]
-    read --> plan["Show one numbered plan"]
+    read --> plan["Show what looks private,<br/>and one numbered plan"]
     plan --> yes{"You choose<br/>which numbers"}
     yes -- "none" --> stop["Nothing changes"]
     yes -- "all, or some" --> branch["Do those on a branch:<br/>move, fix, merge, cut, delete"]
     branch --> links["Fix every mention<br/>of the old names"]
-    links --> pr["You read it and merge"]
+    links --> second["A fresh agent looks<br/>for lost facts"]
+    second --> pr["You read it and merge"]
 ```
 
 Every note gets one verdict: keep, fix, move, merge, cut, turn into an issue, or delete. The plan puts whatever loses text
 first, and lists each fact that would go. Afterwards it checks that every other fact reached its new home. Decision
 records are never reworded, and a note git can't bring back is never deleted.
+
+It also asks about anything that doesn't look like it belongs: personal details, other projects, passwords, private
+conversation. You say whether each one stays, moves or goes. It is a judgement, so it can miss some. Taking text out of a
+note doesn't take it out of git history.
 
 ## Write the architecture down
 
@@ -251,7 +261,7 @@ stops the check with a message.
 - **Skip it once:** `git commit --no-verify`.
 - **Pause it:** set `mode` to `off`.
 - **Remove it:** delete `.home-keeper/`, the `.git/hooks/pre-commit` file if its second line says `# home-keeper`, and
-  the block in `.claude/settings.json`.
+  the block in `.claude/settings.json`. Take the added line out of `AGENTS.md` if you don't want it.
 
 ## What it can't do
 
@@ -259,6 +269,8 @@ The check has no AI in it, so:
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
 - It doesn't tidy the mess you already have. It lists it, and [`home-repair`](#repair-a-messy-repo) tidies it.
+- It can't tell that a note holds something private. The line in `AGENTS.md` asks agents not to write it down, and nothing
+  enforces that.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
 ## Working on it

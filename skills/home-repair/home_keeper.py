@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import posixpath
 import re
 import shutil
@@ -41,6 +42,9 @@ PRE_COMMIT = f"""#!/bin/sh
 [ -f {HOME}/home_keeper.py ] || exit 0
 exec python3 {HOME}/home_keeper.py check --staged
 """
+# For a hook somebody else wrote. A branch without home-keeper can still commit.
+ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1"
+KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
 Notes = dict[str, str]  # path -> text
 Problems = dict[tuple[str, str], tuple[int, str]]  # (rule, path) -> (size, message)
@@ -147,11 +151,16 @@ def notes_staged(root: Path) -> Notes:
 
 def notes_on_disk(root: Path) -> Notes:
     listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    return {
-        name: (root / name).read_text(encoding="utf-8", errors="replace")
-        for name in set(note_names(listed))
-        if (root / name).is_file()
-    }
+    return {name: read_as_git_does(root / name) for name in set(note_names(listed)) if (root / name).is_file()}
+
+
+def read_as_git_does(path: Path) -> str:
+    """
+    For a symbolic link, git holds only the name of the file it points to.
+    """
+    if path.is_symlink():
+        return os.readlink(path)
+    return path.read_text(encoding="utf-8", errors="replace")
 
 
 def last_changes(root: Path) -> dict[str, str]:
@@ -176,6 +185,10 @@ def last_changes(root: Path) -> dict[str, str]:
 
 # The three rules
 
+# A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one.
+MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
+PLAIN_PATH = re.compile(r"[\w./%-]+")
+
 
 def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
     return {
@@ -185,16 +198,22 @@ def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
     }
 
 
+def find_paths(text: str) -> set[str]:
+    """
+    Every note or folder the text names.
+    """
+    marked = {name.split("#")[0] for groups in MARKED_PATH.findall(text) for name in groups}
+    paths = {unquote(found.rstrip(".")) for found in marked.union(PLAIN_PATH.findall(text))}
+    return {path for path in paths if is_note(path) or (path.endswith("/") and path.strip("./"))}
+
+
 def find_links(notes: Notes) -> dict[str, set[str]]:
     """
     Map every note or folder that is mentioned to the notes that mention it.
     """
     links: dict[str, set[str]] = {}
     for source, text in notes.items():
-        for found in re.findall(r"[\w./%-]+", text):
-            word = unquote(found.rstrip("."))
-            if not (is_note(word) or word.endswith("/")):
-                continue
+        for word in find_paths(text):
             for base in (posixpath.dirname(source), ""):
                 target = posixpath.normpath(posixpath.join(base, word.lstrip("/")))
                 links.setdefault(target, set()).add(source)
@@ -313,20 +332,51 @@ def hook() -> int:
     return 0
 
 
+def ask_agents_to_keep_private_things_out(root: Path) -> None:
+    rules = next((root / name for name in LOADED_WITHOUT_A_LINK if (root / name).is_file()), root / "AGENTS.md")
+    if add_keep_out(rules, root):
+        print(f"Added a line to {rules}, asking agents to leave out private details. Read it before you commit.")
+    else:
+        print(f"I didn't change {rules.name}. Make sure it has this line:")
+        print(f"  {KEEP_OUT}")
+
+
+def add_keep_out(rules: Path, root: Path) -> bool:
+    """
+    Add the line, unless it is there already, it doesn't fit the limit or the file isn't this repo's to change.
+    """
+    if not rules.is_file() or root.resolve() not in rules.resolve().parents:
+        return False
+    text = rules.read_text(encoding="utf-8", errors="replace")
+    if KEEP_OUT in text or len(f"{text} {KEEP_OUT}".split()) > DEFAULTS["limits"][rules.name]:
+        return False
+    try:
+        with rules.open("a", encoding="utf-8") as file:
+            file.write(f"\n{KEEP_OUT}\n" if text.endswith("\n") else f"\n\n{KEEP_OUT}\n")
+    except OSError:
+        return False
+    return True
+
+
 def install(folder: str) -> int:
     root = find_root(folder)
     copy = root / HOME / "home_keeper.py"
     copy.parent.mkdir(exist_ok=True)
     if Path(__file__).resolve() != copy.resolve():
         shutil.copyfile(__file__, copy)
+    print(f"Copied into {copy.parent}. Settings: {root / CONFIG}")
     if not (root / CONFIG).exists():
         (root / CONFIG).write_text(json.dumps(DEFAULTS, indent=2) + "\n", encoding="utf-8")
-    print(f"Copied into {copy.parent}. Settings: {root / CONFIG}")
+        ask_agents_to_keep_private_things_out(root)
 
     commit_hook = root / git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().rstrip("\n")
-    if commit_hook.exists() and "# home-keeper" not in commit_hook.read_text(errors="replace"):
-        print(f"This repo already has a pre-commit hook, so I left it alone. Add this line to {commit_hook}:")
-        print(f"  python3 {HOME}/home_keeper.py check --staged || exit 1")
+    hook_now = commit_hook.read_text(errors="replace") if commit_hook.exists() else ""
+    if "home_keeper.py check --staged" in hook_now:
+        print(f"The commit check is already in {commit_hook}")
+    elif hook_now:
+        print("This repo already has a pre-commit hook, so I left it alone.")
+        print(f"Add this line near the top of {commit_hook}, above any line that starts with exec:")
+        print(f"  {ADD_TO_HOOK}")
     else:
         commit_hook.parent.mkdir(parents=True, exist_ok=True)
         commit_hook.write_text(PRE_COMMIT)

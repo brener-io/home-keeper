@@ -169,3 +169,103 @@ def test_install_leaves_someone_elses_commit_hook_alone(bare_repo: Repo) -> None
     done = bare_repo.keeper("install", ".")
     assert (bare_repo.path / ".git/hooks/pre-commit").read_text() == "#!/bin/sh\necho mine\n"
     assert "already has a pre-commit hook" in done.stdout
+
+
+def test_install_asks_agents_to_keep_private_things_out(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n\n- Be kind.")  # no newline at the end
+    bare_repo.write("CLAUDE.md", "@AGENTS.md\n")
+    bare_repo.keeper("install", ".")
+    text = (bare_repo.path / "AGENTS.md").read_text()
+    assert text.startswith("# Rules\n\n- Be kind.\n\n")
+    assert "Leave out personal details and other projects" in text
+    assert (bare_repo.path / "CLAUDE.md").read_text() == "@AGENTS.md\n"
+
+
+def test_a_repo_with_only_claude_md_gets_the_line_there(bare_repo: Repo) -> None:
+    bare_repo.write("CLAUDE.md", "# Rules\n")
+    done = bare_repo.keeper("install", ".")
+    text = (bare_repo.path / "CLAUDE.md").read_text()
+    assert text.startswith("# Rules\n\nOnly write down")  # one blank line between, not two
+    assert not (bare_repo.path / "AGENTS.md").exists()
+    assert "CLAUDE.md" in done.stdout
+
+
+def test_a_repo_with_no_agent_file_is_told_the_line_to_add(bare_repo: Repo) -> None:
+    done = bare_repo.keeper("install", ".")
+    assert "Leave out personal details" in done.stdout
+    assert not (bare_repo.path / "AGENTS.md").exists()
+
+
+def test_installing_again_does_not_bring_back_a_line_you_removed(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    bare_repo.keeper("install", ".")
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    bare_repo.keeper("install", ".")
+    assert (bare_repo.path / "AGENTS.md").read_text() == "# Rules\n"
+
+
+def test_updating_keeps_a_commit_hook_you_added_the_check_to(bare_repo: Repo) -> None:
+    mine = "#!/bin/sh\n# home-keeper\npython3 .home-keeper/home_keeper.py check --staged || exit 1\nnpm test\n"
+    bare_repo.write(".git/hooks/pre-commit", mine)
+    bare_repo.keeper("install", ".")
+    assert (bare_repo.path / ".git/hooks/pre-commit").read_text() == mine
+
+
+def test_the_line_for_your_own_hook_lets_a_branch_without_home_keeper_commit(bare_repo: Repo) -> None:
+    bare_repo.write(".git/hooks/pre-commit", "#!/bin/sh\n")
+    done = bare_repo.keeper("install", ".")
+    line = next(line for line in done.stdout.splitlines() if "check --staged" in line)
+    bare_repo.git("clean", "-fdq")
+    assert bare_repo.run("sh", "-c", line).returncode == 0
+
+
+def test_the_line_for_your_own_hook_stops_a_bad_commit(bare_repo: Repo) -> None:
+    bare_repo.write(".git/hooks/pre-commit", "#!/bin/sh\n")
+    done = bare_repo.keeper("install", ".")
+    line = next(line for line in done.stdout.splitlines() if "check --staged" in line)
+    bare_repo.configure()
+    bare_repo.write("STATUS.md", TOO_LONG)
+    bare_repo.git("add", "-A")
+    assert bare_repo.run("sh", "-c", line).returncode == 1
+
+
+def test_install_never_pushes_agents_md_over_its_limit(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "word " * 795)
+    done = bare_repo.keeper("install", ".")
+    assert (bare_repo.path / "AGENTS.md").read_text() == "word " * 795
+    assert "Leave out personal details" in done.stdout
+
+
+def test_setting_up_from_scratch_again_does_not_repeat_the_line(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    bare_repo.keeper("install", ".")
+    (bare_repo.path / ".home-keeper/config.json").unlink()
+    bare_repo.keeper("install", ".")
+    assert (bare_repo.path / "AGENTS.md").read_text().count("Leave out personal details") == 1
+
+
+def test_an_agents_md_kept_outside_the_repo_is_not_edited(bare_repo: Repo) -> None:
+    bare_repo.write("../shared.md", "# Shared\n")
+    (bare_repo.path / "AGENTS.md").symlink_to("../shared.md")
+    done = bare_repo.keeper("install", ".")
+    assert (bare_repo.path / "../shared.md").read_text() == "# Shared\n"
+    assert "Leave out personal details" in done.stdout
+
+
+def test_a_read_only_agents_md_does_not_stop_the_install(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    (bare_repo.path / "AGENTS.md").chmod(0o444)
+    done = bare_repo.keeper("install", ".")
+    assert done.returncode == 0
+    assert "Leave out personal details" in done.stdout
+    assert (bare_repo.path / ".git/hooks/pre-commit").exists()
+
+
+def test_a_file_that_is_only_a_link_is_judged_once(repo: Repo) -> None:
+    repo.write("AGENTS.md", TOO_LONG)
+    (repo.path / "CLAUDE.md").symlink_to("AGENTS.md")
+    repo.configure(limits={"AGENTS.md": 10, "CLAUDE.md": 10}, root_allow=["AGENTS.md", "CLAUDE.md"])
+    repo.commit()
+    done = repo.keeper("check")
+    assert done.returncode == 0
+    assert "CLAUDE.md is" not in done.stdout

@@ -14,6 +14,7 @@ One script, `home_keeper.py`, that other repos copy in, and two skills in `skill
 - **It runs on itself.** The script is in `skills/home-repair/`. The ones in the root and in `.home-keeper/` are links to
   it. Keep them links, so there is one copy.
 - No AI attribution in commits, PRs or docs.
+- Only write down what this project needs. Leave out personal details and other projects, and ask if unsure.
 
 ## Python
 

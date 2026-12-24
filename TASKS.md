@@ -54,7 +54,16 @@ docs/adr/              why things were chosen
 - [x] `home-repair` on one real repo, as far as the plan. What was unclear is fixed, and that wording hasn't been run.
 - [ ] The owner picks the numbers, and `home-repair` carries out that plan. Picked on 2026-12-24, and the first pull request
       is open. Tick this when it is merged and nothing turned out to be missing.
-- [ ] `home-repair` on a second real repo, as far as the plan
+- [x] `home-repair` on a second real repo, as far as the plan. The owner ran it on 2026-12-24.
+- [x] What that run showed was missing, agreed on 2026-12-24: ask about private or out-of-place text, offer batches, look
+      for links from neighbouring repos, a fresh agent looks for lost facts, the lost facts go in the pull request, and
+      `install` adds a line to `AGENTS.md`. Tried on a made-up repo: it found all 4 private things planted there, repeated
+      none of them, and lost none of the planted warnings, reasons or open problems.
+- [x] A fresh agent reviewed the script. It found 7 problems: 6 are fixed, with tests, and the last, that a renamed
+      note counts as new, is written in the README.
+- [ ] That plan is carried out on the second repo with the new version
+- [ ] One folder at a time, for a repo with hundreds of notes. Not designed: facts and links cross folders. Start with
+      `/grill-with-docs`, after the second repo's first pull request is merged.
 - [ ] `home-architecture` on one real system, and what it got wrong is fixed
 
 ## Step 3: a regular check for notes that are no longer true
@@ -64,6 +73,7 @@ one real repo. The checks on save and commit can't see a note going out of date 
 
 - [ ] Try it on one repo: weekly, one job for the repo and not one for each session. It stops at once if nothing has changed
       since the last run. Otherwise it reads only the notes about code that changed, reports, and changes nothing.
+- [ ] It also looks for private or out-of-place text in notes added since the last run, and asks
 - [ ] Use scheduling that already exists, and settle where it runs: a cloud job would send a private repo's code off this
       machine, which needs its own yes
 - [ ] After a month, ask the owner whether weekly is right

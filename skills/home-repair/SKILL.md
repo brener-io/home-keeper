@@ -31,9 +31,30 @@ It prints every note with its size, last change, how many notes link to it and w
 
 Give **Keep** to anything a tool writes or reads by name: changelogs, licences, generated docs, issue templates, test data,
 and skills. That holds even where `list` says it breaks a rule. Architecture decision records (ADRs) are history:
-move them if needed, never reword or merge them. If nothing links to one, the row to fix is the note that should.
+move them if needed, never reword or merge them, except to take out private text the person agreed should go. If nothing links to one, the row to fix is the note that should.
 
-## 2. Read and decide
+Find what links here from outside. Search the repos in the folder next to this one, and your own memory folder for this
+project, for this repo's name and its notes' names. Those links go in the plan, for the person to fix in their own place.
+
+## 2. Look for what doesn't belong
+
+While you read for step 3, look in every note, the ones you will keep included, for things that have no business in this
+repo. They usually got in because somebody mentioned them while talking to an agent:
+
+- **Personal:** an address, a phone number, health, money, family, or a remark about somebody, the owner included
+- **Somebody else's:** another project, client or company, beyond what this project needs to say about it
+- **Secret:** a password, key or token
+- **Off the subject:** private conversation that has nothing to do with the project
+
+A name on a licence or a contact address in a README is there on purpose. When you can't tell, ask.
+
+These become the **private list**. Give the file and line, the kind of thing it is, and why it looks out of place. Group the
+ones that are alike. **Describe it, never repeat it**, here and everywhere else you write: the plan, the fact list, commits,
+issues and pull requests. "A home address, line 12" is enough.
+
+**Done when** every note has been read for this, and the list says so even if it is empty.
+
+## 3. Read and decide
 
 Read every other note in full, and check what it claims against the code. With more than about 40 notes, share the
 reading out by folder.
@@ -44,9 +65,9 @@ reason what happens to the rest. A note that needs moving and fixing is a **Move
 | Verdict | When |
 | --- | --- |
 | **Keep** | Short, true, in the right place, linked |
-| **Fix** | Worth keeping where it is, but a fact is wrong or nothing links to it |
+| **Fix** | Worth keeping where it is, but a fact is wrong, nothing links to it, or a note it links to is moving |
 | **Move** | True, but in the wrong place |
-| **Merge** | Says what another note says, or a part of it. Name the note it goes into. |
+| **Merge** | Says what another note says, or a part of it. Name the note it goes into, or each one if it is split. |
 | **Cut** | Worth keeping, with parts that are finished, repeated or no longer true |
 | **Issue** | Work still to do. It belongs in the issue tracker. With no tracker, move it to one short list, `docs/ideas.md`. |
 | **Delete** | Finished, untrue, or a copy of what the code or git already shows |
@@ -69,32 +90,50 @@ that share a home can share a line. These go missing most easily when text gets 
 - what happens if you don't
 - which symptom means which cause
 - the order of steps
+- why something was turned down, or somebody will suggest it again
 - "only applies to X"
 - limits and exceptions
 
 **Done when** every row of the list has a verdict and a reason you could defend by pointing at a file, and every fact in
 those notes is on the fact list with a home or a reason.
 
-## 3. Show the plan and wait
+## 4. Show the plan and wait
 
-Show one numbered table with every note in it: note, words, verdict, where it goes, and why in a few words. Put every
+Start with the private list, lettered A, B, C. Say whether the repo is public, and ask for each letter: is it fine here,
+should it move to where it belongs, or should it go? Say these two things with it:
+
+- Taking text out of a note leaves it in git history, and in every copy already made. Cleaning the history is a separate
+  job, with its own yes.
+- A secret has to be replaced where it was issued, whatever happens to the note. The new one belongs in a password manager.
+
+Then show one numbered table with every note in it: note, words, verdict, where it goes, and why in a few words. Put every
 row that loses text first, whatever its verdict. Under it, show:
 
+- each new note, and what goes in it
 - the notes and words before, and what they would be after
 - each fact marked `lost`, and why it is safe to lose
 - each question only the person can answer, with your pick
-- anything broken outside the notes, which you report and leave alone
-- whether to set up home-keeper at the end, so it stays tidy
+- anything broken outside the notes, and links from outside the repo that will break. Report these and leave them alone.
+- whether to set up home-keeper at the end, so it stays tidy. It adds one line to `AGENTS.md`, asking agents to keep
+  personal details and other projects out.
 
-Then ask which numbers to do: all, all except some, or only some. **Nothing changes before that answer**, and a number
-that wasn't agreed stays as it is. Creating issues needs its own yes, because other people see them.
+With more than about 10 rows that change something, offer them in batches, each a pull request of its own:
 
-## 4. Do it
+1. moves and small fixes
+2. deletes, merges and light cuts
+3. each heavy cut by itself
 
-On a new branch, with one commit for each kind of change, in this order: move, fix, issue, merge, cut, delete.
+Then ask which numbers to do: all, all except some, one batch, or only some. **Nothing changes before that answer**. A
+number that wasn't agreed stays as it is, and so does a letter that wasn't answered. If a note is to go but a letter in it
+has no answer, the note stays with only those lines in it. Creating issues needs its own yes, because other people see them.
+
+## 5. Do it
+
+On a new branch for each batch, with one commit for each kind of change, in this order: move, fix, issue, merge, cut, delete.
 Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove the text it
 came from. A merged note goes in the same commit that merges it. If a fact's new home can't be edited yet, leave the fact
-where it is and tell the person it is waiting.
+where it is and tell the person it is waiting. The same goes for private text that is moving to another project: it leaves
+this repo once the person says it has arrived.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:
@@ -103,24 +142,32 @@ point it at the new place in that same commit:
 git grep -nF 'old-name.md'
 ```
 
-If home-keeper was agreed, install it last, in warn mode:
+If home-keeper was agreed, install it last, after the final batch, in warn mode:
 
 ```sh
 python3 <this skill's folder>/home_keeper.py install .
 ```
 
-Add any extra root files the person chose to keep to `root_allow` in `.home-keeper/config.json`, and commit that folder.
+Add any extra root files the person chose to keep to `root_allow` in `.home-keeper/config.json`, and commit that folder with the line it added to `AGENTS.md`.
 Tell the person that git hooks aren't part of a clone, so each person runs `install` once on their own machine.
 
-## 5. Prove it
+## 6. Prove it
+
+Have a fresh agent look for lost facts, once for each batch. Give it the old notes, from the commit before you started, and
+the new ones. Leave out the plan and the fact list, so it judges for itself. Ask for every fact, limit, reason and open
+problem that is in the old notes and not in the new ones, and to describe private text without repeating it. Put back what it
+finds in one more commit, unless the plan the person agreed says it is lost.
 
 Run `list` again and compare it with the plan. **Done when:**
 
 - every agreed number is done, and nothing else changed
 - you have gone down the fact list and found each fact in its new home, with its conditions and limits still there
+- the fresh agent has reported, and each thing it found is back or was agreed as lost
+- nothing on the private list is repeated in a commit, an issue or the pull request
 - no old name is left anywhere, except where history mentions it on purpose
 - the repo's own checks give the same result as before you started
-- the changes are on a branch or pull request for the person to read, not merged
+- the changes are on a branch or pull request for the person to read, not merged. Its description holds every `lost` line
+  of the fact list with the reason, because the temporary file won't last.
 
 Report the notes and words before and after, and how to get a deleted note back:
 `git checkout <the commit that removed it>^ -- <path>`.
