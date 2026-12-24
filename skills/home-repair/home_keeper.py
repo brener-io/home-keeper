@@ -31,7 +31,7 @@ CONFIG = f"{HOME}/config.json"
 DEFAULTS: dict[str, Any] = {
     "mode": "warn",
     "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
-    "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md"],
+    "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
 }
 MODES = ("off", "warn", "block")

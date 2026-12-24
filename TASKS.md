@@ -9,7 +9,7 @@ than write one. [`docs/tools-checked.md`](docs/tools-checked.md) has what was fo
 
 - [x] Look for anything better known that stops new notes piling up when an agent saves or commits: nothing found
 - [x] `/grill-with-docs` with the owner: every tool decision agreed on 2026-12-24
-- [ ] Allow `GLOSSARY.md` in the root by default: the script, its tests and the README. Agreed 2026-12-24.
+- [x] Allow `GLOSSARY.md` in the root by default
 - [ ] Test Repowise on a throwaway copy, as `docs/tools-checked.md` describes
 - [ ] Add the two `docs-cleaner` ideas to `home-repair`, then compare the two on the same throwaway repo
 

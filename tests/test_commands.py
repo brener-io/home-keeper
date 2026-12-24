@@ -78,6 +78,16 @@ def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, bad: str)
     assert "Traceback" not in done.stderr
 
 
+def test_a_glossary_may_sit_in_the_root_unless_the_settings_say_otherwise(bare_repo: Repo) -> None:
+    bare_repo.write(".home-keeper/config.json", json.dumps({"mode": "block"}))
+    bare_repo.write("GLOSSARY.md", "x")
+    bare_repo.write("IDEAS.md", "x")
+    done = bare_repo.check_staged()
+    assert done.returncode == 1
+    assert "IDEAS.md" in done.stdout
+    assert "GLOSSARY.md" not in done.stdout
+
+
 def test_a_repo_without_settings_says_how_to_add_them(bare_repo: Repo) -> None:
     done = bare_repo.keeper("check")
     assert done.returncode == 2

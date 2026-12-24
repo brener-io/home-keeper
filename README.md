@@ -228,7 +228,7 @@ Old notes are only clues. Anything it couldn't see is listed on the page as not 
 | --- | --- | --- |
 | `mode` | `off`, `warn` or `block` | `warn` |
 | `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
-| `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md` |
+| `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
 | `ignore` | Paths that no rule looks at | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
