@@ -430,8 +430,8 @@ themselves are in `.agents/skills/`:
 
 | Skills | From | For |
 | --- | --- | --- |
-| `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | From an idea to a finished ticket |
-| `tdd`, `code-review`, `writing-for-agents`, `retro` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | Tests first, reviews, clear skills, lessons learned |
+| `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement`, `prototype`, `handoff` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | From an idea to a finished ticket |
+| `tdd`, `codebase-design`, `code-review`, `writing-for-agents`, `retro` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | Tests first, reviews, clear skills, lessons learned |
 | `py-setup`, `py-style`, `py-cli`, `py-test` | [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite) | How the Python is written and tested |
 
 [`docs/tools-checked.md`](docs/tools-checked.md) lists the other tools that were looked at, and why each was used or not.

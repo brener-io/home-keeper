@@ -137,8 +137,8 @@ Agreed on 2026-12-25.
   - Agreed: each thing that runs by itself has its own true or false in the settings file, home-sweep after a reply and at
     a commit included. Anything on a timer, if ever added, starts off.
   - Agreed: it lists missing skills that the installed ones depend on, and installs one only after a yes.
-  - It should also say when an installed skill needs one that is missing. True here that day: `tdd` points to
-    `codebase-design`, which isn't in this repo.
+  - It should also say when an installed skill needs one that is missing. It was true here: `tdd` points to
+    `codebase-design`, added on 2026-12-25.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
