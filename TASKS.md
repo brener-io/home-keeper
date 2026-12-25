@@ -103,6 +103,12 @@ design lives there, not here.
 
 ## Needs the owner's yes before any work
 
+- **From the retro of 2026-12-25**, best done before the first ticket:
+  - One script in the repo that runs every check, about 12 seconds, and a git hook that runs it before a push when code
+    changed. Today only the notes are checked automatically. The rest depends on the agent remembering.
+  - In the same hook, a search for private names, with the list kept outside the repo. The agent did that search by hand
+    14 times. It finds names only. Text that describes a project without naming it is for the sweep.
+  - In `AGENTS.md`, drop the line that says setup comes first, because it is done.
 - A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
