@@ -97,6 +97,7 @@ design lives there, not here.
 
 - [x] The spec is published
 - [x] The tickets are published under it, 14 to 29. Each says what it waits for. 14, 15 and 16 can start now.
+- [ ] `/to-tickets` for the private names part, added to issue 13 on 2026-12-25
 - [ ] `/implement` for each ticket, in a fresh session
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one
@@ -106,10 +107,8 @@ design lives there, not here.
 - **From the retro of 2026-12-25**, best done before the first ticket:
   - One script in the repo that runs every check, about 12 seconds, and a git hook that runs it before a push when code
     changed. Today only the notes are checked automatically. The rest depends on the agent remembering.
-  - In the same hook, a search for private names, with the list kept outside the repo. The agent did that search by hand
-    14 times. It finds names only. Text that describes a project without naming it is for the sweep.
   - In `AGENTS.md`, drop the line that says setup comes first, because it is done.
-- A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
+- A fifth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
