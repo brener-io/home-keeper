@@ -217,12 +217,12 @@ MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
 PLAIN_PATH = re.compile(r"[\w./%-]+")
 
 
+def is_ignored(path: str, config: dict[str, Any]) -> bool:
+    return any(fnmatchcase(path, pattern) for pattern in config["ignore"])
+
+
 def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
-    return {
-        path: text
-        for path, text in notes.items()
-        if not any(fnmatchcase(path, pattern) for pattern in config["ignore"])
-    }
+    return {path: text for path, text in notes.items() if not is_ignored(path, config)}
 
 
 def find_paths(text: str) -> set[str]:
@@ -295,21 +295,11 @@ def split_new_from_old(now: Problems, before: Problems) -> tuple[list[str], list
     return new, old
 
 
-def checks_commits(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["rules"]["on_commit"]
+def is_on(config: dict[str, Any], moment: str) -> bool:
+    return config["mode"] != "off" and config["rules"][moment]
 
 
 # Exceptions
-
-
-def config_in_git(root: Path, prefix: str) -> dict[str, Any] | None:
-    text = read_blobs(root, [CONFIG], prefix).get(CONFIG)
-    if text is None:
-        return None
-    try:
-        return parse_config(text, root / CONFIG)
-    except SetupError:
-        return None  # nothing to compare with
 
 
 def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
@@ -317,12 +307,14 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     What the settings let through now that they did not before.
     """
     found = [f"{name} may sit in the root folder" for name in now["root_allow"] if name not in before["root_allow"]]
-    found += [f"{pattern} is ignored" for pattern in now["ignore"] if pattern not in before["ignore"]]
-    for path in before["limits"]:
+    found += [f"{pattern} is ignored" for pattern in now["ignore"] if not is_ignored(pattern, before)]
+    for path in {**before["limits"], **now["limits"]}:
         was, limit = find_limit(path, before), find_limit(path, now)
+        if was is None:
+            continue
         if limit is None:
             found.append(f"{path} has no limit, was {was}")
-        elif was is not None and limit > was:
+        elif limit > was:
             found.append(f"{path} may have {limit} words, was {was}")
     if MODES.index(now["mode"]) < MODES.index(before["mode"]):
         found.append(f"mode is {now['mode']}, was {before['mode']}")
@@ -334,10 +326,24 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any]) -> None:
     """
     Name them, so that an agent can't quietly excuse itself. The rules use the settings on disk, so both count.
     """
-    before = config_in_git(root, "HEAD:")
-    if before is None or not (checks_commits(before) or checks_commits(on_disk)):
+    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
+    if committed is None:
         return
-    found = find_exceptions(before, config_in_git(root, ":") or before) + find_exceptions(before, on_disk)
+    try:
+        before = parse_config(committed, root / CONFIG)
+    except SetupError:
+        return  # nothing to compare with
+    if not any(is_on(config, moment) for config in (before, on_disk) for moment in config["rules"]):
+        return
+    found = find_exceptions(before, on_disk)
+    staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
+    if staged is None:
+        found.append(f"{CONFIG} is no longer in git")
+    else:
+        try:
+            found += find_exceptions(before, parse_config(staged, root / CONFIG))
+        except SetupError:
+            found.append(f"{CONFIG} can't be read as it is staged")
     if found:
         print(f"home-keeper: new exceptions in the settings, tell the person: {', '.join(dict.fromkeys(found))}")
 
@@ -356,7 +362,7 @@ def check(root: Path, staged: bool) -> int:
     config = load_config(root)
     if staged:
         show_new_exceptions(root, config)
-    if config["mode"] == "off" or (staged and not checks_commits(config)):
+    if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = find_problems(notes, config)
@@ -398,7 +404,7 @@ def hook() -> int:
     if not (root / CONFIG).is_file():
         return 0
     config = load_config(root)
-    if config["mode"] == "off" or not config["rules"]["on_save"]:
+    if not is_on(config, "on_save"):
         return 0
     path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
     now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}

@@ -347,6 +347,7 @@ def test_loosening_a_rule_is_an_exception_too(repo: Repo, change: dict[str, obje
     [
         {"limits": {"AGENTS.md": 5, "STATUS.md": 10, "docs/*.md": 50}},
         {"root_allow": ["README.md"], "ignore": []},
+        {"ignore": ["vendor/old/*"]},
         {"rules": {"on_save": True, "on_commit": True}, "setup": {"done": True, "skill_sets": ["spec-kit"]}},
     ],
 )
@@ -389,9 +390,44 @@ def test_broken_settings_in_the_last_commit_can_be_put_right(repo: Repo) -> None
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
-@pytest.mark.parametrize("off", [{"mode": "off"}, {"rules": {"on_commit": False}}])
-def test_a_commit_check_that_was_already_off_stays_silent(repo: Repo, off: dict[str, object]) -> None:
+@pytest.mark.parametrize("off", [{"mode": "off"}, {"rules": {"on_save": False, "on_commit": False}}])
+def test_exceptions_are_not_named_while_everything_stays_off(repo: Repo, off: dict[str, object]) -> None:
     repo.configure(**off)
     repo.commit()
     repo.configure(**off, ignore=["vendor/*", "drafts/*"])
     assert repo.check_staged().stdout == ""
+
+
+def test_exceptions_are_named_while_only_the_commit_check_is_off(repo: Repo) -> None:
+    repo.configure(rules={"on_commit": False})
+    repo.commit()
+    repo.configure(rules={"on_commit": False}, ignore=["vendor/*", "drafts/*"])
+    assert "drafts/* is ignored" in repo.check_staged().stdout
+
+
+def test_a_higher_limit_for_one_file_in_a_limited_folder_is_an_exception(repo: Repo) -> None:
+    repo.configure(limits={"docs/*.md": 5})
+    repo.commit()
+    repo.configure(limits={"docs/big.md": 99, "docs/*.md": 5})
+    assert "docs/big.md may have 99 words, was 5" in repo.check_staged().stdout
+
+
+def test_a_limit_with_brackets_in_its_name_is_not_an_exception(repo: Repo) -> None:
+    repo.configure(limits={"app/[slug]/notes.md": 50})
+    repo.commit()
+    repo.write("code.py", "x")
+    assert repo.check_staged().stdout == ""
+
+
+def test_settings_that_become_unreadable_in_git_are_named(repo: Repo) -> None:
+    repo.commit()
+    repo.write(".home-keeper/config.json", "{")
+    repo.git("add", "-A")
+    repo.configure()
+    assert "can't be read" in repo.keeper("check", "--staged").stdout
+
+
+def test_settings_taken_out_of_git_are_named(repo: Repo) -> None:
+    repo.commit()
+    repo.git("rm", "-q", "--cached", ".home-keeper/config.json")
+    assert "no longer in git" in repo.keeper("check", "--staged").stdout

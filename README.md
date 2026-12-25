@@ -375,9 +375,9 @@ line, and names what changed:
 home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored
 ```
 
-It counts a new root file, a new ignored path, a higher or missing limit, a looser `mode` and a rule switched off. It never
-refuses the commit, because the change may be yours. It says nothing when you add home-keeper for the first time, or while
-the look at each commit stays off.
+It counts a new root file, a new ignored path, a higher or missing limit, a looser `mode` and a switch turned off. It also
+speaks up when the settings file is taken out of Git or can't be read. It never refuses the commit, because the change may be
+yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
 ## Where ideas and tasks go
 

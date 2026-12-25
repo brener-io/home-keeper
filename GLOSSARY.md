@@ -20,6 +20,10 @@ _Avoid_: the check, home-sweep
 The first step: is a note too long, in the wrong place or not linked?
 _Avoid_: lint
 
+**Exception**:
+A change to the settings that lets through what the rules would have reported before.
+_Avoid_: exemption, override
+
 **Sweep**:
 The second step: a look at what an agent just wrote, once it has finished its reply.
 _Avoid_: scan
