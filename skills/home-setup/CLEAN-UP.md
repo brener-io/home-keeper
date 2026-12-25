@@ -18,6 +18,8 @@ Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list i
 - **Uncommitted changes, or not level with the remote:** do the setup without the clean-up. Say in your message which notes
   are too big and what has to happen first, and that `home-repair` cleans them up after that.
 
+**Done when** every note over its limit has a verdict, and every fact in it is on the fact list with a home or a reason.
+
 ## What you show
 
 Put this at the end of setup's message, right before "Is this right?":

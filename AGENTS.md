@@ -10,7 +10,7 @@ One script, `home_keeper.py`, that other repos copy in, and three skills in `ski
 - **Three rules, three skills.** One more of either needs the owner's yes. Skill names start with `home-`.
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. One
   exception: a yes to `working_files` lets the agent take finished entries out of those files later, without asking
-  again, once the Git server has a copy.
+  again, once a safe copy is in Git. home-check says which copy counts.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
 - **It runs on itself.** The script is in `skills/home-repair/`. The ones in the root and in `.home-keeper/` are links to

@@ -88,7 +88,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
   table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
-  them. It asks one thing: is this right? Nothing is written or moved before your yes.
+  them. It asks one thing: is this right? Only text that looks private gets a question of its own. Nothing is written or
+  moved before your yes.
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
@@ -237,16 +238,19 @@ thing it later does to your notes without asking again.
 
 ```mermaid
 flowchart TD
-    over["The agent writes to STATUS.md<br/>and it goes over its limit"] --> copy{"Does the Git server have<br/>a copy of the entry?"}
-    copy -- "not yet" --> stay["It stays until it is pushed"]
+    over["The agent writes to STATUS.md<br/>and it goes over its limit"] --> copy{"Is the entry on the Git<br/>server's main branch?"}
+    copy -- "not yet" --> stay["It stays until it is"]
     copy -- "yes" --> done{"Finished, clear, not private,<br/>nothing in it you still need?"}
     done -- "no, or not sure" --> ask["The agent asks you"]
     done -- "yes" --> out["It comes out, and you get<br/>one line that says so"]
 ```
 
-- **Nothing is lost.** The line names the command that shows the old version.
-- **Not online?** Then a copy in Git on your computer is enough.
-- **Several conversations at once?** The agent starts from the newest version, and stops if the file changes while it works.
+- **You can get it back.** The line names the command that shows the old version. Only the main branch counts, because
+  other branches are often deleted after a merge.
+- **Not online?** Then a commit on your computer is enough.
+- **Several conversations at once?** The agent fetches the newest version first, and stops if the file changes while it
+  works.
+- **It never stops a commit,** even in block mode, because an entry may have to be committed before it can go.
 - **Never your rules.** `AGENTS.md` and `CLAUDE.md` can't be on the list.
 
 home-check decides which copy counts and tells the agent. The agent judges what is finished, so it can get one wrong.
@@ -559,8 +563,9 @@ Your settings are kept.
 The check has no AI in it, so:
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
-- It doesn't tidy anything itself. It lists the mess, and an agent tidies it: [`home-repair`](#repair-a-messy-repo) for what
-  you already have, and your own agent for [working files](#keep-working-files-short).
+- It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
+  [`home-repair`](#repair-a-messy-repo) for what you already have, and by itself for
+  [working files](#keep-working-files-short).
 - It can't tell that a note holds something private. The line in `AGENTS.md` asks agents not to write it down, and nothing
   enforces that.
 - It can be skipped on purpose, with `git commit --no-verify`.
@@ -570,7 +575,7 @@ The check has no AI in it, so:
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. |
-| `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those |
+| `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
 

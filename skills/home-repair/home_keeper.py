@@ -300,6 +300,16 @@ def split_new_from_old(now: Problems, before: Problems) -> tuple[list[str], list
     return new, old
 
 
+def find_refused(now: Problems, new: list[str], config: dict[str, Any]) -> list[str]:
+    """
+    The new problems that stop a commit. A full working file never does: making room can need a commit and a push first.
+    """
+    if config["mode"] != "block":
+        return []
+    full = [now["size", path][1] for path in config["working_files"] if ("size", path) in now]
+    return [message for message in new if message not in full]
+
+
 def is_on(config: dict[str, Any], moment: str) -> bool:
     return config["mode"] != "off" and config["rules"][moment]
 
@@ -322,43 +332,47 @@ def explain_working_files(root: Path, problems: Problems, config: dict[str, Any]
 
 def how_to_make_room(root: Path, path: str) -> str:
     online = bool(git(root, "remote"))
-    if online and has_newer_on_server(root, path):
-        return "The Git server has a newer one. Bring that in first, then make room."
-    commit = find_kept_commit(root)
-    if commit is None or path not in read_blobs(root, [path], f"{commit}:"):
-        wait = "pushed, so the Git server has a copy" if online else "committed"
-        return f"Its finished entries stay until they are {wait}. Tell the person."
-    keeper = "the Git server" if online else "Git"
+    copy = find_main_on_server(root) if online else find_commit_on_a_branch(root)
+    if copy is None or path not in read_blobs(root, [path], f"{copy}:"):
+        place = "on the main branch of the Git server" if online else "committed on a branch"
+        return f"Its finished entries stay until they are {place}. Tell the person."
+    name = shlex.quote(path)
+    newest = (
+        f" First run `git fetch {copy.split('/')[0]}`. If that fails, take nothing out."
+        f" If `git log --oneline HEAD..{copy} -- {name}` shows anything, bring that in before you go on."
+    )
     return (
         "The person agreed that you take finished entries out of it to make room."
-        f" Take out only what `git show {shlex.quote(f'{commit}:{path}')}` holds too, because {keeper} keeps that copy."
+        f" Run these commands in {root}.{newest if online else ''}"
+        f" Take out only what `git show {shlex.quote(f'{copy}:{path}')}` holds too, because that copy is kept."
         " Leave an entry and ask the person if it is open, unclear or private,"
         " or says something that still matters and is written nowhere else."
-        f" Another session may write here too: run `git hash-object {shlex.quote(path)}` before you read it,"
+        f" Another session may write here too: run `git hash-object {name}` before you read the file,"
         " and again just before you write. Stop if the two differ."
-        " Then tell the person in one line what you took out and which command shows it."
+        " Then tell the person in one line what you took out and which command shows it,"
+        " with the number of the commit in it, because a branch moves on."
     )
 
 
-def has_newer_on_server(root: Path, path: str) -> bool:
-    try:
-        return bool(git(root, "rev-list", "-1", "HEAD..@{upstream}", "--", path))
-    except SetupError:
-        return False  # this branch isn't on the server
+def find_main_on_server(root: Path) -> str | None:
+    """
+    The Git server's main branch as last seen here, such as origin/main. Other branches get deleted after a merge.
+    """
+    lines = git(root, "for-each-ref", "--format=%(refname) %(symref)", "refs/remotes").decode().splitlines()
+    points_to = dict(line.split(" ", 1) for line in lines)
+    remotes = git(root, "remote").decode().split()
+    for remote in sorted(remotes, key=lambda name: name != "origin"):
+        folder = f"refs/remotes/{remote}"
+        for branch in (points_to.get(f"{folder}/HEAD"), f"{folder}/main", f"{folder}/master"):
+            if branch in points_to:
+                return branch.removeprefix("refs/remotes/")
+    return None
 
 
-def find_kept_commit(root: Path) -> str | None:
-    """
-    The newest commit that can't be lost: one the Git server has, or the last one in a project that isn't online.
-    """
-    newest = "HEAD"
-    if git(root, "remote") and has_a_commit(root):
-        not_pushed = git(root, "rev-list", "--first-parent", "HEAD", "--not", "--remotes").decode().split()
-        newest = f"{not_pushed[-1]}^" if not_pushed else "HEAD"
-    try:
-        return git(root, "rev-parse", "--verify", "--quiet", "--short=12", newest).decode().strip()
-    except SetupError:
+def find_commit_on_a_branch(root: Path) -> str | None:
+    if not has_a_commit(root) or not git(root, "for-each-ref", "--contains", "HEAD", "refs/heads"):
         return None
+    return git(root, "rev-parse", "--short=12", "HEAD").decode().strip()
 
 
 # Exceptions
@@ -434,13 +448,14 @@ def check(root: Path, staged: bool) -> int:
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
-    block = config["mode"] == "block"
-    show("refused" if block else "warning only", new)
+    refused = find_refused(now, new, config)
+    show("refused", refused)
+    show("warning only", [message for message in new if message not in refused])
     if not staged:
         show("already there (these may only get better)", old)
         if not now:
             print(f"home-keeper: all clear, {len(notes)} files read")
-    return 1 if new and block else 0
+    return 1 if refused else 0
 
 
 def list_notes(root: Path) -> int:

@@ -121,9 +121,10 @@ Then a line for each of these that applies:
 
 - The skill sets you found, and that their files are left alone.
 - It only warns, and refuses no commit. If the settings already say otherwise, say what they say.
-- What the row about working files lets the agent do without asking again: take out finished entries, once the Git server
-  has a copy of them, and say in one line what went. In a project that isn't online, a copy in Git on the computer is
-  enough. Anything open, unclear, private or written nowhere else comes to them, and so does every other note.
+- What the row about working files lets the agent do without asking again: take out finished entries, once they are on
+  the Git server's main branch, and say in one line what went. In a project that isn't online, a commit on the computer
+  is enough. Anything open, unclear, private or written nowhere else comes to them, and so does every other note. A
+  full working file never stops a commit.
 - The root files that setup allows by name.
 - How many notes will still break a rule, after the clean-up if there is one. They are listed and never
   refused, and `home-repair` cleans them up. Write a skill's name the way the person types it here, such as
@@ -155,8 +156,8 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
    - `rules`: `false` for a check they turned down
    - `working_files`: the working files you showed, by their path, unless they turned that row down
-   - `limits`: a limit for each working file that has none, such as `"docs/ideas.md": 400`. Put it first, because the
-     first pattern that matches counts.
+   - `limits`: 700 for each working file that has no limit, and 400 for a new `docs/ideas.md`, also if they turned that
+     row down. Put them first, because the first pattern that matches counts.
    - `setup`: `{"done": true, "skill_sets": [...]}`, with the names from step 1
 4. If the check on save was in the table they agreed to, merge this into `.claude/settings.json`, next to any hooks already
    there:
@@ -214,7 +215,12 @@ With `mode` set to `off`, say that nothing runs by itself because of that settin
 
 Name anything in that table that is switched off, with its switch, and leave it at that. For the working files, that is
 when the project has some and `working_files` is empty. If the person asks for it, show what that row lets the agent do,
-and after a yes fill in `working_files` and `limits` as in step 3.
+and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
+`working_files` and `limits` as in point 3.
+
+Run `python3 <the script> list` too. If a note is over its limit, follow [CLEAN-UP.md](CLEAN-UP.md): show its plan in the
+same message, and ask "Is this right?" about it. After the yes, do its points 1 and 4, without step 4 of setup. A switch
+that the person turns on goes on that same branch, in a commit after the clean-up.
 
 With no row left, leave the table out and say that nothing runs by itself here yet. Where a switch is on and its hook
 is missing, say which, with its What, When and What it costs from the table in step 2. Ask about all of them in one
