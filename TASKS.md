@@ -108,6 +108,18 @@ Agreed on 2026-12-25.
 - For the same design session, from the owner on 2026-12-25: recognise a task list by what is in it and suggest tickets where
   the repo has a tracker; ask the person when an agent adds its own exception; keep a file git doesn't have in a folder
   inside `.git` for a while before it is really deleted; and work on Windows and Linux, where nothing has been tried yet.
+- **home-sweep, agreed by the owner on 2026-12-25** in `/grill-with-docs`, still being designed, so don't build it yet:
+  - It asks six things: should the file exist, is it in the right place, is it private or about another project, is it
+    written elsewhere already, is it a task list that should be tickets, did the agent give itself an exception?
+  - It reads new files in full and text added to notes and settings. It skips edits to existing code.
+  - It notices files the agent wrote outside the repo in that session. It never searches there, and skips temporary folders.
+  - It only points. The agent fixes clear cases in files it just made. Private things and all other files go to the person.
+  - It is in the same install and script as home-check, off until a repo turns it on. The freeze is lifted for this.
+  - The three rules are to be called home-check in the README too.
+  - Not agreed yet: setup, which model, when it may interrupt.
+- Setup, an idea from the owner on 2026-12-25: look at how the project works and which skill sets it uses, such as
+  Spec-Kit's `specs/` and `.specify/`, then show one small tree of where notes will go and ask for a yes. Very little to
+  read.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
