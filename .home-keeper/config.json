@@ -1,6 +1,7 @@
 {
   "mode": "block",
   "limits": {
+    "TASKS.md": 700,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
     "STATUS.md": 700
@@ -19,6 +20,9 @@
     ".agents/*",
     ".github/*",
     "node_modules/*"
+  ],
+  "working_files": [
+    "TASKS.md"
   ],
   "setup": {
     "done": true,
