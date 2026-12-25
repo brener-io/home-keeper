@@ -18,15 +18,19 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
       seen in a live Claude Code session
 - [ ] Two weeks of use there: did files stay small, and did it get in the way?
 - [ ] The owner decides: switch that repo to block mode, and which repo is next
-- [ ] `home-repair` on the first repo. The owner picked the numbers on 2026-12-24. Tick this when every pull request of that
-      plan is merged and nothing turned out to be missing.
+- [ ] `home-repair` on the first repo. The owner picked the numbers on 2026-12-24, and the first pull request is open. Tick
+      this when it is merged and nothing turned out to be missing.
 - [ ] `home-repair` on the second repo: carry out its plan with the new version
 - [ ] `home-architecture` on one real system, and what it got wrong is fixed
 - [ ] The wording fixed after the first trials of `home-repair` and `home-architecture` hasn't been run. See if it is clear.
 - [ ] One folder at a time, for a repo with hundreds of notes. Not designed: facts and links cross folders. Start with
       `/grill-with-docs`, after the second repo's first pull request is merged.
+- [ ] [A regular check for notes that are no longer true](https://github.com/ashbrener/home-keeper/issues/33). The owner
+      asked for it on 2026-12-24. It waits until `home-repair` has worked on one real repo.
 
 ## Going public
+
+The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
 
 - [ ] Try the plugin in Claude Code. Only its validator has been run.
 - [ ] Make the repo public, with a licence, when it is ready: after `home-repair` has worked on the second real repo and one
@@ -35,12 +39,12 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 
 ## Needs the owner's yes before any work
 
-- One script in the repo that runs every check, about 12 seconds, and a git hook that runs it before a push when code
-  changed. Today only the notes are checked automatically. The rest depends on the agent remembering.
+- From the retro of 2026-12-25: one script in the repo that runs every check, about 12 seconds, and a git hook that runs
+  it before a push when code changed. Today only the notes are checked automatically. The rest depends on the agent
+  remembering.
 - A fifth rule: warn when an area's code changes and its page doesn't. See how Repowise does it first.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Ideas with an issue of their own: [a handover between conversations](https://github.com/ashbrener/home-keeper/issues/32),
-  [a regular check for notes that are no longer true](https://github.com/ashbrener/home-keeper/issues/33),
   [noticing a skipped skill](https://github.com/ashbrener/home-keeper/issues/34) and
   [too many tests](https://github.com/ashbrener/home-keeper/issues/35).
