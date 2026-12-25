@@ -116,10 +116,15 @@ Agreed on 2026-12-25.
   - It only points. The agent fixes clear cases in files it just made. Private things and all other files go to the person.
   - It is in the same install and script as home-check, off until a repo turns it on. The freeze is lifted for this.
   - The three rules are to be called home-check in the README too.
-  - Not agreed yet: setup, which model, when it may interrupt.
-- Setup, an idea from the owner on 2026-12-25: look at how the project works and which skill sets it uses, such as
-  Spec-Kit's `specs/` and `.specify/`, then show one small tree of where notes will go and ask for a yes. Very little to
-  read.
+  - Not agreed yet: which model, when it may interrupt.
+- `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
+  - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
+    one small tree of where notes will go and asks for a yes. Very little to read.
+  - The owner wants one settings file in the repo to say whether setup was done and for which skill sets, and every home
+    skill to look there first. Proposed: `.home-keeper/config.json`, which exists already. JSON, because Python 3.9 can't
+    read YAML by itself.
+  - It should also say when an installed skill needs one that is missing. True here that day: `tdd` points to
+    `codebase-design`, which isn't in this repo.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
