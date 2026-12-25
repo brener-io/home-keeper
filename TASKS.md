@@ -1,0 +1,117 @@
+# Tasks
+
+Do the next unticked item. Delete finished steps once the next one starts; git keeps them.
+
+## First: `home-repair`
+
+Settled on 2026-12-24: nothing that exists replaces the script or the two skills.
+[`docs/tools-checked.md`](docs/tools-checked.md) has what was found and the tool decisions. The owner would rather use a
+good tool than write one, so look there, then outside, before building anything new.
+
+- [x] Add the two `docs-cleaner` ideas to `home-repair`
+- [x] Compare the two on the same made-up repo
+- [x] See whether the fact list catches anything on a real repo. It did on 2026-12-24: a problem noted as still open,
+      inside an old log that was about to be cut. It stays.
+
+## Architecture: one map, then a page for each area
+
+The owner shaped this layout on 2026-12-24. It adds no new folders to the root, however big the project:
+
+```
+ARCHITECTURE.md        one line pointing to docs/architecture/README.md, the way CLAUDE.md points to AGENTS.md
+docs/architecture/
+  README.md            the map: the areas, how they connect, rules for all
+  billing.md           one page for each area
+docs/adr/              why things were chosen
+```
+
+- **The root file is never added to.** Set its word limit to exactly its own length. Tried on a throwaway repo: block mode
+  refused an added sentence, with no new code. Warn mode only complains.
+- **The map and the pages need limits too**, or the bloat moves there. One pattern, `docs/architecture/*.md`, covers them.
+- `AGENTS.md` needs its own line saying when to read an area's page. Agents don't load `ARCHITECTURE.md` by themselves.
+- Each page starts with the code it covers, such as `Covers: src/billing/`. Split by what the system does, not by feature
+  or spec. Each fact lives in one place. Old specs are clues, then history.
+
+- [x] Change `home-architecture` to write this layout: the map first, then one area at a time, busiest first
+- [x] Settle the default settings: they stay as they are. The skill sets the limits in the repo it runs on, after a yes,
+      because a repo with its own limits never picks up new defaults.
+- [x] Settle what the skill's first trial found unclear. Drawing the diagrams needs `mmdc`, and installing that needs a yes.
+- [x] Try it on a made-up repo with three areas. On 2026-12-24 it put right all 5 mistakes planted in the old page, and all
+      3 diagrams drew. Four unclear spots were fixed afterwards, and that wording hasn't been run.
+
+## Step 1: three rules, in warn mode
+
+- [x] The script, its tests and its docs
+- [x] A pull request that tries it on one repo, in warn mode, deleting nothing
+- [x] It runs on itself, in block mode since 2026-12-24, with both skills linked
+- [ ] That pull request is reviewed and merged, and the save warning is seen in a live Claude Code session
+- [ ] Two weeks of use: did files stay small, and did it get in the way?
+- [ ] The owner decides: switch that repo to block mode, and which repo is next
+
+## Step 2: put right what is already there
+
+- [x] `list`, `home-repair` and `home-architecture`
+- [x] `home-repair` on one real repo, as far as the plan. What was unclear is fixed, and that wording hasn't been run.
+- [ ] The owner picks the numbers, and `home-repair` carries out that plan. Picked on 2026-12-24, and the first pull request
+      is open. Tick this when it is merged and nothing turned out to be missing.
+- [x] `home-repair` on a second real repo, as far as the plan. The owner ran it on 2026-12-24.
+- [x] What that run showed was missing, agreed on 2026-12-24: ask about private or out-of-place text, offer batches, look
+      for links from neighbouring repos, a fresh agent looks for lost facts, the lost facts go in the pull request, and
+      `install` adds a line to `AGENTS.md`. Tried on a made-up repo: it found all 4 private things planted there, repeated
+      none of them, and lost none of the planted warnings, reasons or open problems.
+- [x] A fresh agent reviewed the script. It found 7 problems: 6 are fixed, with tests, and the last, that a renamed
+      note counts as new, is written in the README.
+- [ ] That plan is carried out on the second repo with the new version
+- [ ] One folder at a time, for a repo with hundreds of notes. Not designed: facts and links cross folders. Start with
+      `/grill-with-docs`, after the second repo's first pull request is merged.
+- [ ] `home-architecture` on one real system, and what it got wrong is fixed
+
+## Step 3: a regular check for notes that are no longer true
+
+The owner asked for this on 2026-12-24, and thought monthly might be too rare. It waits until `home-repair` has worked on
+one real repo. The checks on save and commit can't see a note going out of date when only the code changes.
+
+- [ ] Try it on one repo: weekly, one job for the repo and not one for each session. It stops at once if nothing has changed
+      since the last run. Otherwise it reads only the notes about code that changed, reports, and changes nothing.
+- [ ] It also looks for private or out-of-place text in notes added since the last run, and asks
+- [ ] Use scheduling that already exists, and settle where it runs: a cloud job would send a private repo's code off this
+      machine, which needs its own yes
+- [ ] After a month, ask the owner whether weekly is right
+
+## Step 4: the same reach as Matt Pocock's skills
+
+Agreed on 2026-12-25.
+
+- [x] Codex settings for both skills, and `home-repair` tried in Codex on a made-up repo on 2026-12-25. It found all 4
+      private things, repeated none, left the unanswered one alone and kept every planted fact.
+- [x] Install steps for each agent, with both skills packaged as a plugin
+- [ ] Try the plugin in Claude Code. Only its validator has been run.
+- [ ] Make the repo public, with a licence, when it is ready: after `home-repair` has worked on the second real repo and one
+      more. Before that, read every file and the git history for anything private, and ask the owner which licence. Matt's
+      is MIT.
+
+## Needs the owner's yes before any work
+
+- A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
+- An optional second model that reads text just added to notes: does it belong, is it private, is it in the right place? Off
+  until a repo turns it on, because the model sees the text. Quiet when all is well. The owner pointed out on 2026-12-25
+  that checking only at commit is too late, since a note can sit there for hours and be built on. So run it when the agent
+  finishes its turn, with the commit as a second chance.
+  When home-keeper is set up, ask whether to turn it on, and offer only the tools found on that machine and signed in. Say
+  which company would see the notes. Ideas from 2026-12-25, to settle in the design session: the second model only points,
+  the main one checks, and anything private always goes to the person. Setup gives each model the person allows the same
+  made-up examples, and suggests the cheapest model and effort that passes. It runs in the background, and a push waits
+  for it.
+- The same check for every other file an agent writes, asked for by the owner on 2026-12-25: code, helper scripts, settings
+  and scratch files. Is it a one-off, should it be saved at all, and why is it there, above all in the home folder and not
+  the repo? Settle it together with the second model, starting with `/grill-with-docs`.
+- An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
+  missing.
+- Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
+  tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
+  before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and
+  `openclaw/openclaw`, all MIT. None mentions flaky tests. The owner ruled out the one in `garrytan/gstack`.
+  Evidence from studies of two large test suites: tests of constants and of the language itself were under 1%, and
+  removing them saves almost no time. In one, setting up databases and testing old database changes took over a third of
+  the time; in the other, start-up took two thirds. Many tests that looked useless were the only guard on something
+  agreed. So measure time first, and only report. Recommended: no third skill.

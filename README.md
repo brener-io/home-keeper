@@ -282,8 +282,7 @@ The check has no AI in it, so:
 
 ## Working on it
 
-[`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. The
-[issues](https://github.com/ashbrener/home-keeper/issues) say what is next.
+[`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](TASKS.md) says what is next.
 
 ```text
 skills/home-repair/        # the skill, and home_keeper.py, the whole check
