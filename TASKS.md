@@ -115,6 +115,8 @@ Agreed on 2026-12-25.
 - A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
   It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
   improvements. Setup installs his skill too.
+  Recommended additions, only two: what the person has and hasn't said yes to, with the questions still waiting for them,
+  and the line to paste. Try his alone on the same conversation first, and add only what it really misses.
   A hook writes the handoff just before a conversation is shortened, another gives it back straight after, and typing the
   skill also prints a line to paste into a new session. It goes in a working folder inside `.home-keeper/` that git
   ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
