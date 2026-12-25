@@ -187,15 +187,16 @@ to commit the files that setup made or changed.
 
 ## Set up already
 
-Of the other steps, only the parts named here apply. Say that the project is set up, and show the table from step 2 with only the rows that
-really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check, look in the hook file
-from step 1. For the check on save, which is only for Claude Code, look in `.claude/settings.json`.
+Of the other steps, only the parts named here apply. Say that the project is set up, and show the table from step 2 with
+only the rows that really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check,
+look in the hook file from step 1. For the check on save, which is only for Claude Code, look in
+`.claude/settings.json`.
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
 Name any check that is switched off, with its switch. With no row left, leave the table out and say that nothing runs by
-itself here yet. Where a switch is on and its hook is
-missing, say which, with its What, When and What it costs from the table in step 2. Ask about all of them in one question:
+itself here yet. Where a switch is on and its hook is missing, say which, with its What, When and What it costs from the
+table in step 2. Ask about all of them in one question:
 **"Shall I switch on what is missing?"**
 
 - **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.

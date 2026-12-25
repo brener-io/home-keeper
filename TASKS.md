@@ -98,7 +98,8 @@ design lives there, not here.
 - [x] The spec is published
 - [x] The tickets are published under it, 14 to 31. Each says what it waits for.
 - [x] 15, the on/off switches
-- [ ] The rest, in the order the owner agreed on 2026-12-25: 18, 26, 30, 16, 14, 31, 17, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29
+- [x] 18, home-setup, first version
+- [ ] The rest, in the order the owner agreed on 2026-12-25: 26, 30, 16, 14, 31, 17, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29
 - [ ] `/implement` for each ticket, in a fresh session
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one

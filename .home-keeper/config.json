@@ -19,5 +19,12 @@
     ".agents/*",
     ".github/*",
     "node_modules/*"
-  ]
+  ],
+  "setup": {
+    "done": true,
+    "skill_sets": [
+      "mattpocock/skills",
+      "ashbrener/opinionated-python-lite"
+    ]
+  }
 }
