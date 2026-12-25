@@ -242,7 +242,4 @@ Agreed on 2026-12-25.
   tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
   before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and
   `openclaw/openclaw`, all MIT. None mentions flaky tests. The owner ruled out the one in `garrytan/gstack`.
-  Evidence from studies of two large test suites: tests of constants and of the language itself were under 1%, and
-  removing them saves almost no time. In one, setting up databases and testing old database changes took over a third of
-  the time; in the other, start-up took two thirds. Many tests that looked useless were the only guard on something
-  agreed. So measure time first, and only report. Recommended: no third skill.
+  A test that looks useless can be the only guard on something agreed. So measure time first, and only report. Recommended: no third skill.
