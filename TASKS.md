@@ -112,7 +112,9 @@ Agreed on 2026-12-25.
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
   It would be a third skill, so it gets its own `/grill-with-docs`.
-- A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff` text (MIT).
+- A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
+  It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
+  improvements. Setup installs his skill too.
   A hook writes the handoff just before a conversation is shortened, another gives it back straight after, and typing the
   skill also prints a line to paste into a new session. It goes in a working folder inside `.home-keeper/` that git
   ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
