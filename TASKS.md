@@ -93,6 +93,7 @@ Agreed on 2026-12-25.
 ## Needs the owner's yes before any work
 
 - A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
+- **The next three points are the first ideas.** Where they differ from what was agreed below, the agreed version wins.
 - An optional second model that reads text just added to notes: does it belong, is it private, is it in the right place? Off
   until a repo turns it on, because the model sees the text. Quiet when all is well. The owner pointed out on 2026-12-25
   that checking only at commit is too late, since a note can sit there for hours and be built on. So run it when the agent
@@ -125,6 +126,8 @@ Agreed on 2026-12-25.
   - A cleaned-up file that git has no copy of is kept in `.home-keeper/local/` for 30 days. `git clean -fdx` empties it.
   - A commit waits if something private still needs the person's answer. That is the only time home-sweep stops anything.
   - Built for Mac, Windows and Linux, but the README names only those it was tested on.
+  - It runs after the rules and doesn't repeat what they found. It never checks its own run, and there is a limit on how
+    much it reads each time. The small models to test first are Haiku in Claude Code and GPT Luna in Codex.
 - **A review of finished work**, for the same spec. The owner wants it to run by itself, not as a reminder: was it done the
   best way, and by the project's own rules?
   - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
@@ -140,6 +143,16 @@ Agreed on 2026-12-25.
   - Agreed, a fourth skill: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
     makes a decision the person can't judge. In the review it asks the one thing `code-review` doesn't: is there a clearly
     better way? "It's fine" is a good answer. Small safe changes are made, big ones are explained with a recommendation.
+  - Each review marks where it got to, and the next starts there. If another skill has just reviewed the same work, such as
+    `/implement`, it doesn't run again. Setup asks before turning it on, because it costs the most.
+- **For the whole spec**, all from the owner on 2026-12-25:
+  - It works with any skill set, not only the one used to build it. Repos that belong together each get their own install.
+  - When it says a task list or a file of ideas doesn't belong, it also says where they should go: the tracker if there is
+    one. If not, it asks the person before another file is added.
+  - A full README covers everything that is installed, written and run, with Mermaid diagrams where they help.
+  - Notice things automatically, but leave decisions to the person. Steps that need their answers stay typed.
+  - Once built: try it on made-up files, use it on this repo for a few days, then a fresh `code-review` before any other
+    repo gets it.
 - **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
   share of all the tokens used and of the context window, so nobody has to guess.
   - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
