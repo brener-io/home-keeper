@@ -67,6 +67,9 @@ def test_a_clean_check_says_how_many_files_it_read(repo: Repo) -> None:
         json.dumps({"mode": "warn", "limit": {}}),
         json.dumps({**CONFIG, "limits": {"STATUS.md": "ten"}}),
         json.dumps({**CONFIG, "root_allow": "README.md"}),
+        json.dumps({**CONFIG, "rules": True}),
+        json.dumps({**CONFIG, "rules": {"on_save": "yes"}}),
+        json.dumps({**CONFIG, "setup": {"done": True, "skill_sets": "spec-kit"}}),
     ],
 )
 def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, bad: str) -> None:
@@ -269,3 +272,126 @@ def test_a_file_that_is_only_a_link_is_judged_once(repo: Repo) -> None:
     done = repo.keeper("check")
     assert done.returncode == 0
     assert "CLAUDE.md is" not in done.stdout
+
+
+# Switches
+
+
+def test_rules_on_commit_can_be_switched_off_alone(repo: Repo) -> None:
+    repo.configure(rules={"on_commit": False})
+    repo.write("STATUS.md", TOO_LONG)
+    done = repo.check_staged()
+    assert (done.returncode, done.stdout) == (0, "")
+    assert "STATUS.md" in repo.save_event("STATUS.md").stdout
+    assert "STATUS.md" in repo.keeper("check").stdout  # asking for a check still works
+
+
+def test_rules_on_save_can_be_switched_off_alone(repo: Repo) -> None:
+    repo.configure(rules={"on_save": False})
+    repo.write("STATUS.md", TOO_LONG)
+    done = repo.save_event("STATUS.md")
+    assert (done.returncode, done.stdout) == (0, "")
+    assert repo.check_staged().returncode == 1
+
+
+def test_an_unknown_setting_inside_a_group_is_named(repo: Repo) -> None:
+    repo.configure(rules={"on_comit": False})
+    done = repo.keeper("check")
+    assert done.returncode == 2
+    assert "unknown setting rules.on_comit" in done.stderr
+
+
+def test_the_settings_can_say_that_setup_was_done_and_for_which_skill_sets(repo: Repo) -> None:
+    repo.configure(setup={"done": True, "skill_sets": ["spec-kit"]})
+    assert repo.keeper("check").returncode == 0
+
+
+# Exceptions
+
+
+@pytest.mark.parametrize("mode", ["warn", "block"])
+def test_a_commit_that_adds_an_exception_names_it_in_one_line(repo: Repo, mode: str) -> None:
+    repo.configure(mode=mode)
+    repo.commit()
+    repo.configure(mode=mode, root_allow=[*CONFIG["root_allow"], "IDEAS.md"], ignore=["vendor/*", "drafts/*"])
+    done = repo.check_staged()
+    assert done.returncode == 0  # it is said, never refused
+    assert len(done.stdout.splitlines()) == 1
+    assert "IDEAS.md" in done.stdout
+    assert "drafts/*" in done.stdout
+    assert "vendor/*" not in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"limits": {"AGENTS.md": 10, "STATUS.md": 99}}, "STATUS.md may have 99 words, was 10"),
+        ({"limits": {"AGENTS.md": 10}}, "STATUS.md has no limit, was 10"),
+        ({"limits": {"*.md": 99, "AGENTS.md": 10, "STATUS.md": 10}}, "STATUS.md may have 99 words, was 10"),
+        ({"mode": "warn"}, "mode is warn, was block"),
+        ({"mode": "off"}, "mode is off, was block"),
+        ({"rules": {"on_save": False}}, "rules.on_save is off"),
+        ({"rules": {"on_commit": False}}, "rules.on_commit is off"),
+    ],
+)
+def test_loosening_a_rule_is_an_exception_too(repo: Repo, change: dict[str, object], said: str) -> None:
+    repo.commit()
+    repo.configure(**change)
+    done = repo.check_staged()
+    assert done.returncode == 0
+    assert said in done.stdout
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"limits": {"AGENTS.md": 5, "STATUS.md": 10, "docs/*.md": 50}},
+        {"root_allow": ["README.md"], "ignore": []},
+        {"rules": {"on_save": True, "on_commit": True}, "setup": {"done": True, "skill_sets": ["spec-kit"]}},
+    ],
+)
+def test_making_the_rules_stricter_or_noting_the_setup_is_quiet(repo: Repo, change: dict[str, object]) -> None:
+    repo.commit()
+    repo.configure(**change)
+    done = repo.check_staged()
+    assert (done.returncode, done.stdout) == (0, "")
+
+
+def test_an_exception_already_committed_is_not_repeated(repo: Repo) -> None:
+    repo.commit()
+    repo.configure(root_allow=[*CONFIG["root_allow"], "IDEAS.md"])
+    repo.commit()
+    repo.write("IDEAS.md", "x")
+    assert repo.check_staged().stdout == ""
+
+
+def test_an_exception_left_out_of_the_commit_is_still_named(repo: Repo) -> None:
+    repo.commit()
+    repo.configure(root_allow=[*CONFIG["root_allow"], "IDEAS.md"])
+    repo.write("IDEAS.md", "x")
+    repo.git("add", "IDEAS.md")
+    assert "IDEAS.md may sit in the root folder" in repo.keeper("check", "--staged").stdout
+
+
+def test_an_exception_staged_and_then_hidden_on_disk_is_still_named(repo: Repo) -> None:
+    repo.commit()
+    repo.configure(ignore=["vendor/*", "drafts/*"])
+    repo.git("add", "-A")
+    repo.configure()
+    assert "drafts/* is ignored" in repo.keeper("check", "--staged").stdout
+
+
+def test_broken_settings_in_the_last_commit_can_be_put_right(repo: Repo) -> None:
+    repo.write(".home-keeper/config.json", "{")
+    repo.commit()
+    repo.configure()
+    done = repo.check_staged()
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize("off", [{"mode": "off"}, {"rules": {"on_commit": False}}])
+def test_a_commit_check_that_was_already_off_stays_silent(repo: Repo, off: dict[str, object]) -> None:
+    repo.configure(**off)
+    repo.commit()
+    repo.configure(**off, ignore=["vendor/*", "drafts/*"])
+    assert repo.check_staged().stdout == ""

@@ -4,7 +4,7 @@ home-keeper: stops a repo's markdown and agent files from bloating.
 
   home_keeper.py check             everything on disk, old problems included
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
-  home_keeper.py check --staged    only what this commit makes worse (git pre-commit)
+  home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
@@ -34,8 +34,11 @@ DEFAULTS: dict[str, Any] = {
     "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
     "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
+    "rules": {"on_save": True, "on_commit": True},
+    "setup": {"done": False, "skill_sets": []},
 }
-MODES = ("off", "warn", "block")
+GROUPS = ("rules", "setup")  # a setting left out of one of these keeps its default
+MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 PRE_COMMIT = f"""#!/bin/sh
 # home-keeper
@@ -75,9 +78,17 @@ def find_root(folder: Path | str) -> Path:
 def load_config(root: Path) -> dict[str, Any]:
     path = root / CONFIG
     try:
-        config = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise SetupError(f"No {CONFIG} here. Set it up with: home_keeper.py install {root}") from None
+    except ValueError as error:
+        raise SetupError(f"{path} is not valid text: {error}") from None
+    return parse_config(text, path)
+
+
+def parse_config(text: str, path: Path) -> dict[str, Any]:
+    try:
+        config = json.loads(text)
     except ValueError as error:
         raise SetupError(f"{path} is not valid JSON: {error}") from None
     if not isinstance(config, dict):
@@ -86,6 +97,8 @@ def load_config(root: Path) -> dict[str, Any]:
     if unknown:
         raise SetupError(f"{path}: unknown setting {', '.join(sorted(unknown))}")
     config = {**DEFAULTS, **config}
+    for group in GROUPS:
+        config[group] = read_group(path, group, config[group])
     if config["mode"] not in MODES:
         raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
     limits = config["limits"]
@@ -95,6 +108,20 @@ def load_config(root: Path) -> dict[str, Any]:
         if not isinstance(config[name], list):
             raise SetupError(f"{path}: {name} must be a list")
     return config
+
+
+def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
+    defaults = DEFAULTS[group]
+    if not isinstance(given, dict):
+        raise SetupError(f"{path}: {group} must hold {' and '.join(defaults)}")
+    unknown = set(given) - set(defaults)
+    if unknown:
+        raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
+    for name, value in given.items():
+        if type(value) is not type(defaults[name]):
+            kind = "a list" if isinstance(defaults[name], list) else "true or false"
+            raise SetupError(f"{path}: {group}.{name} must be {kind}")
+    return {**defaults, **given}
 
 
 # Reading the notes
@@ -227,13 +254,17 @@ def find_sources(path: str, links: dict[str, set[str]]) -> set[str]:
     return (links.get(path, set()) | links.get(posixpath.dirname(path), set())) - {path}
 
 
+def find_limit(path: str, config: dict[str, Any]) -> int | None:
+    return next((limit for pattern, limit in config["limits"].items() if fnmatchcase(path, pattern)), None)
+
+
 def find_problems(notes: Notes, config: dict[str, Any]) -> Problems:
     notes = without_ignored(notes, config)
     links = find_links(notes)
     problems: Problems = {}
     for path, text in sorted(notes.items()):
         size = len(text.split())
-        limit = next((limit for pattern, limit in config["limits"].items() if fnmatchcase(path, pattern)), None)
+        limit = find_limit(path, config)
         if limit is not None and size > limit:
             problems["size", path] = (
                 size,
@@ -264,6 +295,53 @@ def split_new_from_old(now: Problems, before: Problems) -> tuple[list[str], list
     return new, old
 
 
+def checks_commits(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["rules"]["on_commit"]
+
+
+# Exceptions
+
+
+def config_in_git(root: Path, prefix: str) -> dict[str, Any] | None:
+    text = read_blobs(root, [CONFIG], prefix).get(CONFIG)
+    if text is None:
+        return None
+    try:
+        return parse_config(text, root / CONFIG)
+    except SetupError:
+        return None  # nothing to compare with
+
+
+def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """
+    What the settings let through now that they did not before.
+    """
+    found = [f"{name} may sit in the root folder" for name in now["root_allow"] if name not in before["root_allow"]]
+    found += [f"{pattern} is ignored" for pattern in now["ignore"] if pattern not in before["ignore"]]
+    for path in before["limits"]:
+        was, limit = find_limit(path, before), find_limit(path, now)
+        if limit is None:
+            found.append(f"{path} has no limit, was {was}")
+        elif was is not None and limit > was:
+            found.append(f"{path} may have {limit} words, was {was}")
+    if MODES.index(now["mode"]) < MODES.index(before["mode"]):
+        found.append(f"mode is {now['mode']}, was {before['mode']}")
+    found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
+    return found
+
+
+def show_new_exceptions(root: Path, on_disk: dict[str, Any]) -> None:
+    """
+    Name them, so that an agent can't quietly excuse itself. The rules use the settings on disk, so both count.
+    """
+    before = config_in_git(root, "HEAD:")
+    if before is None or not (checks_commits(before) or checks_commits(on_disk)):
+        return
+    found = find_exceptions(before, config_in_git(root, ":") or before) + find_exceptions(before, on_disk)
+    if found:
+        print(f"home-keeper: new exceptions in the settings, tell the person: {', '.join(dict.fromkeys(found))}")
+
+
 # Commands
 
 
@@ -276,7 +354,9 @@ def show(title: str, messages: list[str]) -> None:
 
 def check(root: Path, staged: bool) -> int:
     config = load_config(root)
-    if config["mode"] == "off":
+    if staged:
+        show_new_exceptions(root, config)
+    if config["mode"] == "off" or (staged and not checks_commits(config)):
         return 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = find_problems(notes, config)
@@ -318,7 +398,7 @@ def hook() -> int:
     if not (root / CONFIG).is_file():
         return 0
     config = load_config(root)
-    if config["mode"] == "off":
+    if config["mode"] == "off" or not config["rules"]["on_save"]:
         return 0
     path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
     now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}

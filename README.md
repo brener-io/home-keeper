@@ -328,7 +328,7 @@ skill offers to add word limits for these files, so the root file stays at one l
 | --- | --- | --- |
 | `check` | Every note on disk. Lists old problems as well as new ones. | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
-| `check --staged` | What is about to be committed. Shows only what gets worse. | The git hook |
+| `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `hook` | The one note that was just saved | Claude Code |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
@@ -348,9 +348,36 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
 | `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
 | `ignore` | Paths that no rule looks at | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
+| `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
+| `rules.on_commit` | `true` or `false`: look at each commit | `true` |
+| `setup.done` | Whether setup was done. Nothing uses it yet: it is there for [`home-setup`](#planned-not-built). | `false` |
+| `setup.skill_sets` | The skill sets it was done for. Nothing uses it yet either. | none |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
+
+A name with a dot sits inside a group. This switches off the look at each commit and leaves the one on save as it is:
+
+```json
+{
+  "rules": { "on_commit": false }
+}
+```
+
+`mode` set to `off` stops both. You can still run `check` yourself when only the switches are off.
+
+### When an agent changes these settings
+
+An agent could get past a rule by changing the settings instead of the note. So a commit that loosens them says so in one
+line, and names what changed:
+
+```text
+home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored
+```
+
+It counts a new root file, a new ignored path, a higher or missing limit, a looser `mode` and a rule switched off. It never
+refuses the commit, because the change may be yours. It says nothing when you add home-keeper for the first time, or while
+the look at each commit stays off.
 
 ## Where ideas and tasks go
 
@@ -373,7 +400,7 @@ To use `docs/ideas.md`, link it from `AGENTS.md` or `README.md`, and give it a s
 `"docs/ideas.md": 400`. When it is full, something has to be done, dropped or moved before the next idea goes in.
 
 If your method needs another root file, that is your choice to make: add it to `root_allow`. The check can't tell who
-added it there, so look at any change an agent makes to `.home-keeper/config.json`.
+added it there, so [it names every new exception](#when-an-agent-changes-these-settings) at the commit.
 
 ## Use it with your own way of working
 
@@ -434,7 +461,7 @@ Your settings are kept.
 - **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
-- **Pause it:** set `mode` to `off`.
+- **Pause it:** set `mode` to `off`. To stop only one of the two moments, use [`rules`](#settings).
 - **Remove it:** delete `.home-keeper/`, the `.git/hooks/pre-commit` file if its second line says `# home-keeper`, and
   the block in `.claude/settings.json`. Take the added line out of `AGENTS.md` if you don't want it.
 
