@@ -134,7 +134,7 @@ Agreed on 2026-12-25.
   - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
   - One name for all of it, home-check, in three steps, each with its own switch: rules, sweep, review. Where these notes say
     home-sweep, they mean the sweep.
-  - Not agreed yet: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
+  - Agreed, a fourth skill: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
     makes a decision the person can't judge. In the review it asks the one thing `code-review` doesn't: is there a clearly
     better way? "It's fine" is a good answer. Small safe changes are made, big ones are explained with a recommendation.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
