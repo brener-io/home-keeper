@@ -1,0 +1,18 @@
+# Issue tracker: GitHub
+
+Specs and tickets for this repo are GitHub issues. Use the `gh` CLI, which finds the repo by itself inside a clone.
+
+- **Create**: `gh issue create --title "..." --body-file <file>`
+- **Read**: `gh issue view <number> --json number,title,body,labels,comments`
+- **List**: `gh issue list --state open --json number,title,labels`
+- **Put a ticket under its spec**: `gh issue create --parent <spec>`
+- **Say what it waits for**: `gh issue create --blocked-by <n>,<n>`. A ticket can start when all of those are closed.
+- **Comment**: `gh issue comment <number> --body "..."`
+- **Label**: `gh issue edit <number> --add-label "..."`
+- **Close**: comment with the reason first, then `gh issue close <number>`
+
+"Publish to the issue tracker" means create a GitHub issue, once the owner has seen it and said yes.
+"Fetch the relevant ticket" means read it as above.
+
+`ready-for-agent` marks a spec or ticket the owner has agreed.
+Keep private details and other projects out of issues, because this repo may go public.

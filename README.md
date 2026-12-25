@@ -425,7 +425,8 @@ flowchart TD
     self --> others["Then on others"]
 ```
 
-The skills for this are in `.agents/skills/`:
+Specs and tickets are GitHub issues. `docs/agents/` tells the skills that, and where the glossary is. The skills
+themselves are in `.agents/skills/`:
 
 | Skills | From | For |
 | --- | --- | --- |

@@ -37,6 +37,16 @@ From `mattpocock/skills`, for working on this repo:
 
 `TASKS.md` holds the open work until all of it is in tickets or dropped. Then delete it.
 
+## Agent skills
+
+### Issue tracker
+
+Specs and tickets are GitHub issues in this repo. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+One glossary, `GLOSSARY.md`, and decision records in `docs/adr/`. See `docs/agents/domain.md`.
+
 ## Before a commit
 
 ```bash
