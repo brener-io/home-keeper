@@ -187,14 +187,16 @@ to commit the files that setup made or changed.
 
 ## Set up already
 
-Nothing else in this skill applies. Say that the project is set up, and show the table from step 2 with only the rows that
+Of the other steps, only the parts named here apply. Say that the project is set up, and show the table from step 2 with only the rows that
 really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check, look in the hook file
 from step 1. For the check on save, which is only for Claude Code, look in `.claude/settings.json`.
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
-With no row left, leave the table out and say that nothing runs by itself here yet. Where a switch is on and its hook is
-missing, say which, and ask about all of them in one question: **"Shall I switch this on?"**
+Name any check that is switched off, with its switch. With no row left, leave the table out and say that nothing runs by
+itself here yet. Where a switch is on and its hook is
+missing, say which, with its What, When and What it costs from the table in step 2. Ask about all of them in one question:
+**"Shall I switch on what is missing?"**
 
 - **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.
   - Yes: run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's hook is there, add
@@ -203,7 +205,8 @@ missing, say which, and ask about all of them in one question: **"Shall I switch
 - **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
   a no switches it off in the settings, so that nobody is asked again.
   - Yes: do point 4 of step 3.
-  - No: set `rules.on_save` to `false`.
+  - No: set `rules.on_save` to `false`. This counts for the others once it is committed, and that commit names it as a new
+    exception, which is normal.
 
 Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
 that changed.
