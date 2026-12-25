@@ -33,8 +33,14 @@ The check needs git and Python 3.9 or later, which macOS already has.
 - [Write the architecture down](#write-the-architecture-down)
 - [Commands](#commands)
 - [Settings](#settings)
+- [Where ideas and tasks go](#where-ideas-and-tasks-go)
+- [Use it with your own way of working](#use-it-with-your-own-way-of-working)
+- [Projects with several repos](#projects-with-several-repos)
+- [How updates reach you](#how-updates-reach-you)
 - [Everyday jobs](#everyday-jobs)
 - [What it can't do](#what-it-cant-do)
+- [What leaves your machine](#what-leaves-your-machine)
+- [Planned, not built](#planned-not-built)
 - [Working on it](#working-on-it)
 
 ## Quick start
@@ -260,6 +266,82 @@ skill offers to add word limits for these files, so the root file stays at one l
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
 
+## Where ideas and tasks go
+
+Ideas need writing down, but a `TASKS.md` in the root only ever grows, because nothing takes finished work out of it. So
+home-keeper leaves it off the guest list, and each kind of note has one home:
+
+```mermaid
+flowchart TD
+    thought["Something worth<br/>writing down"] --> kind{"What is it?"}
+    kind -- "work to do, or an idea" --> tracker{"Does the repo have<br/>an issue tracker?"}
+    tracker -- "yes" --> issue["An issue.<br/>It leaves the list when closed."]
+    tracker -- "no" --> ideas["One short list,<br/>docs/ideas.md"]
+    kind -- "a decision and its reason" --> adr["A decision record,<br/>docs/adr/"]
+    kind -- "a rule for agents" --> agents["AGENTS.md"]
+    kind -- "how the system works" --> arch["docs/architecture/"]
+    kind -- "none of these" --> ask["Ask the person first"]
+```
+
+To use `docs/ideas.md`, link it from `AGENTS.md` or `README.md`, and give it a size in `limits`, such as
+`"docs/ideas.md": 400`. When it is full, something has to be done, dropped or moved before the next idea goes in.
+
+If your method needs another root file, that is your choice to make: add it to `root_allow`. The check can't tell who
+added it there, so look at any change an agent makes to `.home-keeper/config.json`.
+
+## Use it with your own way of working
+
+home-keeper doesn't depend on any method, skill set or issue tracker. If a tool writes markdown of its own, tell the check
+to leave those files alone, or it reports each new one as a note that nobody links to.
+
+| You work with | Add to `ignore` | Why |
+| --- | --- | --- |
+| [Spec-Kit](https://github.com/github/spec-kit) | `specs/*`, `.specify/*` | It writes a spec, a plan and a task list for each feature, and reads them by name |
+| [Matt Pocock's skills](https://github.com/mattpocock/skills), with GitHub issues | nothing | Specs and tickets are issues, not files |
+| Matt Pocock's skills, with tickets as files | `.scratch/*` | One small file for each ticket |
+| Anything else that writes notes | the folder it writes to | The tool reads them, so they need no link |
+
+`ignore` replaces the default list, so keep the defaults in it. For Spec-Kit, that is:
+
+```json
+{
+  "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*", "specs/*", ".specify/*"]
+}
+```
+
+Set this before you switch to block mode. No rule looks at an ignored file, so a messy `specs/` folder stays messy.
+
+## Projects with several repos
+
+Each repo has its own copy, settings and git hook. Installing it in one repo does nothing in the others, even when they sit
+in the same folder on your machine. Run `install` once for each repo you want covered.
+
+```mermaid
+flowchart TD
+    clone["Your clone of home-keeper"] -- "install" --> home["Main repo<br/>its own settings"]
+    clone -- "install" --> back["Backend repo<br/>its own settings"]
+    clone -- "install" --> front["Frontend repo<br/>its own settings"]
+```
+
+That lets one repo refuse commits while another only warns, and lets only the repos that use Spec-Kit ignore its files.
+Start with the messiest repo in warn mode, and add the next one when the first has settled.
+
+In a repo that holds several projects, install it once, in the root. The default limits cover only the `AGENTS.md` and
+`CLAUDE.md` in the root. For the ones in subfolders, add a pattern such as `*/AGENTS.md` to `limits`.
+
+## How updates reach you
+
+The skills and the check are updated separately:
+
+```mermaid
+flowchart LR
+    repo["A new version<br/>of home-keeper"] -- "your agent's plugin update,<br/>or npx skills update" --> skills["The skills"]
+    repo -- "git pull, then install<br/>on each repo again" --> check["The check<br/>in that repo"]
+    check -- "commit .home-keeper/" --> team["Everyone who<br/>uses that repo"]
+```
+
+Your settings are kept.
+
 ## Everyday jobs
 
 - **Start refusing commits:** set `mode` to `block`.
@@ -280,6 +362,35 @@ The check has no AI in it, so:
   enforces that.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
+## What leaves your machine
+
+| Part | What it sends |
+| --- | --- |
+| The check | Nothing. It never uses the network. |
+| `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
+| `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
+
+## Planned, not built
+
+None of this works yet, and each part needs its design agreed first. [`TASKS.md`](TASKS.md) has the detail.
+
+- **A check of everything an agent just wrote:** notes, code, helper scripts, settings and scratch files. Is it a one-off,
+  should it be saved, is it private, is it in the right place?
+- **A nudge towards tickets:** notice a task list kept in a note, and suggest the repo's issue tracker.
+- **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for.
+- **Linux and Windows:** everything so far has been tried on macOS only.
+
+This is the idea for the first one:
+
+```mermaid
+flowchart LR
+    reply["The agent finishes<br/>its reply"] -.-> look["Look at what is new,<br/>in the background"]
+    look -.-> fine{"Anything<br/>wrong?"}
+    fine -. "no" .-> quiet["Say nothing"]
+    fine -. "yes" .-> agent["Tell the agent"]
+    fine -. "looks private" .-> person["Ask the person"]
+```
+
 ## Working on it
 
 [`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](TASKS.md) says what is next.
@@ -299,4 +410,27 @@ This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to
 version being worked on is the one that checks every save and commit. After cloning, run `python3 home_keeper.py install .`
 once to add the git hook.
 
-The code follows [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite).
+### How a change is made
+
+New ideas go through these steps. This is how home-keeper itself is built. You don't need any of it to use home-keeper.
+
+```mermaid
+flowchart TD
+    idea["An idea"] --> grill["grill-with-docs:<br/>questions until the<br/>design is agreed"]
+    grill --> spec["to-spec:<br/>one spec"]
+    spec --> tickets["to-tickets:<br/>small pieces, shown<br/>to the owner first"]
+    tickets --> build["implement:<br/>one ticket at a time"]
+    build --> review["code-review:<br/>by a fresh agent"]
+    review --> self["Used on this<br/>repo first"]
+    self --> others["Then on others"]
+```
+
+The skills for this are in `.agents/skills/`:
+
+| Skills | From | For |
+| --- | --- | --- |
+| `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | From an idea to a finished ticket |
+| `tdd`, `code-review`, `writing-for-agents`, `retro` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | Tests first, reviews, clear skills, lessons learned |
+| `py-setup`, `py-style`, `py-cli`, `py-test` | [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite) | How the Python is written and tested |
+
+[`docs/tools-checked.md`](docs/tools-checked.md) lists the other tools that were looked at, and why each was used or not.
