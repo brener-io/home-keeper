@@ -1,3 +1,17 @@
+# Picture test
+
+Which of these can you see in the GitHub app?
+
+## 1. SVG
+
+![SVG test](docs/pictures/test.svg)
+
+## 2. PNG
+
+![PNG test](docs/pictures/test.png)
+
+---
+
 # home-keeper
 
 **Keeps the notes in your project short, tidy and true, so your AI coding agent has good instructions to work from.**
