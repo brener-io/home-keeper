@@ -20,6 +20,10 @@ _Avoid_: the check, home-sweep
 The first step: is a note too long, in the wrong place or not linked?
 _Avoid_: lint
 
+**Skill set**:
+A group of skills from one maker, used together in a project.
+_Avoid_: framework, plugin
+
 **Exception**:
 A change to the settings that lets through what the rules would have reported before.
 _Avoid_: exemption, override

@@ -1,13 +1,13 @@
 # home-keeper
 
-One script, `home_keeper.py`, that other repos copy in, and two skills in `skills/`. `README.md` says what they do;
+One script, `home_keeper.py`, that other repos copy in, and three skills in `skills/`. `README.md` says what they do;
 `TASKS.md` says what is next.
 
 ## Rules
 
 - **One file, standard library only, Python 3.9.** Repos copy the script and run it with the `python3` macOS ships.
   `uv`, `ruff`, `pyrefly` and `pytest` are for working on it, never for running it.
-- **Three rules, two skills.** One more of either needs the owner's yes. Skill names start with `home-`.
+- **Three rules, three skills.** One more of either needs the owner's yes. Skill names start with `home-`.
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.

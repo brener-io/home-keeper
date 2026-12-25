@@ -27,6 +27,7 @@ write down how the system really works.
 
 ```mermaid
 flowchart LR
+    setup["home-setup<br/>once, after your yes"] --> check
     messy["A messy project"] --> repair["home-repair<br/>cleans it up once"]
     repair --> tidy["A tidy project"]
     tidy --> check["home-check<br/>every save and commit"]
@@ -78,6 +79,20 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 [The three rules](#the-three-rules) has the detail.
 
+### home-setup: switches it on, with one question
+
+- **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
+  whether it will get in the way of the tools you already use.
+- **Why it matters:** if you aren't sure what a tool does, you switch it off, or never switch it on. And a check that
+  complains about another tool's files is soon ignored.
+- **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
+  table of what will run by itself, when, and what it costs. It asks one thing: is this right? Nothing is written before
+  your yes.
+- **How it helps you write better code:** from the first day, your agent has one short file of rules and knows where
+  everything else goes. You don't need to know how any of it works.
+
+[Set up a project](#set-up-a-project) has the detail.
+
 ### home-repair: cleans up what is already there
 
 - **The problem:** you already have a mess. There are too many notes to read, and you are afraid to delete the one that
@@ -104,6 +119,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [The problem](#the-problem)
 - [What each part is for](#what-each-part-is-for)
 - [Quick start](#quick-start)
+- [Set up a project](#set-up-a-project)
 - [The three rules](#the-three-rules)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
@@ -125,7 +141,28 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both.
 
-**1. Add home-check to your project.** Download this repo, then point it at your project's folder:
+**1. Add the skills to your agent.** Find it in the table. Pick one way for each agent, because two ways give you every
+skill twice:
+
+| Your agent | Install | Then type | Updates |
+| --- | --- | --- | --- |
+| Claude Code | `/plugin install home-keeper --marketplace ashbrener/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
+| Codex | `codex plugin marketplace add ashbrener/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | `codex plugin marketplace upgrade home-keeper` |
+| Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
+
+**2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
+if that is right. After your yes, home-check is on. **It only warns you.**
+
+**3. If your project is already a mess, type `home-repair` next.** It shows you a plan and changes nothing until you say yes.
+
+In Claude Code and Codex, a skill here runs only when you ask for it by name.
+
+Tried so far: `home-repair` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code. This repo is still
+private, so installing needs access to it.
+
+### Without a skill
+
+You can also add home-check by hand. Download this repo, then point it at your project's folder:
 
 ```sh
 git clone https://github.com/ashbrener/home-keeper
@@ -133,14 +170,19 @@ cd home-keeper
 python3 home_keeper.py install ~/path/to/your-project
 ```
 
-**2. See where you stand.** Go to your project and run:
+If you use Spec-Kit or another tool that writes notes,
+[tell the check to leave them alone](#use-it-with-your-own-way-of-working).
+
+### What you will see
+
+Go to your project and run:
 
 ```sh
 python3 .home-keeper/home_keeper.py check
 ```
 
-It lists what is too long, in the wrong place or not linked. **It only warns you.** Nothing is refused until you switch it to
-block mode. Then a commit that breaks all three rules looks like this:
+It lists what is too long, in the wrong place or not linked. Nothing is refused until you switch it to block mode. Then a
+commit that breaks all three rules looks like this:
 
 ```text
 home-keeper: refused
@@ -149,23 +191,30 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-**3. Add the skills.** Find your agent in the table. Pick one way for each agent, because two ways give you every skill twice:
-
-| Your agent | Install | Then type | Updates |
-| --- | --- | --- | --- |
-| Claude Code | `/plugin install home-keeper --marketplace ashbrener/home-keeper` | `/home-keeper:home-repair` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add ashbrener/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-repair` | `codex plugin marketplace upgrade home-keeper` |
-| Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper` | `/home-repair`, or however your agent starts a skill | `npx skills update` |
-
-**4. If your project is already a mess, start with `home-repair`.** It shows you a plan and changes nothing until you say yes.
-
-`home-architecture` starts the same way. In Claude Code and Codex, both run only when you ask for them by name.
-`home-repair` brings home-check with it, and offers to set it up at the end.
-
-Tried so far: `home-repair` in Claude Code and Codex, and `home-architecture` in Claude Code. This repo is still private,
-so installing needs access to it.
-
 home-check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
+
+## Set up a project
+
+[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer one question.
+
+```mermaid
+flowchart TD
+    look["Look, without changing anything:<br/>notes, tools, issue tracker, Git hooks"] --> show["Show where notes will go,<br/>and what will run by itself"]
+    show --> right{"Is this right?"}
+    right -- "change something" --> show
+    right -- "no" --> stop["Nothing changes"]
+    right -- "yes" --> write["Add the check<br/>and its settings"]
+    write --> prove["Run the check once<br/>to see that it works"]
+```
+
+- **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
+  tells the check to skip the files they write.
+- **It starts by warning only.** Settings you already have are kept.
+- **Without an issue tracker,** it offers one short list for ideas, and asks before any other kind of note is added.
+- **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that the check
+  isn't switched on there yet, and offers to do it.
+
+What it adds to your project is under [How it works](#how-it-works).
 
 ## The three rules
 
@@ -226,7 +275,8 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
-Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `install` once on their own machine. If the
+Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
+own machine. If the
 repo already has a `pre-commit` hook, home-keeper leaves it alone and prints the line to add.
 
 ## Warn on save
@@ -250,7 +300,7 @@ sequenceDiagram
     end
 ```
 
-Add this to the repo's `.claude/settings.json`:
+`home-setup` offers it. To add it by hand, put this in the repo's `.claude/settings.json`:
 
 ```json
 {
@@ -350,8 +400,8 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `ignore` | Paths that no rule looks at | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
-| `setup.done` | Whether setup was done. Nothing uses it yet: it is there for [`home-setup`](#planned-not-built). | `false` |
-| `setup.skill_sets` | The skill sets it was done for. Nothing uses it yet either. | none |
+| `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
+| `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
@@ -404,8 +454,9 @@ added it there, so [it names every new exception](#when-an-agent-changes-these-s
 
 ## Use it with your own way of working
 
-home-keeper doesn't depend on any method, skill set or issue tracker. If a tool writes markdown of its own, tell the check
-to leave those files alone, or it reports each new one as a note that nobody links to.
+home-keeper doesn't depend on any method, skill set or issue tracker. If a tool writes markdown of its own, the check has
+to leave those files alone, or it reports each new one as a note that nobody links to. `home-setup` finds these tools and
+does this for you. By hand:
 
 | You work with | Add to `ignore` | Why |
 | --- | --- | --- |
@@ -427,7 +478,7 @@ Set this before you switch to block mode. No rule looks at an ignored file, so a
 ## Projects with several repos
 
 Each repo has its own copy, settings and git hook. Installing it in one repo does nothing in the others, even when they sit
-in the same folder on your machine. Run `install` once for each repo you want covered.
+in the same folder on your machine. Run `home-setup` or `install` once for each repo you want covered.
 
 ```mermaid
 flowchart TD
@@ -480,6 +531,7 @@ The check has no AI in it, so:
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. |
+| `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
 
@@ -491,7 +543,7 @@ The check has no AI in it, so:
 | --- | --- | --- | --- |
 | **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
 | **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
-| **`home-setup`** | A new tool is hard to set up, and you can't tell what it will do by itself | Looks at your project, shows you where things will go and what will run, and asks if that is right. If the project is a mess, it offers the clean-up too. | One yes, and it stays tidy |
+| **Clean-up during setup** | You have to know that `home-repair` exists | If the project is a mess, `home-setup` offers the clean-up there and then | One yes, and it stays tidy |
 | **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
@@ -519,8 +571,9 @@ flowchart LR
 
 ```text
 skills/home-repair/        # the skill, and home_keeper.py, the whole check
-skills/home-architecture/  # the other skill
-.claude-plugin/            # lets Claude Code and Codex install both skills
+skills/home-setup/         # the skill that sets up a project
+skills/home-architecture/  # the skill that writes the architecture down
+.claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
 .home-keeper/              # this repo's own settings

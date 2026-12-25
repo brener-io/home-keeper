@@ -6,7 +6,7 @@
     {
       "name": "home-keeper",
       "source": "./",
-      "description": "Two skills: home-repair cleans up a repo's notes, home-architecture maps how a system is built."
+      "description": "Three skills: home-setup sets up a project, home-repair cleans up a repo's notes, home-architecture maps how a system is built."
     }
   ]
 }

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Home Setup"
+  short_description: "Set up home-keeper in a repo, after you agree what it will do"
+policy:
+  allow_implicit_invocation: false
