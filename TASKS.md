@@ -130,7 +130,10 @@ Agreed on 2026-12-25.
   - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
   - It runs before a push, once, if code changed since the last review. Not before a commit: commits are
     small, frequent and often half-finished. When the agent pushes, it reviews first. When a person pushes by hand, they
-    only get a reminder. Never after every reply, because of the tokens.
+    only get a reminder.
+  - Work may not be pushed for weeks, so it also runs once code has waited a day without a review, or about 500 changed
+    lines have piled up, whichever is first. It looks for that at each commit and at the start of a session. Both numbers
+    are first guesses, in the settings file, to be tuned by using it here. Never after every reply, because of the tokens.
   - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
   - One name for all of it, home-check, in three steps, each with its own switch: rules, sweep, review. Where these notes say
     home-sweep, they mean the sweep.
