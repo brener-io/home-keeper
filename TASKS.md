@@ -142,7 +142,11 @@ Agreed on 2026-12-25.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
-  It would be a third skill, so it gets its own `/grill-with-docs`.
+  It would be another skill, so it gets its own `/grill-with-docs`.
+  For the same session, from the owner on 2026-12-25: was the work done the best way, and by the project's own rules? Don't
+  find out days later, and don't burn tokens. Recommended: no new reviewer, since `code-review` and others like it exist.
+  Count the code changed since the last review, which needs no AI, and suggest a review by a fresh agent when a piece of
+  work is done. Keep it out of home-sweep.
 - A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
   It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
   improvements. Setup installs his skill too.
