@@ -116,7 +116,10 @@ Agreed on 2026-12-25.
   - It only points. The agent fixes clear cases in files it just made. Private things and all other files go to the person.
   - It is in the same install and script as home-check, off until a repo turns it on. The freeze is lifted for this.
   - The three rules are to be called home-check in the README too.
-  - Not agreed yet: which model, when it may interrupt.
+  - It uses a small model from the company the person already uses. The settings can change it. Test it on made-up examples
+    before relying on it.
+  - It interrupts straight away only for something private, and keeps the rest for the person's next message. The owner
+    said "yes, guess so", so look at this again once it has been used here.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
   - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
     one small tree of where notes will go and asks for a yes. Very little to read.
