@@ -149,10 +149,30 @@ Agreed on 2026-12-25.
   - It works with any skill set, not only the one used to build it. Repos that belong together each get their own install.
   - When it says a task list or a file of ideas doesn't belong, it also says where they should go: the tracker if there is
     one. If not, it asks the person before another file is added.
-  - A full README covers everything that is installed, written and run, with Mermaid diagrams where they help.
+  - The README stays complete: everything that is installed, written and run, with Mermaid diagrams. Add the new parts.
   - Notice things automatically, but leave decisions to the person. Steps that need their answers stay typed.
   - Once built: try it on made-up files, use it on this repo for a few days, then a fresh `code-review` before any other
     repo gets it.
+- **Details from the session record of 2026-12-25**, for the same spec. The owner agreed to these or saw them in the talk and
+  didn't object; the spec shows them again:
+  - A small model only points. The agent the person is talking to checks each point, but can't wave away a private one.
+  - A finding goes to the session that wrote the file. If a person made the change by hand, it goes to them at the commit.
+  - One sweep at a time, in the background. If the model is missing or fails, work goes on, with one line saying so.
+  - Known gap, accepted: something private added to an old code file is missed.
+  - Another company's model is possible in the settings, and the person is told who will see the text. Setup doesn't ask.
+  - Not put to the owner as a question yet: a model the person picks is tried on about ten made-up examples, and they are
+    told how many it missed. They can still use it.
+  - A password or key is never copied into the 30-day folder. The person is told and decides.
+  - Without a tracker, ideas go in one short list, `docs/ideas.md`, with a word limit. The README says so already.
+  - Setup spots Spec-Kit and offers to leave its files alone. In block mode the rules refuse them today.
+  - Setup mentions a missing skill only when an installed one needs it, never every skill that exists.
+  - Setup shows the tree, then a table under it: when you do this, home-keeper does that, and what it costs. It is run
+    again only when a skill set is added or removed.
+  - Settings, as shown to the owner: `setup` holds `done` and `skill_sets`. `runs` holds a true or false for
+    `check_when_saving`, `check_when_committing`, `sweep_after_reply`, `sweep_when_committing` and `notice_new_skills`.
+    The review needs one too. An unknown key is an error today, so the script has to learn these.
+  - Windows often has no command called `python3`, and the hooks use it.
+  - While using it here, count what it caught, what it missed and how often it spoke up for nothing.
 - **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
   share of all the tokens used and of the context window, so nobody has to guess.
   - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
