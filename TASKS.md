@@ -98,7 +98,10 @@ Agreed on 2026-12-25.
   that checking only at commit is too late, since a note can sit there for hours and be built on. So run it when the agent
   finishes its turn, with the commit as a second chance.
   When home-keeper is set up, ask whether to turn it on, and offer only the tools found on that machine and signed in. Say
-  which company would see the notes. Test a small model from the same company against another company's before picking.
+  which company would see the notes. Ideas from 2026-12-25, to settle in the design session: the second model only points,
+  the main one checks, and anything private always goes to the person. Setup gives each model the person allows the same
+  made-up examples, and suggests the cheapest model and effort that passes. It runs in the background, and a push waits
+  for it.
 - The same check for every other file an agent writes, asked for by the owner on 2026-12-25: code, helper scripts, settings
   and scratch files. Is it a one-off, should it be saved at all, and why is it there, above all in the home folder and not
   the repo? Settle it together with the second model, starting with `/grill-with-docs`.
