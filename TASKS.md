@@ -125,6 +125,10 @@ Agreed on 2026-12-25.
     read YAML by itself.
   - Agreed: it shows the tree and asks "Is this right?" and "Do you want home-sweep?". It starts by warning only.
   - The owner wants it to say what will run by itself and when, and to let the person change that. Defaults suggested.
+  - The settings file is in git; only a working folder beside it is ignored. Git hooks aren't in a clone, so "setup was
+    done" has to be checked for the project and for this machine.
+  - The owner wants a newly installed skill set to be noticed. Claude Code's docs list no event for that, so compare the
+    skills in the repo with the settings file, at the start of a session and at each commit.
   - It should also say when an installed skill needs one that is missing. True here that day: `tdd` points to
     `codebase-design`, which isn't in this repo.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
