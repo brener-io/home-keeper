@@ -112,6 +112,13 @@ Agreed on 2026-12-25.
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
   It would be a third skill, so it gets its own `/grill-with-docs`.
+- A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff` text (MIT).
+  A hook writes the handoff just before a conversation is shortened, another gives it back straight after, and typing the
+  skill also prints a line to paste into a new session. It goes in a working folder inside `.home-keeper/` that git
+  ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
+  of `*` stays out of git and out of home-keeper's own check, but `git clean -fdx` deletes it and a new worktree starts
+  without it. `npx skills add` only copies files, so turning on the hooks needs one install step. It would be another
+  skill, so it gets its own `/grill-with-docs`, after home-sweep.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
