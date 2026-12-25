@@ -175,7 +175,8 @@ Agreed on 2026-12-25.
   - While using it here, count what it caught, what it missed and how often it spoke up for nothing.
 - **How it is tested**, agreed for the same spec: the real script on throwaway repos, as today, with a stand-in for the AI.
   The real small models get a separate trial. A fresh agent tries the skills on made-up projects.
-- **The spec is drafted and shown to the owner on 2026-12-25, not published.** Agreed since: with the sweep on, a commit waits
+- **The spec is drafted and shown to the owner on 2026-12-25, not published.** The draft is `spec-home-check-draft.md`, in
+  the folder Claude Code keeps for this project outside the repo. Delete it once the issue exists. Agreed since: with the sweep on, a commit waits
   while it reads new text it hasn't seen. The owner is wary of slowing development down, so the agent added a time limit of
   20 seconds, after which the commit goes ahead with one line saying so. Measure the waiting in the first tickets.
 - **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
@@ -232,6 +233,9 @@ Agreed on 2026-12-25.
   - Used once. After it is given back it is marked as used, so no agent reads it again. Proposed: keep that one copy until
     the next replaces it, in case the session crashes.
   - Hooks are told the size of the window, not how full it is. The session record has the tokens used. Not tried in Codex.
+  - "Safe to clear", asked for by the owner: people run endless sessions because they fear losing what was said. When a
+    piece of work ends, compare the person's messages with the notes, spec and tickets, write down what is missing, check
+    that everything is committed and pushed, list what still waits for the person, and only then say it is safe to clear.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
