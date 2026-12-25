@@ -160,8 +160,8 @@ Agreed on 2026-12-25.
   - One sweep at a time, in the background. If the model is missing or fails, work goes on, with one line saying so.
   - Known gap, accepted: something private added to an old code file is missed.
   - Another company's model is possible in the settings, and the person is told who will see the text. Setup doesn't ask.
-  - Not put to the owner as a question yet: a model the person picks is tried on about ten made-up examples, and they are
-    told how many it missed. They can still use it.
+  - Agreed: if the person picks a different model, setup tries it on about ten made-up examples and tells them how many it
+    missed. They can still use it.
   - A password or key is never copied into the 30-day folder. The person is told and decides.
   - Without a tracker, ideas go in one short list, `docs/ideas.md`, with a word limit. The README says so already.
   - Setup spots Spec-Kit and offers to leave its files alone. In block mode the rules refuse them today.
