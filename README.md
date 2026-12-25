@@ -28,6 +28,7 @@ write down how the system really works.
 ```mermaid
 flowchart LR
     setup["home-setup<br/>once, after your yes"] --> check
+    setup -- "notes too big?" --> repair
     messy["A messy project"] --> repair["home-repair<br/>cleans it up once"]
     repair --> tidy["A tidy project"]
     tidy --> check["home-check<br/>every save and commit"]
@@ -86,10 +87,11 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - **Why it matters:** if you aren't sure what a tool does, you switch it off, or never switch it on. And a check that
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
-  table of what will run by itself, when, and what it costs. It asks one thing: is this right? Nothing is written before
-  your yes.
+  table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
+  them. It asks one thing: is this right? Nothing is written or moved before your yes.
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
-  everything else goes. You don't need to know how any of it works.
+  everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
+  works.
 
 [Set up a project](#set-up-a-project) has the detail.
 
@@ -153,7 +155,8 @@ skill twice:
 **2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
 if that is right. After your yes, home-check is on. **It only warns you.**
 
-**3. If your project is already a mess, type `home-repair` next.** It shows you a plan and changes nothing until you say yes.
+**3. If it says that other notes are a mess, type `home-repair` next.** Setup shortens only the notes that are too long.
+`home-repair` goes through all of them. It shows you a plan, and changes nothing until you say yes.
 
 In Claude Code and Codex, a skill here runs only when you ask for it by name.
 
@@ -199,17 +202,24 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ```mermaid
 flowchart TD
-    look["Look, without changing anything:<br/>notes, tools, issue tracker, Git hooks"] --> show["Show where notes will go,<br/>and what will run by itself"]
+    look["Look, without changing anything:<br/>notes, tools, issue tracker, Git hooks"] --> big{"Notes over<br/>their limit?"}
+    big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
+    big -- "yes" --> plan["Plan how to<br/>shorten them"]
+    plan --> show
     show --> right{"Is this right?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
-    right -- "yes" --> write["Add home-check<br/>and its settings"]
+    right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
+    clean --> write["Add home-check<br/>and its settings"]
     write --> prove["Run it once<br/>to see that it works"]
 ```
 
 - **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
   tells home-check to skip the files they write.
 - **It starts by warning only.** Settings you already have are kept.
+- **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
+  yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
+- **It can [keep your working files short](#keep-working-files-short)** from then on.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
 - **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
@@ -218,6 +228,29 @@ flowchart TD
 It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
 [check on save](#warn-on-save), a list for ideas, and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 You see all of it before you say yes.
+
+### Keep working files short
+
+A status file or a to-do list fills up with finished work, because nobody takes it out. Your agent then reads all of it
+every time. So `home-setup` asks once if the agent may take finished entries out of the files you name. This is the only
+thing it later does to your notes without asking again.
+
+```mermaid
+flowchart TD
+    over["The agent writes to STATUS.md<br/>and it goes over its limit"] --> copy{"Does the Git server have<br/>a copy of the entry?"}
+    copy -- "not yet" --> stay["It stays until it is pushed"]
+    copy -- "yes" --> done{"Finished, clear, not private,<br/>nothing in it you still need?"}
+    done -- "no, or not sure" --> ask["The agent asks you"]
+    done -- "yes" --> out["It comes out, and you get<br/>one line that says so"]
+```
+
+- **Nothing is lost.** The line names the command that shows the old version.
+- **Not online?** Then a copy in Git on your computer is enough.
+- **Several conversations at once?** The agent starts from the newest version, and stops if the file changes while it works.
+- **Never your rules.** `AGENTS.md` and `CLAUDE.md` can't be on the list.
+
+home-check decides which copy counts and tells the agent. The agent judges what is finished, so it can get one wrong.
+To switch it off, empty [`working_files`](#settings).
 
 ## The three rules
 
@@ -401,6 +434,7 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
 | `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
 | `ignore` | Paths that no rule looks at | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
+| `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
@@ -428,7 +462,8 @@ line, and names what changed:
 home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored
 ```
 
-It counts a new root file, a new ignored path, a higher or missing limit, a looser `mode` and a switch turned off. It also
+It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
+turned off. It also
 speaks up when the settings file is taken out of Git or can't be read. It never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
@@ -524,7 +559,8 @@ Your settings are kept.
 The check has no AI in it, so:
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
-- It doesn't tidy the mess you already have. It lists it, and [`home-repair`](#repair-a-messy-repo) tidies it.
+- It doesn't tidy anything itself. It lists the mess, and an agent tidies it: [`home-repair`](#repair-a-messy-repo) for what
+  you already have, and your own agent for [working files](#keep-working-files-short).
 - It can't tell that a note holds something private. The line in `AGENTS.md` asks agents not to write it down, and nothing
   enforces that.
 - It can be skipped on purpose, with `git commit --no-verify`.
@@ -546,7 +582,6 @@ The check has no AI in it, so:
 | --- | --- | --- | --- |
 | **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
 | **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
-| **Clean-up during setup** | After setup, you still have to start the clean-up yourself | If the project is a mess, `home-setup` offers the clean-up there and then | One yes, and it stays tidy |
 | **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 

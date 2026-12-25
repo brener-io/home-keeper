@@ -67,6 +67,7 @@ def test_a_clean_check_says_how_many_files_it_read(repo: Repo) -> None:
         json.dumps({"mode": "warn", "limit": {}}),
         json.dumps({**CONFIG, "limits": {"STATUS.md": "ten"}}),
         json.dumps({**CONFIG, "root_allow": "README.md"}),
+        json.dumps({**CONFIG, "working_files": "STATUS.md"}),
         json.dumps({**CONFIG, "rules": True}),
         json.dumps({**CONFIG, "rules": {"on_save": "yes"}}),
         json.dumps({**CONFIG, "setup": {"done": True, "skill_sets": "spec-kit"}}),

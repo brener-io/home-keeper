@@ -25,8 +25,13 @@ A group of skills from one maker, used together in a project.
 _Avoid_: framework, plugin
 
 **Exception**:
-A change to the settings that lets through what the rules would have reported before.
+A change to the settings that lets through what the rules would have reported before, or lets an agent tidy one more file
+without asking.
 _Avoid_: exemption, override
+
+**Working file**:
+A note whose entries get finished, such as a status file or a list of work to do.
+_Avoid_: log, living document
 
 **Sweep**:
 The second step: a look at what an agent just wrote, once it has finished its reply.

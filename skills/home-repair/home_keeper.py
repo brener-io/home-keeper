@@ -19,6 +19,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,7 @@ DEFAULTS: dict[str, Any] = {
     "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
     "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
+    "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True},
     "setup": {"done": False, "skill_sets": []},
 }
@@ -104,9 +106,12 @@ def parse_config(text: str, path: Path) -> dict[str, Any]:
     limits = config["limits"]
     if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
         raise SetupError(f"{path}: limits must give each file a whole number of words")
-    for name in ("root_allow", "ignore"):
+    for name in ("root_allow", "ignore", "working_files"):
         if not isinstance(config[name], list):
             raise SetupError(f"{path}: {name} must be a list")
+    rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
+    if rules_files:
+        raise SetupError(f"{path}: working_files can't hold rules for agents: {', '.join(rules_files)}")
     return config
 
 
@@ -299,15 +304,77 @@ def is_on(config: dict[str, Any], moment: str) -> bool:
     return config["mode"] != "off" and config["rules"][moment]
 
 
+# Working files
+
+
+def explain_working_files(root: Path, problems: Problems, config: dict[str, Any]) -> Problems:
+    """
+    Tell the agent how to make room in a file it may tidy, in place of only saying that it is too long.
+    """
+    explained = dict(problems)
+    for path in config["working_files"]:
+        if ("size", path) in problems:
+            size, _ = problems["size", path]
+            limit = find_limit(path, config)
+            explained["size", path] = (size, f"{path} is {size} words, limit {limit}. {how_to_make_room(root, path)}")
+    return explained
+
+
+def how_to_make_room(root: Path, path: str) -> str:
+    online = bool(git(root, "remote"))
+    if online and has_newer_on_server(root, path):
+        return "The Git server has a newer one. Bring that in first, then make room."
+    commit = find_kept_commit(root)
+    if commit is None or path not in read_blobs(root, [path], f"{commit}:"):
+        wait = "pushed, so the Git server has a copy" if online else "committed"
+        return f"Its finished entries stay until they are {wait}. Tell the person."
+    keeper = "the Git server" if online else "Git"
+    return (
+        "The person agreed that you take finished entries out of it to make room."
+        f" Take out only what `git show {shlex.quote(f'{commit}:{path}')}` holds too, because {keeper} keeps that copy."
+        " Leave an entry and ask the person if it is open, unclear or private,"
+        " or says something that still matters and is written nowhere else."
+        f" Another session may write here too: run `git hash-object {shlex.quote(path)}` before you read it,"
+        " and again just before you write. Stop if the two differ."
+        " Then tell the person in one line what you took out and which command shows it."
+    )
+
+
+def has_newer_on_server(root: Path, path: str) -> bool:
+    try:
+        return bool(git(root, "rev-list", "-1", "HEAD..@{upstream}", "--", path))
+    except SetupError:
+        return False  # this branch isn't on the server
+
+
+def find_kept_commit(root: Path) -> str | None:
+    """
+    The newest commit that can't be lost: one the Git server has, or the last one in a project that isn't online.
+    """
+    newest = "HEAD"
+    if git(root, "remote") and has_a_commit(root):
+        not_pushed = git(root, "rev-list", "--first-parent", "HEAD", "--not", "--remotes").decode().split()
+        newest = f"{not_pushed[-1]}^" if not_pushed else "HEAD"
+    try:
+        return git(root, "rev-parse", "--verify", "--quiet", "--short=12", newest).decode().strip()
+    except SetupError:
+        return None
+
+
 # Exceptions
 
 
 def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     """
-    What the settings let through now that they did not before.
+    What the settings let through, or let an agent do, now that they did not before.
     """
     found = [f"{name} may sit in the root folder" for name in now["root_allow"] if name not in before["root_allow"]]
     found += [f"{pattern} is ignored" for pattern in now["ignore"] if not is_ignored(pattern, before)]
+    found += [
+        f"finished entries may be taken out of {name}"
+        for name in now["working_files"]
+        if name not in before["working_files"]
+    ]
     for path in {**before["limits"], **now["limits"]}:
         was, limit = find_limit(path, before), find_limit(path, now)
         if was is None:
@@ -365,7 +432,7 @@ def check(root: Path, staged: bool) -> int:
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
-    now = find_problems(notes, config)
+    now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
     block = config["mode"] == "block"
     show("refused" if block else "warning only", new)
@@ -408,6 +475,7 @@ def hook() -> int:
         return 0
     path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
     now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}
+    now = explain_working_files(root, now, config)
     new, _ = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
     if new:
         output = {
