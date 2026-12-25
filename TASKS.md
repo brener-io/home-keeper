@@ -105,6 +105,13 @@ Agreed on 2026-12-25.
 - The same check for every other file an agent writes, asked for by the owner on 2026-12-25: code, helper scripts, settings
   and scratch files. Is it a one-off, should it be saved at all, and why is it there, above all in the home folder and not
   the repo? Settle it together with the second model, starting with `/grill-with-docs`.
+- For the same design session, from the owner on 2026-12-25: recognise a task list by what is in it and suggest tickets where
+  the repo has a tracker; ask the person when an agent adds its own exception; keep a file git doesn't have in a folder
+  inside `.git` for a while before it is really deleted; and work on Windows and Linux, where nothing has been tried yet.
+- A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
+  without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
+  rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
+  It would be a third skill, so it gets its own `/grill-with-docs`.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
