@@ -128,7 +128,9 @@ Agreed on 2026-12-25.
 - **A review of finished work**, for the same spec. The owner wants it to run by itself, not as a reminder: was it done the
   best way, and by the project's own rules?
   - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
-  - It runs before a push, once, if code changed since the last review. Never after every reply, because of the tokens.
+  - It runs before a push, once, if code changed since the last review. Not before a commit: commits are
+    small, frequent and often half-finished. When the agent pushes, it reviews first. When a person pushes by hand, they
+    only get a reminder. Never after every reply, because of the tokens.
   - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
   - One name for all of it, home-check, in three steps, each with its own switch: rules, sweep, review. Where these notes say
     home-sweep, they mean the sweep.
