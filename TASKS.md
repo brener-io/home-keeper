@@ -108,7 +108,7 @@ Agreed on 2026-12-25.
 - For the same design session, from the owner on 2026-12-25: recognise a task list by what is in it and suggest tickets where
   the repo has a tracker; ask the person when an agent adds its own exception; keep a file git doesn't have in a folder
   inside `.git` for a while before it is really deleted; and work on Windows and Linux, where nothing has been tried yet.
-- **home-sweep, agreed by the owner on 2026-12-25** in `/grill-with-docs`, still being designed, so don't build it yet:
+- **home-sweep, agreed by the owner on 2026-12-25** in `/grill-with-docs`. Next is `/to-spec`:
   - It asks six things: should the file exist, is it in the right place, is it private or about another project, is it
     written elsewhere already, is it a task list that should be tickets, did the agent give itself an exception?
   - It reads new files in full and text added to notes and settings. It skips edits to existing code.
@@ -120,6 +120,11 @@ Agreed on 2026-12-25.
     before relying on it.
   - It interrupts straight away only for something private, and keeps the rest for the person's next message. The owner
     said "yes, guess so", so look at this again once it has been used here.
+  - It remembers when the person says a file is fine, in the settings file, and asks again only if the file changes a lot.
+    The agent can't add an exception without asking. The script reads that file, so nothing depends on the agent reading it.
+  - A cleaned-up file that git has no copy of is kept in `.home-keeper/local/` for 30 days. `git clean -fdx` empties it.
+  - A commit waits if something private still needs the person's answer. That is the only time home-sweep stops anything.
+  - Built for Mac, Windows and Linux, but the README names only those it was tested on.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
   - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
     one small tree of where notes will go and asks for a yes. Very little to read.
@@ -145,7 +150,7 @@ Agreed on 2026-12-25.
   It would be another skill, so it gets its own `/grill-with-docs`.
   For the same session, from the owner on 2026-12-25: was the work done the best way, and by the project's own rules? Don't
   find out days later, and don't burn tokens. Recommended: no new reviewer, since `code-review` and others like it exist.
-  Count the code changed since the last review, which needs no AI, and suggest a review by a fresh agent when a piece of
+  Agreed: only a reminder, designed later. Count the code changed since the last review, which needs no AI, and suggest a review by a fresh agent when a piece of
   work is done. Keep it out of home-sweep.
 - A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
   It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
