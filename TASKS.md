@@ -125,6 +125,12 @@ Agreed on 2026-12-25.
   - A cleaned-up file that git has no copy of is kept in `.home-keeper/local/` for 30 days. `git clean -fdx` empties it.
   - A commit waits if something private still needs the person's answer. That is the only time home-sweep stops anything.
   - Built for Mac, Windows and Linux, but the README names only those it was tested on.
+- **A review of finished work**, for the same spec. The owner wants it to run by itself, not as a reminder: was it done the
+  best way, and by the project's own rules? Proposed, not agreed yet:
+  - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
+  - It runs before a push, once, if code changed since the last review. Never after every reply, because of the tokens.
+  - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
+  - One name for all three, home-check, in three steps, each with its own switch: rules, sweep, review.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
   - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
     one small tree of where notes will go and asks for a yes. Very little to read.
@@ -148,21 +154,6 @@ Agreed on 2026-12-25.
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
   It would be another skill, so it gets its own `/grill-with-docs`.
-  For the same session, from the owner on 2026-12-25: was the work done the best way, and by the project's own rules? Don't
-  find out days later, and don't burn tokens. Recommended: no new reviewer, since `code-review` and others like it exist.
-  Agreed: only a reminder, designed later. Count the code changed since the last review, which needs no AI, and suggest a review by a fresh agent when a piece of
-  work is done. Keep it out of home-sweep.
-- A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
-  It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
-  improvements. Setup installs his skill too.
-  Recommended additions, only two: what the person has and hasn't said yes to, with the questions still waiting for them,
-  and the line to paste. Try his alone on the same conversation first, and add only what it really misses.
-  A hook writes the handoff just before a conversation is shortened, another gives it back straight after, and typing the
-  skill also prints a line to paste into a new session. It goes in a working folder inside `.home-keeper/` that git
-  ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
-  of `*` stays out of git and out of home-keeper's own check, but `git clean -fdx` deletes it and a new worktree starts
-  without it. `npx skills add` only copies files, so turning on the hooks needs one install step. It would be another
-  skill, so it gets its own `/grill-with-docs`, after home-sweep.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
