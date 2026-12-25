@@ -18,14 +18,21 @@ where.
 and their own settings, even in one folder. In a folder that only holds repos, list them and ask which is first. With no
 Git repo at all, say that home-keeper needs one, and offer `git init`.
 
-**What is set up already.** Read `.home-keeper/config.json`. Then find the commit check on this computer: run
-`git rev-parse --git-path hooks/pre-commit`, and look in the file it names for `home_keeper.py check --staged`.
+**What is set up already.** Read `.home-keeper/config.json`:
 
-| Settings file | Commit check here | Do this |
-| --- | --- | --- |
-| None | Either | Go on with this step |
-| There, `setup.done` isn't `true` | Either | Go on with this step. Keep every setting the person has, `mode` included. |
-| There, `setup.done` is `true` | Either | Go to [Set up already](#set-up-already) |
+| Settings file | Do this |
+| --- | --- |
+| None | Go on with this step |
+| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. |
+| There, `setup.done` is `true` | Go to [Set up already](#set-up-already) |
+
+**The commit check.** `git rev-parse --git-path hooks/pre-commit` names the hook file. The commit check is on when that file
+holds `home_keeper.py check --staged`. Two cases differ, and `git config core.hooksPath` shows them:
+
+- **A folder inside the project** belongs to a hook manager. The line goes in the file that the manager keeps in Git, which
+  for Husky is `.husky/pre-commit`, so look there too.
+- **A folder outside the project** is shared by every project that uses it. The commit check does nothing in a project without
+  home-keeper, but tell the person that it goes there.
 
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to this one:
 `<this skill's folder>/../home-repair/home_keeper.py`. If it isn't there, say that `home-repair` has to be installed too,
@@ -42,18 +49,26 @@ with everyone who works on it, and your own skills aren't. Look at `skills-lock.
 | Any other | Its skills, or files it wrote | Its `source` in `skills-lock.json`, or else the name its maker uses | Each folder that its skills say they write notes to |
 
 For any other set, find those folders by reading its skills. Specs and tickets kept as files are left alone whichever tool
-wrote them. Leave home-keeper's own skills out of the list.
+wrote them. So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`. Leave home-keeper's own
+skills out of the list.
 
 **The tracker.** Where does work to do go: GitHub issues, GitLab issues, tickets as files, or nowhere?
 `docs/agents/issue-tracker.md` says so if it exists. Otherwise look at `git remote -v`: a project on a Git server uses that
 server's issues, unless you can see that they are switched off. A project with no Git server and no tickets as files has no
-tracker. A skill set's own task lists stay with that skill set.
+tracker. A skill set's own task lists stay with that skill set. Without a tracker, look for a list of ideas or work to do
+that the project keeps already, such as `TODO.md`.
 
 **The notes.** Run `python3 <the script> list`. It only reads, and works before anything is installed. Count the notes that
 will still break a rule after setup: leave out the skill sets' files, and the root files that a tool or a Git server reads by
-name, such as `CHANGELOG.md` and `CONTRIBUTING.md`. Setup allows those by name.
+name, such as `CHANGELOG.md` and `CONTRIBUTING.md`. Setup allows those by name. A note that is linked only from a skill
+set's files counts, because those links are no longer seen.
 
-**The agent.** The check on save works in Claude Code. In any other agent, leave its row out of the table.
+**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`. They are **closed** when a new line would take them over
+their limit, or when the file is a link to one outside this repo, which other projects share. Closed rules stay as they
+are: the person gets the lines to add.
+
+**The agent.** The check on save works only in Claude Code. If you are another agent, everything about it here is not for
+you: its row, its hook and `.claude/settings.json`.
 
 **Done when** you can fill in every line of step 2 from something you saw.
 
@@ -71,14 +86,15 @@ your-project/
 │   └── ideas.md        ideas and work to do, at most 400 words    new
 ├── specs/              Spec-Kit's own files, left alone
 ├── .claude/settings.json   switches on the check on save           new
-└── .home-keeper/       the check and its settings                 new
+└── .home-keeper/       home-check and its settings                new
 ```
 
 - **Rules for agents:** they stay in the file that has them now. With no such file, `AGENTS.md` is new. Claude Code reads only
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
 - **`docs/`:** if it isn't there, mark it `new`. With nothing to put in it yet, add `made when first needed`.
-- **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in `docs/ideas.md`.
+- **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
+  project keeps already, wherever it is. With no list either, `docs/ideas.md` is new.
 
 Then the table: what will run by itself. Leave out a row that doesn't apply.
 
@@ -95,10 +111,11 @@ Then a line for each of these that applies:
 - How many notes will still break a rule. They are listed and never refused, and `home-repair` cleans them up.
   Write a skill's name the way the person types it here, such as `/home-repair` in Claude Code.
 - What else changes, in files that are there already and on this computer:
-  - The rules for agents, old or new, get a line about keeping private things out, unless they are too long already.
-    Without a tracker they also get a line that says where ideas go.
+  - The rules for agents, old or new, get a line about keeping private things out, if there is no settings file yet. Without
+    a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
+    at the end. `README.md` then gets a link to a new `docs/ideas.md`.
   - `.claude/settings.json` gets the check on save. If the file isn't there yet, it goes in the tree as `new` instead.
-  - Git's `pre-commit` hook on this computer gets the commit check, as an extra line if somebody else's hook is there.
+  - The hook file gets the commit check, as an extra line if somebody else's hook is there. Name the file.
 
 End with **"Is this right?"**, and wait. The yes covers the new files you marked. If they want something different, change
 it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays off. Anything else
@@ -111,16 +128,17 @@ Do only what was shown:
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
 2. Run `python3 <the script> install .` and read what it prints.
-   - For somebody else's hook, add the line it prints.
-   - If it left its line out of the rules for agents because they are too long, leave it out too. Give the person the line
-     at the end, to go in once `home-repair` has made room.
+   - For somebody else's hook, add the line it prints to the hook file.
+   - For closed rules, keep the line it prints, for the person.
    - Point 4 takes care of what it says about a warning on save.
+   - If they turned down the commit check, leave somebody else's hook as it was, and delete the hook that this just made.
 3. Change `.home-keeper/config.json`, and leave every other setting as it is:
    - `ignore`: add the skill sets' folders to the ones already there
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
    - `rules`: `false` for a check they turned down
    - `setup`: `{"done": true, "skill_sets": [...]}`, with the names from step 1
-4. Unless they turned down the check on save, merge this into `.claude/settings.json`, next to any hooks already there:
+4. If the check on save was in the table they agreed to, merge this into `.claude/settings.json`, next to any hooks already
+   there:
 
    ```json
    {
@@ -140,9 +158,15 @@ Do only what was shown:
    }
    ```
 
-5. Without a tracker, write `docs/ideas.md` with only the title `# Ideas and work to do`, add `"docs/ideas.md": 400` to
-   `limits`, and add this line to the rules for agents: ``Ideas and work to do go in `docs/ideas.md`. Ask before adding any other new kind of note.``
-   If the rules for agents are too long already, put the line in `README.md`.
+5. Without a tracker, add this line to the rules for agents, with the list you showed in it. Closed rules: keep the line for
+   the person.
+
+   ```text
+   Ideas and work to do go in `docs/ideas.md`. Ask before adding any other new kind of note.
+   ```
+
+   Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`, and put
+   `"docs/ideas.md": 400` first in `limits`, because the first pattern that matches counts.
 
 ## 4. Check it
 
@@ -150,17 +174,21 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
-- the commit check is in the file you looked in for step 1
+- the hook file holds the commit check, unless they turned it down
 - `git status` shows only what you showed the person
 
 Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
 on the project installs these skills and runs `home-setup` once on their own computer. If notes break a rule, say again that
-`home-repair` cleans them up. Offer to commit the files that setup made or changed.
+`home-repair` cleans them up, with the number from this check. Give them the lines for closed rules, if there are any. Offer
+to commit the files that setup made or changed.
 
 ## Set up already
 
 Nothing else in this skill applies. Say that the project is set up, and show the table from step 2 with only the rows that
-really run here: the switch is on, and its hook is there. For the check on save, that hook is in `.claude/settings.json`.
+really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check, look in the hook file
+from step 1. For the check on save, which is only for Claude Code, look in `.claude/settings.json`.
+
+With `mode` set to `off`, say that nothing runs by itself because of that setting, and stop.
 
 Where a switch is on and its hook is missing, say so and ask **"Shall I switch it on?"**. Git doesn't copy the commit check
 to a new computer, so there this is normal. After a yes:

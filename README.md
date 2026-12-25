@@ -88,7 +88,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
   table of what will run by itself, when, and what it costs. It asks one thing: is this right? Nothing is written before
   your yes.
-- **How it helps you write better code:** from the first day, your agent has one short file of rules and knows where
+- **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. You don't need to know how any of it works.
 
 [Set up a project](#set-up-a-project) has the detail.
@@ -203,18 +203,21 @@ flowchart TD
     show --> right{"Is this right?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
-    right -- "yes" --> write["Add the check<br/>and its settings"]
-    write --> prove["Run the check once<br/>to see that it works"]
+    right -- "yes" --> write["Add home-check<br/>and its settings"]
+    write --> prove["Run it once<br/>to see that it works"]
 ```
 
 - **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
-  tells the check to skip the files they write.
+  tells home-check to skip the files they write.
 - **It starts by warning only.** Settings you already have are kept.
-- **Without an issue tracker,** it offers one short list for ideas, and asks before any other kind of note is added.
-- **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that the check
+- **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
+  agents ask you before they add any other kind of note.
+- **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
   isn't switched on there yet, and offers to do it.
 
-What it adds to your project is under [How it works](#how-it-works).
+It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
+[check on save](#warn-on-save), a list for ideas, and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
+You see all of it before you say yes.
 
 ## The three rules
 
@@ -276,8 +279,8 @@ The line goes in once, the first time, so updating won't bring it back if you ta
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
-own machine. If the
-repo already has a `pre-commit` hook, home-keeper leaves it alone and prints the line to add.
+own machine. If the repo already has a `pre-commit` hook, `install` leaves it alone and prints the line to add.
+`home-setup` adds that line for you, if you agreed to it.
 
 ## Warn on save
 
@@ -543,7 +546,7 @@ The check has no AI in it, so:
 | --- | --- | --- | --- |
 | **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
 | **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
-| **Clean-up during setup** | You have to know that `home-repair` exists | If the project is a mess, `home-setup` offers the clean-up there and then | One yes, and it stays tidy |
+| **Clean-up during setup** | After setup, you still have to start the clean-up yourself | If the project is a mess, `home-setup` offers the clean-up there and then | One yes, and it stays tidy |
 | **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
