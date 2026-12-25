@@ -1,30 +1,108 @@
 # home-keeper
 
-Stops a repo's markdown and agent files from bloating.
+**Keeps the notes in your project short, tidy and true, so your AI coding agent has good instructions to work from.**
 
-Agents write notes faster than anyone deletes them. `AGENTS.md` grows until nobody follows it, the root fills with
-one-off files, and old notes sit unread. The pages that explain the system stop matching the system. home-keeper has one
-part for each of these:
+## The problem
 
-| Part | What it does | What it is |
-| --- | --- | --- |
-| [The check](#the-three-rules) | Stops notes piling up, on every save and commit | One Python file, no AI |
-| [`home-repair`](#repair-a-messy-repo) | Cleans up a repo that is already a mess, after you agree the plan | A skill for your coding agent |
-| [`home-architecture`](#write-the-architecture-down) | Works out how the system is really built, and writes it as a map with a page for each area | A skill for your coding agent |
+You build software with an AI coding agent, such as Claude Code or Codex. The agent remembers nothing from one
+conversation to the next, so it depends on notes saved in your project: how things work, what the rules are, what comes
+next.
+
+Agents are quick to write notes, and nobody tidies up after them. A few weeks later:
+
+- **The instructions are too long.** The file the agent reads at the start of every conversation has grown to thousands of
+  words, and it starts to miss some of them.
+- **There are notes everywhere.** Plans, to-do lists and summaries pile up, and nobody knows which one is current.
+- **Some notes are wrong.** The code changed and the note didn't.
+- **Private things slip in.** Something you mentioned in passing is now saved in the project for everyone who can see it.
+
+**Why it matters for your code:** an agent can't tell an old note from a new one. It believes what it reads. If a note says
+the login works one way and the code works another, the agent may well build the wrong thing, and build it confidently. You
+then spend your time finding out why.
+
+## How home-keeper helps
+
+It does for your notes what you would do yourself if you had the time: stop the mess growing, clean up what is there, and
+write down how the system really works.
 
 ```mermaid
 flowchart LR
-    messy["A messy repo"] --> repair["home-repair<br/>once"]
-    repair --> tidy["A tidy repo"]
-    tidy --> check["The check<br/>every save and commit"]
+    messy["A messy project"] --> repair["home-repair<br/>cleans it up once"]
+    repair --> tidy["A tidy project"]
+    tidy --> check["home-check<br/>every save and commit"]
     check --> tidy
-    system["Code and live platform"] --> arch["home-architecture<br/>when it has changed"]
-    arch --> page["A map, and a page<br/>for each area"]
+    system["Your code and<br/>running system"] --> arch["home-architecture<br/>when it has changed"]
+    arch --> page["A map of how<br/>it all fits"]
     page --> tidy
 ```
 
-The check needs git and Python 3.9 or later, which macOS already has.
+For you as a developer, that means:
 
+- **The agent starts from facts**, so it makes fewer wrong guesses.
+- **Your rules get followed more often**, because they are short enough to be read properly.
+- **You repeat yourself less** at the start of each conversation.
+- **You can find things too**, and so can the next person who joins.
+
+It doesn't write or check your code. It looks after what your agent reads before it writes code. We haven't measured how
+much better the code gets, so we don't claim a number.
+
+### Who made this
+
+It comes from experience. The author has spent 25 years designing systems, including award-winning work and
+planetary-scale platforms with very heavy traffic. At that size, a wrong or missing note causes real failures. The
+lesson is the same in a small project: write down little, keep it true, and put it where people will look.
+
+### New to this? The words we use
+
+| Word | What it means here |
+| --- | --- |
+| **Agent** | An AI that reads and changes files in your project, such as Claude Code or Codex |
+| **Repo** | Your project's folder, with its history kept by Git |
+| **Commit** | Saving a step in that history. A mistake you commit stays in the history, even after you delete it. |
+| **Note** | Any text file ending in `.md`, a simple format called Markdown |
+| **`AGENTS.md`, `CLAUDE.md`** | The notes an agent reads by itself at the start of every conversation. This is where your rules go. |
+| **Skill** | Written instructions that teach an agent to do one job well. You start it by typing its name. |
+| **Root** | The top folder of your project |
+
+## What each part is for
+
+### home-check: stops the mess growing
+
+- **The problem:** notes pile up a little at a time. No single one looks like a mistake, so nobody stops it.
+- **Why it matters:** the longer the instructions, the more the agent misses. The more stray notes, the more likely it reads
+  an old one.
+- **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
+  Is the note too long? Is it in the wrong place? Does anything link to it? It uses no AI, costs nothing and starts by only
+  warning you.
+- **How it helps you write better code:** your rules stay short enough for the agent to follow.
+
+[The three rules](#the-three-rules) has the detail.
+
+### home-repair: cleans up what is already there
+
+- **The problem:** you already have a mess. There are too many notes to read, and you are afraid to delete the one that
+  mattered.
+- **Why it matters:** the agent reads the wrong notes along with the right ones, and so does every new person.
+- **What it does:** the agent reads every note, checks it against the code and shows you one plan: what to keep, fix, move,
+  merge or delete. Nothing changes until you say yes. Then a second agent, starting fresh, looks for anything that got lost.
+- **How it helps you write better code:** the agent stops building on things that are no longer true.
+
+[Repair a messy repo](#repair-a-messy-repo) has the detail.
+
+### home-architecture: writes down how it really works
+
+- **The problem:** nobody can say how the whole system fits together, or the page that explains it is out of date.
+- **Why it matters:** without that picture, an agent changes one part and breaks another it didn't know about.
+- **What it does:** it works out the truth from your code and, if you agree, your running system. Then it writes a short
+  map, with a page for each area and diagrams.
+- **How it helps you write better code:** you and the agent can see what a change will touch before you make it.
+
+[Write the architecture down](#write-the-architecture-down) has the detail.
+
+## Find your way
+
+- [The problem](#the-problem)
+- [What each part is for](#what-each-part-is-for)
 - [Quick start](#quick-start)
 - [The three rules](#the-three-rules)
 - [How it works](#how-it-works)
@@ -45,20 +123,24 @@ The check needs git and Python 3.9 or later, which macOS already has.
 
 ## Quick start
 
-**The check.** From a clone of this repo:
+You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both.
+
+**1. Add home-check to your project.** Download this repo, then point it at your project's folder:
 
 ```sh
-python3 home_keeper.py install ~/path/to/repo
+git clone https://github.com/ashbrener/home-keeper
+cd home-keeper
+python3 home_keeper.py install ~/path/to/your-project
 ```
 
-Then, in that repo, see where you stand:
+**2. See where you stand.** Go to your project and run:
 
 ```sh
 python3 .home-keeper/home_keeper.py check
 ```
 
-It starts in warn mode, so nothing is refused until you say so. This is what a commit that breaks all three rules looks
-like once you switch to block mode:
+It lists what is too long, in the wrong place or not linked. **It only warns you.** Nothing is refused until you switch it to
+block mode. Then a commit that breaks all three rules looks like this:
 
 ```text
 home-keeper: refused
@@ -67,7 +149,7 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-**The skills.** Pick one way for each agent, because two ways give you every skill twice:
+**3. Add the skills.** Find your agent in the table. Pick one way for each agent, because two ways give you every skill twice:
 
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
@@ -75,15 +157,19 @@ home-keeper: refused
 | Codex | `codex plugin marketplace add ashbrener/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-repair` | `codex plugin marketplace upgrade home-keeper` |
 | Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper` | `/home-repair`, or however your agent starts a skill | `npx skills update` |
 
+**4. If your project is already a mess, start with `home-repair`.** It shows you a plan and changes nothing until you say yes.
+
 `home-architecture` starts the same way. In Claude Code and Codex, both run only when you ask for them by name.
-`home-repair` brings the check with it, and offers to set it up at the end.
+`home-repair` brings home-check with it, and offers to set it up at the end.
 
 Tried so far: `home-repair` in Claude Code and Codex, and `home-architecture` in Claude Code. This repo is still private,
 so installing needs access to it.
 
-The check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
+home-check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
 
 ## The three rules
+
+This is all of home-check today. In the rest of this page, "the check" means these rules.
 
 | Rule | Why | How to put it right |
 | --- | --- | --- |
@@ -372,15 +458,24 @@ The check has no AI in it, so:
 
 ## Planned, not built
 
-None of this works yet, and each part needs its design agreed first. [`TASKS.md`](TASKS.md) has the detail.
+**None of this works yet.** The design is in [issue 13](https://github.com/ashbrener/home-keeper/issues/13).
 
-- **A check of everything an agent just wrote:** notes, code, helper scripts, settings and scratch files. Is it a one-off,
-  should it be saved, is it private, is it in the right place?
-- **A nudge towards tickets:** notice a task list kept in a note, and suggest the repo's issue tracker.
+| Part | The problem | What it will do | How it should help |
+| --- | --- | --- | --- |
+| **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
+| **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
+| **`home-setup`** | A new tool is hard to set up, and you can't tell what it will do by itself | Looks at your project, shows you where things will go and what will run, and asks if that is right. If the project is a mess, it offers the clean-up too. | One yes, and it stays tidy |
+| **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
+| **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
+
+Later, each with a design of its own. [`TASKS.md`](TASKS.md) has the detail:
+
+- **A better handover between conversations,** so you can start a fresh one without losing anything.
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for.
-- **Linux and Windows:** everything so far has been tried on macOS only.
 
-This is the idea for the first one:
+Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
+
+This is the idea for the sweep:
 
 ```mermaid
 flowchart LR

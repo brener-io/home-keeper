@@ -96,9 +96,7 @@ The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ash
 design lives there, not here.
 
 - [x] The spec is published
-- [ ] The owner types `/to-tickets`. Show the list first, and publish it only after a yes.
-- [ ] The first tickets try what has only been read about: background hooks, both tools' hooks, the small models, and how
-      long a commit waits
+- [x] The tickets are published under it, 14 to 29. Each says what it waits for. 14, 15 and 16 can start now.
 - [ ] `/implement` for each ticket, in a fresh session
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one
