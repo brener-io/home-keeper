@@ -28,12 +28,14 @@ run `npx skills update`. Two things differ here:
 
 From `mattpocock/skills`, for working on this repo:
 
-- `/grill-with-docs` before a new idea or a change of direction. It asks the owner; never answer for them.
+- **If a skill exists for a step, run that skill.** Where only the owner can start it, stop and ask them to type it.
+- For a new idea or a change of direction: `/grill-with-docs`, `/to-spec`, `/to-tickets`, then `/implement` for each
+  ticket in a fresh session. `/setup-matt-pocock-skills` comes first, once. The owner answers the questions, not you.
 - `tdd` for every change to the script, `writing-for-agents` for every change to a skill or to this file.
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/retro` at the end of a long session.
 
-`TASKS.md` is the plan. Don't add specs or tickets beside it.
+`TASKS.md` holds the open work until all of it is in tickets or dropped. Then delete it.
 
 ## Before a commit
 
