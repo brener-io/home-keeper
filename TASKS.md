@@ -179,6 +179,10 @@ Agreed on 2026-12-25.
   the folder Claude Code keeps for this project outside the repo. Delete it once the issue exists. Agreed since: with the sweep on, a commit waits
   while it reads new text it hasn't seen. The owner is wary of slowing development down, so the agent added a time limit of
   20 seconds, after which the commit goes ahead with one line saying so. Measure the waiting in the first tickets.
+- **The owner's goal**, 2026-12-25: install it, and the project gets tidy and stays tidy without telling the agent anything.
+  Today the rules only stop a file growing, and `home-repair` has to be typed. Suggested in the draft, not agreed yet: setup
+  offers the clean-up in the same visit, and that one yes also lets the agent move finished entries out of a working file
+  when it reaches its limit, if git has a copy.
 - **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
   share of all the tokens used and of the context window, so nobody has to guess.
   - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
