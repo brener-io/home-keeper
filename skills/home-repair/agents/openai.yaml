@@ -1,0 +1,5 @@
+interface:
+  display_name: "Home Repair"
+  short_description: "Clean up a repo's markdown notes, after you agree the plan"
+policy:
+  allow_implicit_invocation: false

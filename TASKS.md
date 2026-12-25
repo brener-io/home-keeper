@@ -78,12 +78,32 @@ one real repo. The checks on save and commit can't see a note going out of date 
       machine, which needs its own yes
 - [ ] After a month, ask the owner whether weekly is right
 
+## Step 4: the same reach as Matt Pocock's skills
+
+Agreed on 2026-12-25.
+
+- [x] Codex settings for both skills, and `home-repair` tried in Codex on a made-up repo on 2026-12-25. It found all 4
+      private things, repeated none, left the unanswered one alone and kept every planted fact.
+- [x] Install steps for each agent, with both skills packaged as a plugin
+- [ ] Try the plugin in Claude Code. Only its validator has been run.
+- [ ] Make the repo public, with a licence, when it is ready: after `home-repair` has worked on the second real repo and one
+      more. Before that, read every file and the git history for anything private, and ask the owner which licence. Matt's
+      is MIT.
+
 ## Needs the owner's yes before any work
 
 - A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
+- An optional second model that reads text just added to notes: does it belong, is it private, is it in the right place? Off
+  until a repo turns it on, because the model sees the text. Quiet when all is well. The owner pointed out on 2026-12-25
+  that checking only at commit is too late, since a note can sit there for hours and be built on. So run it when the agent
+  finishes its turn, with the commit as a second chance.
+  When home-keeper is set up, ask whether to turn it on, and offer only the tools found on that machine and signed in. Say
+  which company would see the notes. Test a small model from the same company against another company's before picking.
+- The same check for every other file an agent writes, asked for by the owner on 2026-12-25: code, helper scripts, settings
+  and scratch files. Is it a one-off, should it be saved at all, and why is it there, above all in the home folder and not
+  the repo? Settle it together with the second model, starting with `/grill-with-docs`.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
-- A licence. Until then, all rights reserved.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
   tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
   before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and

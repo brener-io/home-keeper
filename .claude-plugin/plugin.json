@@ -1,0 +1,6 @@
+{
+  "name": "home-keeper",
+  "description": "Keeps a repo's markdown notes few, short, true and linked.",
+  "author": { "name": "Ash Brener", "url": "https://github.com/ashbrener" },
+  "repository": "https://github.com/ashbrener/home-keeper"
+}

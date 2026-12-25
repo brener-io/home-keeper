@@ -61,14 +61,21 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-**The skills.** Inside the project that needs them:
+**The skills.** Pick one way for each agent, because two ways give you every skill twice:
 
-```sh
-npx skills add ashbrener/home-keeper
-```
+| Your agent | Install | Then type | Updates |
+| --- | --- | --- | --- |
+| Claude Code | `/plugin install home-keeper --marketplace ashbrener/home-keeper` | `/home-keeper:home-repair` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
+| Codex | `codex plugin marketplace add ashbrener/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-repair` | `codex plugin marketplace upgrade home-keeper` |
+| Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper` | `/home-repair`, or however your agent starts a skill | `npx skills update` |
 
-Then type `/home-repair` or `/home-architecture`. They run only when you ask for them by name. `home-repair` brings the
-check with it, and offers to set it up at the end.
+`home-architecture` starts the same way. In Claude Code and Codex, both run only when you ask for them by name.
+`home-repair` brings the check with it, and offers to set it up at the end.
+
+Tried so far: `home-repair` in Claude Code and Codex, and `home-architecture` in Claude Code. This repo is still private,
+so installing needs access to it.
+
+The check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
 
 ## The three rules
 
@@ -280,6 +287,7 @@ The check has no AI in it, so:
 ```text
 skills/home-repair/        # the skill, and home_keeper.py, the whole check
 skills/home-architecture/  # the other skill
+.claude-plugin/            # lets Claude Code and Codex install both skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
 .home-keeper/              # this repo's own settings

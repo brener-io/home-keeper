@@ -153,7 +153,8 @@ Tell the person that git hooks aren't part of a clone, so each person runs `inst
 
 ## 6. Prove it
 
-Have a fresh agent look for lost facts, once for each batch. Give it the old notes, from the commit before you started, and
+Have a fresh agent look for lost facts, once for each batch. Start it with a fresh context window, not a copy of this
+conversation. Give it the old notes, from the commit before you started, and
 the new ones. Leave out the plan and the fact list, so it judges for itself. Ask for every fact, limit, reason and open
 problem that is in the old notes and not in the new ones, and to describe private text without repeating it. Put back what it
 finds in one more commit, unless the plan the person agreed says it is lost.

@@ -1,0 +1,12 @@
+{
+  "name": "home-keeper",
+  "owner": { "name": "Ash Brener", "url": "https://github.com/ashbrener" },
+  "description": "Keeps a repo's markdown notes few, short, true and linked.",
+  "plugins": [
+    {
+      "name": "home-keeper",
+      "source": "./",
+      "description": "Two skills: home-repair cleans up a repo's notes, home-architecture maps how a system is built."
+    }
+  ]
+}

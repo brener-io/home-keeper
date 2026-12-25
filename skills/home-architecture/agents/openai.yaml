@@ -1,0 +1,5 @@
+interface:
+  display_name: "Home Architecture"
+  short_description: "Map how a system is really built, from its code"
+policy:
+  allow_implicit_invocation: false
