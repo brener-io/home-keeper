@@ -132,6 +132,7 @@ Agreed on 2026-12-25.
     done" has to be checked for the project and for this machine.
   - The owner wants a newly installed skill set to be noticed. Claude Code's docs list no event for that, so compare the
     skills in the repo with the settings file, at the start of a session and at each commit.
+    Agreed: home-check does this, for added and removed skill sets, and only offers to update the setup.
   - It should also say when an installed skill needs one that is missing. True here that day: `tdd` points to
     `codebase-design`, which isn't in this repo.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
