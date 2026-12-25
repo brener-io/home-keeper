@@ -135,6 +135,7 @@ design lives there, not here.
   - "Safe to clear", asked for by the owner: people run endless sessions because they fear losing what was said. When a
     piece of work ends, compare the person's messages with the notes, spec and tickets, write down what is missing, check
     that everything is committed and pushed, list what still waits for the person, and only then say it is safe to clear.
+    It says so by itself, from time to time, when a piece of work has ended. The person shouldn't have to ask.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
