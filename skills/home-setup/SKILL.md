@@ -26,11 +26,12 @@ Git repo at all, say that home-keeper needs one, and offer `git init`.
 | There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. |
 | There, `setup.done` is `true` | Go to [Set up already](#set-up-already) |
 
-**The commit check.** `git rev-parse --git-path hooks/pre-commit` names the hook file. The commit check is on when that file
-holds `home_keeper.py check --staged`. Two cases differ, and `git config core.hooksPath` shows them:
+**The commit check.** It goes in the **hook file**: the one that `git rev-parse --git-path hooks/pre-commit` names. It is on
+when that file holds `home_keeper.py check --staged`. `git config core.hooksPath` shows two exceptions:
 
-- **A folder inside the project** belongs to a hook manager. The line goes in the file that the manager keeps in Git, which
-  for Husky is `.husky/pre-commit`, so look there too.
+- **A folder inside the project** belongs to a hook manager. The hook file is then the one that the manager keeps in Git,
+  such as `.husky/pre-commit` for Husky, even though `install` prints another path. Git copies this one, so everybody on the
+  project gets the commit check with it.
 - **A folder outside the project** is shared by every project that uses it. The commit check does nothing in a project without
   home-keeper, but tell the person that it goes there.
 
@@ -86,10 +87,11 @@ your-project/
 │   └── ideas.md        ideas and work to do, at most 400 words    new
 ├── specs/              Spec-Kit's own files, left alone
 ├── .claude/settings.json   switches on the check on save           new
-└── .home-keeper/       home-check and its settings                new
+└── .home-keeper/       the script that checks notes, and its settings   new
 ```
 
-- **Rules for agents:** they stay in the file that has them now. With no such file, `AGENTS.md` is new. Claude Code reads only
+- **Rules for agents:** they stay in the file that has them now. With no such file, `AGENTS.md` is new. If the file
+  is over its limit, add how many words it has now. Claude Code reads only
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
 - **`docs/`:** if it isn't there, mark it `new`. With nothing to put in it yet, add `made when first needed`.
@@ -128,7 +130,7 @@ Do only what was shown:
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
 2. Run `python3 <the script> install .` and read what it prints.
-   - For somebody else's hook, add the line it prints to the hook file.
+   - For somebody else's hook, add the line it prints to the hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
    - Point 4 takes care of what it says about a warning on save.
    - If they turned down the commit check, leave somebody else's hook as it was, and delete the hook that this just made.
@@ -178,7 +180,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - `git status` shows only what you showed the person
 
 Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
-on the project installs these skills and runs `home-setup` once on their own computer. If notes break a rule, say again that
+on the project installs these skills and runs `home-setup` once on their own computer (with a hook manager, they don't need
+to). If notes break a rule, say again that
 `home-repair` cleans them up, with the number from this check. Give them the lines for closed rules, if there are any. Offer
 to commit the files that setup made or changed.
 
@@ -188,13 +191,19 @@ Nothing else in this skill applies. Say that the project is set up, and show the
 really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check, look in the hook file
 from step 1. For the check on save, which is only for Claude Code, look in `.claude/settings.json`.
 
-With `mode` set to `off`, say that nothing runs by itself because of that setting, and stop.
+With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
-Where a switch is on and its hook is missing, say so and ask **"Shall I switch it on?"**. Git doesn't copy the commit check
-to a new computer, so there this is normal. After a yes:
+With no row left, leave the table out and say that nothing runs by itself here yet. Where a switch is on and its hook is
+missing, say which, and ask about all of them in one question: **"Shall I switch this on?"**
 
-- **The commit check:** run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's
-  hook is there, add the line it prints.
-- **The check on save:** do point 4 of step 3.
+- **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.
+  - Yes: run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's hook is there, add
+    the line it prints to the hook file. What it says about a warning on save is covered here.
+  - No: change nothing. The switch is shared with everyone on the project, and this no is about one computer.
+- **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
+  a no switches it off in the settings, so that nobody is asked again.
+  - Yes: do point 4 of step 3.
+  - No: set `rules.on_save` to `false`.
 
-Look again to be sure that each hook is there, and say what is on now.
+Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
+that changed.
