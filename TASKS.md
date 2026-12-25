@@ -170,6 +170,27 @@ Agreed on 2026-12-25.
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
   It would be another skill, so it gets its own `/grill-with-docs`.
+- A handoff part, `home-handoff`, an idea from the owner on 2026-12-25: a wrapper around Matt Pocock's `handoff`.
+  It reads his installed skill each time and adds only what differs, never a copy, so `npx skills update` brings his
+  improvements. Setup installs his skill too.
+  Recommended additions, only two: what the person has and hasn't said yes to, with the questions still waiting for them,
+  and the line to paste. Try his alone on the same conversation first, and add only what it really misses.
+  A hook writes the handoff just before a conversation is shortened, another gives it back straight after, and typing the
+  skill also prints a line to paste into a new session. It goes in a working folder inside `.home-keeper/` that git
+  ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
+  of `*` stays out of git and out of home-keeper's own check, but `git clean -fdx` deletes it and a new worktree starts
+  without it. `npx skills add` only copies files, so turning on the hooks needs one install step. It would be another
+  skill, so it gets its own `/grill-with-docs`, after home-sweep.
+  Added by the owner on 2026-12-25. The aim is a sturdy handoff, not a memory system:
+  - Start early, not only at the last moment. Proposed: a small model writes it in the background at about 75% of the way
+    to the point where the conversation is shortened, and updates it as that gets closer. The last hook only tops it up,
+    so if that fails there is still a recent one. Measure from that point, which can be well below the full window.
+  - Update the one file in place, never append: old and new facts side by side contradict each other, and it only grows.
+  - A length limit. It has to stay under 10,000 characters, or Claude Code hands over only a short preview. Seen here on
+    2026-12-25 with a 13.6 KB one.
+  - Used once. After it is given back it is marked as used, so no agent reads it again. Proposed: keep that one copy until
+    the next replaces it, in case the session crashes.
+  - Hooks are told the size of the window, not how full it is. The session record has the tokens used. Not tried in Codex.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
 - Cleaning up tests, an idea the owner raised on 2026-12-24. Agents add too many: tests of the language itself, flaky
