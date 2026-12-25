@@ -123,6 +123,8 @@ Agreed on 2026-12-25.
   - The owner wants one settings file in the repo to say whether setup was done and for which skill sets, and every home
     skill to look there first. Proposed: `.home-keeper/config.json`, which exists already. JSON, because Python 3.9 can't
     read YAML by itself.
+  - Agreed: it shows the tree and asks "Is this right?" and "Do you want home-sweep?". It starts by warning only.
+  - The owner wants it to say what will run by itself and when, and to let the person change that. Defaults suggested.
   - It should also say when an installed skill needs one that is missing. True here that day: `tdd` points to
     `codebase-design`, which isn't in this repo.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
