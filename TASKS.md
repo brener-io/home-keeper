@@ -90,125 +90,22 @@ Agreed on 2026-12-25.
       more. Before that, read every file and the git history for anything private, and ask the owner which licence. Matt's
       is MIT.
 
+## Next: home-check in three steps, with home-setup and home-best
+
+The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ashbrener/home-keeper/issues/13), and the
+design lives there, not here.
+
+- [x] The spec is published
+- [ ] The owner types `/to-tickets`. Show the list first, and publish it only after a yes.
+- [ ] The first tickets try what has only been read about: background hooks, both tools' hooks, the small models, and how
+      long a commit waits
+- [ ] `/implement` for each ticket, in a fresh session
+- [ ] Used here for a few days, then a fresh `code-review`
+- [ ] The owner tries it on one or two smaller projects before a big, busy one
+
 ## Needs the owner's yes before any work
 
 - A fourth rule: warn when an area's code changes and its page doesn't. See how Repowise does first.
-- **The next three points are the first ideas.** Where they differ from what was agreed below, the agreed version wins.
-- An optional second model that reads text just added to notes: does it belong, is it private, is it in the right place? Off
-  until a repo turns it on, because the model sees the text. Quiet when all is well. The owner pointed out on 2026-12-25
-  that checking only at commit is too late, since a note can sit there for hours and be built on. So run it when the agent
-  finishes its turn, with the commit as a second chance.
-  When home-keeper is set up, ask whether to turn it on, and offer only the tools found on that machine and signed in. Say
-  which company would see the notes. Ideas from 2026-12-25, to settle in the design session: the second model only points,
-  the main one checks, and anything private always goes to the person. Setup gives each model the person allows the same
-  made-up examples, and suggests the cheapest model and effort that passes. It runs in the background, and a push waits
-  for it.
-- The same check for every other file an agent writes, asked for by the owner on 2026-12-25: code, helper scripts, settings
-  and scratch files. Is it a one-off, should it be saved at all, and why is it there, above all in the home folder and not
-  the repo? Settle it together with the second model, starting with `/grill-with-docs`.
-- For the same design session, from the owner on 2026-12-25: recognise a task list by what is in it and suggest tickets where
-  the repo has a tracker; ask the person when an agent adds its own exception; keep a file git doesn't have in a folder
-  inside `.git` for a while before it is really deleted; and work on Windows and Linux, where nothing has been tried yet.
-- **home-sweep, agreed by the owner on 2026-12-25** in `/grill-with-docs`. Next is `/to-spec`:
-  - It asks six things: should the file exist, is it in the right place, is it private or about another project, is it
-    written elsewhere already, is it a task list that should be tickets, did the agent give itself an exception?
-  - It reads new files in full and text added to notes and settings. It skips edits to existing code.
-  - It notices files the agent wrote outside the repo in that session. It never searches there, and skips temporary folders.
-  - It only points. The agent fixes clear cases in files it just made. Private things and all other files go to the person.
-  - It is in the same install and script as home-check, off until a repo turns it on. The freeze is lifted for this.
-  - The three rules are to be called home-check in the README too.
-  - It uses a small model from the company the person already uses. The settings can change it. Test it on made-up examples
-    before relying on it.
-  - It interrupts straight away only for something private, and keeps the rest for the person's next message. The owner
-    said "yes, guess so", so look at this again once it has been used here.
-  - It remembers when the person says a file is fine, in the settings file, and asks again only if the file changes a lot.
-    The agent can't add an exception without asking. The script reads that file, so nothing depends on the agent reading it.
-  - A cleaned-up file that git has no copy of is kept in `.home-keeper/local/` for 30 days. `git clean -fdx` empties it.
-  - A commit waits if something private still needs the person's answer. That is the only time home-sweep stops anything.
-  - Built for Mac, Windows and Linux, but the README names only those it was tested on.
-  - It runs after the rules and doesn't repeat what they found. It never checks its own run, and there is a limit on how
-    much it reads each time. The small models to test first are Haiku in Claude Code and GPT Luna in Codex.
-- **A review of finished work**, for the same spec. The owner wants it to run by itself, not as a reminder: was it done the
-  best way, and by the project's own rules?
-  - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
-  - It runs before a push, once, if code changed since the last review. Not before a commit: commits are
-    small, frequent and often half-finished. When the agent pushes, it reviews first. When a person pushes by hand, they
-    only get a reminder.
-  - Work may not be pushed for weeks, so it also runs once code has waited a day without a review, or about 500 changed
-    lines have piled up, whichever is first. It looks for that at each commit and at the start of a session. Both numbers
-    are first guesses, in the settings file, to be tuned by using it here. Never after every reply, because of the tokens.
-  - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
-  - One name for all of it, home-check, in three steps, each with its own switch: rules, sweep, review. Where these notes say
-    home-sweep, they mean the sweep.
-  - Agreed, a fourth skill: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
-    makes a decision the person can't judge. In the review it asks the one thing `code-review` doesn't: is there a clearly
-    better way? "It's fine" is a good answer. Small safe changes are made, big ones are explained with a recommendation.
-  - Each review marks where it got to, and the next starts there. If another skill has just reviewed the same work, such as
-    `/implement`, it doesn't run again. Setup asks before turning it on, because it costs the most.
-- **For the whole spec**, all from the owner on 2026-12-25:
-  - It works with any skill set, not only the one used to build it. Repos that belong together each get their own install.
-  - When it says a task list or a file of ideas doesn't belong, it also says where they should go: the tracker if there is
-    one. If not, it asks the person before another file is added.
-  - The README stays complete: everything that is installed, written and run, with Mermaid diagrams. Add the new parts.
-  - Notice things automatically, but leave decisions to the person. Steps that need their answers stay typed.
-  - Once built: try it on made-up files, use it on this repo for a few days, then a fresh `code-review` before any other
-    repo gets it.
-- **Details from the session record of 2026-12-25**, for the same spec. The owner agreed to these or saw them in the talk and
-  didn't object; the spec shows them again:
-  - A small model only points. The agent the person is talking to checks each point, but can't wave away a private one.
-  - A finding goes to the session that wrote the file. If a person made the change by hand, it goes to them at the commit.
-  - One sweep at a time, in the background. If the model is missing or fails, work goes on, with one line saying so.
-  - Known gap, accepted: something private added to an old code file is missed.
-  - Another company's model is possible in the settings, and the person is told who will see the text. Setup doesn't ask.
-  - Agreed: if the person picks a different model, setup tries it on about ten made-up examples and tells them how many it
-    missed. They can still use it.
-  - A password or key is never copied into the 30-day folder. The person is told and decides.
-  - Without a tracker, ideas go in one short list, `docs/ideas.md`, with a word limit. The README says so already.
-  - Setup spots Spec-Kit and offers to leave its files alone. In block mode the rules refuse them today.
-  - Setup mentions a missing skill only when an installed one needs it, never every skill that exists.
-  - Setup shows the tree, then a table under it: when you do this, home-keeper does that, and what it costs. It is run
-    again only when a skill set is added or removed.
-  - Settings, as shown to the owner: `setup` holds `done` and `skill_sets`. `runs` holds a true or false for
-    `check_when_saving`, `check_when_committing`, `sweep_after_reply`, `sweep_when_committing` and `notice_new_skills`.
-    The review needs one too. An unknown key is an error today, so the script has to learn these.
-  - Windows often has no command called `python3`, and the hooks use it.
-  - While using it here, count what it caught, what it missed and how often it spoke up for nothing.
-- **How it is tested**, agreed for the same spec: the real script on throwaway repos, as today, with a stand-in for the AI.
-  The real small models get a separate trial. A fresh agent tries the skills on made-up projects.
-- **The spec is drafted and shown to the owner on 2026-12-25, not published.** The draft is `spec-home-check-draft.md`, in
-  the folder Claude Code keeps for this project outside the repo. Delete it once the issue exists. Agreed since: with the sweep on, a commit waits
-  while it reads new text it hasn't seen. The owner is wary of slowing development down, so the agent added a time limit of
-  20 seconds, after which the commit goes ahead with one line saying so. Measure the waiting in the first tickets.
-- **The owner's goal**, 2026-12-25: install it, and the project gets tidy and stays tidy without telling the agent anything.
-  Today the rules only stop a file growing, and `home-repair` has to be typed. Suggested in the draft, not agreed yet: setup
-  offers the clean-up in the same visit, and that one yes also lets the agent move finished entries out of a working file
-  when it reaches its limit, if git has a copy.
-- **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
-  share of all the tokens used and of the context window, so nobody has to guess.
-  - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
-    in `.home-keeper/local/`, and one command adds them up.
-  - For skills a person types, Claude Code's `/usage` already shows a share per skill on paid plans. Don't rebuild that.
-  - Keep cached tokens apart, since they cost far less. Mark every estimate as one. Never claim savings that weren't measured.
-  - Count the turns it causes as well: waking the agent makes it read the whole conversation again.
-- `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
-  - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
-    one small tree of where notes will go and asks for a yes. Very little to read.
-  - The owner wants one settings file in the repo to say whether setup was done and for which skill sets, and every home
-    skill to look there first. Proposed: `.home-keeper/config.json`, which exists already. JSON, because Python 3.9 can't
-    read YAML by itself.
-  - Agreed: it shows the tree and asks "Is this right?" and "Do you want home-sweep?". It starts by warning only.
-  - The owner wants it to say what will run by itself and when, and to let the person change that. Defaults suggested.
-  - The settings file is in git; only a working folder beside it is ignored. Git hooks aren't in a clone, so "setup was
-    done" has to be checked for the project and for this machine.
-  - The owner wants a newly installed skill set to be noticed. Claude Code's docs list no event for that, so compare the
-    skills in the repo with the settings file, at the start of a session and at each commit.
-    Agreed: home-check does this, for added and removed skill sets, and only offers to update the setup.
-  - Agreed: every home skill checks that setup was done, and offers to run it if not. A no carries on.
-  - Agreed: each thing that runs by itself has its own true or false in the settings file, home-sweep after a reply and at
-    a commit included. Anything on a timer, if ever added, starts off.
-  - Agreed: it lists missing skills that the installed ones depend on, and installs one only after a yes.
-  - It should also say when an installed skill needs one that is missing. It was true here: `tdd` points to
-    `codebase-design`, added on 2026-12-25.
 - A part of its own that notices when an agent does a step by hand that a skill exists for, such as writing `tasks.md`
   without Spec-Kit's tasks step. Asked for by the owner on 2026-12-25, too small for its own repo. Installing it adds the
   rule to the project's `AGENTS.md`. The session record shows which skills ran, not whether every step was followed.
@@ -223,7 +120,7 @@ Agreed on 2026-12-25.
   ignores: one file per session, replaced each time, old ones cleared. Tested that day: a folder holding a `.gitignore`
   of `*` stays out of git and out of home-keeper's own check, but `git clean -fdx` deletes it and a new worktree starts
   without it. `npx skills add` only copies files, so turning on the hooks needs one install step. It would be another
-  skill, so it gets its own `/grill-with-docs`, after home-sweep.
+  skill, so it gets its own `/grill-with-docs`, once issue 13 is in tickets.
   Added by the owner on 2026-12-25. The aim is a sturdy handoff, not a memory system:
   - Start early, not only at the last moment. Proposed: a small model writes it in the background at about 75% of the way
     to the point where the conversation is shortened, and updates it as that gets closer. The last hook only tops it up,
@@ -246,4 +143,5 @@ Agreed on 2026-12-25.
   tests, tests of retired code, and tests that only check that deleted code stays deleted. Skills for this exist, so try one
   before writing one. Read at the source that day: `test-audit` in `paperclipai/paperclip`, `mblode/agent-skills` and
   `openclaw/openclaw`, all MIT. None mentions flaky tests. The owner ruled out the one in `garrytan/gstack`.
-  A test that looks useless can be the only guard on something agreed. So measure time first, and only report. Recommended: no third skill.
+  A test that looks useless can be the only guard on something agreed. So measure time first, and only report. Recommended:
+  no skill for it.
