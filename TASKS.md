@@ -126,11 +126,15 @@ Agreed on 2026-12-25.
   - A commit waits if something private still needs the person's answer. That is the only time home-sweep stops anything.
   - Built for Mac, Windows and Linux, but the README names only those it was tested on.
 - **A review of finished work**, for the same spec. The owner wants it to run by itself, not as a reminder: was it done the
-  best way, and by the project's own rules? Proposed, not agreed yet:
+  best way, and by the project's own rules?
   - It starts the review skill the project already uses, such as `code-review`, with fresh agents. We don't write one.
   - It runs before a push, once, if code changed since the last review. Never after every reply, because of the tokens.
   - The agent fixes clear breaches of written rules. Matters of judgement go to the person.
-  - One name for all three, home-check, in three steps, each with its own switch: rules, sweep, review.
+  - One name for all of it, home-check, in three steps, each with its own switch: rules, sweep, review. Where these notes say
+    home-sweep, they mean the sweep.
+  - Not agreed yet: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
+    makes a decision the person can't judge. In the review it asks the one thing `code-review` doesn't: is there a clearly
+    better way? "It's fine" is a good answer. Small safe changes are made, big ones are explained with a recommendation.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
   - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
     one small tree of where notes will go and asks for a yes. Very little to read.
