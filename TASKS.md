@@ -185,6 +185,9 @@ Agreed on 2026-12-25.
   - Start early, not only at the last moment. Proposed: a small model writes it in the background at about 75% of the way
     to the point where the conversation is shortened, and updates it as that gets closer. The last hook only tops it up,
     so if that fails there is still a recent one. Measure from that point, which can be well below the full window.
+  - The last hook can fire well before the conversation is really shortened. Seen here on 2026-12-25: handoff at 09:40,
+    shortened at 09:50, with five decisions in between that it didn't have. Claude Code's record says its own summary was
+    prepared ahead too. So top it up when it is given back, from the session record, and show the time it was written.
   - Update the one file in place, never append: old and new facts side by side contradict each other, and it only grows.
   - A length limit. It has to stay under 10,000 characters, or Claude Code hands over only a short preview. Seen here on
     2026-12-25 with a 13.6 KB one.
