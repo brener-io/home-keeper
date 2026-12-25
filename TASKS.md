@@ -140,6 +140,13 @@ Agreed on 2026-12-25.
   - Agreed, a fourth skill: a new, portable version of the owner's own "you decide" command, as a skill called `home-best`. Typed, it
     makes a decision the person can't judge. In the review it asks the one thing `code-review` doesn't: is there a clearly
     better way? "It's fine" is a good answer. Small safe changes are made, big ones are explained with a recommendation.
+- **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
+  share of all the tokens used and of the context window, so nobody has to guess.
+  - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
+    in `.home-keeper/local/`, and one command adds them up.
+  - For skills a person types, Claude Code's `/usage` already shows a share per skill on paid plans. Don't rebuild that.
+  - Keep cached tokens apart, since they cost far less. Mark every estimate as one. Never claim savings that weren't measured.
+  - Count the turns it causes as well: waking the agent makes it read the whole conversation again.
 - `/home-setup`, a third skill the owner agreed to on 2026-12-25, designed together with home-sweep:
   - It looks at how the project works and which skill sets it uses, such as Spec-Kit's `specs/` and `.specify/`, then shows
     one small tree of where notes will go and asks for a yes. Very little to read.
