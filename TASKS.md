@@ -175,8 +175,9 @@ Agreed on 2026-12-25.
   - While using it here, count what it caught, what it missed and how often it spoke up for nothing.
 - **How it is tested**, agreed for the same spec: the real script on throwaway repos, as today, with a stand-in for the AI.
   The real small models get a separate trial. A fresh agent tries the skills on made-up projects.
-- **The spec is drafted and shown to the owner on 2026-12-25, not published.** One open question in it: should a commit wait
-  while the sweep reads new text it hasn't seen? Agents often write and commit in one reply, before any sweep.
+- **The spec is drafted and shown to the owner on 2026-12-25, not published.** Agreed since: with the sweep on, a commit waits
+  while it reads new text it hasn't seen. The owner is wary of slowing development down, so the agent added a time limit of
+  20 seconds, after which the commit goes ahead with one line saying so. Measure the waiting in the first tickets.
 - **What home-keeper costs**, asked for by the owner on 2026-12-25, for the same spec: tokens per step and in total, and as a
   share of all the tokens used and of the context window, so nobody has to guess.
   - Exact for what the script starts itself, since `claude -p` and `codex exec` both report usage. It writes one line per run
