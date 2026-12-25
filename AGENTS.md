@@ -1,7 +1,7 @@
 # home-keeper
 
 One script, `home_keeper.py`, that other repos copy in, and two skills in `skills/`. `README.md` says what they do;
-`TASKS.md` says what is next.
+`gh issue list` says what is next.
 
 ## Rules
 
@@ -33,7 +33,10 @@ From `mattpocock/skills`, for working on this repo:
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/retro` at the end of a long session.
 
-`TASKS.md` is the plan. Don't add specs or tickets beside it.
+## Open work
+
+Every plan, task and idea is a GitHub issue, closed when it is done. Keep them all there: this repo has no `TASKS.md`, plan
+or spec file, even where your general rules ask for one. Leave an issue labelled `needs-owner` until the owner says yes.
 
 ## Before a commit
 

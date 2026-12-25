@@ -12,7 +12,7 @@ repo with any agent.
 | `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
 | `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs says more about proving nothing was lost. See [the comparison](#home-repair-and-docs-cleaner-compared). |
 | Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
-| The architecture layout in `TASKS.md` | Keep. Build it after `home-repair` is done. | 2026-12-24 | One place for people and agents to start |
+| [The architecture layout](../README.md#write-the-architecture-down) | Keep. Built on 2026-12-24. | 2026-12-24 | One place for people and agents to start |
 | `home-architecture` | Keep, and change it to write that layout | 2026-12-24 | It finds sentences that are wrong though every link works |
 | ripwire | Drop | 2026-12-24 | Can't tell whether a sentence is true, and that is where the known mistakes were |
 | lychee | Drop | 2026-12-24 | The same, and it only checks links |
