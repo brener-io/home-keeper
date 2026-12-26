@@ -81,7 +81,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 [The four rules](#the-four-rules) has the detail.
 
-### home-setup: switches it on, with one question
+### home-setup: switches it on, with two questions
 
 - **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
   whether it will get in the way of the tools you already use.
@@ -307,7 +307,8 @@ Ana
 
 - **What it reads:** the text in every file of the commit, code included, the names of new files and folders, and the
   commit message.
-- **Names that were there already block nothing,** also when you edit that line or move it.
+- **Names that were there already block nothing,** also when you edit that line or move it. A new sentence with the name
+  does wait, even if you take out an old one in the same commit.
 - **Capitals, spaces and dashes make no difference.** `Blue Heron` also finds `blue-heron` and `BlueHeronClient`. A name of
   fewer than six letters counts only as a word of its own, so `Ana` doesn't find `banana`.
 - **The message doesn't repeat the name.** It says where it was found, and on which line of your list the name is:
@@ -318,10 +319,11 @@ Ana
   ```
 
 - **To say that it's fine,** tell your agent. It then runs `home_keeper.py fine 2`, which adds this project to line 2 of your
-  list. You can run that yourself too. Agents are told to do it only after your yes, but nothing can force them.
+  list. You can run that yourself too. Agents are told to do it only after your yes, but nothing can force them. A project
+  without a Git server is listed by its folder, so it asks again if you move that.
 - **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
-  commit that holds the list itself waits too.
-- **No list on this computer?** Work goes on, with one line that says names weren't checked.
+  commit that holds the list, or says where it is, waits too.
+- **No list on this computer?** Work goes on, with one line that says names weren't checked, and why.
 
 To switch it off, set [`rules.names`](#settings) to `false`.
 
@@ -471,7 +473,7 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
-| `fine LINE` | Nothing in the project. Adds this project to a line in your list of private names. | Your agent after your yes, or you |
+| `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. | Your agent after your yes, or you |
 | `hook` | The one note that was just saved | Claude Code |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
@@ -623,15 +625,18 @@ The check has no AI in it, so:
   [working files](#keep-working-files-short).
 - It can't tell that a note holds something private, except for the names on your list. The line in `AGENTS.md` asks agents
   not to write it down, and nothing enforces that.
-- It finds a private name only as you wrote it, not a nickname or a description. It can't read pictures, PDFs or other
-  files that aren't plain text. It doesn't look at branch names, or at issues and pull requests.
+- It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
+  hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
+  plain text. It doesn't look at branch names, or at issues and pull requests.
+- Git doesn't run it for every new commit. `git revert`, `git am`, a rebase, and a cherry-pick or merge without conflicts go
+  past it. What those bring in is usually in your history already.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
 ## What leaves your machine
 
 | Part | What it sends |
 | --- | --- |
-| The check | Nothing. It never uses the network, and it never shows your agent a private name. |
+| The check | Nothing. It never uses the network. When a commit waits for a private name, your agent sees where it is, not the name. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |

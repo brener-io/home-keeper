@@ -83,10 +83,8 @@ to what you show in step 2, and the same yes carries it out.
 their limit, or when the file is a link to one outside this repo, which other projects share. Closed rules stay as they
 are: the person gets the lines to add.
 
-**The private names.** A private name is one that must stay out of this project, such as a client or another project. The
-person keeps one list of them, for all their projects. `git config --type=path --get home-keeper.names` prints its place on
-this computer. Look only whether that file is there, and leave it closed: what you read goes to the company behind your
-model. So the list is **there**, **missing**, when a place is printed and the file is gone, or **not made yet**.
+**The private names.** [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says how to see whether this computer has the person's list of
+names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
 
 **The agent.** The check on save works only in Claude Code. If you are another agent, everything about it here is not for
 you: its row, its hook and `.claude/settings.json`.
@@ -154,16 +152,7 @@ Then a line for each of these that applies:
 End with two questions, and wait:
 
 1. **"Is this right?"**
-2. **"Which names must stay out of this project?"** What you ask depends on the list:
-   - **Not made yet:** ask for the names, such as clients, people and other projects, and which of them are fine here. Ask
-     where to keep the list too, and suggest a folder that is backed up already and outside every project. Look for one on
-     this computer, such as iCloud Drive, Dropbox or OneDrive. Say that names typed here go to the company behind your
-     model, and that they can write them into the file themselves instead.
-   - **Missing:** say that this computer doesn't have the list. Ask where it is now, or for the names again.
-   - **There:** say that this project will use it too, and ask which names on it are fine here. They can leave that
-     open, because the first commit that adds one asks.
-
-   With no names to keep out, that row leaves the table and stays off.
+2. **"Which names must stay out of this project?"**, with what [PRIVATE-NAMES.md](PRIVATE-NAMES.md) adds to it
 
 The yes covers the new files you marked. If they want something different, change
 it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays off. Anything else
@@ -184,7 +173,7 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
 3. Change `.home-keeper/config.json`, and leave every other setting as it is:
    - `ignore`: add the skill sets' folders to the ones already there
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
-   - `rules`: `false` for a check they turned down, and `names` set to `true` if there are names to keep out
+   - `rules`: `false` for a check they turned down
    - `working_files`: the working files you showed, by their path, unless they turned that row down
    - `limits`: 700 for each working file that has no limit, and 400 for a new `docs/ideas.md`, also if they turned that
      row down. Put them first, because the first pattern that matches counts.
@@ -218,17 +207,7 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
    ```
 
    Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
-6. With names to keep out:
-   - A new list goes in the place they chose. It starts with this line, and each name gets a line below it. If they write
-     the names themselves, make the file with only this line, and wait until they say that it is done.
-
-     ```text
-     # Private names, one on each line. After a colon: the projects where it is fine.
-     ```
-
-   - For a new place, run `git config --global home-keeper.names <the list>`, with the full path.
-   - For each name that is fine here, run `python3 .home-keeper/home_keeper.py fine <its line in the list>`.
-     `grep -n -i "<the name>" <the list>` finds the line, and shows you only that one.
+6. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 
 ## 4. Check it
 
@@ -237,8 +216,7 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
-- with names to keep out, `python3 .home-keeper/home_keeper.py check --staged` doesn't say that they weren't checked
-- `git status` shows only what you showed the person, and none of it holds a private name or the place of the list
+- `git status` shows only what you showed the person
 
 Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
 on the project installs these skills and runs `home-setup` once on their own computer (with a hook manager, they don't need
@@ -260,9 +238,9 @@ when the project has some and `working_files` is empty. If the person asks for i
 and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
 `working_files` and `limits` as in point 3.
 
-Private names are the one check to offer when it is off, because the names have to come from the person: ask question 2
-of step 2. With names to keep out, do point 2 of step 3, set `rules.names` to `true`, and do point 6. With none, leave it
-off. If the switch is on and the list is missing or not made yet, ask that question too, and do point 6.
+Private names are the one check to offer when it is off, because the names have to come from the person. Read
+[PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or when it is on and the list is missing
+or not made yet. With names to keep out, do point 2 of step 3, and then what that file says to set up.
 
 Run `python3 <the script> list` too. If a note is over its limit, follow [CLEAN-UP.md](CLEAN-UP.md): show its plan in the
 same message, and ask "Is this right?" about it. After the yes, do its points 1 and 4, without step 4 of setup. A switch

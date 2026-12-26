@@ -1,0 +1,55 @@
+# Private names during setup
+
+A private name is one that must stay out of this project, such as a client or another project. The person keeps one list of
+them, for all their projects. A commit that adds one waits, in warn mode too.
+
+**The list stays closed.** What you read goes to the company behind your model. Everything below works without opening it.
+
+## The list on this computer
+
+`git config --type=path --get home-keeper.names` prints its place. Look only whether that file is there:
+
+| The list is | What you saw |
+| --- | --- |
+| **There** | A place, and the file is there |
+| **Missing** | A place, and no file |
+| **Not made yet** | No place |
+
+## What to ask
+
+**"Which names must stay out of this project?"** What goes with it depends on the list:
+
+- **Not made yet:** ask for the names, such as clients, people and other projects, and which of them are fine here. Ask
+  where to keep the list too. Suggest a folder that is backed up already and outside every project: look for one on this
+  computer, such as iCloud Drive, Dropbox or OneDrive. Say that names typed here go to the company behind your model, and
+  that they can write them into the file themselves instead.
+- **Missing:** say that this computer doesn't have the list. Ask where it is now, or for the names again.
+- **There:** say that this project will use it too, and ask which names on it are fine here. They can leave that open,
+  because the first commit that adds one asks.
+
+With no names to keep out, the row for this check leaves the table, and `rules.names` stays `false`.
+
+## Set it up
+
+After the yes, with names to keep out:
+
+1. A new list goes in the place they chose. It starts with this line, and each name gets a line below it. If they write the
+   names themselves, make the file with only this line, and wait until they say that it is done.
+
+   ```text
+   # Private names, one on each line. After a colon: the projects where it is fine.
+   ```
+
+2. For a new place, run `git config --global home-keeper.names`, followed by the full path of the list.
+3. Set `rules.names` to `true` in `.home-keeper/config.json`.
+4. For each name that is fine here, find the number of its line. For the name Blue Heron in `~/names.txt`, this prints only
+   the number:
+
+   ```bash
+   grep -n -i -E "^ *Blue Heron *(:|$)" ~/names.txt | cut -d: -f1
+   ```
+
+   Then run `python3 .home-keeper/home_keeper.py fine` with that number.
+
+**Done when** `python3 .home-keeper/home_keeper.py check --staged` doesn't say that names weren't checked, and nothing in
+the project holds a private name or the place of the list.

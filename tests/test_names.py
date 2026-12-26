@@ -32,9 +32,10 @@ def test_a_commit_that_adds_a_name_waits_in_warn_mode_too(repo: Repo, names: Pat
     ("before", "after"),
     [
         ({"app.py": "# Blue Heron, one\n"}, {"app.py": "# Blue Heron, two\nmore = 1\n"}),
-        ({"app.py": "# Blue Heron\n", "b.py": "b = 1\n"}, {"app.py": "a = 1\n", "b.py": "# Blue Heron\n"}),
+        ({"app.py": "# Blue Heron\n", "b.py": "b = 1\n"}, {"app.py": "a = 1\n", "b.py": "  # Blue Heron\n"}),
+        ({"app.py": "a\nb\n# Blue Heron\nc\n"}, {"app.py": "# Blue Heron\na\nb\nc\nd\n"}),
     ],
-    ids=["on a line that was edited", "moved to another file"],
+    ids=["on a line that was edited", "moved to another file", "moved in the same file"],
 )
 def test_a_name_that_was_already_there_blocks_nothing(
     repo: Repo, names: Path, before: dict[str, str], after: dict[str, str]
@@ -67,6 +68,7 @@ def test_only_the_new_place_is_named_when_the_name_was_there_before(repo: Repo, 
         "BlueHeron",
         "blueheron.example",
         "blueHeronClient",
+        "HTTPBlueHeron",
         "Blue\nHeron",
         "Ana's",
     ],
@@ -104,11 +106,24 @@ def test_a_name_the_person_said_is_fine_is_remembered_for_that_project_only(repo
 
 def test_a_project_without_a_git_server_goes_by_its_folder_in_every_worktree(repo: Repo, names: Path) -> None:
     repo.keeper("fine", "2")
-    assert "Blue Heron: repo\n" in names.read_text(encoding="utf-8")
+    assert f"Blue Heron: {repo.path.resolve()}\n" in names.read_text(encoding="utf-8")
     repo.git("worktree", "add", "-q", "../other")
     other = Repo(repo.path.parent / "other")
     other.write("app.py", "# Blue Heron\n")
     assert other.check_staged().returncode == 0
+
+
+def test_fine_is_still_remembered_once_the_project_gets_a_git_server(repo: Repo, names: Path) -> None:
+    repo.keeper("fine", "2")
+    repo.git("remote", "add", "origin", "git@example.com:birds/shop.git")
+    repo.write("app.py", "# Blue Heron\n")
+    assert repo.check_staged().returncode == 0
+
+
+def test_fine_does_not_count_for_another_folder_with_the_same_name(repo: Repo, names: Path) -> None:
+    names.write_text(f"Blue Heron: /elsewhere/{repo.path.name}\n", encoding="utf-8")
+    repo.write("app.py", "# Blue Heron\n")
+    assert repo.check_staged().returncode == 1
 
 
 @pytest.mark.parametrize("line", ["1", "9", "0"])
@@ -120,19 +135,37 @@ def test_only_a_line_with_a_name_can_be_fine(repo: Repo, names: Path, line: str)
     assert names.read_text(encoding="utf-8") == before
 
 
-@pytest.mark.parametrize("missing", ["setting", "file", "names"])
-def test_without_the_list_work_goes_on_and_one_line_says_so(repo: Repo, names: Path, missing: str) -> None:
-    if missing == "setting":
-        repo.git("config", "--unset", "home-keeper.names")
-    elif missing == "file":
-        names.unlink()
-    else:
-        names.write_text("# Names that stay out\n", encoding="utf-8")
+def not_checked(repo: Repo) -> str:
+    """
+    What the check says when it lets a private name through, in one line.
+    """
     repo.write("app.py", "# Blue Heron\n")
     done = repo.check_staged()
     assert done.returncode == 0
     assert "names weren't checked" in done.stdout
     assert len(done.stdout.splitlines()) == 1
+    return done.stdout
+
+
+def test_without_a_list_work_goes_on_and_one_line_says_so(repo: Repo, names: Path) -> None:
+    repo.git("config", "--unset", "home-keeper.names")
+    assert "no list is set on this computer" in not_checked(repo)
+
+
+def test_a_list_that_is_gone_is_said_to_be_gone(repo: Repo, names: Path) -> None:
+    names.unlink()
+    assert "isn't in its place" in not_checked(repo)
+
+
+def test_a_list_without_names_is_said_to_be_empty(repo: Repo, names: Path) -> None:
+    names.write_text("# Names that stay out\n", encoding="utf-8")
+    assert "has no names in it" in not_checked(repo)
+
+
+def test_a_list_that_is_not_utf_8_is_said_to_be_unreadable(repo: Repo, names: Path) -> None:
+    names.write_bytes("Zoë\nBlue Heron\n".encode("latin-1"))
+    assert "can't be read as UTF-8 text" in not_checked(repo)
+    assert "can't be read as UTF-8 text" in repo.keeper("fine", "2").stderr
 
 
 @pytest.mark.parametrize(
@@ -267,35 +300,48 @@ def test_a_missing_list_is_mentioned_once_for_each_commit(installed: Repo, names
     assert (done.stdout + done.stderr).count("weren't checked") == 1
 
 
-@pytest.mark.parametrize("script", [None, "print('an older copy')\n"], ids=["no home-keeper", "an older copy"])
-@pytest.mark.parametrize("own_hook", [False, True], ids=["the hook install adds", "the line for your own hook"])
-def test_the_message_hook_lets_a_branch_without_this_rule_commit(
-    bare_repo: Repo, script: str | None, own_hook: bool
-) -> None:
-    hook = bare_repo.path / ".git/hooks/commit-msg"
-    if own_hook:
-        hook.write_text("#!/bin/sh\n")
-    printed = bare_repo.keeper("install", ".").stdout
-    if own_hook:
-        line = next(line.strip() for line in printed.splitlines() if "--message" in line)
-        hook.write_text(f"#!/bin/sh\n{line}\n")
-        hook.chmod(0o755)
-    copy = bare_repo.path / ".home-keeper/home_keeper.py"
+def leave_an_older_script(repo: Repo, script: str | None) -> None:
+    copy = repo.path / ".home-keeper/home_keeper.py"
     copy.unlink()
     if script:
         copy.write_text(script)
-    done = bare_repo.try_commit()
-    assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_the_line_for_your_own_message_hook_makes_a_commit_wait(repo: Repo, names: Path) -> None:
+@pytest.fixture
+def own_hook(repo: Repo, names: Path) -> Repo:
+    """
+    A repo with a commit-msg hook of its own, which got the line that install prints.
+    """
     hook = repo.path / ".git/hooks/commit-msg"
     hook.write_text("#!/bin/sh\n")
     printed = repo.keeper("install", ".").stdout
     hook.write_text(f"#!/bin/sh\n{next(line.strip() for line in printed.splitlines() if '--message' in line)}\n")
     hook.chmod(0o755)
-    assert repo.run("git", "commit", "--allow-empty", "-m", "For Blue Heron").returncode == 1
-    assert repo.run("git", "commit", "--allow-empty", "-m", "Start").returncode == 0
+    return repo
+
+
+OLDER = pytest.mark.parametrize("script", [None, "print('an older copy')\n"], ids=["no home-keeper", "an older copy"])
+
+
+@OLDER
+def test_the_message_hook_lets_a_branch_without_this_rule_commit(bare_repo: Repo, script: str | None) -> None:
+    bare_repo.keeper("install", ".")
+    leave_an_older_script(bare_repo, script)
+    done = bare_repo.try_commit()
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@OLDER
+def test_the_line_for_your_own_hook_lets_a_branch_without_this_rule_commit(own_hook: Repo, script: str | None) -> None:
+    leave_an_older_script(own_hook, script)
+    own_hook.write("app.py", "a = 1\n")
+    done = own_hook.try_commit()
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_line_for_your_own_message_hook_makes_a_commit_wait(own_hook: Repo) -> None:
+    assert own_hook.run("git", "commit", "--allow-empty", "-m", "For Blue Heron").returncode == 1
+    assert own_hook.run("git", "commit", "--allow-empty", "-m", "Start").returncode == 0
 
 
 def test_switching_the_names_off_is_an_exception(repo: Repo, names: Path) -> None:
@@ -308,3 +354,168 @@ def test_moving_a_file_with_a_name_in_its_own_name_adds_nothing(repo: Repo, name
     repo.commit()
     repo.git("mv", "blue-heron.txt", "old-blue-heron.txt")
     assert repo.check_staged().returncode == 0
+
+
+def test_new_text_waits_even_when_an_old_mention_goes_in_the_same_commit(repo: Repo, names: Path) -> None:
+    repo.write("old.txt", "# Blue Heron\n")
+    repo.write("app.py", "# Blue Heron, one\na = 1\nb = 2\n")
+    repo.commit()
+    repo.git("rm", "-q", "old.txt")
+    repo.write("app.py", "a = 1\nb = 2\n# A deal with Blue Heron\n")
+    done = repo.check_staged()
+    assert done.returncode == 1
+    assert "app.py line 3" in done.stdout
+
+
+def test_a_file_that_is_renamed_and_edited_keeps_its_old_mentions(repo: Repo, names: Path) -> None:
+    lines = [f"line {number}\n" for number in range(20)]
+    repo.write("src/app.py", "".join(["# Blue Heron, one\n", *lines]))
+    repo.commit()
+    repo.git("mv", "src/app.py", "main.py")
+    repo.write("main.py", "".join(["# Blue Heron, two\n", *lines]))
+    assert repo.check_staged().returncode == 0
+
+
+def test_a_folder_that_is_renamed_may_keep_the_name_it_had(repo: Repo, names: Path) -> None:
+    repo.write("blue-heron/app.py", "a = 1\n")
+    repo.commit()
+    repo.git("mv", "blue-heron", "old-blue-heron")
+    assert repo.check_staged().returncode == 0
+
+
+def test_a_new_file_waits_even_when_another_file_with_the_name_goes(repo: Repo, names: Path) -> None:
+    repo.write("blue-heron.txt", "one\n")
+    repo.commit()
+    repo.git("rm", "-q", "blue-heron.txt")
+    repo.write("blue-heron-deal.txt", "something else\n")
+    assert repo.check_staged().returncode == 1
+
+
+def test_a_merge_may_keep_the_same_line_from_both_branches(repo: Repo, names: Path) -> None:
+    middle = "".join(f"line {number}\n" for number in range(9))
+    repo.write("app.txt", middle)
+    repo.commit()
+    repo.git("checkout", "-q", "-b", "other")
+    repo.write("app.txt", f"{middle}# Blue Heron\n")
+    repo.commit()
+    repo.git("checkout", "-q", "main")
+    repo.write("app.txt", f"# Blue Heron\n{middle}")
+    repo.commit()
+    repo.git("merge", "-q", "--no-commit", "other")
+    assert (repo.path / "app.txt").read_text() == f"# Blue Heron\n{middle}# Blue Heron\n"
+    done = repo.check_staged()
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_list_saved_with_a_mark_at_its_start_still_counts(repo: Repo, names: Path) -> None:
+    names.write_text("Blue Heron\n", encoding="utf-8-sig")
+    repo.write("app.py", "# Blue Heron\n")
+    assert "fine 1" in repo.check_staged().stdout
+
+
+@pytest.mark.parametrize("attribute", ["-diff", "binary"])
+def test_a_text_file_that_git_shows_no_changes_for_is_read_too(repo: Repo, names: Path, attribute: str) -> None:
+    repo.write(".gitattributes", f"*.lock {attribute}\n")
+    repo.write("a.lock", "one\nBlue Heron\n")
+    assert "a.lock line 2" in repo.check_staged().stdout
+
+
+def test_a_new_file_that_is_not_part_of_the_commit_does_not_count(repo: Repo, names: Path) -> None:
+    (repo.path / "blue-heron.txt").write_text("a\n")
+    repo.git("add", "-N", "blue-heron.txt")
+    done = repo.keeper("check", "--staged")
+    assert done.returncode == 0, done.stdout
+
+
+def test_other_warnings_hide_the_name_while_the_commit_waits(repo: Repo, names: Path) -> None:
+    repo.write("docs/blue-heron.md", "Something\n")
+    done = repo.check_staged()
+    assert done.returncode == 1
+    assert "docs/***.md: no other note links to it" in done.stdout
+    assert "heron" not in done.stdout.lower()
+
+
+def test_the_script_can_be_added_whatever_common_word_is_on_the_list(bare_repo: Repo) -> None:
+    names = bare_repo.path.parent / "names.txt"
+    names.write_text("Ana\nBlue Heron\n", encoding="utf-8")
+    bare_repo.git("config", "home-keeper.names", str(names))
+    bare_repo.keeper("install", ".")
+    bare_repo.configure(mode="warn", rules={"names": True})
+    done = bare_repo.try_commit()
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_line_that_git_copies_from_an_older_commit_message_is_not_new(installed: Repo) -> None:
+    installed.git("commit", "-q", "--allow-empty", "--no-verify", "-m", "For Blue Heron")
+    assert installed.run("git", "commit", "--allow-empty", "--fixup", "HEAD").returncode == 0
+    assert installed.run("git", "commit", "--allow-empty", "-m", "Ask Blue Heron").returncode == 1
+
+
+def test_a_comment_that_git_keeps_in_the_message_counts(installed: Repo) -> None:
+    installed.git("config", "commit.cleanup", "whitespace")
+    installed.env["GIT_EDITOR"] = 'sh -c \'printf "Start\\n# Blue Heron\\n" > "$1"\' -'
+    done = installed.run("git", "commit", "--allow-empty")
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_a_link_to_the_list_waits(repo: Repo, names: Path) -> None:
+    (repo.path / "mine").symlink_to("../names.txt")
+    assert "the list of private names itself" in repo.check_staged().stdout
+
+
+def test_the_place_of_the_list_waits(repo: Repo, names: Path) -> None:
+    repo.write("notes.txt", f"My names are in {names}\n")
+    done = repo.check_staged()
+    assert done.returncode == 1
+    assert "where the list is kept: notes.txt line 1" in done.stdout
+    assert str(names) not in done.stdout
+    assert "home_keeper.py fine" not in done.stdout
+
+
+def test_a_place_is_named_once_however_often_the_name_is_on_that_line(repo: Repo, names: Path) -> None:
+    repo.write("app.py", "# Blue Heron, Blue Heron, Blue Heron\n")
+    assert repo.check_staged().stdout.count("app.py line 1") == 1
+
+
+@pytest.mark.parametrize(
+    ("listed", "written"),
+    [
+        ("Zoë", "Zoe\u0308"),
+        ("Heron's Nest", "Heron\u2019s Nest"),
+        ("https://heron.example", "see https://heron.example/a"),
+    ],
+    ids=["another kind of accent", "another kind of apostrophe", "a web address"],
+)
+def test_other_ways_to_write_the_same_letters_count(repo: Repo, names: Path, listed: str, written: str) -> None:
+    names.write_text(f"{listed}\n", encoding="utf-8")
+    repo.write("app.txt", f"{written}\n")
+    assert repo.check_staged().returncode == 1
+
+
+def test_a_web_address_on_the_list_leaves_other_addresses_alone(repo: Repo, names: Path) -> None:
+    names.write_text("https://heron.example\n", encoding="utf-8")
+    repo.write("app.txt", "https://owl.example\n")
+    assert repo.check_staged().returncode == 0
+    repo.keeper("fine", "1")
+    repo.write("app.txt", "https://heron.example\n")
+    assert repo.check_staged().returncode == 0
+
+
+def test_a_long_word_is_not_put_together_from_two_sentences(repo: Repo, names: Path) -> None:
+    names.write_text("Seaside\n", encoding="utf-8")
+    repo.write("app.txt", "By the sea. Side by side.\n")
+    assert repo.check_staged().returncode == 0
+
+
+def test_a_message_file_that_is_not_there_is_a_mistake_not_a_name(repo: Repo, names: Path) -> None:
+    done = repo.keeper("check", "--message", "nothing.txt")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "nothing.txt" in done.stderr
+
+
+def test_a_list_that_can_not_be_written_is_a_mistake_with_a_clear_message(repo: Repo, names: Path) -> None:
+    names.chmod(0o444)
+    done = repo.keeper("fine", "2")
+    assert done.returncode == 2
+    assert "can't be changed" in done.stderr
+    assert "Traceback" not in done.stderr
