@@ -8,9 +8,11 @@ One script, `home_keeper.py`, that other repos copy in, and four skills in `skil
 - **One file, standard library only, Python 3.9.** Repos copy the script and run it with the `python3` macOS ships.
   `uv`, `ruff`, `pyrefly` and `pytest` are for working on it, never for running it.
 - **Four rules, four skills.** One more of either needs the owner's yes. Skill names start with `home-`.
-- **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. One
-  exception: a yes to `working_files` lets the agent take finished entries out of those files later, without asking
-  again, once a safe copy is in Git. home-check says which copy counts.
+- **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Two
+  exceptions:
+  - A yes to `working_files` lets the agent take finished entries out of those files later, without asking again, once a
+    safe copy is in Git. home-check says which copy counts.
+  - `home-best` decides when the person asks it to, writes that down as the agent's, and makes small, safe changes.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside, before building anything new.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.

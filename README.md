@@ -49,8 +49,9 @@ For you as a developer, that means:
 - **You repeat yourself less** at the start of each conversation.
 - **You can find things too**, and so can the next person who joins.
 
-Mostly, it looks after what your agent reads before it writes code. Only `home-best` can change code itself: a small, safe
-improvement to work that was just finished. We haven't measured how much better the code gets, so we don't claim a number.
+Mostly, it looks after what your agent reads before it writes code. Only `home-best` changes how your code is written, and
+only in small, safe steps unless you say yes to more. We haven't measured how much better the code gets, so we don't claim a
+number.
 
 ### Who made this
 
@@ -126,12 +127,12 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 - **The problem:** your agent asks "a queue, or a cron job?", and you don't know what either one is. So you guess, or say
   yes to the first thing on the list.
-- **Why it matters:** choices like that are cheap to make and dear to undo. A month later nobody knows why it was done that
+- **Why it matters:** choices like that are easy to make and hard to undo. A month later nobody knows why it was done that
   way, or that nobody really chose it.
 - **What it does:** you type its name, and the agent decides. It looks at your project first. Then it tells you in plain
   words what it chose, why, what that costs you and what it turned down. It writes that down as its own decision, so you can
-  come back to it. On work that was just finished, it asks if there is a clearly better way. Often the answer is
-  "it's fine as it is".
+  come back to it. On work that was just finished, it asks if there is a clearly better way. "It's fine as it is" is a
+  good answer. If it finds a mistake, it tells you that first.
 - **How it helps you write better code:** the choice fits your project instead of being a guess. And because you get the
   reason each time, you learn to judge the next one yourself.
 
@@ -493,12 +494,14 @@ Type [`/home-best`](skills/home-best/SKILL.md) when you can't answer what your a
 /home-best Should the order email go out during the order, through a queue, or through an email service?
 ```
 
-It works in any project, with any other skills. You don't need the rest of home-keeper for it.
+It works in any project, with any skill set. You don't need the rest of home-keeper for it.
 
 ```mermaid
 flowchart TD
     typed["You type home-best"] --> open{"Is there a<br/>question?"}
     open -- "yes" --> decide["It decides, explains it<br/>and writes it down"]
+    decide -- "small and safe" --> change
+    decide -- "big" --> recommend
     open -- "no" --> done{"Finished work: is there<br/>a clearly better way?"}
     done -- "no" --> fine["It's fine as it is"]
     done -- "yes, small and safe" --> change["It makes the change<br/>and tells you"]
@@ -506,12 +509,13 @@ flowchart TD
 ```
 
 **Some things always wait for your yes,** also when they follow from its decision: deleting, publishing, spending money, and
-changing who can see private things. So does anything big, such as building a new feature. A decision you made yourself
-before stays, unless you agree to change it.
+changing who can see private things. It asks about each one just before it would do it, even if you said yes before you knew
+its decision. Anything big waits too, such as building a new feature. A decision you made yourself before stays, unless you
+agree to change it.
 
 **Where the decision goes:** where your project keeps decisions already, such as `docs/adr/`, or in the plan the question
-came from. In an issue only after you have seen the text. If there is no such place, it offers to start one. Each one says
-that the agent decided it, so nobody takes it for your choice.
+came from. In an issue only after you have seen the text and said yes. If there is no such place, it offers to start one.
+Each one says that the agent decided it, so nobody takes it for your choice.
 
 It is still a judgement, and it can be wrong. That is why it always says what would make it the wrong choice.
 
