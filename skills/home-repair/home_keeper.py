@@ -5,6 +5,8 @@ home-keeper: stops a repo's markdown and agent files from bloating.
   home_keeper.py check             everything on disk, old problems included
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
+  home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
+  home_keeper.py fine LINE         the person said that the name on this line of their list is fine here
   home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
@@ -23,9 +25,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from fnmatch import fnmatchcase
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 HOME = ".home-keeper"
@@ -36,7 +40,7 @@ DEFAULTS: dict[str, Any] = {
     "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
-    "rules": {"on_save": True, "on_commit": True},
+    "rules": {"on_save": True, "on_commit": True, "names": False},
     "setup": {"done": False, "skill_sets": []},
 }
 GROUPS = ("rules", "setup")  # a setting left out of one of these keeps its default
@@ -49,6 +53,16 @@ exec python3 {HOME}/home_keeper.py check --staged
 """
 # For a hook somebody else wrote. A branch without home-keeper can still commit.
 ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1"
+# Git shows the commit message only to this hook. A branch with an older copy of the script, or none, can still commit.
+COMMIT_MSG = f"""#!/bin/sh
+# home-keeper
+grep -qs -- --message {HOME}/home_keeper.py || exit 0
+exec python3 {HOME}/home_keeper.py check --message "$1"
+"""
+ADD_TO_MESSAGE_HOOK = (
+    f'! grep -qs -- --message {HOME}/home_keeper.py || python3 {HOME}/home_keeper.py check --message "$1" || exit 1'
+)
+NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
 Notes = dict[str, str]  # path -> text
@@ -136,9 +150,12 @@ def is_note(path: str) -> bool:
     return path.lower().endswith((".md", ".mdx"))
 
 
+def split_names(output: bytes) -> list[str]:
+    return output.decode(errors="surrogateescape").split("\0")[:-1]
+
+
 def note_names(output: bytes) -> list[str]:
-    names = output.decode(errors="surrogateescape").split("\0")
-    return [name for name in names if is_note(name)]
+    return [name for name in split_names(output) if is_note(name)]
 
 
 def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
@@ -215,11 +232,17 @@ def last_changes(root: Path) -> dict[str, str]:
     return {path: day for path, day in days.items() if path not in note_names(unsaved)}
 
 
-# The three rules
+# The first three rules, about notes
 
 # A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one.
 MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
 PLAIN_PATH = re.compile(r"[\w./%-]+")
+
+# What may stand between the words of a private name: blue-heron, blue_heron, blue.heron.
+SEPARATOR = r"[\s._\-\u2010-\u2015]"
+SEPARATORS = re.compile(f"{SEPARATOR}+")
+LONG_NAME = 6  # letters
+MOST_PLACES = 10  # to show for each name
 
 
 def is_ignored(path: str, config: dict[str, Any]) -> bool:
@@ -375,6 +398,257 @@ def find_commit_on_a_branch(root: Path) -> str | None:
     return git(root, "rev-parse", "--short=12", "HEAD").decode().strip()
 
 
+# Private names
+
+
+class Name(NamedTuple):
+    """
+    One entry in the person's list. Messages give its line there, never the name.
+    """
+
+    line: int
+    squashed: str
+    pattern: re.Pattern[str]
+    is_fine: bool  # the person said that this project may mention it
+
+
+class Place(NamedTuple):
+    path: str
+    line: int  # 0 for the name of the file or folder itself
+
+
+class Side(NamedTuple):
+    """
+    What a commit changes, either as it was or as it will be.
+    """
+
+    texts: Notes
+    paths: set[str]
+
+
+@cache
+def squash(text: str) -> str:
+    return SEPARATORS.sub("", text.lower())
+
+
+def make_pattern(name: str) -> re.Pattern[str]:
+    """
+    A long name is found however it is spaced, and as a part of a name in code. A short one only as a word of its own,
+    or "Ana" would turn up in "an a-z list".
+    """
+    gap = f"{SEPARATOR}*"
+    letters = SEPARATORS.sub("", name)
+    if len(letters) < LONG_NAME:
+        words = (re.escape(word) for word in SEPARATORS.split(name) if word)
+        return re.compile(rf"(?<![^\W_]){gap.join(words)}(?![^\W_])", re.IGNORECASE)
+    first, last = (r"\d" if letter.isdigit() else r"[^\W\d_]" for letter in (letters[0], letters[-1]))
+    new_word = r"(?-i:(?<=[a-z\d])(?=[A-Z]))"  # where blueHeron starts its second word
+    spaced = gap.join(map(re.escape, letters))
+    return re.compile(rf"(?:(?<!{first})|{new_word}){spaced}(?:(?!{last})|{new_word})", re.IGNORECASE)
+
+
+def find_list(root: Path) -> Path:
+    """
+    The place is kept in Git's own settings on this computer, so it is never part of a project.
+    """
+    return Path(git(root, "config", "--type=path", "--get", NAMES_SETTING).decode().rstrip("\n"))
+
+
+def read_names(root: Path) -> list[Name]:
+    """
+    Read the list: one name on each line, then a colon and the projects where it is fine. None if there is no list.
+    """
+    try:
+        lines = find_list(root).read_text(encoding="utf-8").splitlines()
+    except (SetupError, OSError, ValueError):
+        return []
+    here = squash(name_project(root))
+    names: list[Name] = []
+    for number, line in enumerate(lines, 1):
+        name, _, projects = line.strip().partition(":")
+        if squash(name) and not name.startswith("#"):
+            is_fine = bool(here) and here in map(squash, projects.split(","))
+            names.append(Name(number, squash(name), make_pattern(name), is_fine))
+    return names
+
+
+def name_project(root: Path) -> str:
+    """
+    The same in every clone and worktree: owner/repo on the Git server, or else the name of the main folder.
+    """
+    try:
+        address = git(root, "config", "--get", "remote.origin.url").decode().strip()
+    except SetupError:
+        git_folder = (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
+        name = git_folder.parent.name if git_folder.name == ".git" else git_folder.stem
+    else:
+        parts = re.split(r"[/:\\]", address.rstrip("/").removesuffix(".git"))
+        name = "/".join(part.rpartition("@")[2] for part in parts[-2:])
+    return re.sub(r"[,:]", " ", name)
+
+
+def find_parents(root: Path) -> list[str]:
+    """
+    What the next commit is compared with. A merge has more than one parent, and what any of them has is not new.
+    """
+    if not has_a_commit(root):
+        return [git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()]  # nothing at all
+    merging = root / git(root, "rev-parse", "--git-path", "MERGE_HEAD").decode().rstrip("\n")
+    return ["HEAD", *(merging.read_text().split() if merging.is_file() else [])]
+
+
+def read_change(root: Path, parent: str) -> tuple[Side, Side]:
+    output = git(root, "diff-index", "--cached", "--raw", "--numstat", "--no-renames", "-z", parent)
+    blobs: dict[str, list[str]] = {}
+    fields = iter(split_names(output))
+    for field in fields:
+        if field.startswith(":"):
+            blobs[next(fields)] = field.split()[2:4]
+        elif field.startswith("-\t-\t"):  # not text, such as a picture
+            del blobs[field[4:]]
+    texts = read_blobs(root, sorted({blob for pair in blobs.values() for blob in pair}), "")
+    before, now = ({path: texts[pair[side]] for path, pair in blobs.items() if pair[side] in texts} for side in (0, 1))
+    return (
+        Side(before, with_folders(split_names(git(root, "ls-tree", "-r", "-z", "--name-only", parent)))),
+        Side(now, with_folders(split_names(git(root, "ls-files", "-z", "--cached")))),
+    )
+
+
+def with_folders(files: list[str]) -> set[str]:
+    paths = set(files)
+    for path in files:
+        folder = posixpath.dirname(path)
+        while folder and folder not in paths:
+            paths.add(folder)
+            folder = posixpath.dirname(folder)
+    return paths
+
+
+def find_lines(name: Name, text: str) -> list[tuple[int, str]]:
+    if name.squashed not in squash(text):
+        return []
+    lines = text.split("\n")
+    numbers = [text.count("\n", 0, match.start()) for match in name.pattern.finditer(text)]
+    return [(number + 1, lines[number]) for number in numbers]
+
+
+def find_new_places(name: Name, before: Side, now: Side) -> list[Place]:
+    """
+    Where the commit adds the name. Text that only moves, or a line that already had it, adds nothing.
+    """
+    new: list[Place] = []
+    known = Counter(line for text in before.texts.values() for _, line in find_lines(name, text))
+    found = [(Place(path, number), line) for path, text in now.texts.items() for number, line in find_lines(name, text)]
+    if len(found) > sum(known.values()):
+        for place, line in found:
+            if known[line]:
+                known[line] -= 1
+            else:
+                new.append(place)
+    came, went = (
+        [path for path in sorted(paths) if find_lines(name, posixpath.basename(path))]
+        for paths in (now.paths - before.paths, before.paths - now.paths)
+    )
+    if len(came) > len(went):
+        new += [Place(path, 0) for path in came]
+    return new
+
+
+def find_added_names(names: list[Name], changes: list[tuple[Side, Side]]) -> dict[int, list[Place]]:
+    """
+    Map the line of each name that is new to every parent to the places where it was added.
+    """
+    added: dict[int, list[Place]] = {}
+    for name in names:
+        if not name.is_fine:
+            first, *others = (find_new_places(name, before, now) for before, now in changes)
+            places = [place for place in first if all(place in other for other in others)]
+            if places:
+                added[name.line] = places
+    return added
+
+
+def describe_place(place: Place, names: list[Name]) -> str:
+    path = place.path
+    for name in names:
+        path = name.pattern.sub("***", path)
+    return f"{path} line {place.line}" if place.line else f"the name of {path}"
+
+
+def hold(names: list[Name], added: dict[int, list[Place]]) -> int:
+    """
+    Say where each name was found, without repeating it. Exit code 1 makes the commit wait.
+    """
+    if not added:
+        return 0
+    messages: list[str] = []
+    for line, places in added.items():
+        shown = [describe_place(place, names) for place in places[:MOST_PLACES]]
+        if len(places) > MOST_PLACES:
+            shown.append(f"and {len(places) - MOST_PLACES} more")
+        messages.append(f"the name on line {line} of the list: {', '.join(shown)}")
+    show("this commit waits, because it adds private names", messages)
+    print(
+        "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
+        f" python3 {HOME}/home_keeper.py fine {' '.join(map(str, added))}"
+    )
+    print("  Agents: don't open the list, and don't write the name anywhere else.")
+    return 1
+
+
+def check_names(root: Path) -> int:
+    names = read_names(root)
+    if not names:
+        print("home-keeper: private names weren't checked, no list found on this computer. home-setup puts that right.")
+        return 0
+    changes = [read_change(root, parent) for parent in find_parents(root)]
+    place = find_list(root).resolve()
+    if any(root.resolve() / path == place for _, now in changes for path in now.texts):
+        show("this commit waits", ["it holds the list of private names itself. Keep that outside every project."])
+        return 1
+    return hold(names, find_added_names(names, changes))
+
+
+def check_message(root: Path, file: Path) -> int:
+    """
+    The commit message, which Git shows only to its commit-msg hook.
+    """
+    if not is_on(load_config(root), "names"):
+        return 0
+    text = file.read_text(encoding="utf-8", errors="replace")
+    if os.environ.get("GIT_EDITOR") != ":":  # Git says so when no editor opened, and then it added no comments
+        text = re.split(r"^. -+ >8 -+$", text, maxsplit=1, flags=re.MULTILINE)[0]
+        text = git(root, "stripspace", "--strip-comments", stdin=text.encode()).decode()
+    if has_a_commit(root) and text.strip() == git(root, "log", "-1", "--format=%B").decode(errors="replace").strip():
+        return 0  # an amended commit that keeps its message
+    names = read_names(root)
+    message = (Side({}, set()), Side({"the commit message": text}, set()))
+    return hold(names, find_added_names(names, [message]))
+
+
+def say_fine(root: Path, numbers: list[int]) -> int:
+    """
+    Remember, in the person's own list, that this project may mention these names.
+    """
+    names = {name.line: name for name in read_names(root)}
+    for number in numbers:
+        if number not in names:
+            raise SetupError(f"There is no name on line {number} of the list of private names")
+    place = find_list(root)
+    with place.open(encoding="utf-8", newline="") as file:
+        lines = file.read().splitlines(keepends=True)
+    for number in numbers:
+        if not names[number].is_fine:
+            entry = lines[number - 1].rstrip()
+            ending = lines[number - 1][len(entry) :]
+            joined = f"{entry}, " if ":" in entry else f"{entry}: "
+            lines[number - 1] = f"{joined}{name_project(root)}{ending}"
+    with place.open("w", encoding="utf-8", newline="") as file:
+        file.write("".join(lines))
+    print(f"Fine in this project from now on: line {', '.join(map(str, numbers))} of the list of private names")
+    return 0
+
+
 # Exceptions
 
 
@@ -443,8 +717,9 @@ def check(root: Path, staged: bool) -> int:
     config = load_config(root)
     if staged:
         show_new_exceptions(root, config)
+    held = check_names(root) if staged and is_on(config, "names") else 0
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
-        return 0
+        return held
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
@@ -455,7 +730,7 @@ def check(root: Path, staged: bool) -> int:
         show("already there (these may only get better)", old)
         if not now:
             print(f"home-keeper: all clear, {len(notes)} files read")
-    return 1 if refused else 0
+    return 1 if refused else held
 
 
 def list_notes(root: Path) -> int:
@@ -527,6 +802,22 @@ def add_keep_out(rules: Path, root: Path) -> bool:
     return True
 
 
+def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
+    path = root / git(root, "rev-parse", "--git-path", f"hooks/{name}").decode().rstrip("\n")
+    now = path.read_text(errors="replace") if path.exists() else ""
+    if f"home_keeper.py {command}" in now:
+        print(f"The {name} check is already in {path}")
+    elif now:
+        print(f"This repo already has a {name} hook, so I left it alone.")
+        print(f"Add this line near the top of {path}, above any line that starts with exec:")
+        print(f"  {line}")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(script)
+        path.chmod(0o755)
+        print(f"Added the {name} check: {path}")
+
+
 def install(folder: str) -> int:
     root = find_root(folder)
     copy = root / HOME / "home_keeper.py"
@@ -538,19 +829,8 @@ def install(folder: str) -> int:
         (root / CONFIG).write_text(json.dumps(DEFAULTS, indent=2) + "\n", encoding="utf-8")
         ask_agents_to_keep_private_things_out(root)
 
-    commit_hook = root / git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().rstrip("\n")
-    hook_now = commit_hook.read_text(errors="replace") if commit_hook.exists() else ""
-    if "home_keeper.py check --staged" in hook_now:
-        print(f"The commit check is already in {commit_hook}")
-    elif hook_now:
-        print("This repo already has a pre-commit hook, so I left it alone.")
-        print(f"Add this line near the top of {commit_hook}, above any line that starts with exec:")
-        print(f"  {ADD_TO_HOOK}")
-    else:
-        commit_hook.parent.mkdir(parents=True, exist_ok=True)
-        commit_hook.write_text(PRE_COMMIT)
-        commit_hook.chmod(0o755)
-        print(f"Commit check added: {commit_hook}")
+    add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
+    add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
     return 0
 
@@ -558,16 +838,23 @@ def install(folder: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check").add_argument("--staged", action="store_true")
+    moment = commands.add_parser("check").add_mutually_exclusive_group()
+    moment.add_argument("--staged", action="store_true")
+    moment.add_argument("--message", type=Path)
     commands.add_parser("list")
     commands.add_parser("hook")
+    commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
     args = parser.parse_args()
     try:
+        if args.command == "check" and args.message:
+            return check_message(find_root("."), args.message)
         if args.command == "check":
             return check(find_root("."), args.staged)
         if args.command == "list":
             return list_notes(find_root("."))
+        if args.command == "fine":
+            return say_fine(find_root("."), args.line)
         if args.command == "hook":
             return hook()
         return install(args.repo)

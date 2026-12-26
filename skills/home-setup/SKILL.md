@@ -6,7 +6,8 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers one question, "Is this right?". Only a clean-up can add to it, for private text and for new issues.
+The person answers two questions: "Is this right?", and which names must stay out. Only a clean-up can add to them, for
+private text and for new issues.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project stays exactly as it is until
 the yes.
 
@@ -27,12 +28,18 @@ Git repo at all, say that home-keeper needs one, and offer `git init`.
 | There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. |
 | There, `setup.done` is `true` | Go to [Set up already](#set-up-already) |
 
-**The commit check.** It goes in the **hook file**: the one that `git rev-parse --git-path hooks/pre-commit` names. It is on
-when that file holds `home_keeper.py check --staged`. `git config core.hooksPath` shows two exceptions:
+**The commit check.** It goes in two **hook files**:
 
-- **A folder inside the project** belongs to a hook manager. The hook file is then the one that the manager keeps in Git,
-  such as `.husky/pre-commit` for Husky, even though `install` prints another path. Git copies this one, so everybody on the
-  project gets the commit check with it.
+| Hook file | `git rev-parse --git-path` with | Looks at | On when it holds |
+| --- | --- | --- | --- |
+| `pre-commit` | `hooks/pre-commit` | The files in the commit | `home_keeper.py check --staged` |
+| `commit-msg` | `hooks/commit-msg` | The commit message, only for private names | `home_keeper.py check --message` |
+
+`git config core.hooksPath` shows two exceptions:
+
+- **A folder inside the project** belongs to a hook manager. The hook files are then the ones that the manager keeps in
+  Git, such as `.husky/pre-commit` and `.husky/commit-msg` for Husky, even though `install` prints another path. Git copies
+  these, so everybody on the project gets the commit check with them.
 - **A folder outside the project** is shared by every project that uses it. The commit check does nothing in a project without
   home-keeper, but tell the person that it goes there.
 
@@ -76,6 +83,11 @@ to what you show in step 2, and the same yes carries it out.
 their limit, or when the file is a link to one outside this repo, which other projects share. Closed rules stay as they
 are: the person gets the lines to add.
 
+**The private names.** A private name is one that must stay out of this project, such as a client or another project. The
+person keeps one list of them, for all their projects. `git config --type=path --get home-keeper.names` prints its place on
+this computer. Look only whether that file is there, and leave it closed: what you read goes to the company behind your
+model. So the list is **there**, **missing**, when a place is printed and the file is gone, or **not made yet**.
+
 **The agent.** The check on save works only in Claude Code. If you are another agent, everything about it here is not for
 you: its row, its hook and `.claude/settings.json`.
 
@@ -113,14 +125,16 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | --- | --- | --- | --- |
 | Rules: is a note too long, in the wrong place or not linked? | Each commit on this computer | Free, no AI | `rules.on_commit` |
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
+| Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out or the person says it's fine. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 
-The last row needs one of the other two, because that is how the agent hears about it.
+The last row needs one of the first two, because that is how the agent hears about it.
 
 Then a line for each of these that applies:
 
 - The skill sets you found, and that their files are left alone.
-- It only warns, and refuses no commit. If the settings already say otherwise, say what they say.
+- It only warns, and refuses no commit. Private names are the one exception. If the settings already say otherwise, say
+  what they say.
 - What the row about working files lets the agent do without asking again: take out finished entries, once they are on
   the Git server's main branch, and say in one line what went. In a project that isn't online, a commit on the computer
   is enough. Anything open, unclear, private or written nowhere else comes to them, and so does every other note. A
@@ -134,9 +148,24 @@ Then a line for each of these that applies:
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
   - `.claude/settings.json` gets the check on save. If the file isn't there yet, it goes in the tree as `new` instead.
-  - The hook file gets the commit check, as an extra line if somebody else's hook is there. Name the file.
+  - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
+  - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
 
-End with **"Is this right?"**, and wait. The yes covers the new files you marked. If they want something different, change
+End with two questions, and wait:
+
+1. **"Is this right?"**
+2. **"Which names must stay out of this project?"** What you ask depends on the list:
+   - **Not made yet:** ask for the names, such as clients, people and other projects, and which of them are fine here. Ask
+     where to keep the list too, and suggest a folder that is backed up already and outside every project. Look for one on
+     this computer, such as iCloud Drive, Dropbox or OneDrive. Say that names typed here go to the company behind your
+     model, and that they can write them into the file themselves instead.
+   - **Missing:** say that this computer doesn't have the list. Ask where it is now, or for the names again.
+   - **There:** say that this project will use it too, and ask which names on it are fine here. They can leave that
+     open, because the first commit that adds one asks.
+
+   With no names to keep out, that row leaves the table and stays off.
+
+The yes covers the new files you marked. If they want something different, change
 it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays off. Anything else
 they turn down is left out.
 
@@ -147,14 +176,15 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
 2. Run `python3 <the script> install .` and read what it prints.
-   - For somebody else's hook, add the line it prints to the hook file, near the top.
+   - For somebody else's hook, add the line it prints to that hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
    - Point 4 takes care of what it says about a warning on save.
-   - If they turned down the commit check, leave somebody else's hook as it was, and delete the hook that this just made.
+   - If they turned down the commit check, leave somebody else's hooks as they were. Delete the hooks that this just made,
+     unless private names are on, which need both.
 3. Change `.home-keeper/config.json`, and leave every other setting as it is:
    - `ignore`: add the skill sets' folders to the ones already there
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
-   - `rules`: `false` for a check they turned down
+   - `rules`: `false` for a check they turned down, and `names` set to `true` if there are names to keep out
    - `working_files`: the working files you showed, by their path, unless they turned that row down
    - `limits`: 700 for each working file that has no limit, and 400 for a new `docs/ideas.md`, also if they turned that
      row down. Put them first, because the first pattern that matches counts.
@@ -188,6 +218,17 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
    ```
 
    Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
+6. With names to keep out:
+   - A new list goes in the place they chose. It starts with this line, and each name gets a line below it. If they write
+     the names themselves, make the file with only this line, and wait until they say that it is done.
+
+     ```text
+     # Private names, one on each line. After a colon: the projects where it is fine.
+     ```
+
+   - For a new place, run `git config --global home-keeper.names <the list>`, with the full path.
+   - For each name that is fine here, run `python3 .home-keeper/home_keeper.py fine <its line in the list>`.
+     `grep -n -i "<the name>" <the list>` finds the line, and shows you only that one.
 
 ## 4. Check it
 
@@ -195,8 +236,9 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
-- the hook file holds the commit check, unless they turned it down
-- `git status` shows only what you showed the person
+- the hook files hold the commit check, unless they turned it down
+- with names to keep out, `python3 .home-keeper/home_keeper.py check --staged` doesn't say that they weren't checked
+- `git status` shows only what you showed the person, and none of it holds a private name or the place of the list
 
 Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
 on the project installs these skills and runs `home-setup` once on their own computer (with a hook manager, they don't need
@@ -208,8 +250,8 @@ to commit the files that setup made or changed.
 
 Of the other steps, only the parts named here apply. Say that the project is set up, and show the table from step 2 with
 only the rows that really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check,
-look in the hook file from step 1. For the check on save, which is only for Claude Code, look in
-`.claude/settings.json`.
+look in the hook files from step 1. For the check on save, which is only for Claude Code, look in
+`.claude/settings.json`. Private names need both hook files, and the list on this computer.
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
@@ -217,6 +259,10 @@ Name anything in that table that is switched off, with its switch, and leave it 
 when the project has some and `working_files` is empty. If the person asks for it, show what that row lets the agent do,
 and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
 `working_files` and `limits` as in point 3.
+
+Private names are the one check to offer when it is off, because the names have to come from the person: ask question 2
+of step 2. With names to keep out, do point 2 of step 3, set `rules.names` to `true`, and do point 6. With none, leave it
+off. If the switch is on and the list is missing or not made yet, ask that question too, and do point 6.
 
 Run `python3 <the script> list` too. If a note is over its limit, follow [CLEAN-UP.md](CLEAN-UP.md): show its plan in the
 same message, and ask "Is this right?" about it. After the yes, do its points 1 and 4, without step 4 of setup. A switch
@@ -229,7 +275,7 @@ question:
 
 - **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.
   - Yes: run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's hook is there, add
-    the line it prints to the hook file. What it says about a warning on save is covered here.
+    the line it prints to that hook file. What it says about a warning on save is covered here.
   - No: change nothing. The switch is shared with everyone on the project, and this no is about one computer.
 - **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
   a no switches it off in the settings, so that nobody is asked again.

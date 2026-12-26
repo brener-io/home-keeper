@@ -74,11 +74,12 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - **Why it matters:** the longer the instructions, the more the agent misses. The more stray notes, the more likely it reads
   an old one.
 - **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
-  Is the note too long? Is it in the wrong place? Does anything link to it? It uses no AI, costs nothing and starts by only
-  warning you.
+  Is the note too long? Is it in the wrong place? Does anything link to it? It can also
+  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's. It uses no AI and costs
+  nothing. It starts by only warning you, except about those names.
 - **How it helps you write better code:** your rules stay short enough for the agent to follow.
 
-[The three rules](#the-three-rules) has the detail.
+[The four rules](#the-four-rules) has the detail.
 
 ### home-setup: switches it on, with one question
 
@@ -88,8 +89,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
   table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
-  them. It asks one thing: is this right? Only text that looks private gets a question of its own. Nothing is written or
-  moved before your yes.
+  them. It asks if this is right, and which names must stay out. Only text that looks private gets a question of its own.
+  Nothing is written or moved before your yes.
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
@@ -123,7 +124,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [What each part is for](#what-each-part-is-for)
 - [Quick start](#quick-start)
 - [Set up a project](#set-up-a-project)
-- [The three rules](#the-three-rules)
+- [The four rules](#the-four-rules)
+- [Keep private names out](#keep-private-names-out)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
 - [Repair a messy repo](#repair-a-messy-repo)
@@ -154,7 +156,8 @@ skill twice:
 | Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
 
 **2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
-if that is right. After your yes, home-check is on. **It only warns you.**
+if that is right. After your yes, home-check is on. **It only warns you,** except about
+[names you want kept out](#keep-private-names-out).
 
 **3. If it says that other notes are a mess, type `home-repair` next.** Setup shortens only the notes that are too long.
 `home-repair` goes through all of them. It shows you a plan, and changes nothing until you say yes.
@@ -185,8 +188,8 @@ Go to your project and run:
 python3 .home-keeper/home_keeper.py check
 ```
 
-It lists what is too long, in the wrong place or not linked. Nothing is refused until you switch it to block mode. Then a
-commit that breaks all three rules looks like this:
+It lists what is too long, in the wrong place or not linked. None of that is refused until you switch it to block mode. Then
+a commit that breaks those three rules looks like this:
 
 ```text
 home-keeper: refused
@@ -199,7 +202,7 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer one question.
+[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer two questions.
 
 ```mermaid
 flowchart TD
@@ -207,7 +210,7 @@ flowchart TD
     big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
     big -- "yes" --> plan["Plan how to<br/>shorten them"]
     plan --> show
-    show --> right{"Is this right?"}
+    show --> right{"Is this right?<br/>Which names must stay out?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
@@ -217,14 +220,14 @@ flowchart TD
 
 - **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
   tells home-check to skip the files they write.
-- **It starts by warning only.** Settings you already have are kept.
+- **It starts by warning only,** except about private names. Settings you already have are kept.
 - **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
   yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
 - **It can [keep your working files short](#keep-working-files-short)** from then on.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
 - **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
-  isn't switched on there yet, and offers to do it.
+  isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
 
 It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
 [check on save](#warn-on-save), a list for ideas, and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
@@ -256,7 +259,7 @@ flowchart TD
 home-check decides which copy counts and tells the agent. The agent judges what is finished, so it can get one wrong.
 To switch it off, empty [`working_files`](#settings).
 
-## The three rules
+## The four rules
 
 This is all of home-check today. In the rest of this page, "the check" means these rules.
 
@@ -265,6 +268,7 @@ This is all of home-check today. In the rest of this page, "the check" means the
 | **Agent files have a size limit.** `AGENTS.md`, `CLAUDE.md` and `STATUS.md` each get a number of words. | Agents load them every time, and follow long ones badly. | Cut what is finished or no longer true. Move detail to a note, and link it. |
 | **The root folder has a guest list.** Only the markdown files you name may sit there. | The root is where one-off files pile up. | Move the note into a folder, delete it, or add it to `root_allow`. |
 | **Every other note is linked from another note.** | A note nobody links is a note nobody reads. | Link it from where a reader would look, or delete it. |
+| **[Private names stay out](#keep-private-names-out).** You keep the list. Off until you give it names. | A name in Git's history is hard to take out again. | Take it out, or say that it's fine here. |
 
 **An old problem is never refused.** Every rule compares with the last commit, so you can add home-keeper to a messy repo
 today. It only stops things getting worse: a file over its limit may shrink or stay the same size, but not grow. A renamed note
@@ -275,6 +279,51 @@ counts as a new one.
 A markdown link, a path in backticks, a plain path, or an `@path` import, read from the linking file's folder or from
 the root. Naming a folder, such as `docs/adr/`, covers the notes directly inside it but not its subfolders. `AGENTS.md`
 and `CLAUDE.md` need no link in any folder, because agents load them by name.
+
+## Keep private names out
+
+You work for a client, or on something that isn't public yet. You mention it to your agent once, and its name ends up in
+another project, where people can read it who shouldn't. So you can keep a list of names that must stay out. When a commit
+adds one, the commit waits for you.
+
+```mermaid
+flowchart TD
+    commit["You or your agent commit"] --> found{"Does it add a name<br/>from your list?"}
+    found -- "no" --> ok["Commit goes through"]
+    found -- "yes" --> wait["The commit waits,<br/>in warn mode too"]
+    wait --> fine{"Is it fine in<br/>this project?"}
+    fine -- "you say yes" --> remember["That is remembered<br/>for this project"] --> ok
+    fine -- "no" --> out["The name is taken out"] --> ok
+```
+
+[`home-setup`](#set-up-a-project) asks for the names, and where to keep the list. Pick a folder that is backed up already. It is
+one text file for all your projects, and you can change it yourself:
+
+```text
+# Private names, one on each line. After a colon: the projects where it is fine.
+Blue Heron: birds/shop, birds/barn
+Ana
+```
+
+- **What it reads:** the text in every file of the commit, code included, the names of new files and folders, and the
+  commit message.
+- **Names that were there already block nothing,** also when you edit that line or move it.
+- **Capitals, spaces and dashes make no difference.** `Blue Heron` also finds `blue-heron` and `BlueHeronClient`. A name of
+  fewer than six letters counts only as a word of its own, so `Ana` doesn't find `banana`.
+- **The message doesn't repeat the name.** It says where it was found, and on which line of your list the name is:
+
+  ```text
+  home-keeper: this commit waits, because it adds private names
+    - the name on line 2 of the list: app.py line 14, the commit message line 1
+  ```
+
+- **To say that it's fine,** tell your agent. It then runs `home_keeper.py fine 2`, which adds this project to line 2 of your
+  list. You can run that yourself too. Agents are told to do it only after your yes, but nothing can force them.
+- **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
+  commit that holds the list itself waits too.
+- **No list on this computer?** Work goes on, with one line that says names weren't checked.
+
+To switch it off, set [`rules.names`](#settings) to `false`.
 
 ## How it works
 
@@ -293,7 +342,7 @@ Each check finds the problems twice, once now and once in the last commit, and c
 
 ```mermaid
 flowchart TD
-    now["Notes now"] --> rules["The three rules"]
+    now["Notes now"] --> rules["The first<br/>three rules"]
     before["Notes in the last commit"] --> rules
     rules --> compare{"Was this problem<br/>there before?"}
     compare -- "no" --> new["New: warn or refuse"]
@@ -309,14 +358,16 @@ your-repo/
 │   ├── home_keeper.py     # a copy of the script
 │   └── config.json        # your settings
 ├── AGENTS.md              # one line added: leave out personal details and other projects
-└── .git/hooks/pre-commit  # runs the check on each commit
+└── .git/hooks/
+    ├── pre-commit         # runs the check on each commit
+    └── commit-msg         # looks for private names in the commit message
 ```
 
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
-own machine. If the repo already has a `pre-commit` hook, `install` leaves it alone and prints the line to add.
+own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
 `home-setup` adds that line for you, if you agreed to it.
 
 ## Warn on save
@@ -419,13 +470,15 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `check` | Every note on disk. Lists old problems as well as new ones. | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
+| `check --message FILE` | The commit message, for private names | The git hook |
+| `fine LINE` | Nothing in the project. Adds this project to a line in your list of private names. | Your agent after your yes, or you |
 | `hook` | The one note that was just saved | Claude Code |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem, in block mode |
+| 1 | Refused: a new problem in block mode, or a private name in any mode but `off` |
 | 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
 
 ## Settings
@@ -441,6 +494,7 @@ skill offers to add word limits for these files, so the root file stays at one l
 | `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
+| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out). It also needs your list. | `false` |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 
@@ -455,7 +509,7 @@ A name with a dot sits inside a group. This switches off the look at each commit
 }
 ```
 
-`mode` set to `off` stops both. You can still run `check` yourself when only the switches are off.
+`mode` set to `off` stops everything. You can still run `check` yourself when only the switches are off.
 
 ### When an agent changes these settings
 
@@ -554,9 +608,10 @@ Your settings are kept.
 - **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
-- **Pause it:** set `mode` to `off`. To stop only one of the two moments, use [`rules`](#settings).
-- **Remove it:** delete `.home-keeper/`, the `.git/hooks/pre-commit` file if its second line says `# home-keeper`, and
-  the block in `.claude/settings.json`. Take the added line out of `AGENTS.md` if you don't want it.
+- **Pause it:** set `mode` to `off`. To stop only one part, use [`rules`](#settings).
+- **Remove it:** delete `.home-keeper/`, the block in `.claude/settings.json`, and the files `pre-commit` and `commit-msg` in
+  `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of `AGENTS.md` if you don't want it. Your
+  list of private names is yours to keep or delete. `git config --global --unset home-keeper.names` forgets its place.
 
 ## What it can't do
 
@@ -566,16 +621,18 @@ The check has no AI in it, so:
 - It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
   [`home-repair`](#repair-a-messy-repo) for what you already have, and by itself for
   [working files](#keep-working-files-short).
-- It can't tell that a note holds something private. The line in `AGENTS.md` asks agents not to write it down, and nothing
-  enforces that.
+- It can't tell that a note holds something private, except for the names on your list. The line in `AGENTS.md` asks agents
+  not to write it down, and nothing enforces that.
+- It finds a private name only as you wrote it, not a nickname or a description. It can't read pictures, PDFs or other
+  files that aren't plain text. It doesn't look at branch names, or at issues and pull requests.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
 ## What leaves your machine
 
 | Part | What it sends |
 | --- | --- |
-| The check | Nothing. It never uses the network. |
-| `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. If notes are too big, it checks them against your code, and sees that too. |
+| The check | Nothing. It never uses the network, and it never shows your agent a private name. |
+| `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
 

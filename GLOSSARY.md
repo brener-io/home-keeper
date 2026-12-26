@@ -17,7 +17,7 @@ Everything home-keeper does by itself, in three steps: rules, sweep and review.
 _Avoid_: the check, home-sweep
 
 **Rules**:
-The first step: is a note too long, in the wrong place or not linked?
+The first step: is a note too long, in the wrong place or not linked, and does a commit add a private name?
 _Avoid_: lint
 
 **Skill set**:
@@ -32,6 +32,10 @@ _Avoid_: exemption, override
 **Working file**:
 A note whose entries get finished, such as a status file or a list of work to do.
 _Avoid_: log, living document
+
+**Private name**:
+A name that must stay out of a project, such as a client or another project. The person keeps one list of them.
+_Avoid_: secret, banned word
 
 **Sweep**:
 The second step: a look at what an agent just wrote, once it has finished its reply.

@@ -44,6 +44,14 @@ repo with any agent.
 
 Not checked closely: mex, dox, deepwiki-open.
 
+**For private names**, looked at on 2026-12-26. Only their manuals were read. Both are made for passwords and keys, and both
+have to be installed on each computer, so the check stays in `home_keeper.py`:
+
+- **git-secrets** (`awslabs/git-secrets`, Apache-2.0) checks files and commit messages. It prints the text it finds, and
+  keeps exceptions as readable patterns in Git's settings or in a file inside the project, which would hold the name.
+- **gitleaks** (`gitleaks/gitleaks`, MIT) can hide what it finds. Its exceptions are patterns in a settings file too, and
+  its manual has no list that says which name is fine in which project.
+
 ## The architecture layout
 
 The owner shaped it on 2026-12-24. The `home-architecture` skill describes it. The reasons behind it:
