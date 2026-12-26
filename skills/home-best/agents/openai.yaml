@@ -1,0 +1,5 @@
+interface:
+  display_name: "Home Best"
+  short_description: "Decide a question you cannot judge, and explain it in plain words"
+policy:
+  allow_implicit_invocation: false

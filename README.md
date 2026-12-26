@@ -23,7 +23,8 @@ then spend your time finding out why.
 ## How home-keeper helps
 
 It does for your notes what you would do yourself if you had the time: stop the mess growing, clean up what is there, and
-write down how the system really works.
+write down how the system really works. And when your agent asks something you can't judge, it can decide for you and
+explain why.
 
 ```mermaid
 flowchart LR
@@ -36,6 +37,9 @@ flowchart LR
     system["Your code and<br/>running system"] --> arch["home-architecture<br/>when it has changed"]
     arch --> page["A map of how<br/>it all fits"]
     page --> tidy
+    question["A question you<br/>can't judge"] --> best["home-best<br/>when you ask for it"]
+    best --> decision["A decision, explained<br/>and written down"]
+    decision --> tidy
 ```
 
 For you as a developer, that means:
@@ -45,8 +49,8 @@ For you as a developer, that means:
 - **You repeat yourself less** at the start of each conversation.
 - **You can find things too**, and so can the next person who joins.
 
-It doesn't write or check your code. It looks after what your agent reads before it writes code. We haven't measured how
-much better the code gets, so we don't claim a number.
+Mostly, it looks after what your agent reads before it writes code. Only `home-best` can change code itself: a small, safe
+improvement to work that was just finished. We haven't measured how much better the code gets, so we don't claim a number.
 
 ### Who made this
 
@@ -118,6 +122,21 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 [Write the architecture down](#write-the-architecture-down) has the detail.
 
+### home-best: decides what you can't judge
+
+- **The problem:** your agent asks "a queue, or a cron job?", and you don't know what either one is. So you guess, or say
+  yes to the first thing on the list.
+- **Why it matters:** choices like that are cheap to make and dear to undo. A month later nobody knows why it was done that
+  way, or that nobody really chose it.
+- **What it does:** you type its name, and the agent decides. It looks at your project first. Then it tells you in plain
+  words what it chose, why, what that costs you and what it turned down. It writes that down as its own decision, so you can
+  come back to it. On work that was just finished, it asks if there is a clearly better way. Often the answer is
+  "it's fine as it is".
+- **How it helps you write better code:** the choice fits your project instead of being a guess. And because you get the
+  reason each time, you learn to judge the next one yourself.
+
+[Let the agent decide](#let-the-agent-decide) has the detail.
+
 ## Find your way
 
 - [The problem](#the-problem)
@@ -130,6 +149,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [Warn on save](#warn-on-save)
 - [Repair a messy repo](#repair-a-messy-repo)
 - [Write the architecture down](#write-the-architecture-down)
+- [Let the agent decide](#let-the-agent-decide)
 - [Commands](#commands)
 - [Settings](#settings)
 - [Where ideas and tasks go](#where-ideas-and-tasks-go)
@@ -164,8 +184,8 @@ if that is right. After your yes, home-check is on. **It only warns you,** excep
 
 In Claude Code and Codex, a skill here runs only when you ask for it by name.
 
-Tried so far: `home-repair` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code. This repo is still
-private, so installing needs access to it.
+Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
+`home-best` has only been tried on small, made-up projects. This repo is still private, so installing needs access to it.
 
 ### Without a skill
 
@@ -465,6 +485,36 @@ flowchart LR
 Old notes are only clues. Anything it couldn't see is listed on the page as not checked. If the repo has the check, the
 skill offers to add word limits for these files, so the root file stays at one line.
 
+## Let the agent decide
+
+Type [`/home-best`](skills/home-best/SKILL.md) when you can't answer what your agent asks, or with a question of your own:
+
+```text
+/home-best Should the order email go out during the order, through a queue, or through an email service?
+```
+
+It works in any project, with any other skills. You don't need the rest of home-keeper for it.
+
+```mermaid
+flowchart TD
+    typed["You type home-best"] --> open{"Is there a<br/>question?"}
+    open -- "yes" --> decide["It decides, explains it<br/>and writes it down"]
+    open -- "no" --> done{"Finished work: is there<br/>a clearly better way?"}
+    done -- "no" --> fine["It's fine as it is"]
+    done -- "yes, small and safe" --> change["It makes the change<br/>and tells you"]
+    done -- "yes, but big" --> recommend["It recommends,<br/>and waits for your yes"]
+```
+
+**Some things always wait for your yes,** also when they follow from its decision: deleting, publishing, spending money, and
+changing who can see private things. So does anything big, such as building a new feature. A decision you made yourself
+before stays, unless you agree to change it.
+
+**Where the decision goes:** where your project keeps decisions already, such as `docs/adr/`, or in the plan the question
+came from. In an issue only after you have seen the text. If there is no such place, it offers to start one. Each one says
+that the agent decided it, so nobody takes it for your choice.
+
+It is still a judgement, and it can be wrong. That is why it always says what would make it the wrong choice.
+
 ## Commands
 
 | Command | What it reads | Who runs it |
@@ -642,6 +692,7 @@ The check has no AI in it, so:
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
+| `home-best` | Your agent reads the code and notes that the question is about, so the company behind its model sees those. It may look things up on the web. |
 
 ## Planned, not built
 
@@ -651,7 +702,6 @@ The check has no AI in it, so:
 | --- | --- | --- | --- |
 | **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
 | **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
-| **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
 Later, each with a design of its own:
@@ -682,6 +732,7 @@ flowchart LR
 skills/home-repair/        # the skill, and home_keeper.py, the whole check
 skills/home-setup/         # the skill that sets up a project
 skills/home-architecture/  # the skill that writes the architecture down
+skills/home-best/          # the skill that decides what you can't judge
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos

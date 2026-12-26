@@ -8,7 +8,8 @@ The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ash
 design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
 
 - [ ] Ticket 30, private names: built. The owner still has to type `/home-setup` to give the names and switch it on here.
-- [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 16, 14, 31, 17, 19, 20, 21, 22, 23, 24, 25, 27,
+- [ ] Ticket 16, `home-best`: built and tried on made-up projects. The owner still has to agree to push and close it.
+- [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 14, 31, 17, 19, 20, 21, 22, 23, 24, 25, 27,
       28, 29
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one

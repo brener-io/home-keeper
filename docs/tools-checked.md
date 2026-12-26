@@ -52,6 +52,13 @@ have to be installed on each computer, so the check stays in `home_keeper.py`:
 - **gitleaks** (`gitleaks/gitleaks`, MIT) can hide what it finds. Its exceptions are patterns in a settings file too, and
   its manual has no list that says which name is fine in which project.
 
+**For `home-best`**, looked at on 2026-12-26. Only search results and skill directories were read, and nothing was run. None
+of them decides for somebody who can't judge the question and explains it in plain words, so that skill is our own:
+
+- **Skills that write decision records**, such as the ones in `wshobson/agents`, `affaan-m/ECC` and `joelhooks/joelclaw`,
+  and decision logs such as Packmind's, write down what people have decided already.
+- **Salesforce's `/decide`** asks the person more questions, which doesn't help somebody who can't answer them.
+
 ## The architecture layout
 
 The owner shaped it on 2026-12-24. The `home-architecture` skill describes it. The reasons behind it:
