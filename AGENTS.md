@@ -11,6 +11,7 @@ One script, `home_keeper.py`, that other repos copy in, and three skills in `ski
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. One
   exception: a yes to `working_files` lets the agent take finished entries out of those files later, without asking
   again, once a safe copy is in Git. home-check says which copy counts.
+- **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside, before building anything new.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
 - **It runs on itself.** The script is in `skills/home-repair/`. The ones in the root and in `.home-keeper/` are links to
@@ -32,7 +33,7 @@ From `mattpocock/skills`, for working on this repo:
 
 - **If a skill exists for a step, run that skill.** Where only the owner can start it, stop and ask them to type it.
 - For a new idea or a change of direction: `/grill-with-docs`, `/to-spec`, `/to-tickets`, then `/implement` for each
-  ticket in a fresh session. `/setup-matt-pocock-skills` comes first, once. The owner answers the questions, not you.
+  ticket in a fresh session. The owner answers the questions, not you.
 - `tdd` for every change to the script, `writing-for-agents` for every change to a skill or to this file.
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/retro` at the end of a long session.

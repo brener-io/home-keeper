@@ -590,10 +590,12 @@ The check has no AI in it, so:
 | **`home-best`** | The agent asks you something you don't know how to answer | Makes the decision, and explains it in plain words | You keep moving, and learn why |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
-Later, each with a design of its own. [`TASKS.md`](TASKS.md) has the detail:
+Later, each with a design of its own:
 
-- **A better handover between conversations,** so you can start a fresh one without losing anything.
-- **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for.
+- **A better handover between conversations,** so you can start a fresh one without losing anything
+  ([issue 32](https://github.com/ashbrener/home-keeper/issues/32)).
+- **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
+  ([issue 34](https://github.com/ashbrener/home-keeper/issues/34)).
 
 Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
 

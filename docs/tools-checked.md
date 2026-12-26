@@ -12,7 +12,7 @@ repo with any agent.
 | `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
 | `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs says more about proving nothing was lost. See [the comparison](#home-repair-and-docs-cleaner-compared). |
 | Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
-| The architecture layout in `TASKS.md` | Keep. Build it after `home-repair` is done. | 2026-12-24 | One place for people and agents to start |
+| The architecture layout that `home-architecture` writes | Keep | 2026-12-24 | One place for people and agents to start. See [the reasons](#the-architecture-layout). |
 | `home-architecture` | Keep, and change it to write that layout | 2026-12-24 | It finds sentences that are wrong though every link works |
 | ripwire | Drop | 2026-12-24 | Can't tell whether a sentence is true, and that is where the known mistakes were |
 | lychee | Drop | 2026-12-24 | The same, and it only checks links |
@@ -43,6 +43,17 @@ repo with any agent.
   the last commit, as ours does. None of those read checks where notes go or whether they are linked.
 
 Not checked closely: mex, dox, deepwiki-open.
+
+## The architecture layout
+
+The owner shaped it on 2026-12-24. The `home-architecture` skill describes it. The reasons behind it:
+
+- It adds no new folders to the root, however big the project.
+- `ARCHITECTURE.md` gets a word limit of exactly its own length, so it is never added to. Tried on a throwaway repo: block
+  mode refused an added sentence, with no new code. Warn mode only complains.
+- The map and the pages have limits too, or the bloat moves there.
+- The skill sets those limits in the repo it runs on, after a yes. They aren't default settings, because a repo with its own
+  limits never picks up new defaults.
 
 ## The Repowise test
 
@@ -86,7 +97,8 @@ the repo also scored the results, by reading them against its list.
 | `home-repair` with the two ideas | 8 | 602 | 22 of 22 | 0 |
 
 - **The fact list wasn't shown to help.** The old version lost nothing either. Notes this short may be too easy to lose
-  facts from.
+  facts from. It did help on a real repo that same day: it caught a problem noted as still open, inside an old log that was
+  about to be cut. So it stays.
 - **Pointing at values did change the result.** The old version still copied the port, the number of tries and two time
   limits into the notes. The new one names the setting instead.
 - One run each, so small differences mean little.
