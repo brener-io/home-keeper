@@ -307,8 +307,8 @@ Ana
 
 - **What it reads:** the text in every file of the commit, code included, the names of new files and folders, and the
   commit message.
-- **Names that were there already block nothing,** also when you edit that line or move it. A new sentence with the name
-  does wait, even if you take out an old one in the same commit.
+- **Names that were there already block nothing,** also when you edit that line or move it. A new line with the name does
+  wait, even if you take out an old one somewhere else in the same commit. So does a line that you both move and edit.
 - **Capitals, spaces and dashes make no difference.** `Blue Heron` also finds `blue-heron` and `BlueHeronClient`. A name of
   fewer than six letters counts only as a word of its own, so `Ana` doesn't find `banana`.
 - **The message doesn't repeat the name.** It says where it was found, and on which line of your list the name is:
@@ -628,8 +628,10 @@ The check has no AI in it, so:
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
   hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
   plain text. It doesn't look at branch names, or at issues and pull requests.
-- Git doesn't run it for every new commit. `git revert`, `git am`, a rebase, and a cherry-pick or merge without conflicts go
-  past it. What those bring in is usually in your history already.
+- It can't tell an edit from something new on the same line. If a line had the name already, whatever you add to that line
+  goes through.
+- Git doesn't run it for every new commit. `git revert`, `git am`, a rebase and a cherry-pick go past it when there are no
+  conflicts. In a merge without conflicts it reads only the message. What those bring in is usually in your history already.
 - It can be skipped on purpose, with `git commit --no-verify`.
 
 ## What leaves your machine

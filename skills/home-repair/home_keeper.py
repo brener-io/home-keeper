@@ -17,6 +17,7 @@ listed but never refused, unless it gets worse. Needs Python 3.9 and git.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import posixpath
@@ -26,8 +27,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
-from bisect import bisect_right
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
@@ -87,6 +87,10 @@ def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
     if done.returncode:
         raise SetupError(done.stderr.decode(errors="replace").strip())
     return done.stdout
+
+
+def find_in_git_folder(root: Path, name: str) -> Path:
+    return root / git(root, "rev-parse", "--git-path", name).decode().rstrip("\n")
 
 
 def find_root(folder: Path | str) -> Path:
@@ -404,6 +408,7 @@ MOST_PLACES = 10  # to show for each name
 PROJECTS = re.compile(r":(?!//)")  # what comes after a name in the list, which may be a web address
 CUT_LINE = re.compile(r"^. -+ >8 -+$", re.MULTILINE)  # git leaves out what is below it
 COPIED = re.compile(r"(fixup|squash|amend)! ")  # git repeats an older message after it
+SERVER = re.compile(r"^(?:[\w+.-]+://[^/]*/|[^/:]+:)")  # the start of https://host/owner/repo and git@host:owner/repo
 MESSAGE = "the commit message"
 # What the commit changes. A file announced with git add -N isn't part of it.
 STAGED = ("diff-index", "--cached", "--find-renames", "--ita-invisible-in-index")
@@ -442,8 +447,9 @@ class Hunk(NamedTuple):
     new_end: int
 
 
-UNCHANGED = Hunk(1, 1, 1, 1)
 WHOLE_FILE = Hunk(1, sys.maxsize, 1, sys.maxsize)
+END_OF_FILE = Hunk(sys.maxsize, sys.maxsize, sys.maxsize, sys.maxsize)
+MOST_PAIRS = 10_000  # of lines to compare within one hunk
 
 
 class Change(NamedTuple):
@@ -455,7 +461,7 @@ class Change(NamedTuple):
     now: dict[str, str]
     hunks: dict[str, list[Hunk]]
     came: set[str]  # new paths, of files and of folders
-    renamed: dict[str, str]  # new path to old path
+    origins: dict[str, set[str]]  # new path to the old paths of the files that moved to it, or into it
 
 
 @cache
@@ -529,11 +535,15 @@ def name_place(place: Path) -> PrivateName:
     """
     Where the list is kept is as private as what is in it.
     """
-    home = Path.home()
+    home, tail, start = Path.home(), place, ""
     if home in place.parents:
-        tail = tidy(place.relative_to(home).as_posix())
-        return PrivateName(0, squash(tail), re.compile(rf"(?:~|\$HOME|{re.escape(tidy(str(home)))})/{re.escape(tail)}"))
-    return PrivateName(0, squash(str(place)), re.compile(re.escape(tidy(str(place)))))
+        tail, start = place.relative_to(home), rf"(?:~|\$HOME|\$\{{HOME\}}|{re.escape(tidy(str(home)))})/"
+    parts = tidy(str(tail)).split(" ")
+    return PrivateName(
+        line=0,
+        squashed=squash(max(parts, key=len)),
+        pattern=re.compile(start + r"(?:\\? |%20)".join(map(re.escape, parts))),
+    )
 
 
 def read_private(root: Path) -> list[PrivateName]:
@@ -547,15 +557,14 @@ def read_private(root: Path) -> list[PrivateName]:
 
 def name_project(root: Path) -> list[str]:
     """
-    The same in every worktree: owner/repo on the Git server, if there is one, and the main folder. The folder still
-    counts once the project gets a server.
+    The same in every worktree: the path on the Git server, such as owner/repo, if there is one, and the main folder.
+    The folder still counts once the project gets a server.
     """
     folder = (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
     names = [str(folder.parent if folder.name == ".git" else folder)]
     address = read_setting(root, "--get", "remote.origin.url").strip()
     if address:
-        parts = re.split(r"[/:\\]", address.rstrip("/").removesuffix(".git"))
-        names.insert(0, "/".join(part.rpartition("@")[2] for part in parts[-2:]))
+        names.insert(0, SERVER.sub("", address).strip("/").removesuffix(".git"))
     return [re.sub(r"[,:]", " ", name) for name in names]
 
 
@@ -565,14 +574,14 @@ def find_parents(root: Path) -> list[str]:
     """
     if not has_a_commit(root):
         return [git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()]  # nothing at all
-    merging = root / git(root, "rev-parse", "--git-path", "MERGE_HEAD").decode().rstrip("\n")
+    merging = find_in_git_folder(root, "MERGE_HEAD")
     return ["HEAD", *(merging.read_text().split() if merging.is_file() else [])]
 
 
 def read_change(root: Path, parent: str) -> Change:
     before_ids: dict[str, str] = {}
     now_ids: dict[str, str] = {}
-    renamed: dict[str, str] = {}
+    origins: dict[str, set[str]] = defaultdict(set)
     old_files = set(split_names(git(root, "ls-tree", "-r", "-z", "--name-only", parent)))
     files = set(old_files)
     fields = iter(split_names(git(root, *STAGED, "--raw", "-z", parent)))
@@ -582,7 +591,8 @@ def read_change(root: Path, parent: str) -> Change:
         files.discard(path)
         if status.startswith("R"):
             old_path, path = path, next(fields)
-            renamed[path] = old_path
+            for new_path in with_folders({path}):
+                origins[new_path].add(old_path)
         if status != "D":
             files.add(path)
         before_ids[path], now_ids[path] = old_id, new_id
@@ -597,7 +607,7 @@ def read_change(root: Path, parent: str) -> Change:
             for path, blob in before_ids.items()
         },
         came=with_folders(files) - with_folders(old_files),
-        renamed=with_renamed_folders(renamed),
+        origins=origins,
     )
 
 
@@ -634,14 +644,6 @@ def with_folders(files: set[str]) -> set[str]:
     return paths
 
 
-def with_renamed_folders(renamed: dict[str, str]) -> dict[str, str]:
-    paths = dict(renamed)
-    for new, old in renamed.items():
-        while (new := posixpath.dirname(new)) and (old := posixpath.dirname(old)):
-            paths.setdefault(new, old)
-    return paths
-
-
 def find_lines(name: PrivateName, text: str) -> dict[int, str]:
     """
     Map the number of each line with the name to that line.
@@ -663,23 +665,49 @@ def split_known(old: dict[int, str], new: dict[int, str], hunks: list[Hunk]) -> 
     """
     Pair the lines with a name before and after a commit. Returns the ones that went, and the ones that came.
     """
-    replaced: dict[int, list[int]] = defaultdict(list)
-    old_starts, new_starts = [hunk.old for hunk in hunks], [hunk.new for hunk in hunks]
-    for line in old:
-        at = bisect_right(old_starts, line) - 1
-        if at >= 0 and line < hunks[at].old_end:
-            replaced[at].append(line)
-    went, came = dict(old), dict(new)
-    for line in new:
-        at = bisect_right(new_starts, line) - 1
-        hunk = hunks[at] if at >= 0 else UNCHANGED
-        if line >= hunk.new_end:
-            was = line - hunk.new_end + hunk.old_end
-        else:
-            was = replaced[at].pop(0) if replaced[at] else 0  # an edited line that already had the name
-        if was in went:
-            del went[was], came[line]
-    return list(went.values()), came
+    went: list[str] = []
+    came: dict[int, str] = {}
+    old_left, new_left = deque(old), deque(new)
+    shift = 0  # how much further down an unchanged line is now
+    for hunk in (*hunks, END_OF_FILE):
+        was = {line + shift: old[line] for line in take_until(hunk.old, old_left)}
+        now = {line: new[line] for line in take_until(hunk.new, new_left)}
+        went += [text for line, text in was.items() if line not in now]
+        came.update({line: text for line, text in now.items() if line not in was})
+        replaced = [old[line] for line in take_until(hunk.old_end, old_left)]
+        put_there = {line: new[line] for line in take_until(hunk.new_end, new_left)}
+        went += drop_edited(replaced, put_there)
+        came.update(put_there)
+        shift = hunk.new_end - hunk.old_end
+    return went, came
+
+
+def take_until(end: int, lines: deque[int]) -> list[int]:
+    taken: list[int] = []
+    while lines and lines[0] < end:
+        taken.append(lines.popleft())
+    return taken
+
+
+def drop_edited(old: list[str], new: dict[int, str]) -> list[str]:
+    """
+    Take out of new the line that each old one was most likely edited into. Returns the old lines that are left over.
+    """
+    compare = len(old) * len(new) <= MOST_PAIRS
+    words = {line: set(text.split()) for line, text in new.items()} if compare else {}
+    for at, text in enumerate(old):
+        if not new:
+            return old[at:]
+        likeness = {line: measure_likeness(set(text.split()), words[line]) for line in new} if compare else {}
+        del new[max(new, key=likeness.__getitem__) if compare else min(new)]
+    return []
+
+
+def measure_likeness(one: set[str], other: set[str]) -> float:
+    """
+    From 0, no word in common, to 1, the same words.
+    """
+    return 2 * len(one & other) / (len(one) + len(other) or 1)
 
 
 def find_new_places(name: PrivateName, change: Change) -> list[Place]:
@@ -701,7 +729,7 @@ def find_new_places(name: PrivateName, change: Change) -> list[Place]:
         else:
             places.append(place)
     for path in sorted(change.came):
-        if has_it_in_its_name(name, path) and not has_it_in_its_name(name, change.renamed.get(path, "")):
+        if has_it_in_its_name(name, path) and not any(find_lines(name, old) for old in change.origins.get(path, ())):
             places.append(Place(path, 0))
     return places
 
@@ -771,8 +799,8 @@ def check_names(root: Path) -> list[PrivateName]:
         print(f"home-keeper: private names weren't checked: {reason}. home-setup puts that right.")
         return []
     changes = [read_change(root, parent) for parent in find_parents(root)]
-    place = find_list(root).resolve()
-    if any((root / path).resolve() == place for change in changes for path in change.now):
+    place = os.path.realpath(find_list(root))
+    if any(os.path.realpath(root / path) == place for change in changes for path in change.now):
         show("this commit waits", ["it holds the list of private names itself. Keep that outside every project."])
         return names
     return names if hold(names, find_added_names(names, changes)) else []
@@ -793,7 +821,7 @@ def check_message(root: Path, file: Path, edited: bool) -> int:
     except NoNames:
         return 0  # the check of the files said so
     text = drop_what_git_added(root, text, edited)
-    change = Change(before={}, now={MESSAGE: text}, hunks={}, came=set(), renamed={})
+    change = Change(before={}, now={MESSAGE: text}, hunks={}, came=set(), origins={})
     return 1 if hold(names, find_added_names(names, [change])) else 0
 
 
@@ -805,9 +833,20 @@ def drop_what_git_added(root: Path, message: str, edited: bool) -> str:
         message = CUT_LINE.split(message, maxsplit=1)[0]
         if read_setting(root, "--get", "commit.cleanup") not in ("scissors", "whitespace", "verbatim"):
             message = git(root, "stripspace", "--strip-comments", stdin=message.encode()).decode()
-    last = git(root, "log", "-1", "--format=%B").decode(errors="replace") if has_a_commit(root) else ""
-    known = {line.strip() for line in last.split("\n")}
+    known = {line.strip() for line in read_older_messages(root).split("\n")}
     return "\n".join("" if line.strip() in known or COPIED.match(line) else line for line in message.split("\n"))
+
+
+def read_older_messages(root: Path) -> str:
+    """
+    What git offers as the message when a commit is amended, picked, reverted or squashed.
+    """
+    messages = [git(root, "log", "-1", "--format=%B").decode(errors="replace")] if has_a_commit(root) else []
+    files = [find_in_git_folder(root, "SQUASH_MSG")]
+    if any(find_in_git_folder(root, name).is_file() for name in ("CHERRY_PICK_HEAD", "REVERT_HEAD")):
+        files.append(find_in_git_folder(root, "MERGE_MSG"))
+    messages += [file.read_text(encoding="utf-8", errors="replace") for file in files if file.is_file()]
+    return "\n".join(messages)
 
 
 def say_fine(root: Path, numbers: list[int]) -> int:
@@ -991,7 +1030,7 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 
 
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
-    path = root / git(root, "rev-parse", "--git-path", f"hooks/{name}").decode().rstrip("\n")
+    path = find_in_git_folder(root, f"hooks/{name}")
     now = path.read_text(errors="replace") if path.exists() else ""
     if f"home_keeper.py {command}" in now:
         print(f"The {name} check is already in {path}")
@@ -1034,6 +1073,8 @@ def main() -> int:
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
     args = parser.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text
     try:
         if args.command == "check" and args.message:
             edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor

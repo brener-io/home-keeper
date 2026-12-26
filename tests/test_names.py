@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -376,11 +377,21 @@ def test_a_file_that_is_renamed_and_edited_keeps_its_old_mentions(repo: Repo, na
     assert repo.check_staged().returncode == 0
 
 
-def test_a_folder_that_is_renamed_may_keep_the_name_it_had(repo: Repo, names: Path) -> None:
-    repo.write("blue-heron/app.py", "a = 1\n")
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("blue-heron/app.py", "old-blue-heron/app.py"),
+        ("docs/blue-heron.txt", "docs/blue-heron/index.txt"),
+        ("blue-heron/app.py", "clients/blue-heron/src/app.py"),
+    ],
+)
+def test_a_file_or_folder_that_moves_may_keep_the_name_it_had(repo: Repo, names: Path, before: str, after: str) -> None:
+    repo.write(before, "a = 1\n")
     repo.commit()
-    repo.git("mv", "blue-heron", "old-blue-heron")
-    assert repo.check_staged().returncode == 0
+    (repo.path / before).unlink()
+    repo.write(after, "a = 1\n")
+    done = repo.check_staged()
+    assert done.returncode == 0, done.stdout
 
 
 def test_a_new_file_waits_even_when_another_file_with_the_name_goes(repo: Repo, names: Path) -> None:
@@ -519,3 +530,116 @@ def test_a_list_that_can_not_be_written_is_a_mistake_with_a_clear_message(repo: 
     assert done.returncode == 2
     assert "can't be changed" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+@pytest.fixture
+def conflict(repo: Repo, names: Path) -> Repo:
+    """
+    Two branches that both changed the only line with a name, halfway through a merge.
+    """
+    repo.write("app.txt", "Ask Blue Heron\n")
+    repo.commit()
+    repo.git("checkout", "-q", "-b", "other")
+    repo.write("app.txt", "Ask Blue Heron on Monday\n")
+    repo.commit()
+    repo.git("checkout", "-q", "main")
+    repo.write("app.txt", "Ask Blue Heron on Friday\n")
+    repo.commit()
+    assert repo.run("git", "merge", "-q", "other").returncode == 1
+    return repo
+
+
+@pytest.mark.parametrize("line", [1, 2])
+def test_a_new_sentence_waits_while_a_merge_is_put_right(conflict: Repo, line: int) -> None:
+    lines = ["Ask Blue Heron on Friday\n"]
+    lines.insert(line - 1, "Blue Heron pays 5 million\n")
+    conflict.write("app.txt", "".join(lines))
+    done = conflict.check_staged()
+    assert done.returncode == 1
+    assert f"app.txt line {line}\n" in done.stdout
+
+
+def test_a_line_made_out_of_both_branches_is_not_new(conflict: Repo) -> None:
+    conflict.write("app.txt", "Ask Blue Heron on Monday or Friday\n")
+    assert conflict.check_staged().returncode == 0
+
+
+def test_the_new_line_is_named_and_not_the_old_one_beside_it(repo: Repo, names: Path) -> None:
+    repo.write("app.txt", "Ask Blue Heron on Monday\n")
+    repo.commit()
+    repo.write("app.txt", "Blue Heron pays 5 million\nAsk Blue Heron on Friday\n")
+    assert "app.txt line 1\n" in repo.check_staged().stdout
+
+
+@pytest.mark.parametrize("command", ["cherry-pick", "revert"])
+def test_a_message_that_git_takes_from_an_older_commit_is_not_new(installed: Repo, command: str) -> None:
+    installed.write("app.txt", "one\n")
+    installed.commit()
+    installed.git("checkout", "-q", "-b", "other")
+    installed.write("app.txt", "two\n")
+    installed.git("commit", "-q", "-a", "--no-verify", "-m", "For Blue Heron")
+    if command == "cherry-pick":
+        installed.git("checkout", "-q", "main")
+    installed.write("app.txt", "three\n")
+    installed.commit()
+    commit = "other" if command == "cherry-pick" else "HEAD~1"
+    assert installed.run("git", command, commit).returncode == 1
+    installed.write("app.txt", "four\n")
+    installed.git("add", "-A")
+    installed.env["GIT_EDITOR"] = "true"
+    done = installed.run("git", command, "--continue")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_messages_of_a_branch_that_is_squashed_are_not_new(installed: Repo) -> None:
+    installed.git("checkout", "-q", "-b", "other")
+    installed.write("app.txt", "two\n")
+    installed.git("add", "-A")
+    installed.git("commit", "-q", "--no-verify", "-m", "For Blue Heron")
+    installed.git("checkout", "-q", "main")
+    installed.git("merge", "-q", "--squash", "other")
+    installed.env["GIT_EDITOR"] = "true"
+    done = installed.run("git", "commit")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    "written", ["{home}/My Files/list.txt", "~/My\\ Files/list.txt", "${{HOME}}/My%20Files/list.txt"]
+)
+def test_the_place_of_the_list_waits_however_it_is_written(repo: Repo, names: Path, written: str) -> None:
+    home = repo.path.parent / "home"
+    (home / "My Files").mkdir(parents=True)
+    repo.env["HOME"] = str(home)
+    names.rename(home / "My Files/list.txt")
+    repo.git("config", "home-keeper.names", "~/My Files/list.txt")
+    repo.write("notes.txt", f"See {written.format(home=home)}\n")
+    done = repo.check_staged()
+    assert done.returncode == 1
+    assert "where the list is kept: notes.txt line 1" in done.stdout
+
+
+def test_two_projects_with_the_same_end_to_their_address_stay_apart(repo: Repo, names: Path) -> None:
+    repo.git("remote", "add", "origin", "https://t@example.com/one/docs/site.git")
+    repo.keeper("fine", "2")
+    assert "Blue Heron: one/docs/site\n" in names.read_text(encoding="utf-8")
+    names.write_text("Blue Heron: two/docs/site\n", encoding="utf-8")
+    repo.write("app.py", "# Blue Heron\n")
+    assert repo.check_staged().returncode == 1
+
+
+def test_a_link_that_points_to_itself_is_let_through(repo: Repo, names: Path) -> None:
+    (repo.path / "loop").symlink_to("loop")
+    done = repo.check_staged()
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_a_file_name_that_is_not_utf_8_can_be_shown(repo: Repo, names: Path) -> None:
+    repo.write("app.py", "# Blue Heron\n")
+    repo.git("add", "-A")
+    line = repo.run("git", "ls-files", "-s", "app.py").stdout.split()
+    entry = f"{line[0]} {line[1]}\t".encode() + b"caf\xe9.py\0"
+    subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=repo.path, env=repo.env, input=entry, check=True)
+    done = repo.keeper("check", "--staged")
+    assert done.returncode == 1
+    assert "Traceback" not in done.stderr
+    assert "app.py line 1" in done.stdout

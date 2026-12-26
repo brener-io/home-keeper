@@ -240,7 +240,8 @@ and after a yes do point 2 of step 3, because an older copy of the script doesn'
 
 Private names are the one check to offer when it is off, because the names have to come from the person. Read
 [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or when it is on and the list is missing
-or not made yet. With names to keep out, do point 2 of step 3, and then what that file says to set up.
+or not made yet. With names to keep out, do what that file says to set up. If the switch was off, do point 2 of step 3
+first.
 
 Run `python3 <the script> list` too. If a note is over its limit, follow [CLEAN-UP.md](CLEAN-UP.md): show its plan in the
 same message, and ask "Is this right?" about it. After the yes, do its points 1 and 4, without step 4 of setup. A switch

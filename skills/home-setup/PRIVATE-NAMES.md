@@ -20,10 +20,11 @@ them, for all their projects. A commit that adds one waits, in warn mode too.
 **"Which names must stay out of this project?"** What goes with it depends on the list:
 
 - **Not made yet:** ask for the names, such as clients, people and other projects, and which of them are fine here. Ask
-  where to keep the list too. Suggest a folder that is backed up already and outside every project: look for one on this
-  computer, such as iCloud Drive, Dropbox or OneDrive. Say that names typed here go to the company behind your model, and
-  that they can write them into the file themselves instead.
-- **Missing:** say that this computer doesn't have the list. Ask where it is now, or for the names again.
+  where to keep the list too. Suggest `private-names.txt` in a folder that is backed up already and outside every
+  project: look for one on this computer, such as iCloud Drive, Dropbox or OneDrive. Say that names typed here go to the
+  company behind your model, and that they can write them into the file themselves instead.
+- **Missing:** say that this computer doesn't have the list, and that commits go in unchecked until it does. Ask where it
+  is now, or for the names again.
 - **There:** say that this project will use it too, and ask which names on it are fine here. They can leave that open,
   because the first commit that adds one asks.
 
@@ -31,7 +32,8 @@ With no names to keep out, the row for this check leaves the table, and `rules.n
 
 ## Set it up
 
-After the yes, with names to keep out:
+With names to keep out, once the person has answered. Their answer about a missing list is enough. If they put the list
+back in its place, only the last check below is left to do.
 
 1. A new list goes in the place they chose. It starts with this line, and each name gets a line below it. If they write the
    names themselves, make the file with only this line, and wait until they say that it is done.
@@ -49,7 +51,8 @@ After the yes, with names to keep out:
    grep -n -i -E "^ *Blue Heron *(:|$)" ~/names.txt | cut -d: -f1
    ```
 
-   Then run `python3 .home-keeper/home_keeper.py fine` with that number.
+   Then run `python3 .home-keeper/home_keeper.py fine` with that number. The script writes the project's name in the list
+   in the form that it needs, so leave that to it.
 
 **Done when** `python3 .home-keeper/home_keeper.py check --staged` doesn't say that names weren't checked, and nothing in
 the project holds a private name or the place of the list.
