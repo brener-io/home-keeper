@@ -3578,9 +3578,8 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
         return 0
     who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
     print(f"home-keeper: {who} at about {point:,} tokens.")
-    print(
-        f"The reminder comes at {percent}% of that, {point * percent // 100:,} tokens. handoff.remind_at_percent sets that."
-    )
+    figure = f"{point * percent // 100:,} tokens"
+    print(f"The reminder comes at {percent}% of that, {figure}. handoff.remind_at_percent sets that.")
     return 0
 
 
