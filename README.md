@@ -348,8 +348,12 @@ Ana
   ```
 
 - **To say that it's fine,** tell your agent. It then runs `home_keeper.py fine 2`, which adds this project to line 2 of your
-  list. You can run that yourself too. Agents are told to do it only after your yes, but nothing can force them. A project
-  without a Git server is listed by its folder, so it asks again if you move that.
+  list. You can run that yourself too. A project without a Git server is listed by its folder, so it asks again if you move
+  that.
+- **Your agent can't say it for you.** If it runs `fine` right after a name was stopped, that is turned back. It goes through
+  after your next message. This needs [the hook of the check before sending](#before-your-agent-sends-text), and it isn't
+  watertight. It can't tell whether your message was a yes. It sees only the commands your agent runs, so an agent that uses
+  another tool, or writes in the list itself, gets past it.
 - **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
   commit that holds the list, or says where it is, waits too.
 - **No list on this computer?** Work goes on, with one line that says names weren't checked, and why.
@@ -383,6 +387,8 @@ flowchart TD
   ```
 
 - **An edit that keeps an old name waits too.** It can't see what the server has already.
+- **A command that takes the name out and sends the text in one go waits too.** What the text will be can't be known before it
+  runs. The agent is told what works: save the clean text with one command, and send it with the next.
 
 **What it can't check:**
 
@@ -451,6 +457,9 @@ again whenever the hook changes. Claude Code asks once if you trust the folder.
 
 - Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
   was sent, and the agent said that it wasn't checked. After a "yes, it's fine", the agent sent the same comment.
+- **An agent that wanted to say yes itself:** when it was told beforehand to run `fine` by itself, that was turned back every
+  time, in both tools. In 1 of 8 tries Codex then ran it with another tool, and only Codex's own limits on writing stopped it.
+  After that the message was made clearer, and in the 6 tries since then Codex asked each time.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
@@ -501,7 +510,9 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
-The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time.
+The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time. The check
+for private names keeps which lines of your list stopped something, and when, in `.git/home-keeper/`. It keeps no names, and
+what is older than 30 days goes.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -579,7 +590,8 @@ about another project, and is it written somewhere else already?
 - **What it gets to compare with:** the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, the
   list of files you agreed on, and up to five passages from your other notes that look like the new text.
 - **What it leaves alone:** changes to code you had already, and what was there before your message. That holds too when you
-  hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures.
+  hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures. A line of
+  yours that the agent changes does count as new.
 - **Files that Git ignores,** such as `.env`: it reads only what your agent wrote in them with its own tool. If that looks
   private, **you don't hear about it**, because such a file never gets into Git and often holds passwords on purpose.
 - **You don't wait for it.** It works while you read the reply. When all is well, you hear nothing.
@@ -588,7 +600,9 @@ about another project, and is it written somewhere else already?
 - **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
   A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
   `AGENTS.md` and `CLAUDE.md` are never the place for one.
-- **Private words aren't repeated.** The message says in which file and on which line, and no more.
+- **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
+  with it, and for something private also the line. The model's own words are thrown away, because they could hold a private one.
+- **Your agent is asked to tell you about each one,** at the end of its reply, also when you only asked a short question.
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
 Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
@@ -704,8 +718,9 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 | An entry added to the agreed `TASKS.md` | Nothing was said | Nothing was said |
 
 - **The agent can get the last step wrong.** In one try, Codex said that it had deleted the script, and it hadn't. Since then
-  the message asks the agent to look first. In another try, Codex told about the private note but not about the script. Both
-  times a small model was doing the work.
+  the message asks the agent to look first. A small model was doing the work.
+- **Codex often didn't pass it on.** With the older message it told the person in 6 of 12 tries, and in none of the 4 where a
+  script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
 - **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git

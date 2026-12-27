@@ -128,7 +128,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | Rules: is a note too long, in the wrong place or not linked? | Each commit on this computer | Free, no AI | `rules.on_commit` |
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
 | Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out or the person says it's fine. | `rules.names` |
-| The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out or the person says it's fine. | `rules.names` |
+| The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out or the person says it's fine. An agent that says so in their place is turned back. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 
 The last row needs one of the first two, because that is how the agent hears about it. The check before sending goes with
@@ -158,6 +158,7 @@ Then a line for each of these that applies:
     `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
+  - `.git/home-keeper/` gets the line numbers of the names that stopped something, and when. They go after 30 days.
 
 End with three questions, and wait:
 

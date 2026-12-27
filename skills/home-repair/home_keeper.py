@@ -804,6 +804,7 @@ def explain_names(
             "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
             f" python3 {HOME}/home_keeper.py fine {lines}\n"
             "  Agents: what the person asked for so far is not that yes. Ask them in your reply, and end it there."
+            " If they want it out, leave their list as it is."
         )
     if answered:
         messages.append(
@@ -913,15 +914,6 @@ def say_fine(root: Path, numbers: list[int]) -> int:
 # The person's yes
 
 
-class Turn(NamedTuple):
-    """
-    Everything an agent does to answer one message of the person.
-    """
-
-    name: str
-    since: int  # when its first command came by, in nanoseconds
-
-
 def open_yes_folder(root: Path) -> Path:
     """
     Every worktree of a project shares it, and no commit can hold it.
@@ -932,24 +924,25 @@ def open_yes_folder(root: Path) -> Path:
     return folder
 
 
-def note_turn(folder: Path, event: dict[str, Any]) -> list[Turn]:
+def note_turn(folder: Path, event: dict[str, Any]) -> int | None:
     """
-    Remember when this turn began. Returns the last two of this conversation, or none if the tool doesn't name them.
+    A turn is everything an agent does to answer one message of the person. Returns when the first command of this one
+    came by, in nanoseconds, or None if the tool doesn't name its turns.
     """
-    name = event.get("prompt_id") or event.get("turn_id")
-    if not name:
-        return []
+    turn = event.get("prompt_id") or event.get("turn_id")
+    if not turn:
+        return None
     file = find_session_file(folder, event, "json")
     try:
-        turns = [Turn(str(kept), int(since)) for kept, since in json.loads(file.read_text(encoding="utf-8"))]
+        name, since = json.loads(file.read_text(encoding="utf-8"))
+        if name == turn:
+            return int(since)
     except (OSError, ValueError, TypeError):  # none yet, or damaged
-        turns = []
         remove_old_files(folder / "sessions")
         remove_old_files(folder / "stopped")
-    if not turns or turns[-1].name != name:
-        turns = [*turns, Turn(str(name), time.time_ns())][-2:]
-        write_whole(file, turns)
-    return turns
+    now = time.time_ns()
+    write_whole(file, [turn, now])
+    return now
 
 
 def note_stopped(root: Path, lines: Iterable[int], session: str = "") -> None:
@@ -1563,11 +1556,10 @@ def answer_before_command(event: dict[str, Any]) -> int:
     answered: set[int] = set()  # and maybe to these
     with suppress(OSError, SetupError):  # work goes on when nothing can be kept
         folder = open_yes_folder(root)
-        turns = note_turn(folder, event)
-        if turns:
-            before, now = turns[0].since, turns[-1].since
-            too_early = find_stopped(folder, session, now) - find_stopped(folder, session, before, now)
-            answered = find_stopped(folder, session, 0, now)
+        since = note_turn(folder, event)
+        if since is not None:
+            too_early = find_stopped(folder, session, since)
+            answered = find_stopped(folder, session, 0, since)
     command = event.get("tool_input", {}).get("command") or ""
     joined = command.replace(LINE_GOES_ON, "")
     if not (MAY_SEND.search(joined) or (too_early and SAYS_FINE.search(joined))):
@@ -1614,9 +1606,10 @@ def turn_back(reason: str) -> int:
 def explain_too_early(lines: list[int]) -> str:
     which = f"the name on line {lines[0]}" if len(lines) == 1 else f"the names on lines {', '.join(map(str, lines))}"
     return (
-        f"home-keeper: this wasn't run, because the person hasn't said yes to {which} of their list. What they asked"
-        " for before the name was found is not that yes. Ask them in your reply, and end it there. After their answer"
-        " this command goes through."
+        f"home-keeper: this wasn't run, because the person hasn't said yes to {which} of their list since it was"
+        " found. What they asked for before that is not that yes, also when they told you to run this command. Running"
+        " it in another way, or with another tool, would be saying yes in their place. Ask them in your reply, and end"
+        " it there. After their answer this command goes through."
     )
 
 

@@ -54,7 +54,9 @@ back in its place, only the last check below is left to do.
 
    Then run `python3 .home-keeper/home_keeper.py fine` with that number. The script writes the project's name in the list
    in the form that it needs, so leave that to it.
-5. If they agreed to the check before sending, add its hook, the way [HOOKS.md](HOOKS.md) says.
+5. If they agreed to the check before sending, add its hook, the way [HOOKS.md](HOOKS.md) says. The same hook
+   turns back an agent that runs `fine` before the person has answered about a stopped name, commits included. After a no,
+   say that an agent then only has its instructions to hold it back there.
 
    Then tell them what this check doesn't see, and gives no warning about: what they type on the server's own website, and
    text sent through an MCP server, with `curl`, by a script or program that sends by itself, or in anything other than an

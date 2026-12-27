@@ -122,20 +122,16 @@ def test_a_commit_message_that_was_stopped_needs_the_person_too(agent: Agent) ->
     assert "the name on line 2" in agent.tries(FINE)
 
 
-def test_trying_again_before_the_yes_is_carried_out_does_no_harm(agent: Agent) -> None:
+def test_what_the_person_said_before_a_new_stop_is_no_yes_to_it(agent: Agent) -> None:
+    """
+    They may have said to leave the name out.
+    """
     assert agent.tries(SEND)
-    agent.hears_from_the_person()
-    assert agent.tries(SEND)
-    assert agent.tries(FINE) == ""
-
-
-def test_an_older_stop_is_no_yes_for_a_new_one(agent: Agent) -> None:
-    assert agent.tries(SEND)
-    agent.hears_from_the_person()
-    agent.tries("ls")
     agent.hears_from_the_person()
     assert agent.tries(SEND)
     assert "hasn't said yes" in agent.tries(FINE)
+    agent.hears_from_the_person()
+    assert agent.tries(FINE) == ""
 
 
 @pytest.mark.parametrize("messages", [1, 2])
@@ -237,3 +233,4 @@ def test_the_message_tells_the_agent_to_ask_and_stop(agent: Agent) -> None:
     for reason in (agent.tries(SEND), agent.repo.check_staged().stdout):
         assert "Agents: what the person asked for so far is not that yes" in reason
         assert "Ask them in your reply, and end it there" in reason
+        assert "If they want it out, leave their list as it is" in reason
