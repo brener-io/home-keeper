@@ -21,6 +21,7 @@ and out of what agents send to a Git server.
                                    hooks seem to be about a handoff (only where they are, never what they hold)
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
+  home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -48,6 +49,7 @@ import unicodedata
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
+from datetime import datetime
 from fnmatch import fnmatchcase
 from functools import cache
 from itertools import islice
@@ -2591,19 +2593,17 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh) -> N
             failed, tokens = shorten_line(str(reason)), reason.tokens
             notes.append(f"No model read what is new in {name_files(fresh.texts)}: {failed}.")
         findings = drop_known(root, config, fresh, findings)
-        run = {
-            "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-            "step": "sweep",
-            "tool": tool,
-            "model": MODELS[tool],
-            "seconds": round(time.monotonic() - began, 1),
-            "files": len(fresh.texts),
-            "findings": len(findings),
-            "tokens": tokens._asdict() if tokens else None,
-            "failed": failed,
-        }
-        with (root / WORK / "runs.jsonl").open("a", encoding="utf-8") as runs:
-            runs.write(json.dumps(run) + "\n")
+        record_run(
+            root,
+            "sweep",
+            tool,
+            model=MODELS[tool],
+            seconds=round(time.monotonic() - began, 1),
+            files=len(fresh.texts),
+            findings=len(findings),
+            tokens=tokens._asdict() if tokens else None,
+            failed=failed,
+        )
     if fresh.unread:
         limit = config["sweep"]["words"]
         notes.append(f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}.")
@@ -4004,6 +4004,79 @@ def read_script(file: Path) -> str | None:
     return None if b"\0" in content else content.decode(errors="replace")
 
 
+# The cost
+
+
+RUNS = f"{WORK}/runs.jsonl"
+DAYS_OF_COST = 7
+
+
+class Run(NamedTuple):
+    when: float
+    step: str
+    tool: str
+    tokens: Tokens | None
+
+
+def record_run(root: Path, step: str, tool: str, **more: object) -> None:
+    """
+    One line for each time that a step of home-check used tokens. `cost` adds up the lines of every step, also of one
+    that it doesn't know. A program that the script started itself gives its `tokens`.
+    """
+    run = {"when": datetime.now().astimezone().isoformat(timespec="milliseconds"), "step": step, "tool": tool, **more}
+    line = json.dumps(run) + "\n"
+    # A worktree goes one day, and its folder with it. But in a sandbox the main folder can be closed.
+    for place in (find_main_folder(root), root):
+        with suppress(OSError):  # a commit or a message never stops because of this
+            open_work_folder(place)
+            with (place / RUNS).open("a", encoding="utf-8") as runs:
+                runs.write(line)  # all at once, so that two sessions don't mix theirs
+            return
+
+
+def read_time(given: str) -> float:
+    return datetime.strptime(given, f"%Y-%m-%dT%H:%M:%S{'.%f' if '.' in given else ''}%z").timestamp()
+
+
+def read_run(line: str) -> Run:
+    run = json.loads(line)
+    given = run.get("tokens") if isinstance(run, dict) else None
+    tokens = Tokens(*(pick(given, int, part) for part in Tokens._fields)) if given else None
+    return Run(read_time(pick(run, str, "when")), pick(run, str, "step"), pick(run, str, "tool"), tokens)
+
+
+def read_runs(root: Path) -> list[Run]:
+    runs = []
+    for place in dict.fromkeys([find_main_folder(root), *find_worktrees(root)]):
+        file = place / RUNS
+        if file.is_file():
+            runs += [read_run(line) for line in file.read_text(encoding="utf-8").splitlines()]
+    return runs
+
+
+def add_up(tokens: Iterable[Tokens]) -> Tokens:
+    return Tokens(*map(sum, zip(Tokens(0, 0, 0), *tokens)))
+
+
+def show_cost(root: Path, days: int) -> int:
+    start = time.time() - days * DAY
+    runs = [run for run in read_runs(root) if run.when >= start]
+    if not runs:
+        print(f"home-keeper: it used nothing yet that it knows of, in the last {days} days.")
+        return 0
+    print(f"home-keeper: the tokens that it used in this project in the last {days} days")
+    for tool in dict.fromkeys(run.tool for run in runs):
+        print(f"\n{TOOLS[tool]}\n")
+        print("| What ran | Times | New | Cached | Written |")
+        print("| --- | --- | --- | --- | --- |")
+        ours = [run for run in runs if run.tool == tool]
+        steps = {step: [run for run in ours if run.step == step] for step in sorted({run.step for run in ours})}
+        for name, those in {**steps, "total": ours}.items():
+            used = add_up(run.tokens for run in those if run.tokens)
+            print(f"| {name.capitalize()} | {len(those)} | {used.new:,} | {used.cached:,} | {used.out:,} |")
+    return 0
+
+
 # Commands
 
 
@@ -4177,6 +4250,7 @@ def main() -> int:
     commands.add_parser("list")
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
+    commands.add_parser("cost").add_argument("--days", type=int, default=DAYS_OF_COST)
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -4202,6 +4276,8 @@ def main() -> int:
             return say_fine(find_root("."), args.line, os.environ)
         if args.command == "hook":
             return hook()
+        if args.command == "cost":
+            return show_cost(find_root("."), args.days)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)
