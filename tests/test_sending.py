@@ -417,6 +417,54 @@ def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
 @pytest.mark.parametrize(
     "command",
     [
+        "sed 's/^ *//' clean.md",
+        "python3 -c 'print(3 * 4)'",
+        "expr 3 '*' 4",
+        "expr 3 \\* 4",
+        "awk '{s += $1 * 2} END {print s}' clean.md",
+        "node -e '/* add */ f()'",
+        "crontab -l | grep '0 * * * *'",
+        "find src -name '*.md'",
+        "find . -path './*'",
+        "tool --home ~",
+        "tool --home ~/",
+    ],
+)
+def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo, names: Path, command: str) -> None:
+    repo.env["HOME"] = str(repo.path.parent / "home")
+    for path in ("PLAN.md", "../home/plan.md"):
+        repo.write(path, "Ask Blue Heron\n")
+    repo.write("clean.md", "Clean\n")
+    assert "permissionDecision" not in json.dumps(ask(repo, f"{command}; gh issue comment 3 -F clean.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "tool *",
+        "tool *.md",
+        "tool PL*N.md",
+        "tool PLA?.md",
+        "tool [P]LAN.md",
+        "for file in *.md; do tool $file; done",
+        "bash -c 'tool *.md'",
+        "tool 'notes/*.md'",
+        "tool notes/p?an.md",
+        "python3 -c 'import glob; print(glob.glob(\"notes/*.md\"))'",
+        "tool ~/plan.md",
+    ],
+)
+def test_a_star_outside_quotes_or_after_a_folder_stands_for_files(repo: Repo, names: Path, command: str) -> None:
+    repo.env["HOME"] = str(repo.path.parent / "home")
+    for path in ("PLAN.md", "notes/plan.md", "../home/plan.md"):
+        repo.write(path, "Ask Blue Heron\n")
+    repo.write("clean.md", "Clean\n")
+    assert "line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -F clean.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "(cd sub && make); gh issue comment 3 -F plan.md",
         "(cd sub && make) && gh pr create -t x -F plan.md",
         "x=$(cd sub && pwd); gh issue comment 3 -F plan.md",

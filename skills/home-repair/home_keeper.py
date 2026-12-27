@@ -1094,6 +1094,7 @@ GIT_SAYS_LITTLE = ("add", "commit", "push", "rm", "status")
 ONLY_READ = (*COUNTS, "git", "head", "tail")  # and never send, though they may look for words like "issue create"
 RUNS_WHAT_IT_READS = re.compile(r"(python|node|perl|ruby)[\d.]*")
 AROUND_A_PATH = re.compile(r"^-[A-Za-z]|[\s\"'`=,:;@()\[\]{}<>]+")
+PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 MOST_FILES = 200  # that are read of one folder
 
@@ -1107,6 +1108,7 @@ class Text(NamedTuple):
     files: tuple[tuple[str, str], ...] = ()  # the path and the text of each file it reads
     missing: tuple[str, ...] = ()  # what can't be known without running the command
     is_from_outside: bool = False  # from a file or a program, so it isn't all written in the command
+    is_pattern: bool = False  # a part outside quotes can stand for more than one file, as in *.md
 
 
 class Group(NamedTuple):
@@ -1223,7 +1225,7 @@ class Shell:
                 parts.append(Text(f"/dev/fd/{self.at}"))
                 self.saved[parts[-1].written] = self.read_inner()
             elif plain := PLAIN.match(self.text, self.at):
-                parts.append(Text(plain[0]))
+                parts.append(Text(plain[0], is_pattern=bool(PATTERN.search(plain[0]))))
                 self.at = plain.end()
             else:
                 break
@@ -1423,24 +1425,29 @@ class Shell:
         for text in texts:
             found.update(text.files)
             parts = AROUND_A_PATH.split(text.written)
-            for path in dict.fromkeys(path for part in (text.written, *parts) for path in self.find_files(part)):
-                read = self.read_file(Text(path))
-                found.update({self.shorten(path): read.written, **dict(read.files)})
+            named = [text._replace(written=part) for part in dict.fromkeys((text.written, *parts))]
+            for place in dict.fromkeys(place for part in named for place in self.find_files(part)):
+                read = self.read_place(place)
+                found.update({self.shorten(place): read.written, **dict(read.files)})
         return found
 
-    def find_files(self, path: str) -> list[str]:
+    def find_files(self, path: Text) -> list[str]:
         """
-        The files that a path stands for: one, all in a folder, or those that fit a *. Not the folder that the command
-        runs in, nor one around it, because nearly every program is given that.
+        The files that a path stands for: one, all in a folder, or those that fit a *. In quotes a * only counts after
+        a folder, or every sum would name files. Not the folder that the command runs in, one around it or the home
+        folder, because many programs are given those.
         """
-        place = self.locate(Text(path))
-        if not path or posixpath.join(self.folder, "").startswith(posixpath.join(place, "")):
-            return []
+        place = self.locate(path)
+        star = PATTERN.search(place)
+        folder = posixpath.join(posixpath.dirname(place[: star.start()]) if star else place, "")
+        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, posixpath.expanduser("~")))
         try:
             if place in self.saved or Path(place).is_file():
                 return [place]
+            if not path.written or (is_around and not (star and path.is_pattern)):
+                return []
             pattern = f"{glob.escape(place)}/**" if Path(place).is_dir() else place
-            if "*" not in pattern:
+            if not PATTERN.search(pattern):
                 return []
             found = [file for file in islice(glob.iglob(pattern, recursive=True), MOST_FILES) if Path(file).is_file()]
             return [*found, *(file for file in self.saved if file not in found and fnmatchcase(file, pattern))]
@@ -1515,15 +1522,18 @@ class Shell:
         if path.written in ("-", "/dev/stdin"):
             return given or Text(missing=("its standard input",))
         if path.missing:  # as in "$file" or, after xargs, what ls writes
-            self.around.update(self.read_named([Text(path.written)]))
+            self.around.update(self.read_named([path]))
             return Text(missing=path.missing, is_from_outside=True)
-        places = self.find_files(path.written)
-        read = [self.saved[place] if place in self.saved else read_text(self.shorten(place), place) for place in places]
+        places = self.find_files(path)
+        read = [self.read_place(place) for place in places]
         if not places:
             read = [Text(missing=(path.written,))]
         elif any(self.shorten(place) in self.changed for place in places):
             read.append(Text(missing=(f"{path.written}, which the same command may change",)))
         return join(read)._replace(is_from_outside=True)
+
+    def read_place(self, place: str) -> Text:
+        return self.saved[place] if place in self.saved else read_text(self.shorten(place), place)
 
     # What is sent
 
@@ -1619,6 +1629,7 @@ def join(texts: Iterable[Text], between: str = "") -> Text:
         files=tuple(dict.fromkeys(file for text in texts for file in text.files)),
         missing=tuple(dict.fromkeys(what for text in texts for what in text.missing)),
         is_from_outside=any(text.is_from_outside for text in texts),
+        is_pattern=any(text.is_pattern for text in texts),
     )
 
 
