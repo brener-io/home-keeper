@@ -1144,7 +1144,8 @@ class Shell:
         self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
         self.start = folder
-        self.around: dict[str, str] = {}  # what its programs are given, and the files it names: where, and the text
+        self.given: dict[str, str] = {}  # what its programs are given in the command itself: where, and the text
+        self.around: dict[str, str] = {}  # the files it names: where, and the text
         self.changed: set[str] = set()  # the files that those programs may change
         self.sent: dict[str, str] = {}  # where the text is, and the text
         self.sends_from_outside = False
@@ -1411,7 +1412,7 @@ class Shell:
         # A whole path is no text, and often holds the person's own name.
         own = " ".join(word.written for word in words[1:] if not word.written.startswith(("/", "~")))
         for where, text in ((f"the {who} command", own), (f"the text that goes into {who}", given.written)):
-            self.around[where] = f"{self.around[where]}\n{text}" if where in self.around else text
+            self.given[where] = f"{self.given[where]}\n{text}" if where in self.given else text
         named = self.read_named([*words, Text(given.written)])
         self.changed.update(named if who not in ONLY_READ else ())
         self.around.update({**named, **dict(given.files)})
@@ -1499,7 +1500,7 @@ class Shell:
         self.depth += 1
         text = script.written.strip() or "\n".join(text for _, text in script.files)
         if script.is_from_outside and not text:  # out of a program, so what went in is the best we have
-            text = "\n".join(self.around.values())
+            text = "\n".join(self.given.values())
         output = self.read_apart(text, self.read_commands)
         self.depth -= 1
         self.folder, self.variables = (self.folder, self.variables) if arguments is None else kept
@@ -1792,7 +1793,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
     told = problem or (f"home-keeper: this wasn't checked for private names: {unread}." if unread else "")
-    around = shell.around if shell.sends_from_outside else {}
+    around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
     now = {**around, **shell.sent}
     added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
     if added:

@@ -679,6 +679,17 @@ def test_no_command_keeps_the_rest_from_being_checked(repo: Repo, names: Path, c
         assert "-b line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -b 'Blue Heron'"))
 
 
+def test_files_named_before_are_not_taken_for_a_script(repo: Repo, names: Path) -> None:
+    script = "gh issue comment 3 -b \"$1\"\neval \"$(tool hook)\"\n" + "if test x; then echo 'some text'; fi\n" * 100
+    for number in range(100):
+        repo.write(f"lib/{number}.sh", script)
+    start = time.monotonic()
+    ask(repo, "ruff check lib; eval \"$(tool hook)\"; gh issue comment 3 -b 'All clear'")
+    assert time.monotonic() - start < 5
+    repo.write("lib/notes.sh", "gh issue comment 3 -b 'Blue Heron'\n")
+    assert ask(repo, "ruff check lib; eval \"$(tool hook)\"; gh issue comment 3 -b 'All clear'") == {}
+
+
 def test_the_person_is_told_when_a_command_goes_too_deep_to_be_read(repo: Repo, names: Path) -> None:
     assert "wasn't checked" in ask(repo, "(" * 2000 + "gh issue comment 3 -b 'Blue Heron'")["systemMessage"]
 
