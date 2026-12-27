@@ -67,8 +67,16 @@ DEFAULTS: dict[str, Any] = {
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
     "sweep": {"after_reply": False, "words": 8000, "seconds": 60},  # off, because a model reads the files
-    # Off, because it needs a hook of its own. An old one that was used goes, and the person is asked about the others.
-    "handoff": {"pick_up": False, "old_after_days": 14, "delete_after_days": 30},
+    # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
+    # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
+    "handoff": {
+        "pick_up": False,
+        "remind": False,
+        "remind_at_percent": 75,
+        "shortened_at": 0,
+        "old_after_days": 14,
+        "delete_after_days": 30,
+    },
     "setup": {"done": False, "skill_sets": []},
 }
 GROUPS = ("rules", "sweep", "handoff", "setup")  # a setting left out of one of these keeps its default
@@ -2660,15 +2668,15 @@ def keep_for_next_message(folder: Path, waiting: Waiting) -> None:
         write_whole(folder / "waiting" / f"{time.time_ns()}.json", waiting)
 
 
-def hand_over(event: dict[str, Any], said: str) -> int:
+def hand_over(event: dict[str, Any], said: str, reminder: str) -> int:
     """
     With the person's message: give the agent what waited for it, and see what the project looks like before the reply.
-    What the person said about a private name goes with it.
+    What the person said about a private name goes with it, and so does a reminder for them.
     """
     try:
         found = find_swept_project(event)
         if not found:
-            print_message([], [], said)
+            print_message([], [], said, reminder)
             return 0
         root, config = found
         folder = open_work_folder(root)
@@ -2687,7 +2695,7 @@ def hand_over(event: dict[str, Any], said: str) -> int:
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
             # unread.
             before = session.before if session and session.replying else look_at(root, config)
-            print_message(now, notes, said)
+            print_message(now, notes, said, reminder)
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now)]
             write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
@@ -2698,7 +2706,7 @@ def hand_over(event: dict[str, Any], said: str) -> int:
                 running.write_text("", encoding="utf-8")
             remove_old_files(folder / "sessions")
     except SetupError as reason:
-        print_message([], [f"The sweep can't run: {reason}."], said)
+        print_message([], [f"The sweep can't run: {reason}."], said, reminder)
     return 0
 
 
@@ -2741,7 +2749,7 @@ def remove_old_files(folder: Path) -> None:
                 file.unlink()
 
 
-def print_message(findings: list[Point], notes: list[str], said: str = "") -> None:
+def print_message(findings: list[Point], notes: list[str], said: str, reminder: str) -> None:
     parts = [said] if said else []
     if findings:
         points = [f"- {describe_point(one)}." for one in findings]
@@ -2758,14 +2766,15 @@ def print_message(findings: list[Point], notes: list[str], said: str = "") -> No
         )
     if notes:
         parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")
-    if not parts:
-        return
-    output = {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(parts)}
-    answer: dict[str, Any] = {"hookSpecificOutput": output}
-    shown = [said, f"home-keeper: {' '.join(notes)}" if notes else ""]
+    answer: dict[str, Any] = {}
+    if parts:
+        output = {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(parts)}
+        answer["hookSpecificOutput"] = output
+    shown = [said, f"home-keeper: {' '.join(notes)}" if notes else "", reminder]
     if any(shown):
         answer["systemMessage"] = "\n".join(filter(None, shown))
-    print(json.dumps(answer), flush=True)
+    if answer:
+        print(json.dumps(answer), flush=True)
 
 
 # The handoff
@@ -3299,6 +3308,225 @@ def print_at_start(agent: str, person: str = "") -> None:
     print(json.dumps(answer), flush=True)
 
 
+# The reminder
+
+
+# Where Claude Code shortens a session, from its manual: code.claude.com/docs/en/model-config
+BUFFER = 33_000  # tokens below its auto-compact window
+SMALLEST_WINDOW = 100_000
+SMALL_WINDOW = 200_000  # that every model has
+LARGE_WINDOW = 1_000_000
+USUAL_WINDOW = 400_000  # that it uses of a large one, unless the person set another
+USUAL_SINCE = (2, 1, 334)  # the version of Claude Code. Before that it used a large one whole
+MODEL = re.compile(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)")
+LARGE_SINCE = {"fable": (0, 0), "sonnet": (5, 0), "haiku": (5, 5), "opus": (4, 7)}
+# With one of these it isn't shortened by itself, or at a point that the manual doesn't give.
+NO_POINT = ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_CODE_REMOTE")
+NOT_SET = ("", "0", "false", "no", "off")
+
+
+# What the person can set in Codex, from its manual: developers.openai.com/codex/config-reference
+CODEX_LIMIT = re.compile(r"^\s*(model_(?:auto|post_turn)_compact_\w+)\s*=\s*([^#\n]*?)\s*(?:#.*)?$", re.MULTILINE)
+IN_A_RECORD = re.compile('"(?:assistant|compact_boundary|compacted|token_count)"')  # the lines that count
+
+
+class Answer(NamedTuple):
+    tokens: int  # in the session, once this was said
+    model: str = ""  # these two only from Claude Code
+    version: str = ""
+    window: int = 0  # only from Codex: the part of its window that it uses, which is 95%
+
+
+class Record(NamedTuple):
+    """
+    How full a session is, since it was last shortened or else since it began.
+    """
+
+    shortened: int  # how often
+    first: Answer | None
+    last: Answer | None
+
+
+def is_reminder_on(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["handoff"]["remind"]
+
+
+def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
+    """
+    With the person's message: say once that the session gets shortened soon, and once more each time after it was.
+    Nothing is said where that can't be known.
+    """
+    with suppress(SetupError, OSError, ValueError):
+        root = find_project(event)
+        config = load_config(root) if root else DEFAULTS
+        if not root or event.get("agent_id") or not is_reminder_on(config):
+            return ""
+        in_codex = "turn_id" in event
+        record = read_record(Path(str(event.get("transcript_path"))))
+        if not record.first or not record.last:
+            return ""
+        find_point = find_codex_point if in_codex else find_claude_point
+        point = config["handoff"]["shortened_at"] or find_point(root, record.last, environment)
+        if not point:
+            return ""
+        first, now = (100 * answer.tokens // point for answer in (record.first, record.last))
+        # One that is past the point is shortened somewhere else.
+        if not first < config["handoff"]["remind_at_percent"] <= now < 100:
+            return ""
+        folder = open_work_folder(find_main_folder(root))
+        if is_typed_by_an_agent(environment) or is_reminded(
+            find_session_file(folder, event, "reminded"), record.shortened
+        ):
+            return ""
+        if "home-handoff" in str(event.get("prompt")):
+            return ""  # the person does it already
+        return (
+            f"home-keeper: this session is {now}% of the way to where it gets shortened."
+            f" To go on in a new one without losing anything, type {'$' if in_codex else '/'}home-handoff"
+        )
+    return ""
+
+
+def is_reminded(file: Path, shortened: int) -> bool:
+    """
+    Whether it was said since the session was last shortened. From now on it was.
+    """
+    if file.is_file() and file.read_text(encoding="utf-8") == str(shortened):
+        return True
+    write_whole(file, shortened)
+    remove_old_files(file.parent)
+    return False
+
+
+def read_record(file: Path) -> Record:
+    """
+    What Claude Code or Codex wrote down of the session, one thing on each line.
+    """
+    shortened, first, last = 0, None, None
+    with file.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if not IN_A_RECORD.search(line):
+                continue  # a record can be very long, and most of it is something else
+            with suppress(ValueError):  # half a line, or one of another shape
+                entry = json.loads(line)
+                kind = pick(entry, str, "type")
+                if kind == "compacted" or (kind == "system" and entry.get("subtype") == "compact_boundary"):
+                    shortened, first, last = shortened + 1, None, None
+                elif kind == "assistant" and not entry.get("isSidechain"):
+                    last = read_claude_answer(entry) or last
+                elif kind == "event_msg" and pick(entry, str, "payload", "type") == "token_count":
+                    last = read_codex_answer(entry) or last
+                first = first or last
+    return Record(shortened, first, last)
+
+
+def read_claude_answer(entry: dict[str, Any]) -> Answer | None:
+    use = pick(entry, dict, "message", "usage")
+    parts = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    tokens = sum(pick(use, int, part) for part in parts)
+    # An error that Claude Code wrote down as an answer has none.
+    return Answer(tokens, pick(entry, str, "message", "model"), str(entry.get("version"))) if tokens else None
+
+
+def read_codex_answer(entry: dict[str, Any]) -> Answer | None:
+    use = pick(entry, dict, "payload", "info", "last_token_usage")
+    window = pick(entry, int, "payload", "info", "model_context_window")
+    # Without input it is Codex's own guess, right after it shortened the session.
+    return Answer(pick(use, int, "total_tokens"), window=window) if pick(use, int, "input_tokens") else None
+
+
+def find_claude_point(root: Path, answer: Answer, environment: Mapping[str, str]) -> int:
+    """
+    How many tokens a session of Claude Code has when it gets shortened, or 0 when nobody can say. What was given on its
+    command line, or by a company, isn't seen.
+    """
+
+    def is_set(name: str) -> bool:
+        return environment.get(name, "").strip().lower() not in NOT_SET
+
+    settings = read_claude_settings(root, environment)
+    enabled = next((one["autoCompactEnabled"] for one in settings if "autoCompactEnabled" in one), True)
+    if not enabled or any(map(is_set, NO_POINT)):
+        return 0
+    model = name_model(answer.model)
+    window = read_size(environment.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip())
+    if not window:
+        window = next((given for one in settings if (given := find_window(one, model)) is not None), 0)
+    if not model or model[1:] < LARGE_SINCE.get(model[0], (sys.maxsize,)):
+        # Some of these have a large window too, but only in some sessions.
+        return window - BUFFER if 0 < window <= SMALL_WINDOW else 0
+    if is_set("CLAUDE_CODE_DISABLE_1M_CONTEXT"):
+        return min(window or SMALL_WINDOW, SMALL_WINDOW) - BUFFER
+    is_new = tuple(map(int, answer.version.split("."))) >= USUAL_SINCE
+    return min(window or (USUAL_WINDOW if is_new else LARGE_WINDOW), LARGE_WINDOW) - BUFFER
+
+
+def read_claude_settings(root: Path, environment: Mapping[str, str]) -> list[dict[str, Any]]:
+    """
+    What was set in Claude Code's own files. The first one that has a setting decides.
+    """
+    project = Path(environment.get("CLAUDE_PROJECT_DIR") or root) / ".claude"
+    person = Path(environment.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    files = (project / "settings.local.json", project / "settings.json", person / "settings.json")
+    return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
+
+
+def name_model(model: str) -> tuple[str, int, int] | None:
+    """
+    The same for each way to write it: "claude-haiku-4-5-20251001" is ("haiku", 4, 5).
+    """
+    found = MODEL.search(model)
+    return (found[1], int(found[2]), int(found[3] or 0)) if found else None
+
+
+def read_size(given: str) -> int:
+    """
+    A number of tokens, such as 200000, 200k or 1M. Claude Code uses at least the smallest window.
+    """
+    if not given:
+        return 0
+    found = re.fullmatch(r"(\d+)([km]?)", given.lower())
+    if not found:
+        raise ValueError(f"{given} is no size")
+    return max(int(found[1]) * {"": 1, "k": 1000, "m": 1_000_000}[found[2]], SMALLEST_WINDOW)
+
+
+def find_window(settings: dict[str, Any], model: tuple[str, int, int] | None) -> int | None:
+    """
+    The one for this model goes first. It is 0 for "auto", the usual one, and None when these settings don't say.
+    """
+    models = settings.get("modelSettings") or {}
+    own = [one for name, one in pick(models, dict).items() if model and name_model(name) == model]
+    for place in (*own, settings):
+        given = pick(place, dict).get("autoCompactWindow")
+        if given == "auto":
+            return 0
+        if isinstance(given, int) and given >= SMALLEST_WINDOW:
+            return given
+    return None
+
+
+def find_codex_point(root: Path, answer: Answer, environment: Mapping[str, str]) -> int:
+    """
+    The same for Codex: 90% of the whole window, or the limit that was set when that is lower. A profile, and what was
+    given on its command line, aren't seen.
+    """
+    person = Path(environment.get("CODEX_HOME") or Path.home() / ".codex")
+    settings: dict[str, str] = {}
+    for file in (person / "config.toml", root / ".codex" / "config.toml"):  # the project's own goes before
+        if file.is_file():
+            top = re.split(r"^\s*\[", file.read_text(encoding="utf-8"), maxsplit=1, flags=re.MULTILINE)[0]
+            settings.update(CODEX_LIMIT.findall(top))
+    if "body_after_prefix" in settings.get("model_auto_compact_token_limit_scope", ""):
+        return 0  # the limit counts only a part of the session, and nothing says which
+    limit, percent = (
+        int(settings.get(name, "0"))
+        for name in ("model_auto_compact_token_limit", "model_post_turn_compact_threshold_percent")
+    )
+    points = (answer.window * 90 // 95, limit, answer.window * percent // 100)
+    return min(point for point in points if point > 0)
+
+
 # Commands
 
 
@@ -3359,7 +3587,8 @@ def hook() -> int:
         return pick_up(event)
     if name == "UserPromptSubmit":
         use_handoff(event)
-        return hand_over(event, take_yes(event, os.environ) or take_answer(event, os.environ))
+        said = take_yes(event, os.environ) or take_answer(event, os.environ)
+        return hand_over(event, said, remind(event, os.environ))
     if name == "Stop":
         return sweep(event)
     keep_what_was_written(event)
