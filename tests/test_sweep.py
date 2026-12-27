@@ -712,7 +712,7 @@ def test_many_findings_come_in_parts(session: Session) -> None:
         ({"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'}, "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, str], words: str) -> None:
+def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, Any], words: str) -> None:
     switch_on(session.repo, seconds=1)
     session.repo.commit()
     session.models.behave(**behaviour)

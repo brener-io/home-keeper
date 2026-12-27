@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any
 
 import pytest
-from conftest import MARKS, Repo
+from conftest import MARKS, Repo, start_apart
 from stand_in import StandIn
 from test_yes import say
 
@@ -269,3 +270,254 @@ def test_a_sweep_after_a_reply_holds_the_commit_without_reading_again(shop: Repo
     switch_on(shop)
     assert is_held(shop)
     assert len(models.calls()) == 1
+
+
+# The time limit, and the other reasons to go ahead
+
+
+def commit_docs(repo: Repo, text: str = f"{ADDRESS}\n") -> tuple[int, str]:
+    repo.write("docs/club.md", text)
+    done = repo.try_commit()
+    return done.returncode, done.stdout + done.stderr
+
+
+def wait_for_run(repo: Repo, step: str) -> dict[str, Any]:
+    limit = time.monotonic() + 15
+    while not read_runs(repo, step):
+        assert time.monotonic() < limit, "the model never answered"
+        time.sleep(0.05)
+    return read_runs(repo, step)[0]
+
+
+def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, commit_seconds=1)
+    shop.commit()
+    models.behave(find(), after=3)
+    code, said = commit_docs(shop)
+    assert code == 0
+    assert said.count("\n") == 1
+    assert "wasn't checked for private things: the model needs more than 1 seconds, and goes on in the backgr" in said
+    (waited,) = read_runs(shop, "commit")
+    assert 1 <= waited["waited"] < 3
+    code, _, told = tell(shop, "Stop", "--wake")  # it waits for the reader
+    assert code == 2
+    assert "finding 1: docs/club.md, line 1, may hold something private" in told
+    assert "It is in a commit already." in told
+    assert "push nothing with it" in told
+
+
+def test_what_a_late_reader_finds_comes_with_the_next_message_too(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, commit_seconds=1)
+    shop.commit()
+    models.behave(find(), find(kind="not-needed"), after=3)
+    assert commit_docs(shop)[0] == 0
+    wait_for_run(shop, "read for a commit")
+    time.sleep(0.5)
+    told = tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+    assert "finding 1: docs/club.md" in told
+    assert "docs/club.md may be a leftover" in told
+
+
+def test_a_late_reader_that_fails_is_told(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, commit_seconds=1)
+    shop.commit()
+    models.behave(does="fail", after=3)
+    assert commit_docs(shop)[0] == 0
+    wait_for_run(shop, "read for a commit")
+    time.sleep(0.5)
+    assert "No model read what is new in docs/club.md" in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+
+
+def test_a_model_that_fails_or_is_missing_holds_nothing(shop: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    code, said = commit_docs(shop)
+    assert (code, said.count("\n")) == (0, 1)
+    assert "wasn't checked for private things: Claude Code says" in said
+    (models.folder / "claude").unlink()
+    shop.env["PATH"] = f"{models.folder}{os.pathsep}/usr/bin{os.pathsep}/bin"
+    code, said = commit_docs(shop, f"{ADDRESS} Too.\n")
+    assert (code, said.count("\n")) == (0, 1)
+    assert "wasn't checked for private things: claude isn't installed here." in said
+
+
+def test_a_sweep_that_is_off_says_so_where_the_other_one_is_on(shop: Repo, models: StandIn) -> None:
+    shop.configure(mode="warn", sweep={"after_reply": True})
+    shop.commit()
+    code, said = commit_docs(shop)
+    assert (code, said.count("\n")) == (0, 1)
+    assert "wasn't checked for private things: the sweep at a commit is off." in said
+    shop.configure(mode="warn")
+    shop.commit()
+    assert commit_docs(shop, f"{ADDRESS} Too.\n") == (0, "")  # a project that never asked for a sweep
+    assert models.calls() == []
+
+
+def test_what_is_over_the_limit_of_words_is_named(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, words=50)
+    shop.write("docs/long.md", "Clay is fired twice. " * 40)
+    code, said = commit_docs(shop, "Open on Tuesdays.\n")
+    assert code == 0
+    assert "more than 50 words are new, so nobody read docs/long.md." in said
+    assert "Open on Tuesdays." in models.calls()[0]["asked"]
+
+
+def test_how_long_a_commit_waited_is_recorded(shop: Repo, models: StandIn) -> None:
+    models.behave(find(), after=1)
+    commit_docs(shop)
+    commit_docs(shop)
+    first, second = read_runs(shop, "commit")
+    assert first["waited"] >= 1
+    assert second["waited"] < 1
+    assert (first["held"], first["unread"]) == (1, "")
+
+
+# A commit by hand
+
+
+def commit_by_hand(repo: Repo) -> tuple[int, str]:
+    repo.git("add", "-A")
+    done = start_apart(["git", "commit", "-q", "-m", "x"], repo.path, repo.env)
+    return done.returncode, done.stdout + done.stderr
+
+
+def test_a_person_who_commits_by_hand_gets_the_findings_there(shop: Repo, models: StandIn) -> None:
+    tell(shop, "UserPromptSubmit", prompt="Go on")
+    models.behave(find(), find(kind="not-needed"))
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    code, said = commit_by_hand(shop)
+    assert code == 1
+    assert "docs/club.md may be a leftover that nobody needs" in said
+    assert "finding 1: docs/club.md, line 1, may hold something private" in said
+    assert "leftover" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+
+
+def test_by_hand_where_no_agent_was_before_it_isnt_known_which_model_to_ask(shop: Repo, models: StandIn) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    code, said = commit_by_hand(shop)
+    assert code == 0
+    assert "no agent worked here before, so it isn't known which model to ask" in said
+    assert models.calls() == []
+
+
+# In Codex, whose sandbox lets a commit reach no model
+
+
+def commit_in_a_sandbox(repo: Repo, command: str) -> tuple[int, str]:
+    """
+    A command of Codex that commits: first its hook outside the sandbox, then the command inside it.
+    """
+    asked = {"tool_name": "Bash", "tool_input": {"command": command}}
+    assert tell(repo, "PreToolUse", tool="codex", **asked) == (0, "", "")
+    repo.env.update(RUN_BY["codex"], CODEX_SANDBOX_NETWORK_DISABLED="1")
+    done = repo.run("sh", "-c", command)
+    del repo.env["CODEX_SANDBOX_NETWORK_DISABLED"]
+    return done.returncode, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git add docs/club.md && git commit -q -m x",
+        "git add -A && git commit -q -m x",
+        "git add docs; git commit -q -m x",
+        "cd docs && git add club.md && git commit -q -m x",
+        "git add 'docs/*.md' && git commit -q -m x",
+    ],
+)
+def test_codex_has_it_read_before_the_command(shop: Repo, models: StandIn, command: str) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    shop.write("docs/mine.txt", "Not for this commit.\n")
+    code, said = commit_in_a_sandbox(shop, command)
+    assert code == 1
+    assert "finding 1: docs/club.md, line 1, may hold something private" in said
+    (call,) = models.calls()
+    assert call["tool"] == "codex"
+    if "club.md" in command:
+        assert "Not for this commit" not in call["asked"]
+
+
+def test_codex_says_why_nobody_read_it(shop: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    code, said = commit_in_a_sandbox(shop, "git add -A && git commit -q -m x")
+    assert (code, said.count("\n")) == (0, 1)
+    assert "wasn't checked for private things: Codex says" in said
+    shop.write("docs/other.md", "Open on Tuesdays.\n")
+    shop.env.update(CODEX_SANDBOX_NETWORK_DISABLED="1")
+    assert "no hook read it before the command" in shop.try_commit().stderr
+
+
+# Text on its way to a Git server
+
+
+def send(repo: Repo, command: str, tool: str = "claude") -> dict[str, Any]:
+    code, said, _ = tell(repo, "PreToolUse", tool=tool, tool_name="Bash", tool_input={"command": command})
+    assert code == 0
+    return json.loads(said) if said else {}
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, tool: str) -> None:
+    command = f"gh issue create --title 'A wheel' --body 'It broke. {ADDRESS}'"
+    answer = send(shop, command, tool)["hookSpecificOutput"]
+    assert answer["permissionDecision"] == "deny"
+    said = answer["permissionDecisionReason"]
+    assert "this wasn't sent, because a second model found something in it that may be private" in said
+    assert "finding 1: " in said
+    assert 'type "fine finding 1 in repo"' in said
+    assert "Jo Example" not in said
+    assert models.calls()[0]["tool"] == tool
+    say(shop, "fine finding 1")
+    assert send(shop, command, tool) == {}
+    assert len(models.calls()) == 1
+
+
+def test_nothing_else_in_a_sent_text_stops_it(shop: Repo, models: StandIn) -> None:
+    models.behave(find(kind="not-needed"))
+    assert send(shop, f"gh pr comment 3 --body '{ADDRESS}'") == {}
+    assert len(models.calls()) == 1
+
+
+def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, commit_seconds=1)
+    models.behave(find(), after=3)
+    said = send(shop, f"gh pr comment 3 --body '{ADDRESS}'")
+    assert "permissionDecision" not in said["hookSpecificOutput"]
+    assert "wasn't checked for private things: the model needs more than 1 seconds" in said["systemMessage"]
+    code, _, told = tell(shop, "Stop", "--wake")
+    assert code == 2
+    assert "It was sent already." in told
+    assert read_runs(shop, "send")[0]["waited"] >= 1
+
+
+def test_what_a_script_sends_unseen_is_said(shop: Repo) -> None:
+    said = send(shop, 'gh pr comment 3 --body "$(cat notes.txt)"')
+    assert "wasn't checked for private things" in said["systemMessage"]
+
+
+# A yes that could mean two things
+
+
+def test_a_number_that_could_mean_a_name_or_a_finding_is_asked_about(shop: Repo) -> None:
+    names = shop.path.parent / "names.txt"
+    names.write_text("Blue Heron\n", encoding="utf-8")
+    shop.git("config", "home-keeper.names", str(names))
+    shop.configure(mode="warn", rules={"names": True}, sweep={"at_commit": True})
+    shop.commit()
+    commit_docs(shop)
+    told = say(shop, "fine 1")["agent"]
+    assert 'Type "fine finding 1" for what it found, or "fine 1 in repo" for the name' in told
+    assert names.read_text(encoding="utf-8") == "Blue Heron\n"
+    assert "Fine in repo" in say(shop, "fine 1 in repo")["agent"]
+    assert "Fine in repo" in say(shop, "fine finding 1")["agent"]
+    assert "Blue Heron" in names.read_text(encoding="utf-8")
+
+
+# The settings
+
+
+def test_a_shorter_wait_and_a_sweep_that_goes_off_are_told(shop: Repo) -> None:
+    switch_on(shop, commit_seconds=5)
+    assert "a commit waits 5 seconds for the sweep, was 20" in shop.check_staged().stdout
+    shop.configure(mode="warn")
+    assert "sweep.at_commit is off" in shop.check_staged().stdout

@@ -15,6 +15,7 @@ and out of what agents send to a Git server.
                                    make one), the end of a reply (Stop, for the sweep and the handoff), and a
                                    session that starts (SessionStart, for the handoff and the offer to make one)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
+  home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
@@ -1078,9 +1079,16 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     Returns nothing where such a thing isn't checked: then it was a message like any other.
     """
     config = load_config(root)
+    here = find_main_folder(root).name
+    if not (yes.thing or yes.project) and is_sweep_on(config):
+        waiting = {one.number for one in read_privates(find_shared_folder(root)) if not one.fine}
+        if waiting.intersection(yes.numbers):
+            raise SetupError(
+                f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.numbers, FINDING)}" for'
+                f' what it found, or "{write_yes(yes.numbers, "")} in {here}" for the name'
+            )
     if not (is_sweep_on(config) if yes.thing else is_on(config, "names")):
         return ""
-    here = find_main_folder(root).name
     explain = partial(explain_command, yes.numbers, thing=yes.thing)
     if is_typed_by_an_agent(environment):
         raise SetupError(f"Only the person can say this, so {explain(here)}")
@@ -1830,20 +1838,26 @@ def find_project(event: dict[str, Any]) -> Path | None:
 
 def answer_before_command(event: dict[str, Any]) -> int:
     """
-    Turn back a command that sends a private name. Say so when a part of the text can't be checked, and let it run.
+    Turn back a command that sends a private name, or what a second model finds private. Say so when a part of the text
+    can't be checked, and let it run.
     """
     command = event.get("tool_input", {}).get("command") or ""
     root = find_project(event) if MAY_SEND.search(command.replace(LINE_GOES_ON, "")) else None
     if not root:
         return 0
     problem = ""
+    config = DEFAULTS
     try:
-        names = read_private(root) if is_on(load_config(root), "names") else None
+        config = load_config(root)
+        names = read_private(root) if is_on(config, "names") else None
     except SetupError as reason:
         names = []
         problem = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
-    if names is None:
+    has_sweep = is_sweep_on(config)
+    if names is None and not has_sweep:
         return 0
+    looked_for = "private things" if names is None else "private names"
+    names = names or []
     shell = Shell(command, event.get("cwd") or ".", os.environ)
     try:
         shell.read_commands()
@@ -1852,7 +1866,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
     if not (shell.sent or shell.missing):
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
-    told = problem or (f"home-keeper: this wasn't checked for private names: {unread}." if unread else "")
+    told = problem or (f"home-keeper: this wasn't checked for {looked_for}: {unread}." if unread else "")
     around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
     now = {**around, **shell.sent}
     added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
@@ -1864,17 +1878,30 @@ def answer_before_command(event: dict[str, Any]) -> int:
             reason = list_names(
                 "this wasn't sent, because the command also names what has a private name in it", names, added
             )
-        reasons = [reason, TWO_STEPS if found_in & around.keys() else "", told]
-        output = {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "\n".join(filter(None, reasons)),
-        }
-        print(json.dumps({"hookSpecificOutput": output}))
-    elif told:
+        turn_back([reason, TWO_STEPS if found_in & around.keys() else "", told])
+        return 0
+    if has_sweep and shell.sent:
+        held, failed = read_what_is_sent(root, config, name_tool(event), shell.sent)
+        if held:
+            title = "this wasn't sent, because a second model found something in it that may be private"
+            turn_back([hide(explain_held(title, held, find_main_folder(root).name), names), told])
+            return 0
+        if failed:
+            unchecked = f"home-keeper: this wasn't checked for private things: {hide(failed, names)}."
+            told = " ".join(filter(None, (told, unchecked)))
+    if told:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
         print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
+
+
+def turn_back(reasons: list[str]) -> None:
+    output = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "\n".join(filter(None, reasons)),
+    }
+    print(json.dumps({"hookSpecificOutput": output}))
 
 
 # Exceptions
@@ -2181,6 +2208,8 @@ ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 MOST_LETTERS = 200  # of what a model says about one finding
 KEPT_DAYS = 30  # for what is known about a session, and about text that was read
+COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
+IN_A_SANDBOX = "CODEX_SANDBOX_NETWORK_DISABLED"  # Codex tells its commands so
 WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
 DAY = 24 * 3600  # seconds
 
@@ -2682,10 +2711,12 @@ def keep_run(root: Path, step: str, run: Mapping[str, object]) -> None:
 
 def name_the_file(finding: Finding, texts: Notes) -> Finding:
     """
-    A model that read only one text can't mean another one, whatever it calls it.
+    A model that gives a text another name means the one with its words in it, or the only one that it read.
     """
-    path = posixpath.normpath(finding.file)
-    return finding._replace(file=next(iter(texts)) if len(texts) == 1 and path not in texts else path)
+    path = finding.file if finding.file in texts else posixpath.normpath(finding.file)
+    if path not in texts:
+        path = next((one for one in texts if len(texts) == 1 or find_line_with(texts[one], finding.words)), path)
+    return finding._replace(file=path)
 
 
 def drop_known(
@@ -2762,6 +2793,7 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             return 0
         root, config = found
         folder = open_work_folder(root)
+        (find_shared_folder(root) / "tool").write_text(name_tool(event), encoding="utf-8")  # for a commit by hand
         private = take_untold(root)
         with take_turn(folder / "handing-over", wait=True), take_turn(folder / "running", wait=False) as running:
             files = sorted((folder / "waiting").glob("*.json"))
@@ -2935,15 +2967,16 @@ def find_marks(text: str, words: str) -> list[str]:
     """
     Of the line with these words, or of every line when the model didn't copy them well enough to find it.
     """
+    line = find_line_with(text, words)
+    return mark_lines(line or "\n".join(line for line in dict.fromkeys(text.splitlines()) if line.strip()))
 
+
+def find_line_with(text: str, words: str) -> str:
     def squeeze(part: str) -> str:
         return " ".join(part.split()).casefold()
 
     first = next(filter(None, map(squeeze, words.split("\n"))), "")
-    for line in text.splitlines():
-        if first and first in squeeze(line):
-            return mark_lines(line)
-    return list(dict.fromkeys(mark_lines("\n".join(line for line in text.splitlines() if line.strip()))))
+    return next((line for line in text.splitlines() if first and first in squeeze(line)), "")
 
 
 def find_unread(root: Path, texts: Notes, everywhere: bool) -> Notes:
@@ -3080,49 +3113,229 @@ def explain_held(title: str, held: list[Held], project: str) -> str:
 
 def find_commit_texts(root: Path, config: dict[str, Any]) -> Notes:
     """
-    New files in full, and what the commit adds to notes and settings. An edit to code that exists isn't in it, nor a
-    line that only moves, or that one of the parents has.
+    What is new in it for every parent, so that a merge brings nothing in.
     """
-    texts: Notes = {}
-    for at, parent in enumerate(find_parents(root)):
-        change = read_change(root, parent)
-        moved: Counter[str] = Counter()
-        for path, text in change.before.items():
-            moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
-        del moved[mark_lines("\n")[0]]
-        added = {
-            path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
-            for path, text in change.now.items()
-            if is_swept(path, config) and (path not in change.before or can_be_added_to(path))
-        }
-        texts = {
-            path: text if not at else "\n".join(line for line in texts[path].splitlines() if line in text.splitlines())
-            for path, text in added.items()
-            if not at or path in texts
-        }
-    return {path: text for path, text in texts.items() if text.strip()}
+    first, *others = (find_added_text(read_change(root, parent), config) for parent in find_parents(root))
+    for other in others:
+        for path in first:
+            lines = other.get(path, "").splitlines()
+            first[path] = "\n".join(line for line in first[path].splitlines() if line in lines)
+    return {path: text for path, text in first.items() if text.strip()}
+
+
+def find_added_text(change: Change, config: dict[str, Any]) -> Notes:
+    """
+    New files in full, and what was added to notes and settings. An edit to code that exists isn't in it, nor a line
+    that only moves.
+    """
+    moved: Counter[str] = Counter()
+    for path, text in change.before.items():
+        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
+    del moved[mark_lines("\n")[0]]
+    added = {
+        path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
+        for path, text in change.now.items()
+        if is_swept(path, config) and (path not in change.before or can_be_added_to(path))
+    }
+    return {path: text for path, text in added.items() if text.strip()}
 
 
 def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
     """
-    Have a model read what is new in the commit, unless it was read already. Returns whether the commit waits.
+    Have a model read what is new in the commit, unless it was read already. Returns whether the commit waits for the
+    person.
     """
     if not is_sweep_on(config):
         return False
+    began = time.monotonic()
     texts = find_commit_texts(root, config)
-    shared = find_shared_folder(root)
-    held = find_held(shared, texts)
-    if not held and not hidden and config["sweep"]["at_commit"]:
-        tool, _ = find_own_tool(os.environ)
-        fresh = Fresh(texts, [], read_project(root, config, texts, read_blobs(root, list(texts), "HEAD:")), ())
-        reading = read_in_turn(root, config, tool, "commit", fresh)
-        keep_for_next_message(open_work_folder(root), Waiting(reading.points, []))
-        held = find_held(shared, texts)
+    tool = find_own_tool(os.environ)[0] or read_last_tool(root)
+    held, reading = find_private(root, config, tool, "commit", texts, can_ask=not hidden)
+    if reading.points:
+        points = "\n".join(f"  - {describe_point(point)}" for point in reading.points)
+        print(hide(f"home-keeper: a second model points at this. The commit doesn't wait for it:\n{points}", hidden))
+    if reading.failed:
+        print(hide(f"home-keeper: this commit wasn't checked for private things: {reading.failed}.", hidden))
     if held:
         title = "this commit waits, because a second model found something in it that may be private"
         print(hide(explain_held(title, held, find_main_folder(root).name), hidden))
-        mark_as_told(shared, [one.private for one in held])
+    keep_wait(root, "commit", began, reading, held)
     return bool(held)
+
+
+def find_private(
+    root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, can_ask: bool = True
+) -> tuple[list[Held], Reading]:
+    """
+    What is known to be in these texts. Only when that is nothing, a model reads what is new to it.
+    """
+    shared = find_shared_folder(root)
+    held, reading = find_held(shared, texts), Reading([], "")
+    unread = {} if held or not can_ask else find_unread(root, texts, everywhere=True)
+    if unread:
+        reading = read_in_time(root, config, tool, step, unread)
+        held = find_held(shared, texts)
+    mark_as_told(shared, [one.private for one in held])
+    return held, reading
+
+
+def read_what_is_sent(root: Path, config: dict[str, Any], tool: str, sent: Notes) -> tuple[list[Held], str]:
+    """
+    What may be private in it, and why it wasn't read.
+    """
+    began = time.monotonic()
+    try:
+        held, reading = find_private(root, config, tool, "send", sent)
+        keep_wait(root, "send", began, reading, held)
+    except (SetupError, OSError) as problem:
+        return [], shorten_line(str(problem))
+    return held, reading.failed
+
+
+def read_ahead(event: dict[str, Any]) -> None:
+    """
+    Codex's sandbox keeps its commands, and so the Git hook of its commits, away from the network. This hook is outside
+    of it, and has the model read what a command is about to commit.
+    """
+    command = str(event.get("tool_input", {}).get("command") or "")
+    if "turn_id" not in event or not COMMITS.search(command.replace(LINE_GOES_ON, "")):
+        return
+    with suppress(SetupError, OSError):  # the Git hook then says that nobody read it
+        found = find_swept_project(event)
+        if not found or not found[1]["sweep"]["at_commit"]:
+            return
+        root, config = found
+        began = time.monotonic()
+        note = open_work_folder(root) / "ahead"
+        note.unlink(missing_ok=True)
+        texts = {**find_commit_texts(root, config), **find_texts_named_in(root, config, command)}
+        unread = find_unread(root, texts, everywhere=True)
+        reading = read_in_time(root, config, "codex", "commit", unread) if unread else Reading([], "")
+        note.write_text(reading.failed, encoding="utf-8")
+        keep_wait(root, "before a commit", began, reading, [])
+
+
+def find_texts_named_in(root: Path, config: dict[str, Any], command: str) -> Notes:
+    """
+    What is new in the changed files that a command names, or in all of them when it adds everything.
+    """
+    without_folders = re.sub(r"\bcd\s+[^\s;&|]+", "", command)  # it goes there, and adds nothing yet
+    words = {posixpath.normpath(word) for word in re.split(r"[\s;&|()'\"]+", without_folders) if word}
+    status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    changed = {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
+    all_known = any(re.fullmatch(r"-[a-zA-Z]*[au][a-zA-Z]*|--update", word) for word in words)
+    named = [
+        path
+        for path, state in changed.items()
+        if words & {".", "-A", "--all", ":"}
+        or (all_known and state != "??")
+        or any(is_named_by(word, path) for word in words)
+    ]
+    old = read_blobs(root, list(changed), "HEAD:") if has_a_commit(root) else {}
+    now = {
+        path: read_as_git_does(root / path)
+        for path in changed
+        if read_stamp(root / path) and is_swept(path, config) and not is_no_text(root / path)
+    }
+    added = find_added_text(Change(before=old, now=now, hunks={}, came=set(), origins={}), config)
+    return {path: added[path] for path in named if path in added}
+
+
+def is_named_by(word: str, path: str) -> bool:
+    """
+    Seen from the root folder or from one below it. A word that isn't about files hardly ever fits one.
+    """
+    return path.startswith(f"{word}/") or fnmatchcase(path, word) or path.endswith(f"/{word}")
+
+
+def find_reason_in_sandbox(root: Path) -> str:
+    note = root / WORK / "ahead"
+    try:
+        reason = note.read_text(encoding="utf-8")
+        note.unlink()
+    except (OSError, ValueError):
+        reason = ""
+    return reason or "no hook read it before the command, and Codex's sandbox lets the commit reach no model"
+
+
+def keep_wait(root: Path, step: str, began: float, reading: Reading, held: list[Held]) -> None:
+    waited = round(time.monotonic() - began, 1)
+    keep_run(root, step, {"waited": waited, "held": len(held), "unread": reading.failed})
+
+
+def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes) -> Reading:
+    """
+    A program of its own asks the model, and goes on when nobody waits for it any more. The person at a commit by hand
+    gets what it found. For an agent it is kept for the next message.
+    """
+    limits = config["sweep"]
+    if not limits["at_commit"]:
+        return Reading([], "the sweep at a commit is off")
+    if IN_A_SANDBOX in os.environ:
+        return Reading([], find_reason_in_sandbox(root))
+    if tool not in MODELS:
+        return Reading([], "no agent worked here before, so it isn't known which model to ask")
+    left = limits["words"]
+    asked: Notes = {}
+    for path in sorted(texts, key=lambda path: (not is_note(path), count_words(texts[path]))):
+        if count_words(texts[path]) <= left:
+            left -= count_words(texts[path])
+            asked[path] = texts[path]
+    over = f"more than {limits['words']} words are new, so nobody read {name_files(texts.keys() - asked.keys())}"
+    if not asked:
+        return Reading([], over)
+    # Without what Git tells its hooks. Some of it is about this commit only, which may be over before the reader is.
+    about_this_commit = git(root, "rev-parse", "--local-env-vars").decode().split()
+    reader = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "read"],
+        cwd=root,
+        env={name: value for name, value in os.environ.items() if name not in about_this_commit},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    given = {"texts": asked, "tool": tool, "step": step, "by_hand": not is_run_by_an_agent(os.environ)}
+    try:
+        said, _ = reader.communicate(json.dumps(given).encode(), timeout=limits["commit_seconds"])
+        points, failed = json.loads(said)
+    except subprocess.TimeoutExpired:
+        if reader.stdout:
+            reader.stdout.close()  # so that the reader knows that nobody waits
+        late = f"the model needs more than {limits['commit_seconds']:g} seconds, and goes on in the background"
+        return Reading([], late)
+    except ValueError:
+        return Reading([], "the reading broke off")
+    return Reading([read_point(point) for point in points], failed or (over if len(asked) < len(texts) else ""))
+
+
+def read_last_tool(root: Path) -> str:
+    try:
+        return (find_shared_folder(root) / "tool").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def read_for_a_commit() -> int:
+    """
+    The program that asks the model. Who started it may have stopped waiting by the time it is done.
+    """
+    given = json.load(sys.stdin)
+    texts, by_hand = given["texts"], given["by_hand"]
+    root = find_root(".")
+    config = load_config(root)
+    old = read_blobs(root, list(texts), "HEAD:") if has_a_commit(root) else {}
+    fresh = Fresh(texts, [], read_project(root, config, texts, old), {})
+    points, failed = read_in_turn(root, config, given["tool"], given["step"], fresh)
+    if not by_hand:
+        keep_for_next_message(root / WORK, Waiting(points, []))
+    try:
+        print(json.dumps([points if by_hand else [], failed]), flush=True)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python tries again when it ends
+        notes = [f"No model read what is new in {name_files(texts)}: {failed}."] if failed else []
+        keep_for_next_message(root / WORK, Waiting(points if by_hand else [], notes))
+    return 0
 
 
 # The handoff
@@ -4364,7 +4577,12 @@ def check(root: Path, staged: bool) -> int:
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
         show_new_exceptions(root, config, hidden)
-    is_held = (staged and hold_private(root, config, hidden)) or bool(hidden)
+    is_held = bool(hidden)
+    if staged:
+        try:
+            is_held = hold_private(root, config, hidden) or is_held
+        except (SetupError, OSError) as problem:
+            print(f"home-keeper: this commit wasn't checked for private things: {shorten_line(str(problem))}.")
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if is_held else 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
@@ -4405,6 +4623,7 @@ def hook(can_wake: bool) -> int:
     if name in ("SessionStart", "UserPromptSubmit", "Stop"):
         bring_home(event)
     if name == "PreToolUse":
+        read_ahead(event)
         return answer_before_command(event)
     if name == "SessionStart":
         return start(event, os.environ)
@@ -4522,6 +4741,7 @@ def main() -> int:
     moment.add_argument("--message", type=Path)
     commands.add_parser("list")
     commands.add_parser("hook").add_argument("--wake", action="store_true")
+    commands.add_parser("read")
     fine = commands.add_parser("fine")
     fine.add_argument("number", nargs="+", help=f"a line of the list of names, or after the word {FINDING} a finding")
     commands.add_parser("install").add_argument("repo")
@@ -4552,6 +4772,8 @@ def main() -> int:
             return say_fine(find_root("."), yes.numbers, yes.thing, os.environ)
         if args.command == "hook":
             return hook(args.wake)
+        if args.command == "read":
+            return read_for_a_commit()
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)
