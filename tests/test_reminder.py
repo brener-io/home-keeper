@@ -1,5 +1,5 @@
 """
-One reminder to hand over, when a session is about 75% of the way to the point where it gets shortened.
+One reminder to make a handoff, when a session is about 75% of the way to the point where it gets shortened.
 
 The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 write, with only the lines that count.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from conftest import SCRIPT, Repo
-from test_handoff import NOTHING, Told, Window, add_worktree
+from windows import NOTHING, Told, Window, add_worktree
 
 # What the person can have set on this computer. A test must not depend on it.
 SET_BY_THE_PERSON = (
