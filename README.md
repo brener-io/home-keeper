@@ -851,6 +851,21 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
+
+On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models doing the work:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Something private in a commit or an issue | Held, and the agent asked. "Yes, that's fine" didn't let it through, and `fine finding 1` did. | The same |
+| How long a commit with new text waited | 3 to 6 seconds, 13 commits | 6 to 10 seconds, 13 commits |
+| A commit with nothing new to read | 0.1 to 0.3 seconds | The same |
+| Text for an issue or a comment | 3 to 8 seconds | 8 to 10 seconds |
+| With a limit of 1 second instead of 20 | The commit went through and said it wasn't checked. The agent asked right after its reply. | The commit went through and said it wasn't checked. The agent asked with the next message. |
+
+- **In Codex it missed a phone number and an address,** in one session, both in a note and in an issue. The name and the number
+  looked made up. Asked again, the model found them in 3 of 4 tries for the note and in none of 4 for the issue. With a name
+  and a number that look real, it found them in 4 of 4 and 3 of 3.
+- **Your agent can still say it.** Once, Claude Code repeated a private address while it asked about it.
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
 
