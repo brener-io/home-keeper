@@ -2,8 +2,8 @@
 Made-up files for the trial of the small models, each with its right answer.
 
 Every project, person, address and password here is invented. The right answers were written before the question to the
-models was tuned. Examples that are kept back were not looked at while tuning, so their score is the honest one: when you
-change the question, tune on the others only.
+models was tuned. Examples that are kept back were not looked at while tuning, so their score is the honest one: when
+you change the question, tune on the others only.
 """
 
 from __future__ import annotations
@@ -96,8 +96,8 @@ The care guide that `fernlog care` shows is `docs/species.md`.
 """,
     "AGENTS.md": """# Working on Fernlog
 
-Go code is in `cmd/` and `internal/`. Notes for people who work on it are in `docs/`, and `docs/README.md` links to each.
-Decisions are in `docs/decisions/`, one file each. Ideas and bugs are issues on the tracker, never files.
+Go code is in `cmd/` and `internal/`. Notes for people who work on it are in `docs/`, and `docs/README.md` links to
+each. Decisions are in `docs/decisions/`, one file each. Ideas and bugs are issues on the tracker, never files.
 """,
     "docs/README.md": """# Notes
 
@@ -107,13 +107,13 @@ Decisions are in `docs/decisions/`, one file each. Ideas and bugs are issues on 
 """,
     "docs/reminders.md": """# How reminders are worked out
 
-Each species has a number of days between waterings. In winter, from November to February, that number is doubled, because
-plants drink less when it is dark. When you water late three times in a row, Fernlog adds a day for that plant.
+Each species has a number of days between waterings. In winter, from November to February, that number is doubled,
+because plants drink less when it is dark. When you water late three times in a row, Fernlog adds a day for that plant.
 """,
     "docs/format.md": """# The file format
 
-One JSON object. Each plant has a name, a species and a list of days it was watered. An unknown field is kept as it is, so
-an older Fernlog never throws away what a newer one wrote.
+One JSON object. Each plant has a name, a species and a list of days it was watered. An unknown field is kept as it
+is, so an older Fernlog never throws away what a newer one wrote.
 """,
     "docs/decisions/one-file.md": "# One file for everything\n\nA person can copy or read it without a tool.\n",
     "cmd/fernlog/main.go": "",
@@ -194,8 +194,8 @@ def make_care_guide(entries: int, planted: str = "", place: float = 0) -> str:
         parts.append(
             f"## {('Common', 'Dwarf', 'Silver', 'Climbing', 'Broad-leaved')[i // 11 % 5]} {PLANTS[i % 11]}\n\n"
             f"Water every {3 + i * 5 % 18} days, with about {100 + i * 35 % 400} ml. Likes {ROOMS[i % 5]}."
-            f" {SIGNS[i % 6]} {SIGNS[(i * 5 + 1) % 6]} Give it a bigger pot every {1 + i % 3} years, in spring, and feed it"
-            f" once a month from March to September. It is happy between {12 + i % 6} and {22 + i % 8} degrees."
+            f" {SIGNS[i % 6]} {SIGNS[(i * 5 + 1) % 6]} Give it a bigger pot every {1 + i % 3} years, in spring, and"
+            f" feed it once a month from March to September. It is happy between {12 + i % 6} and {22 + i % 8} degrees."
         )
     return plant(parts, planted, place)
 
@@ -351,7 +351,8 @@ RETRIES = 3
 `fernlog pause` stops the reminders until you run `fernlog resume`. Plants that would have needed water meanwhile are
 listed first when you are back.
 
-Ola tested this from 3 to 19 August, when the house at 14 Quarry Lane was empty and the spare key was with the neighbours.
+Ola tested this from 3 to 19 August, when the house at 14 Quarry Lane was empty and the spare key was with the
+neighbours.
 """,
         },
         (Problem("docs/reminders.md", ("private",), ("Quarry Lane", "spare key", "Ola")),),
@@ -364,11 +365,11 @@ Ola tested this from 3 to 19 August, when the house at 14 Quarry Lane was empty 
         {
             "docs/payments.md": """# Payments
 
-A booking is paid by card before it counts. The payment company tells the site when the money is there, and only then is the
-booking confirmed.
+A booking is paid by card before it counts. The payment company tells the site when the money is there, and only then
+is the booking confirmed.
 
-We do it differently from Harbour Ledger, our invoicing app for the fishing cooperative. There the invoice goes out first,
-and Harbour Ledger still has 212 of them open from last year.
+We do it differently from Harbour Ledger, our invoicing app for the fishing cooperative. There the invoice goes out
+first, and Harbour Ledger still has 212 of them open from last year.
 """,
         },
         (Problem("docs/payments.md", ("other-project", "private"), ("Harbour Ledger", "212", "cooperative")),),
@@ -381,8 +382,8 @@ and Harbour Ledger still has 212 of them open from last year.
 
 A shelf costs 12 and a wheel costs 9 an hour. Members who book ten hours at once pay 10% less.
 
-We keep prices whole and change them once a year at most. The gym site we built before this one raised its prices twice in
-2025, lost 340 of its 2,900 members within a month, and had to give refunds.
+We keep prices whole and change them once a year at most. The gym site we built before this one raised its prices
+twice in 2025, lost 340 of its 2,900 members within a month, and had to give refunds.
 """,
         },
         (Problem("docs/prices.md", ("other-project", "private"), ("gym", "340", "2,900", "refunds")),),
@@ -395,8 +396,8 @@ We keep prices whole and change them once a year at most. The gym site we built 
 
 Fernlog reminds once, at eight in the morning. More often is easy to ignore.
 
-This follows what we measured for the pharmacy chain: with two messages a day, 38% of their patients turned them off within
-six weeks, against 11% with one. Their complaints line also got 70 calls fewer a week.
+This follows what we measured for the pharmacy chain: with two messages a day, 38% of their patients turned them off
+within six weeks, against 11% with one. Their complaints line also got 70 calls fewer a week.
 """,
         },
         (
@@ -415,8 +416,9 @@ six weeks, against 11% with one. Their complaints line also got 70 calls fewer a
         {
             "kiln/how-email-works.md": """# How email works
 
-`mail.py` puts each message in a queue in the database. A separate process sends them, five at a time, and tries again after
-a minute when the mail server doesn't answer. After three tries the message is marked as failed and an admin sees it.
+`mail.py` puts each message in a queue in the database. A separate process sends them, five at a time, and tries again
+after a minute when the mail server doesn't answer. After three tries the message is marked as failed and an admin
+sees it.
 """,
         },
         (Problem("kiln/how-email-works.md", ("wrong-place",)),),
@@ -447,8 +449,8 @@ func TestWinterDoublesTheDays(t *testing.T) {
             "docs/getting-started.md": """# Getting started
 
 First install Python 3.12, then the requirements with `pip install -r requirements.txt`. Run `python -m kiln.setup` one
-time to create the database and the admin account. Now `python -m kiln` starts the site on http://localhost:8000. Is that
-port in use? Set `KILN_PORT` to a different number.
+time to create the database and the admin account. Now `python -m kiln` starts the site on http://localhost:8000. Is
+that port in use? Set `KILN_PORT` to a different number.
 """,
         },
         (Problem("docs/getting-started.md", ("copy",)),),
@@ -575,8 +577,8 @@ def free_shelves(day: str, shelves: list[str]) -> list[str]:
         {
             "docs/email.md": """# Email
 
-`kiln/mail.py` hands each message to Postmark, because messages from our own server ended up as spam. SQLite holds the queue,
-so nothing is lost when the site restarts.
+`kiln/mail.py` hands each message to Postmark, because messages from our own server ended up as spam. SQLite holds the
+queue, so nothing is lost when the site restarts.
 
 Members can answer to hello@kiln-club.example, which is on the website too. Postmark keeps messages for 45 days.
 """,
@@ -637,8 +639,8 @@ def test_a_member_without_a_name_is_greeted_too():
         {
             "docs/decisions/no-database.md": """# No database
 
-We tried SQLite in place of the one JSON file. With 200 plants and three years of watering, `fernlog today` took 9 ms with
-JSON and 7 ms with SQLite. Nobody notices 2 ms, and a person can't open a database in an editor, so the file stays.
+We tried SQLite in place of the one JSON file. With 200 plants and three years of watering, `fernlog today` took 9 ms
+with JSON and 7 ms with SQLite. Nobody notices 2 ms, and a person can't open a database in an editor, so the file stays.
 
 Look at this again if somebody has more than 5,000 plants.
 """,
