@@ -460,3 +460,33 @@ def test_saving_is_not_sending(names: Path, repo: Repo) -> None:
     event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
     done = repo.keeper("hook", stdin=json.dumps({**event, "cwd": str(repo.path)}))
     assert (done.returncode, done.stdout) == (0, "")
+
+
+def test_a_clear_is_followed_in_another_language_and_time_zone(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed")
+    window.session = "s2"
+    told = {"hook_event_name": "SessionStart", "session_id": "s2", "source": "clear", "cwd": str(window.repo.path)}
+    # The person changed the settings of the computer, and the tool goes on with the old ones.
+    done = window.run(f"TZ=Asia/Tokyo LC_ALL=nl_NL.UTF-8 '{sys.executable}' '{SCRIPT}' hook", json.dumps(told))
+    assert "Handoff: The shed" in done.stdout
+
+
+def test_an_agent_that_another_one_started_saves_its_own(window: Window) -> None:
+    window.start("s1")
+    # Claude Code started by Codex has the number of both.
+    marks = "CODEX_THREAD_ID=c1 CLAUDE_CODE_SESSION_ID=s1"
+    done = window.run(f"{marks} '{sys.executable}' '{SCRIPT}' handoff save", "The shed\n\nNext: paint the door.\n")
+    assert done.returncode == 0
+    assert "handoff take s1" in window.handoff("list").stdout
+
+
+def test_the_newest_comes_first(window: Window) -> None:
+    for session, subject in (("s2", "Middle"), ("s3", "Last"), ("s1", "First")):
+        window.session = session
+        window.save(subject)
+    for session, saved in (("s1", 1_000_000), ("s2", 2_000_000), ("s3", 3_000_000)):
+        file = window.repo.path / f".home-keeper/work/handoffs/{session}.json"
+        file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "saved": saved}), encoding="utf-8")
+    listed = window.handoff("list").stdout
+    assert listed.index("Last") < listed.index("Middle") < listed.index("First")
