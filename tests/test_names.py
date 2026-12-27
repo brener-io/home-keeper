@@ -7,19 +7,6 @@ import pytest
 from conftest import Repo
 
 
-@pytest.fixture
-def names(repo: Repo) -> Path:
-    """
-    A list of made-up private names, outside the repo, with the names rule on in warn mode.
-    """
-    path = repo.path.parent / "names.txt"
-    path.write_text("# Names that stay out\nBlue Heron\nAna\n", encoding="utf-8")
-    repo.git("config", "home-keeper.names", str(path))
-    repo.configure(mode="warn", rules={"names": True})
-    repo.commit()
-    return path
-
-
 def test_a_commit_that_adds_a_name_waits_in_warn_mode_too(repo: Repo, names: Path) -> None:
     repo.write("app.py", "one = 1\nowner = 'Blue Heron'\n")
     done = repo.check_staged()

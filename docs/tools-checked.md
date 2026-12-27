@@ -52,12 +52,31 @@ have to be installed on each computer, so the check stays in `home_keeper.py`:
 - **gitleaks** (`gitleaks/gitleaks`, MIT) can hide what it finds. Its exceptions are patterns in a settings file too, and
   its manual has no list that says which name is fine in which project.
 
+**For text on its way to the Git server**, one web search on 2026-12-27, results only. It found guides to writing such a hook,
+and hooks that stop passwords or dangerous commands, but none that reads the text of an issue or a comment. So this is in
+`home_keeper.py` too.
+
 **For `home-best`**, looked at on 2026-12-26. Only search results and skill directories were read, and nothing was run. None
 of them decides for somebody who can't judge the question and explains it in plain words, so that skill is our own:
 
 - **Skills that write decision records**, such as the ones in `wshobson/agents`, `affaan-m/ECC` and `joelhooks/joelclaw`,
   and decision logs such as Packmind's, write down what people have decided already.
 - **Salesforce's `/decide`** asks the person more questions, which doesn't help somebody who can't answer them.
+
+**For the trial of the models**, looked at on 2026-12-27. Only its manual was read:
+
+- **promptfoo** (`promptfoo/promptfoo`, MIT) runs examples against models, several times if asked, and can start a program
+  such as `claude` or `codex`. It needs Node.js, and we would still write the examples, the start of each tool and the
+  scoring of misses and false alarms. So `trials/models.py` is our own, in about 270 lines.
+
+**For the sweep**, one web search on 2026-12-27, results only. None of them asks whether a new file belongs in the project:
+
+- **OpenRouter's guide to automatic code review** starts a review by another model in the background after each reply. It
+  judges the quality of code, which the sweep leaves alone.
+- **`jbaruch/coding-policy`** has a hook after each reply that looks for loose ends in Git, by fixed rules without a model.
+- **Aikido's hooks** for Claude Code and Codex scan changed files for security problems.
+
+So it is in `home_keeper.py`, with the model that the person's agent has already.
 
 ## The architecture layout
 

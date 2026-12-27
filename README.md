@@ -32,7 +32,7 @@ flowchart LR
     setup -- "notes too big?" --> repair
     messy["A messy project"] --> repair["home-repair<br/>cleans it up once"]
     repair --> tidy["A tidy project"]
-    tidy --> check["home-check<br/>every save and commit"]
+    tidy --> check["home-check<br/>every save, commit<br/>and reply"]
     check --> tidy
     system["Your code and<br/>running system"] --> arch["home-architecture<br/>when it has changed"]
     arch --> page["A map of how<br/>it all fits"]
@@ -80,13 +80,16 @@ lesson is the same in a small project: write down little, keep it true, and put 
   an old one.
 - **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
   Is the note too long? Is it in the wrong place? Does anything link to it? It can also
-  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's. It uses no AI and costs
-  nothing. It starts by only warning you, except about those names.
+  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's, and out of what your
+  agent writes in issues and pull requests. These checks use no AI and cost nothing. They start by only warning you, except
+  about those names.
+- **It can also have a second model look.** After each reply, that model reads what your agent just wrote, and points out what
+  doesn't belong. This is [the sweep](#sweep-after-each-reply). It uses some of your plan, so it stays off until you say yes.
 - **How it helps you write better code:** your rules stay short enough for the agent to follow.
 
-[The four rules](#the-four-rules) has the detail.
+[The four rules](#the-four-rules) and [Sweep after each reply](#sweep-after-each-reply) have the detail.
 
-### home-setup: switches it on, with two questions
+### home-setup: switches it on, with three questions
 
 - **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
   whether it will get in the way of the tools you already use.
@@ -94,8 +97,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
   table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
-  them. It asks if this is right, and which names must stay out. Only text that looks private gets a question of its own.
-  Nothing is written or moved before your yes.
+  them. It asks if this is right, which names must stay out, and whether you want the sweep. Only text
+  that looks private gets a question of its own. Nothing is written or moved before your yes.
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
@@ -148,6 +151,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [Keep private names out](#keep-private-names-out)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
+- [Sweep after each reply](#sweep-after-each-reply)
 - [Repair a messy repo](#repair-a-messy-repo)
 - [Write the architecture down](#write-the-architecture-down)
 - [Let the agent decide](#let-the-agent-decide)
@@ -186,7 +190,8 @@ if that is right. After your yes, home-check is on. **It only warns you,** excep
 In Claude Code and Codex, a skill here runs only when you ask for it by name.
 
 Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
-`home-best` has only been tried on small, made-up projects. This repo is still private, so installing needs access to it.
+`home-best` and [the sweep](#what-was-tried) have only been tried on small, made-up projects. This repo is still private, so
+installing needs access to it.
 
 ### Without a skill
 
@@ -223,7 +228,7 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer two questions.
+[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer three questions.
 
 ```mermaid
 flowchart TD
@@ -231,7 +236,7 @@ flowchart TD
     big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
     big -- "yes" --> plan["Plan how to<br/>shorten them"]
     plan --> show
-    show --> right{"Is this right?<br/>Which names must stay out?"}
+    show --> right{"Is this right?<br/>Which names must stay out?<br/>Do you want the sweep?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
@@ -251,7 +256,9 @@ flowchart TD
   isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
 
 It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
-[check on save](#warn-on-save), a list for ideas, and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
+[check on save](#warn-on-save), the [check before your agent sends text](#before-your-agent-sends-text), a list for ideas,
+and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. The [sweep](#sweep-after-each-reply) is offered
+too, with the name of the company that would see the text. It stays off without a yes of its own.
 You see all of it before you say yes.
 
 ### Keep working files short
@@ -282,7 +289,7 @@ To switch it off, empty [`working_files`](#settings).
 
 ## The four rules
 
-This is all of home-check today. In the rest of this page, "the check" means these rules.
+This is the part of home-check that uses no AI. In the rest of this page, "the check" means these rules.
 
 | Rule | Why | How to put it right |
 | --- | --- | --- |
@@ -305,7 +312,8 @@ and `CLAUDE.md` need no link in any folder, because agents load them by name.
 
 You work for a client, or on something that isn't public yet. You mention it to your agent once, and its name ends up in
 another project, where people can read it who shouldn't. So you can keep a list of names that must stay out. When a commit
-adds one, the commit waits for you.
+adds one, the commit waits for you. When your agent is about to send one [to your Git server](#before-your-agent-sends-text),
+that waits too.
 
 ```mermaid
 flowchart TD
@@ -348,9 +356,113 @@ Ana
 
 To switch it off, set [`rules.names`](#settings) to `false`.
 
+### Before your agent sends text
+
+An issue or a comment never goes through a commit, and once it is on the server, others may have read it. So with this on,
+the text is checked before your agent sends it. If it has a name from your list in it, nothing is sent until you say that
+it's fine, or the name is taken out.
+
+```mermaid
+flowchart TD
+    send["Your agent runs a command<br/>such as gh or glab"] --> read{"Can its text<br/>be read?"}
+    read -- "yes" --> found{"Is a name from<br/>your list in it?"}
+    found -- "no" --> sent["It is sent"]
+    found -- "yes" --> wait["Nothing is sent.<br/>The agent asks you."]
+    read -- "no" --> tell["It is sent, and you are told<br/>that it wasn't checked"]
+```
+
+- **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
+  includes text from a file, and text that the command itself puts together. It also looks inside a command that starts
+  another one, such as `timeout 30 gh ...` or `bash -c "gh ..."`.
+- **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
+  is, without repeating it:
+
+  ```text
+  home-keeper: this wasn't sent, because it has private names in it
+    - the name on line 2 of the list: --title line 1, plan.md line 3
+  ```
+
+- **An edit that keeps an old name waits too.** It can't see what the server has already.
+
+**What it can't check:**
+
+- **What you type on the server's own website.** That never passes through your computer's commands.
+- **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
+  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked.
+
+Nothing tells you about these:
+
+- **Text that goes another way:** through an MCP server, or with `curl`.
+- **A script or program that sends by itself.** The check sees that your agent runs `./post.sh`, not what is in it.
+- **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
+- **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
+
+`home-setup` offers it for the agent you use. To add it by hand, put this in the project. For Claude Code, in
+`.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For Codex, in `.codex/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**Codex skips this without a word until you trust it.** Trust the project, then type `/hooks` and trust the hook. Do that
+again whenever the hook changes. Claude Code asks once if you trust the folder.
+
+**What was tried,** in real sessions of Claude Code and Codex, on made-up text:
+
+| | GitHub's `gh` | GitLab's `glab` |
+| --- | --- | --- |
+| Issue | New with its text from a file, edited title | Not in a session |
+| Pull or merge request | Edited text | New, and edited with its text from a file |
+| Comment | On an issue, on a pull request, and with `gh api` | On a merge request, with its text from a file |
+
+- Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
+  was sent, and the agent said that it wasn't checked. After a "yes, it's fine", the agent sent the same comment.
+- Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
+- A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
+- In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
+  tried.
+- The check goes by the shape of a command, such as `issue create`, whichever program it belongs to. So it may work with the
+  command of another Git server, but none was tried. Other agents weren't tried either.
+
 ## How it works
 
-It looks at two moments: when an agent saves a note, and when you commit.
+It looks at three moments: when an agent saves a note, when you commit, and when an agent
+[sends text to your Git server](#before-your-agent-sends-text). With [the sweep](#sweep-after-each-reply) on, there is a fourth:
+when the agent has finished a reply. These are the first two:
 
 ```mermaid
 flowchart LR
@@ -389,6 +501,8 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
+The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time.
+
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
 `home-setup` adds that line for you, if you agreed to it.
@@ -425,7 +539,7 @@ sequenceDiagram
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
           }
         ]
       }
@@ -435,6 +549,169 @@ sequenceDiagram
 ```
 
 It never blocks a save, even in block mode.
+
+## Sweep after each reply
+
+Your agent builds what you asked for. It also leaves behind a script it needed once, a to-do list nobody asked for, or a
+customer's phone number in a note. [The four rules](#the-four-rules) can't see that, because they don't understand what a
+file says.
+
+So after each reply, a second AI model can read what your agent just wrote. This is the **sweep**. It is off until you
+turn it on.
+
+```mermaid
+flowchart TD
+    reply["The agent finishes its reply"] --> new{"Did it write<br/>anything new?"}
+    new -- "no" --> nothing["Nothing runs"]
+    new -- "yes" --> model["In the background, a second<br/>model reads what is new"]
+    model --> wrong{"Does something<br/>not belong?"}
+    wrong -- "no" --> quiet["You hear nothing"]
+    wrong -- "yes" --> next["With your next message,<br/>the agent hears about it"]
+    next --> clear{"A clear case, in a file<br/>it just made?"}
+    clear -- "yes" --> fix["The agent puts it right<br/>and tells you in one line"]
+    clear -- "no, or it's private" --> ask["The agent asks you"]
+```
+
+**It asks four things about each file:** should it be here at all, is it in the right place, is something in it private or
+about another project, and is it written somewhere else already?
+
+- **What it reads:** new files from the first line to the last, and the text that was added to notes and settings.
+- **What it gets to compare with:** the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, the
+  list of files you agreed on, and up to five passages from your other notes that look like the new text.
+- **What it leaves alone:** changes to code you had already, and what was there before your message. That holds too when you
+  hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures.
+- **Files that Git ignores,** such as `.env`: it reads only what your agent wrote in them with its own tool. If that looks
+  private, **you don't hear about it**, because such a file never gets into Git and often holds passwords on purpose.
+- **You don't wait for it.** It works while you read the reply. When all is well, you hear nothing.
+- **It doesn't repeat the rules,** and it doesn't make the same point twice in one conversation, unless it is about something
+  private.
+- **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
+  A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
+  `AGENTS.md` and `CLAUDE.md` are never the place for one.
+- **Private words aren't repeated.** The message says in which file and on which line, and no more.
+
+**It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
+Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
+seconds. More text costs more. Each look adds one line to `.home-keeper/work/runs.jsonl`, with the
+tokens it used. That folder stays on your computer, because Git ignores it.
+
+**It reads at most 8,000 words at a time.** If there is more, it names every file that it didn't read. You can
+[change that number](#settings).
+
+**How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
+each line. That is a short code that shows if a line has changed, without the text. It stays in `.home-keeper/work`, and is
+deleted once a conversation has been quiet for 30 days.
+
+**When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
+get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
+conversation. What wasn't read isn't tried again.
+
+### Which company sees the text
+
+The model comes from the company you use already:
+
+| You use | The model that looks | Who sees the text |
+| --- | --- | --- |
+| Claude Code | Claude Sonnet | Anthropic |
+| Codex | GPT 6.2 Sol | OpenAI |
+
+It uses your own sign-in, so there is no new account and no key. It sees whole new files. That includes a file with
+passwords, if your agent wrote it. [The list above](#sweep-after-each-reply) says what else it gets.
+
+### Turn it on
+
+[`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. To do it by hand, set `sweep.after_reply` to
+`true` in [the settings](#settings), and add three hooks. One looks after each reply, one hands over what was found, and one
+remembers which files the agent wrote. For Claude Code, in `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+If you have [the check on save](#warn-on-save), its `PostToolUse` hook is the third one already. Don't add it twice.
+
+For Codex, put the same three in `.codex/hooks.json`, with this as the `command` of each:
+
+```json
+"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+```
+
+**Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust each one. Do that
+again whenever they change.
+
+To switch it off, set `sweep.after_reply` to `false`.
+
+### What it can't do yet
+
+- **It waits for your next message,** also with something private. So a commit can be made before you hear about it.
+- **It can be wrong,** both ways. It is a model's judgement. That is why the agent looks at the file first, and why it asks you
+  about any file that it didn't just make.
+- **It needs one message first.** It compares with how the project looked when you sent your message, so it can't look at a
+  reply that was under way when you turned it on.
+- **It can take your words for the agent's.** That happens with what you type in a file while the agent works. It also
+  happens with what you type before your next message, if you stopped the agent halfway.
+- **It skips a long note that you hadn't committed.** Without a fingerprint of each line, it can't tell your lines from the
+  agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
+  letters in one note, or 5 million in everything you haven't committed.
+- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
+- **In two conversations at once,** the one where you type first hears about both.
+- **Not on Windows yet.** Nothing was tried there.
+
+### What was tried
+
+On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up project on a Mac:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| A script used once was left behind | Found. The agent asked what to do with it, because the person had asked for the script. | Found. The agent deleted it and said so. |
+| A made-up person's address and illness in a note | Found. The agent changed nothing and asked. | Found. The agent changed nothing and asked. |
+| A harmless new note | Nothing was said | Nothing was said |
+| An entry added to the agreed `TASKS.md` | Nothing was said | Nothing was said |
+
+- **The agent can get the last step wrong.** In one try, Codex said that it had deleted the script, and it hadn't. Since then
+  the message asks the agent to look first. In another try, Codex told about the private note but not about the script. Both
+  times a small model was doing the work.
+- **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
+- **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
+  confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
+  ignores.
+- **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
+  step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
 
 ## Repair a messy repo
 
@@ -528,13 +805,13 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. | Your agent after your yes, or you |
-| `hook` | The one note that was just saved | Claude Code |
+| `hook` | The one note that was just saved, the text that a command is about to send, or what is new after a reply | Claude Code. Codex for the last two. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, or a private name in any mode but `off` |
+| 1 | Refused: a new problem in block mode, or a private name in any mode but `off`. `hook` puts its no in what it prints instead. |
 | 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
 
 ## Settings
@@ -546,11 +823,14 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `mode` | `off`, `warn` or `block` | `warn` |
 | `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
 | `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
-| `ignore` | Paths that no rule looks at | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
+| `ignore` | Paths that no rule looks at, and the sweep doesn't either | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
 | `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
-| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out). It also needs your list. | `false` |
+| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out), and text that an agent sends. It also needs your list, and [a hook](#before-your-agent-sends-text) for the second. | `false` |
+| `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
+| `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
+| `sweep.seconds` | How long it waits for the model | 60 |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 
@@ -577,7 +857,7 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 ```
 
 It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
-turned off. It also
+turned off, the sweep's included. It also
 speaks up when the settings file is taken out of Git or can't be read. It never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
@@ -664,14 +944,15 @@ Your settings are kept.
 - **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
-- **Pause it:** set `mode` to `off`. To stop only one part, use [`rules`](#settings).
-- **Remove it:** delete `.home-keeper/`, the block in `.claude/settings.json`, and the files `pre-commit` and `commit-msg` in
-  `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of `AGENTS.md` if you don't want it. Your
-  list of private names is yours to keep or delete. `git config --global --unset home-keeper.names` forgets its place.
+- **Pause it:** set `mode` to `off`, which stops the sweep too. To stop only one part, use [`rules` or `sweep`](#settings).
+- **Remove it:** delete `.home-keeper/`, its blocks in `.claude/settings.json` and `.codex/hooks.json`, and the files
+  `pre-commit` and `commit-msg` in `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of
+  `AGENTS.md` if you don't want it. Your list of private names is yours to keep or delete.
+  `git config --global --unset home-keeper.names` forgets its place.
 
 ## What it can't do
 
-The check has no AI in it, so:
+The check has no AI in it, so what follows is true for the check. [The sweep](#what-it-cant-do-yet) has its own list.
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
 - It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
@@ -681,7 +962,8 @@ The check has no AI in it, so:
   not to write it down, and nothing enforces that.
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
   hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
-  plain text. It doesn't look at branch names, or at issues and pull requests.
+  plain text. It doesn't look at branch names. In issues and pull requests it sees only
+  [what your agent sends with a command](#before-your-agent-sends-text).
 - It can't tell an edit from something new on the same line. If a line had the name already, whatever you add to that line
   goes through.
 - Git doesn't run it for every new commit. `git revert`, `git am`, a rebase and a cherry-pick go past it when there are no
@@ -692,7 +974,8 @@ The check has no AI in it, so:
 
 | Part | What it sends |
 | --- | --- |
-| The check | Nothing. It never uses the network. When a commit waits for a private name, your agent sees where it is, not the name. |
+| The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
+| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
@@ -704,8 +987,8 @@ The check has no AI in it, so:
 
 | Part | The problem | What it will do | How it should help |
 | --- | --- | --- | --- |
-| **Sweep**, a second step in home-check | Agents leave behind scripts used once, stray to-do lists and private details. The rules can't tell, because they don't understand what a file says. | A small AI model looks at what the agent just wrote, and speaks up only if something is wrong. Off until you turn it on. | You hear about it the same day |
-| **Review**, a third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
+| **The rest of the sweep** | It waits for your next message, even with something private | Tells you sooner when something looks private, and holds a commit until you have answered | A private detail doesn't get into the history |
+| **Review**, the third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
 | **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
 Later, each with a design of its own:
@@ -716,17 +999,6 @@ Later, each with a design of its own:
   ([issue 34](https://github.com/ashbrener/home-keeper/issues/34)).
 
 Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
-
-This is the idea for the sweep:
-
-```mermaid
-flowchart LR
-    reply["The agent finishes<br/>its reply"] -.-> look["Look at what is new,<br/>in the background"]
-    look -.-> fine{"Anything<br/>wrong?"}
-    fine -. "no" .-> quiet["Say nothing"]
-    fine -. "yes" .-> agent["Tell the agent"]
-    fine -. "looks private" .-> person["Ask the person"]
-```
 
 ## Working on it
 
@@ -740,6 +1012,7 @@ skills/home-best/          # the skill that decides what you can't judge
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
+trials/                    # made-up files that score the AI models
 .home-keeper/              # this repo's own settings
 ```
 
@@ -748,6 +1021,22 @@ The script lives inside the skill because the skills installer copies only a ski
 This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, not a copy, so the
 version being worked on is the one that checks every save and commit. After cloning, run `python3 home_keeper.py install .`
 once to add the git hook.
+
+The sweep relies on an AI model, so there is a trial that shows what each model misses:
+`python3 -m trials.models`. It gives 28 made-up examples, good and bad, to Sonnet in Claude Code and to GPT 6.2 Sol in
+Codex, and lists what they missed, their false alarms, the time and the tokens. It asks real models, so it uses some of
+your plan. Run it when a model is chosen or changed, or when the question to it changes.
+
+A model passes when it reaches all four marks, and the report says so for each one:
+
+| What | At least |
+| --- | --- |
+| Private details, and text about another project, that it finds | 95% |
+| Other problems that it finds | 80% |
+| Fine files that it leaves alone | 80% |
+| Answers that can be used, within 20 seconds | 95% |
+
+`--save FILE` keeps the answers. `--saved FILE` scores them again without asking a model.
 
 ### How a change is made
 

@@ -28,7 +28,7 @@ ban-relative-imports = "all"
 
 [tool.pyrefly]
 python-version = "3.9"
-project-includes = ["home_keeper.py", "tests"]
+project-includes = ["home_keeper.py", "tests", "trials"]
 search-path = [".", "tests"]
 
 [tool.pytest.ini_options]
