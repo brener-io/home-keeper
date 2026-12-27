@@ -5,18 +5,20 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | For | Event | `matcher` | `async` | Works in |
 | --- | --- | --- | --- | --- |
 | The check on save | `PostToolUse` | `Write\|Edit` | leave out | Claude Code |
-| The check before sending | `PreToolUse` | `Bash` | leave out | Claude Code, Codex |
+| The check before sending, both | `PreToolUse` | `Bash` | leave out | Claude Code, Codex |
+| | `UserPromptSubmit`, for the person's `fine 2` | none | leave out | |
 | The sweep, all three | `Stop` | none | `true` | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 | | `PostToolUse` | `Write\|Edit` | leave out | |
 
-Merge them into the settings file of the agent you are, next to any hooks already there. One `PostToolUse` hook with
-`home_keeper.py` in it is enough for both the check on save and the sweep.
+Merge them into the settings file of the agent you are, next to any hooks already there. One hook with `home_keeper.py`
+in it is enough for each event, whatever it is for: the check on save and the sweep share `PostToolUse`, and the check
+before sending and the sweep share `UserPromptSubmit`.
 
 The command is the same for every hook. It first looks if the script is there, because without it the agent could run no
 command at all on a branch without home-keeper.
 
-**Claude Code**, in `.claude/settings.json`. This one is for the check before sending:
+**Claude Code**, in `.claude/settings.json`. This is the first one for the check before sending:
 
 ```json
 {

@@ -7,10 +7,11 @@ and out of what agents send to a Git server.
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
-  home_keeper.py fine LINE...      the person said that the names on these lines of their list are fine here
+  home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
-                                   about to run (PreToolUse, for private names), and for the sweep the end of a
-                                   reply (Stop) and the person's next message (UserPromptSubmit)
+                                   about to run (PreToolUse, for private names), the person's next message
+                                   (UserPromptSubmit, for their "fine 2" and the sweep), and the end of a reply
+                                   (Stop, for the sweep)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is

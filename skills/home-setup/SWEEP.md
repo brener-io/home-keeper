@@ -41,7 +41,7 @@ Only after that yes:
 
 1. In `.home-keeper/config.json`, set `sweep.after_reply` to `true`. If the settings have no `sweep`, or an older copy of the
    script is in the project, run `python3 <the script> install .` first: the older script stops at a setting it doesn't know.
-2. Add the three hooks for the sweep, the way [HOOKS.md](HOOKS.md) says.
+2. Add those of the sweep's three hooks that aren't there yet, the way [HOOKS.md](HOOKS.md) says.
 
 **Done when** the switch is `true`, the file holds all three hooks once, and `python3 .home-keeper/home_keeper.py check`
 says nothing about the settings. It starts with the person's next message, so say that you haven't seen it work yet.

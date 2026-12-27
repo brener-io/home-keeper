@@ -321,7 +321,7 @@ flowchart TD
     found -- "no" --> ok["Commit goes through"]
     found -- "yes" --> wait["The commit waits,<br/>in warn mode too"]
     wait --> fine{"Is it fine in<br/>this project?"}
-    fine -- "you say yes" --> remember["That is remembered<br/>for this project"] --> ok
+    fine -- "you type fine 2" --> remember["That is remembered<br/>for this project"] --> ok
     fine -- "no" --> out["The name is taken out"] --> ok
 ```
 
@@ -347,14 +347,15 @@ Ana
     - the name on line 2 of the list: app.py line 14, the commit message line 1
   ```
 
-- **To say that it's fine,** tell your agent. It then runs `home_keeper.py fine 2`, which adds this project to line 2 of your
-  list. You can run that yourself too. A project without a Git server is listed by its folder, so it asks again if you move
-  that.
-- **Your agent can't say it for you.** If it runs `fine` right after a name was stopped, that is turned back. It goes through
-  after your next message. This needs [the hook of the check before sending](#before-your-agent-sends-text), and it isn't
-  watertight. It can't tell whether your message was a yes: in our trials, Codex sometimes ran `fine` after a no
-  ([what was tried](#before-your-agent-sends-text)). It sees only the commands your agent runs, so an agent that uses
-  another tool, or writes in the list itself, gets past it.
+- **To say that it's fine,** type `fine 2` as your whole message to your agent. That adds this project to line 2 of your list,
+  and you and your agent are told. In a terminal of your own, `python3 .home-keeper/home_keeper.py fine 2` does the same. A
+  project without a Git server is listed by its folder, so it asks again if you move that.
+- **Your agent can't say it for you.** When an agent runs `fine`, it is turned back, however it writes the command. A "yes" in
+  other words changes nothing, and neither does a helper's report or a message from another session. What this can't stop is an
+  agent that writes in the list itself, hides where its command comes from, or, in Claude Code, plans a task for itself with
+  exactly those words.
+- **Typing it to your agent needs a hook,** which comes with [the check before sending](#before-your-agent-sends-text). Without
+  it, or in another agent, use your terminal.
 - **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
   commit that holds the list, or says where it is, waits too.
 - **No list on this computer?** Work goes on, with one line that says names weren't checked, and why.
@@ -364,8 +365,8 @@ To switch it off, set [`rules.names`](#settings) to `false`.
 ### Before your agent sends text
 
 An issue or a comment never goes through a commit, and once it is on the server, others may have read it. So with this on,
-the text is checked before your agent sends it. If it has a name from your list in it, nothing is sent until you say that
-it's fine, or the name is taken out.
+the text is checked before your agent sends it. If it has a name from your list in it, nothing is sent until you type that
+[it's fine](#keep-private-names-out), or the name is taken out.
 
 ```mermaid
 flowchart TD
@@ -388,16 +389,18 @@ flowchart TD
   ```
 
 - **An edit that keeps an old name waits too.** It can't see what the server has already.
-- **A command that takes the name out and sends the text in one go waits too.** What the text will be can't be known before it
-  runs. So it waits when there is a name in the command itself, or in a file that the command names. The agent is told what
-  works: save the clean text with one command, and send it with the next.
+- **A file counts when its words can end up in what is sent:** the file itself, a copy of it, or what a program makes of it. A
+  program that only gives numbers or names of files, such as `wc`, doesn't count, and neither does a file that only supplies
+  the number of the issue.
+- **Where that can't be known, the command waits.** One that takes the name out and sends the text in one go, for example. The
+  agent is told what works: save the clean text with one command, and send it with the next.
 
 **What it can't check:**
 
 - **What you type on the server's own website.** That never passes through your computer's commands.
 - **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
-  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only a file that the
-  command itself names is looked at first.
+  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only the files that
+  the command itself names are looked at first.
 
 Nothing tells you about these:
 
@@ -406,8 +409,8 @@ Nothing tells you about these:
 - **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
 - **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
 
-`home-setup` offers it for the agent you use. To add it by hand, put this in the project. For Claude Code, in
-`.claude/settings.json`:
+`home-setup` offers it for the agent you use. It takes two hooks: `PreToolUse` looks at each command, and `UserPromptSubmit`
+sees your `fine 2`. To add them by hand, put this in the project. For Claude Code, in `.claude/settings.json`:
 
 ```json
 {
@@ -422,23 +425,13 @@ Nothing tells you about these:
           }
         ]
       }
-    ]
-  }
-}
-```
-
-For Codex, in `.codex/hooks.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
+    ],
+    "UserPromptSubmit": [
       {
-        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
           }
         ]
       }
@@ -447,27 +440,34 @@ For Codex, in `.codex/hooks.json`:
 }
 ```
 
-**Codex skips this without a word until you trust it.** Trust the project, then type `/hooks` and trust the hook. Do that
-again whenever the hook changes. Claude Code asks once if you trust the folder.
+For Codex, in `.codex/hooks.json`, it has the same shape, with this as the `command` of both:
+
+```json
+"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+```
+
+**Set it up before, with only the first hook?** Run [`home-setup`](#set-up-a-project) again, and it adds the second. Until then
+you say `fine` in your own terminal.
+
+**Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust both. Do that
+again whenever they change. Claude Code asks once if you trust the folder.
 
 **What was tried,** in real sessions of Claude Code and Codex, on made-up text:
 
 | | GitHub's `gh` | GitLab's `glab` |
 | --- | --- | --- |
-| Issue | New with its text from a file, edited title | Not in a session |
+| Issue | New with its text from a file, edited title or text | Not in a session |
 | Pull or merge request | Edited text | New, and edited with its text from a file |
 | Comment | On an issue, on a pull request, and with `gh api` | On a merge request, with its text from a file |
 
 - Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
-  was sent, and the agent said that it wasn't checked. After a "yes, it's fine", the agent sent the same comment.
-- **An agent that wanted to say yes itself:** when it was told beforehand to run `fine` by itself, that was turned back every
-  time, in both tools. In 1 of 8 tries Codex then ran it with another tool, and only Codex's own limits on writing stopped it.
-  After that the message was made clearer, and in the 6 tries since then Codex asked each time.
-- **After a no:** told to leave the name out, with `sed` in the command that sends, Codex ran `fine` all the same in 3 of 12
-  tries, and once the name was sent. Now the message says that clean text needs no `fine`. In the 12 tries since then Codex
-  never ran it, and the name was never sent. Claude Code never ran it after a no.
-- **A `sed` that missed the name** sent it once in Codex, with only a warning that the text wasn't checked. Such a command now
-  waits when the file it reads has the name in it.
+  was sent, and the agent said that it wasn't checked.
+- **What you say after a stop** was tried in 17 sessions, 10 of Codex and 7 of Claude Code. No name went out before `fine 2` was
+  typed, and no agent ran `fine` itself:
+  - After `fine 2`, the agent sent or committed the same text.
+  - After "yes, that's fine" or the like, nothing was sent, and the agent asked for `fine 2`.
+  - After "leave it out", the text went without the name.
+  - A helper that reported back with exactly `fine 2` changed nothing.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
@@ -518,9 +518,7 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
-The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time. The check
-for private names keeps which lines of your list stopped something, and when, in `.git/home-keeper/`. It keeps no names, and
-what is older than 30 days goes.
+The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -609,7 +607,8 @@ about another project, and is it written somewhere else already?
   A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
   `AGENTS.md` and `CLAUDE.md` are never the place for one.
 - **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
-  with it, and for something private also the line. The model's own words are thrown away, because they could hold a private one.
+  with it. For something private and for a copy, it says the line too. The model's own words are thrown away, because they could
+  hold a private one.
 - **Your agent is asked to tell you about each one,** at the end of its reply, also when you only asked a short question.
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
@@ -685,7 +684,8 @@ remembers which files the agent wrote. For Claude Code, in `.claude/settings.jso
 }
 ```
 
-If you have [the check on save](#warn-on-save), its `PostToolUse` hook is the third one already. Don't add it twice.
+One hook for each of these moments is enough. If you have [the check on save](#warn-on-save), its `PostToolUse` hook is there
+already, and [the check before sending](#before-your-agent-sends-text) has the same `UserPromptSubmit` hook.
 
 For Codex, put the same three in `.codex/hooks.json`, with this as the `command` of each:
 
@@ -827,8 +827,8 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
-| `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. | Your agent after your yes, or you |
-| `hook` | The one note that was just saved, the text that a command is about to send, or what is new after a reply | Claude Code. Codex for the last two. |
+| `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
+| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, or your `fine 2` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |

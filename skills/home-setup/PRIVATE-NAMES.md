@@ -45,22 +45,23 @@ back in its place, only the last check below is left to do.
 
 2. For a new place, run `git config --global home-keeper.names`, followed by the full path of the list.
 3. Set `rules.names` to `true` in `.home-keeper/config.json`.
-4. For each name that is fine here, find the number of its line. For the name Blue Heron in `~/names.txt`, this prints only
+4. If they agreed to the check before sending, add its two hooks, the way [HOOKS.md](HOOKS.md) says.
+
+   Then tell them what this check doesn't see, and gives no warning about: what they type on the server's own website, and
+   text sent through an MCP server, with `curl`, by a script or program that sends by itself, or in anything other than an
+   issue, a pull or merge request or a comment, such as a release.
+
+5. For each name that is fine here, find the number of its line. For the name Blue Heron in `~/names.txt`, this prints only
    the number:
 
    ```bash
    grep -n -i -E "^ *Blue Heron *(:|$)" ~/names.txt | cut -d: -f1
    ```
 
-   Then run `python3 .home-keeper/home_keeper.py fine` with that number. The script writes the project's name in the list
-   in the form that it needs, so leave that to it.
-5. If they agreed to the check before sending, add its hook, the way [HOOKS.md](HOOKS.md) says. The same hook
-   turns back an agent that runs `fine` before the person has answered about a stopped name, commits included. After a no,
-   say that an agent then only has its instructions to hold it back there.
-
-   Then tell them what this check doesn't see, and gives no warning about: what they type on the server's own website, and
-   text sent through an MCP server, with `curl`, by a script or program that sends by itself, or in anything other than an
-   issue, a pull or merge request or a comment, such as a release.
+   Then ask the person to type `fine` with those numbers as their whole message, such as `fine 2 5`. Only they can say it, so
+   the script turns back an agent that runs it. With the hooks of point 4, their message changes the list, and you are told.
+   If you aren't told, or there are no hooks, they run `python3 .home-keeper/home_keeper.py fine 2 5` in a terminal of their
+   own, in this project.
 
 **Done when** `python3 .home-keeper/home_keeper.py check --staged` doesn't say that names weren't checked, and nothing in
 the project holds a private name or the place of the list.

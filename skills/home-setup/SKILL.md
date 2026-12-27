@@ -127,8 +127,8 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | --- | --- | --- | --- |
 | Rules: is a note too long, in the wrong place or not linked? | Each commit on this computer | Free, no AI | `rules.on_commit` |
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
-| Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out or the person says it's fine. | `rules.names` |
-| The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out or the person says it's fine. An agent that says so in their place is turned back. | `rules.names` |
+| Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2`. | `rules.names` |
+| The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 
 The last row needs one of the first two, because that is how the agent hears about it. The check before sending goes with
@@ -158,7 +158,6 @@ Then a line for each of these that applies:
     `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
-  - `.git/home-keeper/` gets the line numbers of the names that stopped something, and when. They go after 30 days.
 
 End with three questions, and wait:
 
@@ -225,8 +224,8 @@ Of the other steps, only the parts named here apply. Say that the project is set
 only the rows that really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check,
 look in the hook files from step 1. For the check on save, which is only for Claude Code, look for `PostToolUse` in
 `.claude/settings.json`. Private names need both hook files, and the list on this computer. The check before sending needs
-the list too, and `PreToolUse` in `.claude/settings.json`, or in `.codex/hooks.json` if you are Codex. For the sweep, follow
-"Set up already" in [SWEEP.md](SWEEP.md).
+the list too, and both `PreToolUse` and `UserPromptSubmit` in `.claude/settings.json`, or in `.codex/hooks.json` if you are
+Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md).
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
@@ -260,9 +259,11 @@ question:
   - No: set `rules.on_save` to `false`. This counts for the others once it is committed, and that commit names it as a new
     exception, which is normal.
 
-- **The check before sending** is shared through Git too, and counts as missing only when `rules.names` is on.
-  - Yes: do point 2 of step 3, because an older copy of the script says nothing about text that is sent. Then do point 5 of
-    "Set it up" in [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
+- **The check before sending** is shared through Git too, and counts as missing only when `rules.names` is on. A project that
+  was set up earlier may have only its `PreToolUse` hook. Say then that this check runs, and what the second hook adds: the
+  person can type `fine 2` to you, which now works only in their own terminal.
+  - Yes: do point 2 of step 3, because an older copy of the script knows nothing of text that is sent, or of the person's
+    `fine 2`. Then do point 4 of "Set it up" in [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
   - No: change nothing. Its switch is also the one for commits.
 
 Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
