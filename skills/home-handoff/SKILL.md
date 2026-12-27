@@ -1,6 +1,6 @@
 ---
 name: home-handoff
-description: Makes it safe to clear a session. Shows what was never written down, puts it in its place after your yes, and saves a short handoff that the next session gets by itself after /clear.
+description: Makes it safe to clear a session. Shows what was never written down, puts it in its place after your yes, and saves a short handoff that the next session can get by itself after /clear.
 argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---
@@ -10,7 +10,8 @@ disable-model-invocation: true
 The person wants to go on in a new session. That session knows nothing of this one except what is written in the project,
 and what you save here.
 
-If they typed this to get an earlier handoff back, go to [Get one back](#get-one-back).
+If they typed this to get an earlier handoff back, go to [Get one back](#get-one-back). If they typed what the next session
+is for, that goes under "Next step", and decides which facts the handoff needs most.
 
 ## 1. Find what was never written down
 
@@ -50,6 +51,10 @@ lsof -a -u "$(id -un)" -d cwd +c0 2>/dev/null | grep -F "$(pwd -P)"    # program
 - **Helpers** (subagents) aren't shown there, so look at yours with the tool that lists them. If you can't look, say so, and
   not that nothing runs.
 
+**Done when** every message of the person is accounted for: each thing in it that still matters is on the list, in the
+handoff, or found where it is written. Every question that you asked has its answer in their words, or "waits". And each of the
+four commands ran, or you can say which one didn't.
+
 ## 2. Save the handoff
 
 Save it before you ask anything, because the person may clear without an answer.
@@ -80,7 +85,7 @@ These parts are always in it, each under its own heading:
 - **Still running**: each program and helper, with what it is for
 - **Other worktrees**, only those with files that aren't committed: the folder, which files, and what they are for if you
   know
-- **Next step**: the first thing to do
+- **Next step**: the first thing to do, and what the person said the next session is for
 
 If this session began with a handoff itself, take over whatever in it still counts and is written nowhere else: the
 decisions, the refusals, and the questions that wait.
@@ -108,6 +113,8 @@ END_OF_HANDOFF
 - **It says to keep this worktree for now, or asks about an old handoff:** pass that on to the person at the end.
 - **Anything else goes wrong:** say what, and that nothing was saved.
 
+**Done when** the script said "Saved", or you showed the handoff and said that it wasn't saved.
+
 ## 3. Show the list, and ask once
 
 Tell the person, in this order and in as few lines as you can:
@@ -117,6 +124,9 @@ Tell the person, in this order and in as few lines as you can:
    empty, say that nothing is missing, and ask nothing.
 2. **Questions that wait**, as a reminder
 3. Whether it is [safe to clear](#safe-to-clear)
+
+**Done when** the person has seen every line of the list with its place, and every question that waits. End your turn there: the
+next step needs their answer.
 
 ## 4. After their answer
 
@@ -131,7 +141,8 @@ only what their answer changed:
   don't want it in the notes. The handoff is now the only place that has it.
 - **What they said to the list:** add it, in their own words.
 
-End with whether it is safe to clear.
+**Done when** each line of the list is committed where it said, or stands in the handoff as refused, and the script said
+"Saved" again after that. End with whether it is safe to clear.
 
 ## Safe to clear
 
