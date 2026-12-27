@@ -358,7 +358,7 @@ def test_loosening_a_rule_is_an_exception_too(repo: Repo, change: dict[str, obje
         {"limits": {"AGENTS.md": 5, "STATUS.md": 10, "docs/*.md": 50}},
         {"root_allow": ["README.md"], "ignore": []},
         {"ignore": ["vendor/old/*"]},
-        {"rules": {"on_save": True, "on_commit": True}, "setup": {"done": True, "skill_sets": ["spec-kit"]}},
+        {"rules": {"on_save": True, "on_commit": True}, "setup": {"done": True, "skill_sets": ["our own"]}},
     ],
 )
 def test_making_the_rules_stricter_or_noting_the_setup_is_quiet(repo: Repo, change: dict[str, object]) -> None:

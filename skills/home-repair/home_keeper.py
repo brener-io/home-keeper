@@ -4363,8 +4363,10 @@ def check(root: Path, staged: bool) -> int:
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
         show_new_exceptions(root, config, hidden)
-        told = notice_skills(root, config, os.environ).agent
-        print(hide(f"{told}\n" if told else "", hidden), end="")
+        # In the words for the person, who may read it in their own terminal
+        told = notice_skills(root, config, os.environ).person
+        once = "Tell the person this at the end of your reply, because it comes only once."
+        print(hide(f"{told}\n{once}\n" if told else "", hidden), end="")
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if hidden else 0
     notes = notes_staged(root) if staged else notes_on_disk(root)

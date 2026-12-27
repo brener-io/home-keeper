@@ -314,6 +314,12 @@ def test_a_commit_says_it_and_goes_on(lacking: Repo) -> None:
     assert '"skip skills 1 and 2"' in done.stdout
 
 
+def test_a_commit_speaks_to_the_person_and_asks_an_agent_to_pass_it_on(lacking: Repo) -> None:
+    said = check_commit(lacking).stdout
+    assert 'Type /home-setup to put it right, or "skip skills 1" to leave it.' in said
+    assert "Tell the person this at the end of your reply" in said
+
+
 def test_what_a_commit_said_is_not_said_at_the_next_start(lacking: Repo) -> None:
     assert "knead" in check_commit(lacking).stdout
     assert start(lacking) == SILENT
