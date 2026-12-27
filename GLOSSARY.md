@@ -42,6 +42,10 @@ _Avoid_: secret, banned word
 The second step: a look at what an agent just wrote, once it has finished its reply.
 _Avoid_: scan
 
+**Finding**:
+One thing the sweep points at: a file, and what may be wrong with it. It can be mistaken.
+_Avoid_: problem, error, violation
+
 **Review**:
 The third step: was a finished piece of work done properly?
 _Avoid_: audit

@@ -292,6 +292,7 @@ def test_the_agent_hears_what_it_may_do_itself(session: Session) -> None:
     told = session.ask()
     assert "can be wrong" in told
     assert "a file you made in this conversation is yours to put right" in told
+    assert "after a look that it really worked" in told
     assert "any other file, is for the person to decide" in told
 
 

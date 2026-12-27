@@ -2019,8 +2019,9 @@ def print_message(findings: list[dict[str, str]], notes: list[str]) -> None:
             " It only points and can be wrong, so each one needs a look at the file first.\n"
             + "\n".join(points)
             + "\nWhat is clearly right about a file you made in this conversation is yours to put right,"
-            " with one line to the person about it. Anything private or about another project, and any other file,"
-            " is for the person to decide: they get told, and nothing changes before their answer."
+            " with one line to the person about it after a look that it really worked."
+            " Anything private or about another project, and any other file, is for the person to decide:"
+            " they get told, and nothing changes before their answer."
         )
     if notes:
         parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")
@@ -2174,6 +2175,7 @@ def install(folder: str) -> int:
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
     print("To check what an agent sends to the Git server, see 'Before your agent sends text' there.")
+    print("To have a second model read what an agent just wrote, see 'Sweep after each reply' there.")
     return 0
 
 
