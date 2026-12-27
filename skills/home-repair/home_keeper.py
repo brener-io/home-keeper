@@ -1857,6 +1857,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
             "permissionDecision": "deny",
             "permissionDecisionReason": "\n".join(filter(None, reasons)),
         }
+        record_held(root, "text", "codex" if "turn_id" in event else "claude", str(event.get("session_id") or ""))
         print(json.dumps({"hookSpecificOutput": output}))
     elif told:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
@@ -4015,7 +4016,9 @@ def read_script(file: Path) -> str | None:
 
 RUNS = f"{WORK}/runs.jsonl"
 DAYS_OF_COST = 7
-IN_A_TALK = re.compile('"(?:assistant|token_usage_record)"')  # the lines that count
+IN_A_TALK = re.compile('"(?:assistant|token_usage_record|token_count)"|home-keeper: ')  # the lines that count
+SHOWS_USE = {"codex": "/status", "claude": "/usage"}  # in the person's own conversation
+SOON = 600  # seconds until the agent gets what home-keeper said
 
 
 class Run(NamedTuple):
@@ -4023,12 +4026,19 @@ class Run(NamedTuple):
     step: str
     tool: str
     tokens: Tokens | None
+    session: str
+    caused: str
+    since: float  # 0 when it wasn't given
 
 
 def record_run(root: Path, step: str, tool: str, **more: object) -> None:
     """
     One line for each time that a step of home-check used tokens. `cost` adds up the lines of every step, also of one
-    that it doesn't know. A program that the script started itself gives its `tokens`.
+    that it doesn't know. What was used is one of these, and only the first is exact:
+      tokens              what a program said that the script started itself, outside the conversation
+      session, caused     the agent got a text from home-keeper just after this line. With "answer", the one that read
+                          it counts, and with "turn" all of them until the agent was done, as when it was woken
+      session, since      the agent did the step itself. All that it and its own agents used from that time counts
     """
     run = {"when": datetime.now().astimezone().isoformat(timespec="milliseconds"), "step": step, "tool": tool, **more}
     line = json.dumps(run) + "\n"
@@ -4041,33 +4051,58 @@ def record_run(root: Path, step: str, tool: str, **more: object) -> None:
             return
 
 
+def record_held(root: Path, what: str, tool: str, session: str) -> None:
+    """
+    The agent has to read why, and that takes one more answer. Without an agent it costs nothing.
+    """
+    if session:
+        record_run(root, f"held {what}", tool, session=session, caused="answer")
+
+
 def read_time(given: str) -> float:
     return datetime.strptime(given, f"%Y-%m-%dT%H:%M:%S{'.%f' if '.' in given else ''}%z").timestamp()
 
 
 def read_run(line: str) -> Run:
-    run = json.loads(line)
-    given = run.get("tokens") if isinstance(run, dict) else None
-    tokens = Tokens(*(pick(given, int, part) for part in Tokens._fields)) if given else None
-    return Run(read_time(pick(run, str, "when")), pick(run, str, "step"), pick(run, str, "tool"), tokens)
+    run = pick(json.loads(line), dict)
+    given, since, tool = run.get("tokens"), run.get("since"), pick(run, str, "tool")
+    if tool not in TOOLS:
+        raise ValueError(f"{tool} isn't known here")
+    return Run(
+        read_time(pick(run, str, "when")),
+        pick(run, str, "step"),
+        tool,
+        Tokens(*(pick(given, int, part) for part in Tokens._fields)) if given else None,
+        str(run.get("session") or ""),
+        str(run.get("caused") or ""),
+        read_time(pick(run, str, "since")) if since else 0,
+    )
 
 
-def read_runs(root: Path) -> list[Run]:
-    runs = []
+def read_runs(root: Path) -> tuple[list[Run], int]:
+    """
+    And how many lines can't be read.
+    """
+    runs, broken = [], 0
     for place in dict.fromkeys([find_main_folder(root), *find_worktrees(root)]):
         file = place / RUNS
-        if file.is_file():
-            runs += [read_run(line) for line in file.read_text(encoding="utf-8").splitlines()]
-    return runs
+        lines = file.read_text(encoding="utf-8", errors="replace").splitlines() if file.is_file() else []
+        for line in filter(str.strip, lines):
+            try:
+                runs.append(read_run(line))
+            except ValueError:  # half a line, or one that something else wrote
+                broken += 1
+    return runs, broken
 
 
-def add_up(tokens: Iterable[Tokens]) -> Tokens:
-    return Tokens(*map(sum, zip(Tokens(0, 0, 0), *tokens)))
+def add_up(used: list[Tokens]) -> Tokens:
+    return Tokens(sum(one.new for one in used), sum(one.cached for one in used), sum(one.out for one in used))
 
 
 class Answer(NamedTuple):
     when: float
     tokens: Tokens
+    ends: bool = False  # the agent is done, and waits for the person. Only from Claude Code
 
 
 class Talk(NamedTuple):
@@ -4075,7 +4110,10 @@ class Talk(NamedTuple):
     What one record of Claude Code or Codex holds: a conversation, or an agent that works for one.
     """
 
+    sessions: set[str]  # its own number, and the one of the conversation that it works for
+    told: list[float]  # when home-keeper said something in it
     answers: dict[str, Answer]  # by the number that the tool gave each
+    full: list[tuple[float, Reply]]  # how full the conversation was, and when. Only the last one
 
 
 def read_talks(root: Path, tool: str, start: float, environment: Mapping[str, str]) -> list[Talk]:
@@ -4102,35 +4140,63 @@ def read_talk(file: Path, in_codex: bool, places: list[Path]) -> Talk | None:
     Nothing when it is about another project. The layout is the tool's own and can change, so what has another shape is
     skipped.
     """
-    is_here = False
-    answers: dict[str, Answer] = {}
+    talk = None
     with file.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
-            if not is_here and '"cwd"' in line:
+            if not talk and '"cwd"' in line:
+                with suppress(ValueError):
+                    about = pick(json.loads(line), dict, *(["payload"] if in_codex else []))
+                    folder = Path(pick(about, str, "cwd")).resolve()
+                    if not any(place in (folder, *folder.parents) for place in places):
+                        return None
+                    talk = Talk({str(about.get(name)) for name in ("id", "session_id", "sessionId")}, [], {}, [])
+            if talk and IN_A_TALK.search(line):  # a record can be very long, and most of it is something else
                 with suppress(ValueError):
                     entry = json.loads(line)
-                    folder = Path(pick(entry, str, *(["payload"] if in_codex else []), "cwd")).resolve()
-                    is_here = any(place in (folder, *folder.parents) for place in places)
-                    if not is_here:
-                        return None
-            if IN_A_TALK.search(line):  # a record can be very long, and most of it is something else
-                with suppress(ValueError):
-                    number, answer = (read_codex_answer if in_codex else read_claude_answer)(json.loads(line))
-                    # Claude Code writes one answer over several lines. A command can have ended in between.
-                    first = answers.get(number, answer)
-                    answers[number] = answer._replace(when=first.when)
-    return Talk(answers) if is_here else None
+                    kind, when = pick(entry, str, "type"), read_time(pick(entry, str, "timestamp"))
+                    if kind in ("assistant", "token_usage_record"):
+                        number, answer = (read_codex_answer if in_codex else read_claude_answer)(entry, when)
+                        # Claude Code writes one answer over several lines. A command can have ended in between.
+                        first = talk.answers.get(number, answer)
+                        talk.answers[number] = answer._replace(when=first.when)
+                    if kind == "event_msg" or (kind == "assistant" and not entry.get("isSidechain")):
+                        reply = (read_codex_reply if in_codex else read_claude_reply)(entry)
+                        talk.full[:] = [(when, reply)] if reply else talk.full
+                    elif "home-keeper: " in line and kind != "assistant":
+                        talk.told.append(when)
+    return talk
 
 
-def read_claude_answer(entry: dict[str, Any]) -> tuple[str, Answer]:
-    use = pick(entry, dict, "message", "usage")
-    return pick(entry, str, "message", "id"), Answer(read_time(pick(entry, str, "timestamp")), read_claude_use(use))
+def read_claude_answer(entry: dict[str, Any], when: float) -> tuple[str, Answer]:
+    message = pick(entry, dict, "message")
+    ends = message.get("stop_reason") not in (None, "tool_use")
+    return pick(message, str, "id"), Answer(when, read_claude_use(pick(message, dict, "usage")), ends)
 
 
-def read_codex_answer(entry: dict[str, Any]) -> tuple[str, Answer]:
+def read_codex_answer(entry: dict[str, Any], when: float) -> tuple[str, Answer]:
     use = pick(entry, dict, "payload", "usage")
-    when = read_time(pick(entry, str, "timestamp"))
     return pick(entry, str, "payload", "response_id"), Answer(when, read_codex_use(use))
+
+
+def find_answers(run: Run, talks: list[Talk]) -> dict[str, Answer]:
+    """
+    What the agent itself used for a step. Empty when it can't be found.
+    """
+    own = [talk for talk in talks if run.session in talk.sessions]
+    if run.since:
+        there = {number: one for talk in own for number, one in talk.answers.items()}
+        return {number: one for number, one in there.items() if run.since <= one.when <= run.when}
+    told = [(when, at) for at, talk in enumerate(own) for when in talk.told if 0 <= when - run.when < SOON]
+    if not told or not run.caused:
+        return {}
+    when, at = min(told)
+    found = {}
+    for number, one in own[at].answers.items():
+        if one.when > when:
+            found[number] = one
+            if run.caused == "answer" or one.ends:
+                break
+    return found
 
 
 def explain_missing_records(root: Path, tool: str, start: float, environment: Mapping[str, str]) -> str:
@@ -4147,53 +4213,94 @@ def explain_missing_records(root: Path, tool: str, start: float, environment: Ma
     return f"Claude Code deletes its records after {kept} days" if start < time.time() - kept * DAY else ""
 
 
-def show_share(part: int, whole: int) -> str:
-    if not part or not whole:
-        return f"{part:,}"
+def find_size(root: Path, tool: str, talks: list[Talk], environment: Mapping[str, str]) -> int:
+    """
+    How many tokens the latest conversation here can hold before it gets shortened, or 0 when nobody can say.
+    """
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    last = max((full for talk in talks for full in talk.full), key=lambda full: full[0], default=None)
+    given = config["handoff"]["shortened_at"]
+    return given or (find_shortening_point(root, last[1], tool == "codex", environment) if last else 0)
+
+
+def show_percent(part: int, whole: int) -> str:
     share = 100 * part / whole
-    return f"{part:,} ({'under 0.1' if share < 0.1 else f'{share:.1f}' if share < 10 else f'{share:.0f}'}%)"
+    return "0%" if not part else "under 0.1%" if share < 0.1 else f"{share:.1f}%" if share < 10 else f"{share:.0f}%"
+
+
+def show_share(part: int, whole: int) -> str:
+    return f"{part:,} ({show_percent(part, whole)})" if part and whole else f"{part:,}"
+
+
+def read_days(given: str) -> int:
+    if not given.isdecimal() or not 0 < int(given) < 10_000:
+        raise argparse.ArgumentTypeError(f"{given} isn't a number of days")
+    return int(given)
 
 
 def show_cost(root: Path, days: int, environment: Mapping[str, str]) -> int:
-    known = read_runs(root)
+    known, broken = read_runs(root)
     # What was used before the first run would make the share look small.
-    start = max(time.time() - days * DAY, min((run.when for run in known), default=0))
+    start = max(time.time() - days * DAY, min((run.since or run.when for run in known), default=0))
     runs = [run for run in known if run.when >= start]
     if not runs:
         print(f"home-keeper: it used nothing yet that it knows of, in the last {days} days.")
+        show_broken(broken)
         return 0
     since = time.strftime("%Y-%m-%d %H:%M", time.localtime(start))
     print(f"home-keeper: the tokens that it used in this project since {since}")
+    print("New was read for the first time. Cached was read again, which costs less. Written is what the model wrote.")
     for tool in dict.fromkeys(run.tool for run in runs):
         show_cost_in(tool, [run for run in runs if run.tool == tool], root, start, environment)
+    show_broken(broken)
     return 0
 
 
+def show_broken(lines: int) -> None:
+    if lines:
+        print(f"\n{lines} line{'s' * (lines > 1)} of {RUNS} can't be read, so what they say isn't in these numbers.")
+
+
 def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environment: Mapping[str, str]) -> None:
-    notes = []
     missing = explain_missing_records(root, tool, start, environment)
     talks = [] if missing else read_talks(root, tool, start, environment)
     # By its number, because a conversation that was split off from another one has the same answers again.
     answers = {number: one for talk in talks for number, one in talk.answers.items() if one.when >= start}
     exact = [run.tokens for run in runs if run.tokens]
     everything = add_up([*exact, *(one.tokens for one in answers.values())]) if answers else Tokens(0, 0, 0)
-    if not answers:
-        why = missing or f"{TOOLS[tool]} has no record of a conversation here that can be read"
-        notes.append(f"No share of everything used: {why}.")
+    size = find_size(root, tool, talks, environment)
+    found = [find_answers(run, talks) for run in runs]
 
     print(f"\n{TOOLS[tool]}\n")
-    print("| What ran | Times | New | Cached | Written |")
-    print("| --- | --- | --- | --- | --- |")
-    steps = {step: [run for run in runs if run.step == step] for step in sorted({run.step for run in runs})}
-    for name, those in {**steps, "total": runs}.items():
-        used = add_up(run.tokens for run in those if run.tokens)
-        print("|", " | ".join([name.capitalize(), str(len(those)), *map(show_share, used, everything)]), "|")
+    print("| What ran | Times | New | Cached | Written |" + " Next to a full conversation |" * bool(size))
+    print("| --- | --- | --- | --- | --- |" + " --- |" * bool(size))
+    for name in [*sorted({run.step for run in runs}), "total"]:
+        those = [(run, more) for run, more in zip(runs, found) if name in (run.step, "total")]
+        more = {number: one.tokens for _, some in those for number, one in some.items()}
+        used = add_up([*(run.tokens for run, _ in those if run.tokens), *more.values()])
+        about = " (about)" if any(run.session for run, _ in those) else ""
+        cells = [f"{name.capitalize()}{about}", str(len(those)), *map(show_share, used, everything)]
+        print("|", " | ".join([*cells, show_percent(sum(used), size)] if size else cells), "|")
     if answers:
-        print("| Everything used here (about) |  |", " | ".join(f"{part:,}" for part in everything), "|")
-    if notes:
-        print()
-    for note in notes:
-        print(f"- {note}")
+        cells = ["Everything used here (about)", "", *(f"{part:,}" for part in everything)]
+        print("|", " | ".join([*cells, ""] if size else cells), "|")
+
+    print()
+    if answers or any(run.session for run in runs):
+        print(f'- "(about)" is an estimate, from the record that {TOOLS[tool]} keeps of each conversation.')
+    if not answers:
+        why = missing or f"{TOOLS[tool]} has no record of a conversation here that can be read"
+        print(f"- No share of everything used: {why}.")
+    if size:
+        print(f"- A full conversation here holds about {size:,} tokens before it gets shortened.")
+    else:
+        print("- Nobody can say how much a conversation holds here, so the size isn't compared with one.")
+    unknown = sum(not run.tokens and not some for run, some in zip(runs, found))
+    if unknown:
+        print(f"- Not in these numbers: {unknown} time{'s' * (unknown > 1)}, because nobody wrote down what was used.")
+    print(
+        f"- The skills that you type aren't in here. Type {SHOWS_USE[tool]}, where {TOOLS[tool]} shows what was used."
+    )
 
 
 # Commands
@@ -4369,7 +4476,7 @@ def main() -> int:
     commands.add_parser("list")
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
-    commands.add_parser("cost").add_argument("--days", type=int, default=DAYS_OF_COST)
+    commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -4384,11 +4491,13 @@ def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text
     try:
-        if args.command == "check" and args.message:
-            edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
-            return check_message(find_root("."), args.message, edited)
         if args.command == "check":
-            return check(find_root("."), args.staged)
+            root = find_root(".")
+            edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
+            held = check_message(root, args.message, edited) if args.message else check(root, args.staged)
+            if held and (args.message or args.staged):
+                record_held(root, "commit", *find_own_tool(os.environ))
+            return held
         if args.command == "list":
             return list_notes(find_root("."))
         if args.command == "fine":
