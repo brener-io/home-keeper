@@ -48,7 +48,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Generator, Iterable, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, redirect_stdout, suppress
 from datetime import datetime
 from fnmatch import fnmatchcase
 from functools import cache
@@ -83,8 +83,10 @@ DEFAULTS: dict[str, Any] = {
         "delete_after_days": 30,
     },
     "setup": {"done": False, "skill_sets": []},
+    # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
+    "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }
-GROUPS = ("rules", "sweep", "handoff", "setup")  # a setting left out of one of these keeps its default
+GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 PRE_COMMIT = f"""#!/bin/sh
@@ -1199,6 +1201,7 @@ class Shell:
         self.missing: list[str] = []
         self.sendings = 0  # how many of its commands send something
         self.depth = 0  # how many shells inside each other
+        self.ran: list[tuple[str, list[Text]]] = []  # each command, and the folder that it runs in
 
     # Reading
 
@@ -1405,6 +1408,7 @@ class Shell:
         return Text()
 
     def follow(self, words: list[Text], given: Text | None) -> Text:
+        self.ran.append((self.folder, words))
         name = posixpath.basename(words[0].written)
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
@@ -4303,6 +4307,469 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
     )
 
 
+# The review
+
+
+REVIEWS = f"{WORK}/reviews"
+KEPT_REVIEWS = 90  # days
+REVIEW = f"python3 {HOME}/home_keeper.py review"
+RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
+# Before the name of what git does, these take the word after them. -C is the folder that it works in.
+GIT_FLAGS_WITH_A_WORD = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
+PUSH_FLAGS_WITH_A_WORD = ("-o", "--push-option", "--repo", "--receive-pack", "--exec")
+PUSHES_NO_CODE = re.compile(r"--(?:delete|dry-run|help)|-[A-Za-z0-9]*[dnh][A-Za-z0-9]*")
+PUSHES_EVERY_BRANCH = ("--all", "--branches", "--mirror")
+ALIASES_DEEP = 5  # one may stand for another
+SHELL_WORDS = ("if", "then", "elif", "else", "while", "until", "do", "!", "{", "(", "time")
+SETS = re.compile(r"[A-Za-z_]\w*=")
+STARTS_ANOTHER = (
+    *("env", "sudo", "doas", "command", "exec", "nohup", "nice", "timeout", "gtimeout", "xargs", "caffeinate"),
+    *("stdbuf", "setsid", "ssh-agent"),
+)
+# What changed isn't code when only these did. The settings can leave out more, with ignore.
+NO_CODE = (
+    *SETTINGS,
+    *(".txt", ".rst", ".adoc", ".csv", ".tsv", ".svg", ".log", ".po", ".pot"),
+    *(".min.js", ".min.css", ".map", ".snap", ".sum"),
+)
+LEFT_BY_SKILL_SETS = re.compile(r"^\.(?:agents|specify)/|^\.(?:claude|codex)/skills/|(?:^|/)node_modules/")
+MADE_BY_A_PROGRAM = re.compile(r"@generated\b|\bgenerated\b.*\bdo not (?:edit|modify)\b", re.IGNORECASE | re.DOTALL)
+FIRST_LINES = 10  # where a program says that it made the file
+COMMIT_LINE = re.compile(rb"\0([0-9a-f]{40,64}) (\d+)")
+CHANGED_LINES = re.compile(rb"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+AS_A_PATCH = (
+    *("--patch", "--unified=0", "--inter-hunk-context=0", "--find-renames", "--ignore-submodules=all"),
+    *("--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"),
+)
+# What is known about some code. What is settled isn't asked about again.
+ASKED = "asked"  # an agent was told to review it
+DONE = "done"  # it did
+SEEN = "seen"  # by a review that another skill started
+LEFT = "left"  # it was pushed without a review
+BEGUN = "begun"  # it was there before the review was, in a project without a server
+TOLD = "told"  # not about code: that some waits
+SETTLED = (DONE, SEEN, LEFT, BEGUN)
+
+
+class Review(NamedTuple):
+    """
+    What is known about some code. Its lines are kept as fingerprints, so that they are known again after a rebase, on
+    another branch and in another worktree.
+    """
+
+    what: str
+    when: float
+    who: str  # the session, and the helper in it
+    place: str  # the folder it was in
+    tips: list[str]  # the last commit of each branch, or none when some of it wasn't committed yet
+    lines: list[str]
+    file: Path
+
+
+class Changed(NamedTuple):
+    commit: str  # or empty, when it isn't committed
+    when: float
+    path: str
+    mark: str
+
+
+class Unreviewed(NamedTuple):
+    lines: list[str]
+    since: float  # when the oldest of it was written
+    base: str  # the commit just before it
+
+
+class Push(NamedTuple):
+    root: Path
+    tips: list[str]  # of what goes out
+    commits: bool  # the same command commits first
+
+
+class BeforePush(NamedTuple):
+    held: str = ""  # why it isn't run
+    said: str = ""  # when it is
+
+
+def is_review_on(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["review"]["before_push"]
+
+
+# What was reviewed
+
+
+def read_reviews(root: Path) -> list[Review]:
+    found = []
+    for place in dict.fromkeys((find_main_folder(root), root.resolve())):
+        for file in sorted((place / REVIEWS).glob("*.json")):
+            with suppress(OSError, ValueError, TypeError):  # gone, damaged, or from another home-keeper
+                found.append(Review(*json.loads(file.read_text(encoding="utf-8")), file=file))
+    return found
+
+
+def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), lines: Iterable[str] = ()) -> bool:
+    """
+    False when it can't be kept, so that nobody is stopped over and over.
+    """
+    for place in (find_main_folder(root), root):  # in a sandbox the main folder can be closed
+        with suppress(OSError):
+            folder = open_work_folder(place) / "reviews"
+            folder.mkdir(exist_ok=True)
+            for old in folder.glob("*.json"):
+                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text():
+                    old.unlink()
+            review = [what, time.time(), who, str(root.resolve()), list(tips), list(lines)]
+            write_whole(folder / f"{time.time_ns()}.json", review)
+            return True
+    return False
+
+
+def settle(asked: Iterable[Review]) -> None:
+    for review in asked:
+        with suppress(OSError):
+            review.file.unlink()
+
+
+# What changed since
+
+
+def find_unreviewed(
+    root: Path, config: dict[str, Any], reviews: list[Review], tips: list[str], uncommitted: Iterable[Changed] = ()
+) -> Unreviewed | None:
+    """
+    The code up to these commits that no server has and nobody reviewed. None without any. No model is asked.
+    """
+    settled = [review for review in reviews if review.what in SETTLED]
+    begun = [tip for review in settled if review.what == BEGUN for tip in review.tips]
+    unsent: set[str] = set()
+    if tips and has_a_commit(root):
+        listed = git(root, "rev-list", "--ignore-missing", *tips, "--not", "--remotes", *begun)
+        unsent = set(listed.decode().split())
+    # By its commit where that is still there, and by its lines after a rebase.
+    there = [review for review in settled if review.tips and unsent.issuperset(review.tips)]
+    known = Counter(mark for review in settled if review not in there for mark in review.lines)
+    before = [tip for review in there for tip in review.tips]
+    changed = read_commits(root, [*tips, "--not", "--remotes", *begun, *before]) if unsent else []
+    left = []
+    for one in (*changed, *uncommitted):
+        if known[one.mark]:
+            known[one.mark] -= 1
+        elif is_code(one.path, config):
+            left.append(one)
+    made = find_generated(root, {one.path for one in left}, tips)
+    left = [one for one in left if one.path not in made]
+    if not left:
+        return None
+    first = next((one.commit for one in left if one.commit), "")
+    return Unreviewed([one.mark for one in left], min(one.when for one in left), find_base(root, first, tips))
+
+
+def read_commits(root: Path, which: list[str]) -> list[Changed]:
+    """
+    Each line that these commits changed, oldest first. A merge adds nothing of its own here.
+    """
+    log = ("log", "--ignore-missing", "--reverse", "--no-show-signature", "--format=%x00%H %at")
+    return read_changed_lines(git(root, "-c", "core.quotePath=false", *log, *AS_A_PATCH, *which))
+
+
+def read_uncommitted(root: Path, only_staged: bool = False) -> list[Changed]:
+    against = "HEAD" if has_a_commit(root) else find_empty_tree(root)
+    staged = ("--cached",) if only_staged else ()
+    found = read_changed_lines(git(root, "-c", "core.quotePath=false", "diff", *staged, *AS_A_PATCH, against))
+    new = [] if only_staged else split_names(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
+    for path in new:
+        file = root / path
+        with suppress(OSError):
+            if file.is_file() and file.stat().st_size <= LONGEST_FILE and not is_no_text(file):
+                lines = file.read_bytes().split(b"\n")
+                found += [Changed("", time.time(), path, mark_change(path, b"+" + line)) for line in lines if line]
+    return found
+
+
+def read_changed_lines(patch: bytes) -> list[Changed]:
+    found: list[Changed] = []
+    commit, when, path = "", time.time(), ""
+    old = new = 0  # lines still to come of this part
+    for line in patch.split(b"\n"):
+        if (old and line.startswith(b"-")) or (new and line.startswith(b"+")):
+            old, new = (old - 1, new) if line.startswith(b"-") else (old, new - 1)
+            if line[1:].strip():
+                found.append(Changed(commit, when, path, mark_change(path, line)))
+        elif header := COMMIT_LINE.fullmatch(line):
+            commit, when = header[1].decode(), float(header[2])
+        elif part := CHANGED_LINES.match(line):
+            old, new = (int(count) if count is not None else 1 for count in part.groups())
+        elif line.startswith((b"--- a/", b"+++ b/", b'--- "a/', b'+++ "b/')):
+            path = line[4:].rstrip(b"\t").strip(b'"')[2:].decode(errors="surrogateescape")
+    return found
+
+
+def mark_change(path: str, line: bytes) -> str:
+    """
+    A fingerprint, so that no copy of the code is kept.
+    """
+    whole = path.encode(errors="surrogateescape") + b"\0" + line.rstrip(b"\r")
+    return hashlib.blake2b(whole, digest_size=6).hexdigest()
+
+
+def is_code(path: str, config: dict[str, Any]) -> bool:
+    is_left_out = is_note(path) or path.lower().endswith(NO_CODE) or LEFT_BY_SKILL_SETS.search(path)
+    return not is_left_out and is_swept(path, config)
+
+
+def find_generated(root: Path, paths: set[str], tips: list[str]) -> set[str]:
+    """
+    The files that a program wrote, by what the project tells Git about them or by what is on their first lines.
+    """
+    if not paths:
+        return set()
+    names = sorted(paths)
+    asked = "".join(f"{path}\0" for path in names).encode(errors="surrogateescape")
+    fields = split_names(
+        git(root, "check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored", stdin=asked)
+    )
+    made = {path for path, value in zip(fields[::3], fields[2::3]) if value in ("set", "true")}
+    texts = read_blobs(root, names, f"{tips[0]}:") if tips and has_a_commit(root) else {}
+    for path in names:
+        with suppress(OSError):
+            text = texts.get(path) or (root / path).read_text(encoding="utf-8", errors="replace")
+            if MADE_BY_A_PROGRAM.search("\n".join(text.split("\n", FIRST_LINES)[:FIRST_LINES])):
+                made.add(path)
+    return made
+
+
+def find_base(root: Path, first: str, tips: list[str]) -> str:
+    """
+    What to compare with, so that a review sees all of it: the commit before the first one. When the main branch was
+    merged in since, that would show what others did too.
+    """
+    if not first:
+        return "HEAD"
+    main = find_main_on_server(root)
+    if main and git(root, "rev-list", "--merges", "--max-count=1", *tips, "--not", first, "--remotes"):
+        with suppress(SetupError):  # nothing in common
+            return git(root, "merge-base", tips[0], main).decode().strip()[:12]
+    parents = git(root, "rev-list", "--parents", "--max-count=1", first).decode().split()[1:]
+    return parents[0][:12] if parents else find_empty_tree(root)
+
+
+def find_empty_tree(root: Path) -> str:
+    return git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()
+
+
+# An agent is about to push
+
+
+def answer_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> int:
+    """
+    Turn back a push once, when it has code that nobody reviewed. Then answer for the text that the command sends.
+    """
+    held, said = look_before_push(event, environment)
+    if held:
+        reason = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": held}
+        print(json.dumps({"hookSpecificOutput": reason}))
+        return 0
+    if not said:
+        return answer_before_command(event)
+    with redirect_stdout(io.StringIO()) as written:  # a tool reads only one answer
+        answer_before_command(event)
+    answer = json.loads(written.getvalue() or "{}")
+    output = answer.setdefault("hookSpecificOutput", {"hookEventName": "PreToolUse"})
+    if output.get("permissionDecision") != "deny":  # what isn't run needs no line
+        answer["systemMessage"] = "\n".join(filter(None, (said, answer.get("systemMessage"))))
+        output["additionalContext"] = "\n".join(
+            filter(None, (f"{said} Tell the person.", output.get("additionalContext")))
+        )
+    print(json.dumps(answer))
+    return 0
+
+
+def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+    command = event.get("tool_input", {}).get("command") or ""
+    if not RUNS_GIT.search(command):
+        return BeforePush()
+    try:
+        project = find_project(event)
+        if not project or not is_review_on(load_config(project)):
+            return BeforePush()
+        shell = Shell(command, event.get("cwd") or ".", environment)
+        shell.read_commands()
+        answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
+    except (SetupError, OSError, RecursionError) as reason:
+        why = shorten_line(str(reason))
+        return BeforePush(said=f"home-keeper: nobody looked if this has to be reviewed before a push: {why}.")
+    return BeforePush(
+        next((answer.held for answer in answers if answer.held), ""),
+        " ".join(dict.fromkeys(answer.said for answer in answers if answer.said)),
+    )
+
+
+def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+    root = push.root
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    if not is_review_on(config):
+        return BeforePush()
+    reviews = read_reviews(root)
+    open_code = read_uncommitted(root) if push.commits else []
+    now = find_unreviewed(root, config, reviews, push.tips, open_code)
+    if not now:
+        return BeforePush()
+    session = str(event.get("session_id") or "")
+    who = f"{session}/{event.get('agent_id') or ''}"
+    tips = [] if push.commits else name_commits(root, push.tips)
+    asked = [review for review in reviews if review.what == ASKED and is_about(review, now, who)]
+    if asked:
+        settle(asked)
+        keep_review(root, LEFT, who, tips, now.lines)
+        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a finished review.")
+    if not keep_review(root, ASKED, who, tips, now.lines):
+        return BeforePush(
+            said=f"home-keeper: {count_lines(now)} of code go out without a review, because nothing can"
+            f" be kept in {WORK}."
+        )
+    record_held(root, "push", "codex" if "turn_id" in event else "claude", session)
+    return BeforePush(explain_review(now))
+
+
+def is_about(review: Review, now: Unreviewed, who: str) -> bool:
+    """
+    If this is the code that somebody was told to review. A line such as "return None" is in the code of others too.
+    """
+    same = sum((Counter(review.lines) & Counter(now.lines)).values())
+    return bool(same) and (review.who == who or 2 * same >= len(review.lines))
+
+
+def name_commits(root: Path, tips: list[str]) -> list[str]:
+    return git(root, "rev-parse", *tips).decode().split() if tips and has_a_commit(root) else []
+
+
+def count_lines(now: Unreviewed) -> str:
+    return f"{len(now.lines):,} changed line{'s' * (len(now.lines) != 1)}"
+
+
+def explain_review(now: Unreviewed) -> str:
+    return f"home-keeper: {count_lines(now)} of code. {REVIEW} done"
+
+
+def find_pushes(shell: Shell, environment: Mapping[str, str], deep: int = 0) -> list[Push]:
+    """
+    The pushes among the commands that a shell runs. A script that isn't written in the command can hold more.
+    """
+    pushes: list[Push] = []
+    commits = False
+    for folder, words in shell.ran:
+        name, given = find_program(words)
+        if not name:
+            continue
+        if name == "git":
+            folder, given = read_git(folder, given)
+        root = find_root(folder if Path(folder).is_dir() else shell.start)  # a folder that is still to come
+        act, rest = (given[0].written, given[1:]) if given else ("", [])
+        alias = read_setting(root, "--get", f"alias.{act}") if name == "git" and act not in ("push", "commit") else ""
+        if alias and deep < ALIASES_DEEP:
+            line = alias[1:] if alias.startswith("!") else f"git {alias}"
+            line = f"{line} {shlex.join(name_word(word) for word in rest)}"
+            inner = Shell(line, str(root), environment)
+            inner.read_commands()
+            pushes += [
+                push._replace(commits=push.commits or commits) for push in find_pushes(inner, environment, deep + 1)
+            ]
+        commits = commits or (name == "git" and act == "commit")
+        if (name, act) == ("git", "push"):
+            tips = find_tips(root, rest)
+            pushes += [Push(root, tips, commits)] if tips else []
+        elif name != "git" and pushes_too(name, given):
+            pushes.append(Push(root, ["HEAD"], commits))
+    return pushes
+
+
+def find_program(words: list[Text]) -> tuple[str, list[Text]]:
+    """
+    Git, or a program that pushes with it, and the words after it. Nothing when the command is another one.
+    """
+    names = [posixpath.basename(word.written) for word in words]
+    first = next((at for at, name in enumerate(names) if name not in SHELL_WORDS and not SETS.match(name)), 0)
+    is_wrapped = names[first] in STARTS_ANOTHER
+    for at, name in enumerate(names[first:], first):
+        if name in ("git", "gh", "glab"):
+            return name, words[at + 1 :]
+        if not is_wrapped:
+            break
+    return "", []
+
+
+def pushes_too(name: str, words: list[Text]) -> bool:
+    """
+    The current branch goes out with these.
+    """
+    given = [word.written for word in words]
+    flags = {flag.partition("=")[0] for flag in given if flag.startswith("-")}
+    if name == "gh":
+        makes_a_request = given[:2] in (["pr", "create"], ["pr", "new"]) and not flags & {"--head", "-H", "--help"}
+        return makes_a_request or (given[:2] in (["repo", "create"], ["repo", "new"]) and "--push" in flags)
+    return given[:2] in (["mr", "create"], ["mr", "new"]) and bool(flags & {"--push", "--fill", "-f"})
+
+
+def read_git(folder: str, words: list[Text]) -> tuple[str, list[Text]]:
+    """
+    The folder that git works in, and its words from what it does on.
+    """
+    rest = deque(words)
+    while rest and rest[0].written.startswith("-"):
+        flag = rest.popleft().written
+        value = rest.popleft().written if flag in GIT_FLAGS_WITH_A_WORD and rest else ""
+        folder = posixpath.normpath(posixpath.join(folder, find_home(value))) if flag == "-C" else folder
+    return folder, list(rest)
+
+
+def find_tips(root: Path, words: list[Text]) -> list[str]:
+    """
+    The branches and commits that a push sends. None when it sends only tags, takes a branch away or tries it out.
+    """
+    flags: list[str] = []
+    others: list[str] = []
+    rest = deque(name_word(word) for word in words)
+    while rest:
+        word = rest.popleft()
+        if not word.startswith("-"):
+            others.append(word)
+            continue
+        flags.append(word)
+        if word in PUSH_FLAGS_WITH_A_WORD and rest:
+            rest.popleft()
+    if any(PUSHES_NO_CODE.fullmatch(flag) for flag in flags):
+        return []
+    if set(flags) & set(PUSHES_EVERY_BRANCH):
+        return git(root, "for-each-ref", "--format=%(refname)", "refs/heads").decode().split() or ["HEAD"]
+    named = others[1:]  # the first is the server
+    if not named:
+        return [] if "--tags" in flags else ["HEAD"]
+    tips = []
+    for before, name in zip(["", *named], named):
+        source = name.lstrip("+").partition(":")[0]
+        if source and name != "tag" and before != "tag" and not is_tag(root, source):
+            tips.append(source if find_commit(root, source) else "HEAD")
+    return list(dict.fromkeys(tips))
+
+
+def name_word(word: Text) -> str:
+    """
+    A word that only the shell knows, such as "$(git branch --show-current)", most often names the current branch.
+    """
+    return "HEAD" if word.missing or word.files else word.written
+
+
+def is_tag(root: Path, name: str) -> bool:
+    if name.startswith("refs/"):
+        return name.startswith("refs/tags/")
+    return not find_commit(root, f"refs/heads/{name}") and bool(find_commit(root, f"refs/tags/{name}"))
+
+
+def find_commit(root: Path, name: str) -> str:
+    with suppress(SetupError, ValueError):  # what isn't there, or can't be a name
+        return git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}").decode().strip()
+    return ""
+
+
 # Commands
 
 
@@ -4358,7 +4825,7 @@ def hook() -> int:
     if name in ("SessionStart", "UserPromptSubmit", "Stop"):
         bring_home(event)
     if name == "PreToolUse":
-        return answer_before_command(event)
+        return answer_before_push(event, os.environ)
     if name == "SessionStart":
         return start(event, os.environ)
     if name == "UserPromptSubmit":
