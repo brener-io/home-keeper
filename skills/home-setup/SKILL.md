@@ -21,7 +21,8 @@ where.
 and their own settings, even in one folder. In a folder that only holds repos, list them and ask which is first. With no
 Git repo at all, say that home-keeper needs one, and offer `git init`.
 
-**What is set up already.** Read `.home-keeper/config.json`:
+**What is set up already.** Open `.home-keeper/config.json` by its path. A search such as `rg --files` skips hidden folders, so
+it can't tell you that there is none:
 
 | Settings file | Do this |
 | --- | --- |
@@ -136,12 +137,14 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2 in shop`. | `rules.names` |
 | The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
+| The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
+| The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at 75% of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
 
-The last row needs one of the first two, because that is how the agent hears about it. The check before sending goes with
-the row above it: both need names to keep out.
+The row about the sweep from [SWEEP.md](SWEEP.md) goes in the same table, off until they say yes to it. Show every row that
+applies in full, the ones that are off too: the person decides from them.
 
-Under the table come the row about the sweep from [SWEEP.md](SWEEP.md) and the two about the handoff from
-[HANDOFF.md](HANDOFF.md), each off until they say yes to it.
+The row about working files needs one of the first two, because that is how the agent hears about it. The check before
+sending goes with the row above it: both need names to keep out.
 
 Then a line for each of these that applies:
 
@@ -179,7 +182,8 @@ they turn down is left out.
 
 ## 3. Set it up
 
-Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md](CLEAN-UP.md) says.
+Do only what was shown, and all of it in this one reply: end your turn when everything under step 4 holds, or when only the
+person can take the next step. With a clean-up, that comes first, the way [CLEAN-UP.md](CLEAN-UP.md) says.
 
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
@@ -220,13 +224,20 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
 - `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
+- each switch that is on has every hook that [HOOKS.md](HOOKS.md) gives for it
 - `git status` shows only what you showed the person
 
-Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
-on the project installs these skills and runs `home-setup` once on their own computer (with a hook manager, they don't need
-to). If notes break a rule, say again that
-`home-repair` cleans them up, with the number from this check. Give them the lines for closed rules, if there are any. Offer
-to commit the files that setup made or changed.
+Then say in a few lines:
+
+- what is set up, and that `.home-keeper/config.json` holds the switches
+- with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
+  to clear", then type `/clear`
+- that anyone else who works on the project installs these skills and runs `home-setup` once on their own computer. With a hook
+  manager, they don't need to.
+- if notes break a rule, that `home-repair` cleans them up, with the number from this check
+- the lines for closed rules, if there are any
+
+Offer to commit the files that setup made or changed.
 
 ## Set up already
 
