@@ -34,12 +34,14 @@ from home_keeper import (  # noqa: E402
     NoAnswer,
     SetupError,
     Tokens,
+    add_up,
     ask_model,
     check_yes,
     describe_new_files,
     find_root,
     load_config,
     read_choice,
+    record_run,
 )
 
 SOON_ENOUGH = 20  # seconds
@@ -219,6 +221,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"home-keeper: {str(problem).rstrip('.')}.", file=sys.stderr)
         return 2
     runs = ask_all(*choice, [example for example in EXAMPLES if example.name in TEN], seconds, at_once=3)
+    used = [run.tokens for run in runs if run.tokens]
+    record_run(root, "trial", choice.tool, model=choice.model, tokens=add_up(used)._asdict() if used else None)
     if all(run.failure for run in runs):
         print(f"home-keeper: {choice} gave no answer at all: {runs[0].failure.rstrip('.')}.", file=sys.stderr)
         return 2

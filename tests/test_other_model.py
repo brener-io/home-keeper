@@ -83,7 +83,7 @@ def test_the_persons_own_message_lets_the_model_read(talk: Talk) -> None:
     assert "fix_dates.py may be a leftover" in talk.write("fix_dates.py")
     [call] = talk.models.calls()
     assert call["args"][call["args"].index("--model") + 1] == "haiku"
-    [_, run] = read_runs(talk.repo)
+    [run] = read_runs(talk.repo)
     assert (run["tool"], run["model"], run["failed"]) == ("claude", "haiku", "")
 
 
@@ -317,3 +317,22 @@ def test_the_trial_leaves_no_files_among_the_skills(talk: Talk) -> None:
     done = talk.repo.run(sys.executable, str(skills / "home-setup" / "try_model.py"), "claude", "haiku")
     assert '"use model 1"' in done.stderr
     assert list(skills.rglob("__pycache__")) == []
+
+
+# What it costs
+
+
+def test_a_look_that_sent_nothing_isnt_in_the_costs(talk: Talk) -> None:
+    assert "nothing was sent" in talk.write("fix_dates.py")
+    assert "it used nothing yet" in talk.repo.keeper("cost").stdout
+
+
+def test_the_costs_show_the_trial(talk: Talk) -> None:
+    try_model(talk, "codex", "gpt-6-luna")
+    talk.say("use model 1")
+    try_model(talk, "codex", "gpt-6-luna")
+    [run] = read_runs(talk.repo)
+    assert (run["step"], run["tool"], run["model"]) == ("trial", "codex", "gpt-6-luna")
+    one = talk.repo.keeper("cost").stdout
+    assert "\nCodex\n" in one
+    assert "| Trial | 1 |" in one

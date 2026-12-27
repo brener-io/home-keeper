@@ -167,6 +167,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
 - [Sweep after each reply](#sweep-after-each-reply)
+- [See what it costs](#see-what-it-costs)
 - [Go on in a new conversation](#go-on-in-a-new-conversation)
 - [Repair a messy repo](#repair-a-messy-repo)
 - [Write the architecture down](#write-the-architecture-down)
@@ -659,8 +660,7 @@ about another project, and is it written somewhere else already?
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
 Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
-seconds. More text costs more. Each look adds one line to `.home-keeper/work/runs.jsonl`, with the
-tokens it used. That folder stays on your computer, because Git ignores it.
+seconds. More text costs more. [One command shows what it used in your project](#see-what-it-costs).
 
 **It reads at most 8,000 words at a time.** If there is more, it names every file that it didn't read. You can
 [change that number](#settings).
@@ -818,6 +818,42 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
   ignores.
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
+
+## See what it costs
+
+This shows the tokens that home-keeper used in your project in the last 7 days. For another number of days, add `--days 30`:
+
+```bash
+python3 .home-keeper/home_keeper.py cost
+```
+
+| What ran | Times | New | Cached | Written | Next to a full conversation |
+| --- | --- | --- | --- | --- | --- |
+| Held text (about) | 1 | 700 (0.2%) | 41,000 (0.4%) | 80 (0.1%) | 11% |
+| Sweep | 12 | 45,000 (14%) | 0 | 1,100 (2.0%) | 13% |
+
+- **New** is text that a model read for the first time. **Cached** is text that it read again, which costs less. **Written** is
+  what the model wrote.
+- **The percentages are shares of everything** that you used in this project with the same tool, since home-keeper first wrote
+  something down.
+- **A full conversation** is what fits in one before your tool shortens it. It is there to compare with. The sweep reads
+  outside your conversation, so it takes no room in it.
+- **What the script starts itself is exact,** because the tool says what it used. That is the sweep, and the
+  trial of [another model](#use-another-model).
+- **"(about)" is an estimate.** When home-keeper holds a commit or a text, your agent has to read why. That takes one more
+  answer, and for each answer it reads the conversation again. The command finds that answer in the record that your tool keeps
+  on your computer. It counts only that one, not what your agent does next to put it right.
+- **It leaves out what nobody can know,** and says so. Claude Code deletes its records after 30 days, for example, unless you
+  changed that. Then there is no share of everything.
+- **What isn't in it:** the few lines that home-keeper adds to a message you send anyway, and the skills that you type. For
+  those, type `/usage` in Claude Code or `/status` in Codex.
+
+It says nothing about what home-keeper saves you, because nobody has measured that. It shows tokens and not money, because the
+price depends on your plan.
+
+It needs no switch and uses no tokens itself. Each step adds a line to `.home-keeper/work/runs.jsonl`, with numbers and no text
+of yours. That folder stays on your computer, because Git ignores it. To add things up, the command also reads the records of
+your conversations in this project. It prints only numbers, and sends nothing.
 
 ## Go on in a new conversation
 
@@ -1014,6 +1050,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
 | `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
+| `cost` | What each step wrote down, and your tool's own records of the conversations in this project. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
 | `handoff save` | Saves one, and says which old ones it deleted | Your agent |
 | `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
@@ -1214,7 +1251,6 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | --- | --- | --- | --- |
 | **The rest of the sweep** | It waits for your next message, even with something private | Tells you sooner when something looks private, and holds a commit until you have answered | A private detail doesn't get into the history |
 | **Review**, the third step in home-check | You find out weeks later that something was built badly, because nobody reviewed it | Starts your own review skill before the agent pushes its code | Mistakes are found while they are cheap to fix |
-| **Cost** | You can't see what these tools use | One command shows it | You can judge if it is worth it |
 
 Later, each with a design of its own:
 
