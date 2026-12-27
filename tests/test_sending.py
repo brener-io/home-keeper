@@ -680,7 +680,7 @@ def test_no_command_keeps_the_rest_from_being_checked(repo: Repo, names: Path, c
 
 
 def test_files_named_before_are_not_taken_for_a_script(repo: Repo, names: Path) -> None:
-    script = "gh issue comment 3 -b \"$1\"\neval \"$(tool hook)\"\n" + "if test x; then echo 'some text'; fi\n" * 100
+    script = 'gh issue comment 3 -b "$1"\neval "$(tool hook)"\n' + "if test x; then echo 'some text'; fi\n" * 100
     for number in range(100):
         repo.write(f"lib/{number}.sh", script)
     start = time.monotonic()
