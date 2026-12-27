@@ -4013,6 +4013,24 @@ LEFT_BEHIND = {".specify": "spec-kit", "docs/agents/issue-tracker.md": MATT_POCO
 AS_A_PLUGIN = {"mattpocock-skills": MATT_POCOCK}  # the ones with another name when npx skills installs them
 # An agent reads it. A path is private, and so can an address be that has a password in it.
 SAFE_NAME = re.compile(r"(?![./]|.*//[^/]*@)[\w.@/:+-]{1,100}")
+# How a skill's text says that it needs another one, with a name that has no plugin before it. Only this wording is sure.
+CALLS_A_SKILL = re.compile(
+    r"\b(?:call|use|invoke|calling|using|invoking)s? the Skill tool(?: once| twice)?,? (?:with|for)"
+    r"((?:(?:,| and|, and)? (?:\"[\w-]+\"|`[\w-]+`|\*\*[\w-]+\*\*)(?![\w:]))+)",
+    re.IGNORECASE,
+)
+# With one of these in the sentence, the skill can do without the other one, or the words are about something else.
+NOT_SURE = re.compile(r"\b(?:if|unless|optional(?:ly)?|never|not|without|instead|or|may|might|can|could|example)\b|n't", re.I)
+SENTENCE_END = re.compile(r"(?<=[.!?:;])\s+|\n\s*\n|\n\s*(?:[-*]|\d+\.)\s")
+IN_A_FENCE = re.compile(r"^\s*(```|~~~).*?^\s*\1", re.MULTILINE | re.DOTALL)
+IN_BACKTICKS = re.compile(r"`[^`\n]*`")
+FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+NAME_OF_A_SKILL = re.compile(r"""^name:\s*["']?([\w-]+)""", re.MULTILINE)
+# These come with Claude Code itself, and no folder shows them.
+BUILT_IN = (
+    *("batch", "claude-api", "code-review", "debug", "init", "loop", "review", "run", "schedule", "security-review"),
+    *("simplify", "update-config", "verify"),
+)
 
 
 class SkillSets(NamedTuple):
@@ -4082,6 +4100,62 @@ def find_changes(root: Path, config: dict[str, Any], environment: Mapping[str, s
     )
 
 
+def find_missing(root: Path, environment: Mapping[str, str]) -> dict[str, list[str]]:
+    """
+    Each skill that isn't here, and the project's own skills that need it. Those of a plugin are left to its tool, which
+    knows what a plugin needs.
+    """
+    folders = (root / ".agents/skills", root / ".claude/skills", root / ".codex/skills")
+    needed: dict[str, set[str]] = defaultdict(set)
+    for file in [file for folder in folders for file in folder.glob("*/SKILL.md")]:
+        for name in find_needs(file.read_text(encoding="utf-8", errors="replace")):
+            needed[name].add(file.parent.name)
+    missing = needed.keys() - set(BUILT_IN)
+    missing -= find_names(root, environment) if missing else set()
+    caches = [own / "plugins/cache" for own in find_settings_folders(environment)]
+    return {
+        name: sorted(needed[name])
+        for name in sorted(missing)
+        if not any(any(cache.glob(f"**/{name}/SKILL.md")) for cache in caches)
+    }
+
+
+def find_needs(text: str) -> set[str]:
+    """
+    The skills that this one can't do without.
+    """
+    text = IN_A_FENCE.sub("", FRONT_MATTER.sub("", text))
+    text = IN_BACKTICKS.sub(lambda code: "" if " " in code[0] else code[0], text)
+    sentences = [" ".join(sentence.split()) for sentence in SENTENCE_END.split(text) if "Skill tool" in sentence]
+    return {
+        name
+        for sentence in sentences
+        if not NOT_SURE.search(sentence)
+        for names in CALLS_A_SKILL.findall(sentence)
+        for name in re.findall(r"[\w-]{2,}", names)
+        if name != "and"
+    }
+
+
+def find_names(root: Path, environment: Mapping[str, str]) -> set[str]:
+    """
+    Every skill that an agent can load here, except from a plugin.
+    """
+    places = {root, find_main_folder(root)}
+    claude, codex = find_settings_folders(environment)
+    folders = [place / own / "skills" for place in places for own in (".agents", ".claude", ".codex")]
+    folders += [Path.home() / ".agents/skills", claude / "skills", codex / "skills", codex / "skills/.system"]
+    files = [file for folder in folders for file in folder.glob("*/SKILL.md")]
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)**/SKILL.md")
+    files += [file for name in split_names(listed) if (file := root / name).is_file()]
+    names = {file.parent.name for file in files}
+    for file in files:
+        top = FRONT_MATTER.match(file.read_text(encoding="utf-8", errors="replace"))
+        names.update(NAME_OF_A_SKILL.findall(top[1]) if top else [])
+    commands = [claude / "commands", *(place / ".claude/commands" for place in places)]
+    return names.union(file.stem for folder in commands for file in folder.glob("**/*.md"))
+
+
 def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     """
     home-setup runs it, so that setup and the hooks give the same answer.
@@ -4093,7 +4167,15 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
         lines = [f"the skill set {name} is here, and the settings don't have it" for name in sets.new]
         lines += [f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone]
         show("changed since setup", lines)
+    show("skills that are missing", [name_missing(root, *one) for one in find_missing(root, environment).items()])
     return 0
+
+
+def name_missing(root: Path, name: str, needed_by: list[str]) -> str:
+    needing = " and ".join(needed_by)
+    source = str(pick(read_lock(root).get(needed_by[0]) or {}, dict).get("source"))
+    came = f". {needed_by[0]} came from {source}" if SAFE_NAME.fullmatch(source) and source != "None" else ""
+    return f"the skill {name} isn't here, and {needing} need{'s' if len(needed_by) == 1 else ''} it{came}"
 
 
 # Commands

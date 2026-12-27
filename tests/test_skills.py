@@ -144,3 +144,105 @@ def test_before_setup_no_skill_set_is_new(shop: Repo) -> None:
     set_up(shop, done=False)
     lock(shop, bake="maker/bread")
     assert "the settings don't have it" not in list_skills(shop)
+
+
+# What an installed skill needs
+
+
+def add_to(repo: Repo, name: str, text: str = "Do it well.") -> None:
+    add_skill(repo.path / ".agents/skills", name, text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Call the Skill tool with "knead" where possible.',
+        "First call the Skill tool with `knead` on the dough.",
+        'Always call the Skill tool twice, for "bake" and "knead".',
+        "Each helper\ncalls the Skill tool with `knead` to start.",
+        "Do it by calling the Skill tool with **knead**, every time.",
+    ],
+)
+def test_a_skill_that_an_installed_one_calls_and_is_not_here_is_named(shop: Repo, text: str) -> None:
+    lock(shop, bake="maker/bread")
+    add_to(shop, "bake", text)
+    said = list_skills(shop)
+    assert "the skill knead isn't here, and bake needs it. bake came from maker/bread" in said
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'If the person wants it, call the Skill tool with "knead".',
+        'Never call the Skill tool with "knead".',
+        'You may call the Skill tool with "knead".',
+        'Call the Skill tool with "knead" or "fold".',
+        "Tell the person to run `/knead`.",
+        "See the `knead` skill.",
+        "Knead is a good skill to call.",
+        'Name the skills that the next agent has to call the Skill tool for: "knead".',
+        'Call the Skill tool with "maker:knead".',
+        "```\nCall the Skill tool with `knead`.\n```",
+        'A good line is `call the Skill tool with "knead"`, and nothing more.',
+        'Call the Skill tool with "code-review".',  # Claude Code has that one by itself
+        'Call the Skill tool with "bake" again.',
+    ],
+)
+def test_what_is_not_certain_is_not_a_need(shop: Repo, text: str) -> None:
+    add_to(shop, "bake", text)
+    assert "isn't here" not in list_skills(shop)
+
+
+def test_a_description_is_not_a_need(shop: Repo) -> None:
+    shop.write(
+        ".agents/skills/bake/SKILL.md",
+        '---\nname: bake\ndescription: Call the Skill tool with "knead" first.\n---\n\nBake.\n',
+    )
+    assert "isn't here" not in list_skills(shop)
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        *("repo/.claude/skills", "repo/.codex/skills", "repo/skills/kitchen", "home/.agents/skills"),
+        *("home/.claude/skills", "home/.codex/skills", "home/.codex/skills/.system"),
+        "home/.claude/plugins/cache/market/bread/1.0.0/skills",
+    ],
+)
+def test_a_skill_that_the_agent_can_find_anywhere_is_not_missing(shop: Repo, place: str) -> None:
+    add_to(shop, "bake", 'Call the Skill tool with "knead".')
+    add_skill(shop.path.parent / place, "knead")
+    assert "isn't here" not in list_skills(shop)
+
+
+def test_a_skill_goes_by_the_name_in_its_file_too(shop: Repo) -> None:
+    add_to(shop, "bake", 'Call the Skill tool with "knead".')
+    add_to(shop, "dough")
+    file = shop.path / ".agents/skills/dough/SKILL.md"
+    file.write_text(file.read_text().replace("name: dough", 'name: "knead"'))
+    assert "isn't here" not in list_skills(shop)
+
+
+def test_a_command_with_that_name_counts(shop: Repo) -> None:
+    add_to(shop, "bake", 'Call the Skill tool with "knead".')
+    shop.write(".claude/commands/knead.md", "Knead.\n")
+    assert "isn't here" not in list_skills(shop)
+
+
+def test_a_skill_that_nothing_needs_is_never_named(shop: Repo) -> None:
+    lock(shop, bake="maker/bread", knead="maker/bread")
+    add_to(shop, "bake")
+    assert "knead" not in list_skills(shop)
+
+
+def test_only_the_projects_own_skills_are_looked_at(shop: Repo) -> None:
+    add_skill(shop.path.parent / "home/.claude/skills", "bake", 'Call the Skill tool with "knead".')
+    assert "isn't here" not in list_skills(shop)
+
+
+def test_a_skill_that_several_need_is_named_once(shop: Repo) -> None:
+    for name in ("bake", "roll"):
+        add_to(shop, name, 'Call the Skill tool with "knead".')
+    said = list_skills(shop)
+    assert "the skill knead isn't here, and bake and roll need it" in said
+    assert said.count("knead") == 1
