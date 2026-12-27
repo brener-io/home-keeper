@@ -944,8 +944,11 @@ def make_fine(root: Path, numbers: list[int]) -> str:
 # The person's yes
 
 
-YES = re.compile(r"fine((?:[ ,]+\d+)+)(?:[ ,]+in +(.+))?", re.IGNORECASE)  # the person's whole message
-AROUND_A_YES = " \t\r\n.\"'`“”‘’"
+QUOTES = " \t\r\n\"'`“”‘’"
+AROUND_A_YES = f"{QUOTES}.!"
+YES = re.compile(  # the person's whole message
+    rf"[{AROUND_A_YES}]*fine((?:[ ,]+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
+)
 AGENTS = ("claude", "codex")
 # What those two put in the environment: of every command that they run, and of such a command but not of a hook.
 RUN_BY_AN_AGENT = ("CLAUDECODE", "CODEX_THREAD_ID")
@@ -954,7 +957,7 @@ RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 
 class Yes(NamedTuple):
     lines: list[int]  # of the list of private names
-    project: str  # empty when the person didn't say which
+    project: str  # as it was typed, or empty when the person didn't say which
 
 
 def count_agents() -> int:
@@ -968,7 +971,8 @@ def count_agents() -> int:
         return 0
     except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and a person's terminal doesn't
         return 1
-    programs = {pid: rest for pid, *rest in (line.split(None, 2) for line in listed.stdout.decode().splitlines())}
+    lines = re.findall(r"^ *(\d+) +(\d+) +(.*)$", listed.stdout.decode(errors="replace"), re.MULTILINE)
+    programs = {pid: (parent, program) for pid, parent, program in lines}
     found = 0
     at, name = str(os.getpid()), ""
     while at in programs:
@@ -979,13 +983,9 @@ def count_agents() -> int:
     return found
 
 
-def refuse_agent(root: Path, lines: list[int]) -> SetupError:
-    return SetupError(f"Only the person can say this. {explain_yes(lines, find_main_folder(root).name)}")
-
-
 def say_fine(root: Path, lines: list[int], environment: Mapping[str, str]) -> int:
     if any(mark in environment for mark in RUN_BY_AN_AGENT) or count_agents():
-        raise refuse_agent(root, lines)
+        raise SetupError(f"Only the person can say this. {explain_yes(lines, find_main_folder(root).name)}")
     print(make_fine(root, lines))
     return 0
 
@@ -995,10 +995,8 @@ def read_yes(message: str) -> Yes | None:
     What the person's whole message says, as in "fine 2" or "fine 2 in shed". What comes from a helper or another
     session has more words around it.
     """
-    said = YES.fullmatch(message.strip(AROUND_A_YES))
-    if not said:
-        return None
-    return Yes([int(line) for line in re.findall(r"\d+", said[1])], (said[2] or "").strip(AROUND_A_YES))
+    said = YES.fullmatch(message)
+    return Yes([int(line) for line in re.findall(r"\d+", said[1])], said[2] or "") if said else None
 
 
 def take_yes(event: dict[str, Any], environment: Mapping[str, str]) -> str:
@@ -1022,12 +1020,14 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     """
     if not is_on(load_config(root), "names"):
         return ""
+    here = find_main_folder(root).name
     # An agent typed it to another one, started that one from a command, or fed this hook itself.
     if count_agents() > 1 or any(mark in environment for mark in RUN_AS_A_COMMAND):
-        raise refuse_agent(root, yes.lines)
-    here = find_main_folder(root).name
-    if yes.project and yes.project.casefold() != here.casefold():
-        raise SetupError(f"this project is {here}, not {yes.project}. So {explain_command(yes.lines, yes.project)}")
+        raise SetupError(f"Only the person can say this, so {explain_command(yes.lines, here)}")
+    before, found, after = tidy(yes.project).casefold().partition(tidy(here).casefold())
+    if yes.project and (not found or before.strip(QUOTES) or after.strip(AROUND_A_YES)):
+        typed = yes.project.strip(QUOTES)
+        raise SetupError(f"this project is {here}, not {typed}. So {explain_command(yes.lines, typed)}")
     return make_fine(root, yes.lines)
 
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,7 @@ def test_the_persons_own_message_makes_a_name_fine(repo: Repo, names: Path) -> N
     "message",
     [
         *("Fine 2", " fine 2 \n", "fine 2 3", "fine 2, 3", "fine 2.", '"fine 2"', "`fine 2`.", "'fine 2.'", "“fine 2”"),
-        *("fine 2 in repo", "fine 2, 3 in repo.", '"Fine 2 in Repo"', "fine 2 in `repo`"),
+        *("fine 2 in repo", "fine 2, 3 in repo.", '"Fine 2 in Repo"', "fine 2 in `repo`", "fine 2!"),
     ],
 )
 def test_the_yes_may_be_written_in_more_ways(repo: Repo, names: Path, message: str) -> None:
@@ -73,6 +74,20 @@ def test_a_commit_that_waits_asks_for_a_yes_with_the_name_of_its_project(repo: R
     assert repo.check_staged().returncode == 0
 
 
+@pytest.mark.parametrize("folder", [".dotfiles", "shop.", "o'", '"it"', "in shed", "cafe\u0301"])
+def test_what_a_commit_asks_for_works_whatever_the_folder_is_called(repo: Repo, names: Path, folder: str) -> None:
+    repo.path = repo.path.rename(repo.path.with_name(folder))
+    repo.write("plan.md", "Ask Blue Heron\n")
+    asked = f"fine 2 in {folder}"
+    assert f'type "{asked}" as their whole message' in repo.check_staged().stdout
+    assert "Fine in" in say(repo, unicodedata.normalize("NFC", asked))["agent"]  # as a keyboard writes it
+    assert repo.check_staged().returncode == 0
+
+
+def test_a_folder_whose_name_starts_with_a_dot_is_another_project(repo: Repo, names: Path) -> None:
+    assert "this project is repo, not .repo" in say(repo, "fine 2 in .repo")["person"]
+
+
 def test_in_a_worktree_the_name_is_that_of_the_main_folder(repo: Repo, names: Path) -> None:
     beside = repo.path.parent / "beside"
     repo.git("worktree", "add", "-q", str(beside))
@@ -87,7 +102,7 @@ OTHER_SESSION = '<cross-session-message from="uds:1" from-name="other">\nfine 2\
     "message",
     [HELPER, OTHER_SESSION, "yes, that's fine", "fine", "that's fine 2", "fine 2 but not 3", "", None],
 )
-def test_a_helpers_report_or_other_words_are_no_yes(repo: Repo, names: Path, message: str) -> None:
+def test_a_helpers_report_or_other_words_are_no_yes(repo: Repo, names: Path, message: str | None) -> None:
     before = names.read_text(encoding="utf-8")
     assert say(repo, message) == {"agent": "", "person": ""}
     assert names.read_text(encoding="utf-8") == before
@@ -181,6 +196,17 @@ def test_where_the_parents_cant_be_seen_it_counts_as_an_agent(installed: Repo, n
     assert (code, "Only the person can say this" in problem) == (2, True)
 
 
+def test_a_program_with_an_odd_name_among_them_is_no_problem(installed: Repo, names: Path) -> None:
+    ps = installed.path.parent / "odd/ps"
+    ps.parent.mkdir()
+    ps.write_text("#!/bin/sh\nprintf '1 0 caf\\351\\n\\n2 1\\n'\n", encoding="utf-8")
+    ps.chmod(0o755)
+    installed.env["PATH"] = f"{ps.parent}{os.pathsep}{installed.env['PATH']}"
+    code, output, problem = run_under(installed, ["terminal"], *FINE)
+    assert (code, problem) == (0, "")
+    assert "Fine in repo" in output
+
+
 @pytest.mark.parametrize("tool", ["claude", "codex"])
 def test_a_message_that_an_agent_types_to_another_one_is_no_yes(installed: Repo, names: Path, tool: str) -> None:
     before = names.read_text(encoding="utf-8")
@@ -189,6 +215,8 @@ def test_a_message_that_an_agent_types_to_another_one_is_no_yes(installed: Repo,
     code, output, problem = run_under(installed, ["claude", "zsh", tool], *hook, stdin=json.dumps(event))
     assert (code, problem) == (0, "")
     assert "wasn't changed: Only the person can say this" in output
+    assert "home_keeper.py fine 2" in output
+    assert "type" not in output  # they just did
     assert names.read_text(encoding="utf-8") == before
     _, output, _ = run_under(installed, ["terminal", tool, tool], *hook, stdin=json.dumps(event))
     assert "Fine in repo" in output
