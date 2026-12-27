@@ -6,8 +6,9 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers three questions: "Is this right?", which names must stay out, and whether they want the sweep. Only a
-clean-up can add to them, for private text and for new issues.
+The person answers three questions: "Is this right?", which names must stay out, and whether they want the sweep. Two things can
+add to them: a clean-up, for private text and for new issues, and names that are fine here, which they confirm by typing `fine`
+with the numbers.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project stays exactly as it is until
 the yes.
 
@@ -127,7 +128,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | --- | --- | --- | --- |
 | Rules: is a note too long, in the wrong place or not linked? | Each commit on this computer | Free, no AI | `rules.on_commit` |
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
-| Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2`. | `rules.names` |
+| Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2 in shop`. | `rules.names` |
 | The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 
@@ -261,7 +262,7 @@ question:
 
 - **The check before sending** is shared through Git too, and counts as missing only when `rules.names` is on. A project that
   was set up earlier may have only its `PreToolUse` hook. Say then that this check runs, and what the second hook adds: the
-  person can type `fine 2` to you, which now works only in their own terminal.
+  person can type `fine 2` to you, which now works only in a new terminal window that no agent started.
   - Yes: do point 2 of step 3, because an older copy of the script knows nothing of text that is sent, or of the person's
     `fine 2`. Then do point 4 of "Set it up" in [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
   - No: change nothing. Its switch is also the one for commits.

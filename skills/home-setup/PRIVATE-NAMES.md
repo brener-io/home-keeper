@@ -60,8 +60,8 @@ back in its place, only the last check below is left to do.
 
    Then ask the person to type `fine` with those numbers as their whole message, such as `fine 2 5`. Only they can say it, so
    the script turns back an agent that runs it. With the hooks of point 4, their message changes the list, and you are told.
-   If you aren't told, or there are no hooks, they run `python3 .home-keeper/home_keeper.py fine 2 5` in a terminal of their
-   own, in this project.
+   If you aren't told, or there are no hooks, they run `python3 .home-keeper/home_keeper.py fine 2 5` in this project, in a new
+   terminal window that no agent started.
 
 **Done when** `python3 .home-keeper/home_keeper.py check --staged` doesn't say that names weren't checked, and nothing in
 the project holds a private name or the place of the list.

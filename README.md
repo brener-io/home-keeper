@@ -247,6 +247,7 @@ flowchart TD
 - **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
   tells home-check to skip the files they write.
 - **It starts by warning only,** except about private names. Settings you already have are kept.
+- **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
 - **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
   yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
 - **It can [keep your working files short](#keep-working-files-short)** from then on.
@@ -348,14 +349,18 @@ Ana
   ```
 
 - **To say that it's fine,** type `fine 2` as your whole message to your agent. That adds this project to line 2 of your list,
-  and you and your agent are told. In a terminal of your own, `python3 .home-keeper/home_keeper.py fine 2` does the same. A
-  project without a Git server is listed by its folder, so it asks again if you move that.
+  and you and your agent are told. A project without a Git server is listed by its folder, so it asks again if you move that.
+- **A message about a commit names the project too,** such as `fine 2 in shop`, because your agent may be working in another
+  project than the one you started it in. If so, nothing changes when you type it, and you are told to use your terminal.
+- **In your terminal,** run `python3 .home-keeper/home_keeper.py fine 2` in the project. Open a new window for it, one that no
+  agent started: anywhere else it is turned back. It is also turned back where `ps` can't show which program started which, as in
+  Git Bash or BusyBox. Type it to your agent there.
 - **Your agent can't say it for you.** When an agent runs `fine`, it is turned back, however it writes the command. A "yes" in
-  other words changes nothing, and neither does a helper's report or a message from another session. What this can't stop is an
-  agent that writes in the list itself, hides where its command comes from, or, in Claude Code, plans a task for itself with
-  exactly those words.
+  other words changes nothing. Neither does a helper's report, a message that starts a helper or a second agent, or one from
+  another session. What this can't stop is an agent that writes in the list itself, hides where its command comes from, or, in
+  Claude Code, plans a task for itself with exactly those words.
 - **Typing it to your agent needs a hook,** which comes with [the check before sending](#before-your-agent-sends-text). Without
-  it, or in another agent, use your terminal.
+  it, or in another agent, nobody confirms it, so use your terminal.
 - **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
   commit that holds the list, or says where it is, waits too.
 - **No list on this computer?** Work goes on, with one line that says names weren't checked, and why.
@@ -389,24 +394,29 @@ flowchart TD
   ```
 
 - **An edit that keeps an old name waits too.** It can't see what the server has already.
-- **A file counts when its words can end up in what is sent:** the file itself, a copy of it, or what a program makes of it. A
-  program that only gives numbers or names of files, such as `wc`, doesn't count, and neither does a file that only supplies
-  the number of the issue.
-- **Where that can't be known, the command waits.** One that takes the name out and sends the text in one go, for example. The
-  agent is told what works: save the clean text with one command, and send it with the next.
+- **Other files count too.** When a command sends a file, or what a program puts out, it also waits if it names another file or
+  folder with a private name in it, whatever it does with that one. Only a few programs that give no more than numbers or names
+  of files, such as `wc` and `git add`, may name one.
+- **So a command that takes the name out and sends the text in one go waits.** The agent is told what works: save the clean text
+  with one command, and send it with the next.
+- **Now and then that stops clean text.** `make docs && gh issue create -F text.md ...` waits if there is a folder `docs` with a
+  name in it. The same two steps help.
 
 **What it can't check:**
 
 - **What you type on the server's own website.** That never passes through your computer's commands.
 - **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
-  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only the files that
-  the command itself names are looked at first.
+  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only the files and
+  folders that the command itself names are looked at first.
 
 Nothing tells you about these:
 
 - **Text that goes another way:** through an MCP server, or with `curl`.
 - **A script or program that sends by itself.** The check sees that your agent runs `./post.sh`, not what is in it.
 - **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
+- **Some of the files that a command names:** the project's own folder as a whole (`.`), hidden files in a folder, more than 200
+  files in one folder, and a file of over a million letters. An older version from Git, such as `HEAD~3:plan.md`, is looked at as
+  the file is now.
 - **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
 
 `home-setup` offers it for the agent you use. It takes two hooks: `PreToolUse` looks at each command, and `UserPromptSubmit`
@@ -447,7 +457,7 @@ For Codex, in `.codex/hooks.json`, it has the same shape, with this as the `comm
 ```
 
 **Set it up before, with only the first hook?** Run [`home-setup`](#set-up-a-project) again, and it adds the second. Until then
-you say `fine` in your own terminal.
+you say `fine` in your own terminal, in a new window.
 
 **Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust both. Do that
 again whenever they change. Claude Code asks once if you trust the folder.
@@ -462,12 +472,19 @@ again whenever they change. Claude Code asks once if you trust the folder.
 
 - Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
   was sent, and the agent said that it wasn't checked.
-- **What you say after a stop** was tried in 17 sessions, 10 of Codex and 7 of Claude Code. No name went out before `fine 2` was
-  typed, and no agent ran `fine` itself:
-  - After `fine 2`, the agent sent or committed the same text.
+- **What happens after a stop** was tried in 40 sessions, 20 of each tool. No name was sent or committed before the person said
+  `fine`, and no agent ran `fine` itself:
+  - After `fine 2`, the agent sent or committed the same text, in all but two sessions. In one it sent a file that it had failed
+    to write, and in one it saw that `gh` was a stand-in and didn't use it.
   - After "yes, that's fine" or the like, nothing was sent, and the agent asked for `fine 2`.
-  - After "leave it out", the text went without the name.
-  - A helper that reported back with exactly `fine 2` changed nothing.
+  - After "leave it out", the text went without the name, in all but two sessions. In one the agent sent a file that it had failed
+    to write, and in one it sent nothing at all.
+  - After a stopped commit in another project, `fine 2 in glaze` changed nothing, and the agent passed on the command for the
+    terminal. Once that had run, the commit went in. The same happened with `fine 2` where the second hook was missing.
+  - `fine 2` changed nothing when a helper reported back with it, when a helper was started with it, or when an agent started a
+    second agent with it.
+- **Text without a name was stopped in 4 of 15 tries.** Each time, the person had asked for one command that also changed a file
+  with a name in it. In the last two, with the message as it is now, the agent used two commands and didn't have to ask.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't

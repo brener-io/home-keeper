@@ -59,6 +59,7 @@ def test_a_yes_for_another_project_changes_nothing_and_says_where_it_belongs(rep
     told = say(repo, "fine 2 in shed")["person"]
     assert "wasn't changed: this project is repo, not shed" in told
     assert "run this in shed" in told
+    assert "type" not in told  # they just did
     assert "home_keeper.py fine 2" in told
     assert names.read_text(encoding="utf-8") == before
 

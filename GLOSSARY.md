@@ -38,6 +38,11 @@ _Avoid_: log, living document
 A name that must stay out of a project, such as a client or another project. The person keeps one list of them.
 _Avoid_: secret, banned word
 
+**The person's yes**:
+The person's own word that a private name is fine in one project: `fine` with the number of its line, as their whole message or
+in their own terminal. An agent can't give it.
+_Avoid_: approval, permission, exception
+
 **Sweep**:
 The second step: a look at what an agent just wrote, once it has finished its reply.
 _Avoid_: scan

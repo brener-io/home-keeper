@@ -801,15 +801,21 @@ def explain_yes(numbers: Iterable[int], project: str = "") -> str:
     lines = " ".join(map(str, numbers))
     typed = f"fine {lines} in {project}" if project else f"fine {lines}"
     return (
-        f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told, they'
-        f" run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py fine {lines}"
+        f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told, '
+        + explain_command(numbers, project)
     )
 
 
-def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]], project: str = "") -> str:
+def explain_command(numbers: Iterable[int], project: str) -> str:
+    return (
+        f"they run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
+        f" {HOME}/home_keeper.py fine {' '.join(map(str, numbers))}"
+    )
+
+
+def list_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
     """
-    Where each name was found, without repeating it, and what to do about it.
+    Where each name was found, without repeating it.
     """
     messages = [f"home-keeper: {title}"]
     for line, places in added.items():
@@ -818,6 +824,14 @@ def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Pl
             shown.append(f"and {len(places) - MOST_PLACES} more")
         what = f"the name on line {line} of the list" if line else "where the list is kept"
         messages.append(f"  - {what}: {', '.join(shown)}")
+    return "\n".join((*messages, "  Agents: keep the list closed, and write the name nowhere else."))
+
+
+def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]], project: str = "") -> str:
+    """
+    Where each name was found, and what to do about it.
+    """
+    messages = [list_names(title, names, added)]
     lines = [line for line in added if line]
     if lines:
         messages.append(
@@ -828,7 +842,6 @@ def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Pl
         )
     else:
         messages.append("  Take it out.")
-    messages.append("  Agents: keep the list closed, and write the name nowhere else.")
     return "\n".join(messages)
 
 
@@ -1014,7 +1027,7 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
         raise refuse_agent(root, yes.lines)
     here = find_main_folder(root).name
     if yes.project and yes.project.casefold() != here.casefold():
-        raise SetupError(f"this project is {here}, not {yes.project}. {explain_yes(yes.lines, yes.project)}")
+        raise SetupError(f"this project is {here}, not {yes.project}. So {explain_command(yes.lines, yes.project)}")
     return make_fine(root, yes.lines)
 
 
@@ -1036,8 +1049,8 @@ PLACE_FLAGS = ("-R", "--repo", "-H", "--head", "-B", "--base", "-s", "--source-b
 TYPED_FLAGS = ("-e", "--editor", "-w", "--web", "-T", "--template", "--recover")
 TYPED = "text from an editor or a web page"
 TWO_STEPS = (
-    "  If this command takes the name out on the way, that can't be known before it runs. What works: save the clean"
-    " text in a file with one command, and send that file with the next."
+    "  Agents: what this command sends can't be known before it runs. What works: save the clean text in a file with"
+    " one command, and send that file with the next."
 )
 FLAG = re.compile(r"(--[\w-]+)(?:=(.*))?|(-[A-Za-z])=?(.*)", re.DOTALL)
 WEB_ADDRESS = re.compile(r"https?://\S+")
@@ -1703,9 +1716,14 @@ def answer_before_command(event: dict[str, Any]) -> int:
     now = {**around, **shell.sent}
     added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
     if added:
-        may_change = any(place.path in around for places in added.values() for place in places)
-        title = "this wasn't sent, because it has private names in it"
-        reasons = [explain_names(title, names, added), TWO_STEPS if may_change else "", told]
+        found_in = {place.path for places in added.values() for place in places}
+        if found_in & shell.sent.keys():
+            reason = explain_names("this wasn't sent, because it has private names in it", names, added)
+        else:
+            reason = list_names(
+                "this wasn't sent, because the command also names what has a private name in it", names, added
+            )
+        reasons = [reason, TWO_STEPS if found_in & around.keys() else "", told]
         output = {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",

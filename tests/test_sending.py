@@ -420,6 +420,16 @@ def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Pat
     assert ask(repo, "gh issue create -t Shelf --body-file clean.md") == {}
 
 
+def test_the_person_is_not_asked_while_only_another_file_has_the_name_in_it(repo: Repo, names: Path) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("clean.md", "# Clean\n")
+    reason = why_not(ask(repo, "sed -i '' 's/Plan/Plans/' notes/plan.md && gh issue comment 3 -F clean.md"))
+    assert "notes/plan.md line 2" in reason
+    assert TWO_STEPS in reason
+    assert "fine" not in reason
+    assert "fine 2" in why_not(ask(repo, "gh issue comment 3 -F notes/plan.md"))
+
+
 def test_two_steps_are_not_advised_when_the_name_is_simply_there(repo: Repo, names: Path) -> None:
     assert TWO_STEPS not in why_not(ask(repo, "gh issue create -t 'Blue Heron' -b \"$(date)\""))
 
