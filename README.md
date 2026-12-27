@@ -861,6 +861,9 @@ doesn't come in a conversation that is over the 75% at its first answer already.
 
 In any other agent, you can type `home-handoff`, and nothing runs by itself.
 
+**Nothing comes after `/clear`?** Type `/home-setup` again (`$home-setup` in Codex). It looks at what is really there, tells you
+what is missing, and offers to put it back. An agent can say that all is switched on when it isn't, so do this once after setup too.
+
 **One thing goes wrong in Codex.** If you open an old conversation with `/resume`, or start one with `/new`, and then type
 `/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
 for the list.

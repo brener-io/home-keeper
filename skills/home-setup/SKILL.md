@@ -225,7 +225,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
 - `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
-- each switch that is on has every hook that [HOOKS.md](HOOKS.md) gives for it
+- the command at the end of [HOOKS.md](HOOKS.md) printed every hook for each switch that is on. Run it now, even if you ran
+  it before.
 - `git status` shows only what you showed the person
 
 Then say in a few lines:

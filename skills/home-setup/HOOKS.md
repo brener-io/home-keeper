@@ -55,4 +55,11 @@ In Codex, tell the person: "Codex skips these hooks without a word until you tru
 and trust each one. Do that again whenever they change. Then close Codex and start it again: a session that was already open
 when the hooks were added runs without them."
 
-**Done when** the file is valid JSON and holds each hook you came for once.
+When you think that you are done, run this on the file you changed, here for Codex. It stops with an error if the file isn't
+there or isn't valid JSON:
+
+```bash
+python3 -c 'import json, sys; [print(event, json.dumps(hooks)) for event, hooks in json.load(open(sys.argv[1]))["hooks"].items()]' .codex/hooks.json
+```
+
+**Done when** it printed each hook you came for, once. Until then the switch does nothing, whatever the settings say.
