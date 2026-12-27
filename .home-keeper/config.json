@@ -27,6 +27,9 @@
   "rules": {
     "names": true
   },
+  "sweep": {
+    "after_reply": true
+  },
   "setup": {
     "done": true,
     "skill_sets": [
