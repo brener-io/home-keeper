@@ -575,3 +575,10 @@ def test_many_that_need_the_same_one_are_counted(lacking: Repo) -> None:
     for name in ("roll", "rest", "proof"):
         add_to(lacking, name, 'Call the Skill tool with "knead".')
     assert "the skill knead isn't here, and bake, proof and 2 more need it" in start(lacking)["agent"]
+
+
+def test_looking_before_setup_writes_nothing(bare_repo: Repo) -> None:
+    add_skill(bare_repo.path / ".agents/skills", "bake", 'Call the Skill tool with "knead".')
+    bare_repo.commit()
+    assert "- the skill knead isn't here, and bake needs it" in list_skills(bare_repo)
+    assert bare_repo.run("git", "status", "--short", "--ignored").stdout == ""

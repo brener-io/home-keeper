@@ -4208,11 +4208,13 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     """
     home-setup runs it, so that setup and the hooks give the same answer.
     """
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    is_installed = (root / CONFIG).exists()
+    config = load_config(root) if is_installed else DEFAULTS
     here = json.dumps(find_changes(root, config, environment).now)
-    found, numbers = find_notices(root, config, environment), {}
-    with suppress(OSError):  # a folder that can't be written in, so there are no numbers to say no to
-        numbers = keep_said(root, found)
+    found = find_notices(root, config, environment)
+    numbers: dict[str, int] = {}
+    with suppress(OSError):  # without a number, where nothing can be written, nobody can say no to it
+        numbers = keep_said(root, found) if is_installed else {}
     show("the skill sets here", [f"setup.skill_sets has to be {here}."])
     show("to put right", [f"{numbers[about]}: {line}" if numbers else line for about, line in found.items()])
     show("to leave alone", [f"the person said no to: {name_notices(read_skipped(root))}"] if read_skipped(root) else [])
@@ -4322,8 +4324,9 @@ def skip(root: Path, numbers: list[int], waiting: dict[int, str]) -> str:
 def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
         raise SetupError(
-            f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you, or run'
-            " this command in a new terminal window that no agent started."
+            f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you. Without'
+            " the hook for that, they run this in the project, in a new terminal window that no agent started:"
+            f" python3 {HOME}/home_keeper.py skills skip {numbers[0]}"
         )
     print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
     return 0
