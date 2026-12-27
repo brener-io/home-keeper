@@ -86,8 +86,8 @@ are: the person gets the lines to add.
 **The private names.** [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says how to see whether this computer has the person's list of
 names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
 
-**The agent.** The check on save works only in Claude Code. If you are another agent, everything about it here is not for
-you: its row, its hook and `.claude/settings.json`.
+**The agent.** The check on save works only in Claude Code. The check before sending works in Claude Code and Codex. If you
+are another agent, a check that doesn't work in you is not for you: leave out its row, its hook and its settings file.
 
 **Done when** you can fill in every line of step 2 from something you saw.
 
@@ -105,7 +105,7 @@ your-project/
 ├── docs/               every other note, linked from one of the above
 │   └── ideas.md        ideas and work to do, at most 400 words    new
 ├── specs/              Spec-Kit's own files, left alone
-├── .claude/settings.json   switches on the check on save           new
+├── .claude/settings.json   switches on what Claude Code runs       new
 └── .home-keeper/       the script that checks notes, and its settings   new
 ```
 
@@ -114,6 +114,7 @@ your-project/
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
 - **`docs/`:** if it isn't there, mark it `new`. With nothing to put in it yet, add `made when first needed`.
+- **`.claude/settings.json`:** in Codex it is `.codex/hooks.json`, only for the check before sending.
 - **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
   project keeps already, wherever it is. With no list either, `docs/ideas.md` is new.
 
@@ -124,9 +125,11 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | Rules: is a note too long, in the wrong place or not linked? | Each commit on this computer | Free, no AI | `rules.on_commit` |
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
 | Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out or the person says it's fine. | `rules.names` |
+| The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out or the person says it's fine. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 
-The last row needs one of the first two, because that is how the agent hears about it.
+The last row needs one of the first two, because that is how the agent hears about it. The check before sending goes with
+the row above it: both need names to keep out.
 
 Then a line for each of these that applies:
 
@@ -145,7 +148,8 @@ Then a line for each of these that applies:
   - The rules for agents, old or new, get a line about keeping private things out, if there is no settings file yet. Without
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
-  - `.claude/settings.json` gets the check on save. If the file isn't there yet, it goes in the tree as `new` instead.
+  - `.claude/settings.json` gets the check on save and the check before sending. In Codex, `.codex/hooks.json` gets the
+    second one. If the file isn't there yet, it goes in the tree as `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
 
@@ -167,7 +171,7 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
 2. Run `python3 <the script> install .` and read what it prints.
    - For somebody else's hook, add the line it prints to that hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
-   - Point 4 takes care of what it says about a warning on save.
+   - Points 4 and 6 take care of what it says about saving a file and about sending text.
    - If they turned down the commit check, leave somebody else's hooks as they were. Delete the hooks that this just made,
      unless private names are on, which need both.
 3. Change `.home-keeper/config.json`, and leave every other setting as it is:
@@ -228,8 +232,9 @@ to commit the files that setup made or changed.
 
 Of the other steps, only the parts named here apply. Say that the project is set up, and show the table from step 2 with
 only the rows that really run here: `mode` isn't `off`, the switch is on, and the hook is there. For the commit check,
-look in the hook files from step 1. For the check on save, which is only for Claude Code, look in
-`.claude/settings.json`. Private names need both hook files, and the list on this computer.
+look in the hook files from step 1. For the check on save, which is only for Claude Code, look for `PostToolUse` in
+`.claude/settings.json`. Private names need both hook files, and the list on this computer. The check before sending needs
+the list too, and `PreToolUse` in `.claude/settings.json`, or in `.codex/hooks.json` if you are Codex.
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
@@ -254,13 +259,18 @@ question:
 
 - **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.
   - Yes: run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's hook is there, add
-    the line it prints to that hook file. What it says about a warning on save is covered here.
+    the line it prints to that hook file. What it says about saving a file and about sending text is covered here.
   - No: change nothing. The switch is shared with everyone on the project, and this no is about one computer.
 - **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
   a no switches it off in the settings, so that nobody is asked again.
   - Yes: do point 4 of step 3.
   - No: set `rules.on_save` to `false`. This counts for the others once it is committed, and that commit names it as a new
     exception, which is normal.
+
+- **The check before sending** is shared through Git too, and counts as missing only when `rules.names` is on.
+  - Yes: do point 2 of step 3, because an older copy of the script says nothing about text that is sent. Then do point 5 of
+    "Set it up" in [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
+  - No: change nothing. Its switch is also the one for commits.
 
 Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
 that changed.

@@ -52,6 +52,10 @@ have to be installed on each computer, so the check stays in `home_keeper.py`:
 - **gitleaks** (`gitleaks/gitleaks`, MIT) can hide what it finds. Its exceptions are patterns in a settings file too, and
   its manual has no list that says which name is fine in which project.
 
+**For text on its way to the Git server**, one web search on 2026-12-27, results only. It found guides to writing such a hook,
+and hooks that stop passwords or dangerous commands, but none that reads the text of an issue or a comment. So this is in
+`home_keeper.py` too.
+
 **For `home-best`**, looked at on 2026-12-26. Only search results and skill directories were read, and nothing was run. None
 of them decides for somebody who can't judge the question and explains it in plain words, so that skill is our own:
 

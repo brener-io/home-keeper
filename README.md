@@ -80,8 +80,9 @@ lesson is the same in a small project: write down little, keep it true, and put 
   an old one.
 - **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
   Is the note too long? Is it in the wrong place? Does anything link to it? It can also
-  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's. It uses no AI and costs
-  nothing. It starts by only warning you, except about those names.
+  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's, and out of what your
+  agent writes in issues and pull requests. It uses no AI and costs nothing. It starts by only warning you, except about
+  those names.
 - **How it helps you write better code:** your rules stay short enough for the agent to follow.
 
 [The four rules](#the-four-rules) has the detail.
@@ -251,7 +252,8 @@ flowchart TD
   isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
 
 It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
-[check on save](#warn-on-save), a list for ideas, and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
+[check on save](#warn-on-save), the [check before your agent sends text](#before-your-agent-sends-text), a list for ideas,
+and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 You see all of it before you say yes.
 
 ### Keep working files short
@@ -305,7 +307,8 @@ and `CLAUDE.md` need no link in any folder, because agents load them by name.
 
 You work for a client, or on something that isn't public yet. You mention it to your agent once, and its name ends up in
 another project, where people can read it who shouldn't. So you can keep a list of names that must stay out. When a commit
-adds one, the commit waits for you.
+adds one, the commit waits for you. When your agent is about to send one [to your Git server](#before-your-agent-sends-text),
+that waits too.
 
 ```mermaid
 flowchart TD
@@ -348,9 +351,105 @@ Ana
 
 To switch it off, set [`rules.names`](#settings) to `false`.
 
+### Before your agent sends text
+
+An issue or a comment never goes through a commit, and once it is on the server, others may have read it. So with this on,
+the text is checked before your agent sends it. If it has a name from your list in it, nothing is sent until you say that
+it's fine, or the name is taken out.
+
+```mermaid
+flowchart TD
+    send["Your agent runs a command<br/>such as gh or glab"] --> read{"Can its text<br/>be read?"}
+    read -- "yes" --> found{"Is a name from<br/>your list in it?"}
+    found -- "no" --> sent["It is sent"]
+    found -- "yes" --> wait["Nothing is sent.<br/>The agent asks you."]
+    read -- "no" --> tell["It is sent, and you are told<br/>that it wasn't checked"]
+```
+
+- **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
+  includes text from a file, and text that the command itself puts together.
+- **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
+  is, without repeating it:
+
+  ```text
+  home-keeper: this wasn't sent, because it has private names in it
+    - the name on line 2 of the list: --title line 1, plan.md line 3
+  ```
+
+- **An edit that keeps an old name waits too.** It can't see what the server has already.
+
+**What it can't check:**
+
+- **What you type on the server's own website.** That never passes through your computer's commands.
+- **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
+  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked.
+- **Text that goes another way:** through an MCP server, with `curl`, or from inside a script. Nothing tells you about those.
+
+`home-setup` offers it for the agent you use. To add it by hand, put this in the project. For Claude Code, in
+`.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For Codex, in `.codex/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**Codex skips this without a word until you trust it.** Trust the project, then type `/hooks` and trust the hook. Do that
+again whenever the hook changes. Claude Code asks once if you trust the folder.
+
+**What was tried,** in real sessions of Claude Code and Codex, on made-up text:
+
+| | GitHub's `gh` | GitLab's `glab` |
+| --- | --- | --- |
+| Issue | New with its text from a file, edited title | Not in a session |
+| Pull or merge request | Edited text | New, and edited with its text from a file |
+| Comment | On an issue, on a pull request, and with `gh api` | On a merge request, with its text from a file |
+
+- Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
+  was sent, and the agent said that it wasn't checked. After a "yes, it's fine", the agent sent the same comment.
+- Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
+- A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
+- In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
+  tried.
+- The check goes by the shape of a command, such as `issue create`, whichever program it belongs to. So it may work with the
+  command of another Git server, but none was tried. Other agents weren't tried either.
+
 ## How it works
 
-It looks at two moments: when an agent saves a note, and when you commit.
+It looks at three moments: when an agent saves a note, when you commit, and when an agent
+[sends text to your Git server](#before-your-agent-sends-text). These are the first two:
 
 ```mermaid
 flowchart LR
@@ -528,13 +627,13 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. | Your agent after your yes, or you |
-| `hook` | The one note that was just saved | Claude Code |
+| `hook` | The one note that was just saved, or the text that a command is about to send | Claude Code, or Codex for the second |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, or a private name in any mode but `off` |
+| 1 | Refused: a new problem in block mode, or a private name in any mode but `off`. `hook` puts its no in what it prints instead. |
 | 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
 
 ## Settings
@@ -550,7 +649,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
-| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out). It also needs your list. | `false` |
+| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out), and text that an agent sends. It also needs your list, and [a hook](#before-your-agent-sends-text) for the second. | `false` |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 
@@ -665,9 +764,10 @@ Your settings are kept.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
 - **Pause it:** set `mode` to `off`. To stop only one part, use [`rules`](#settings).
-- **Remove it:** delete `.home-keeper/`, the block in `.claude/settings.json`, and the files `pre-commit` and `commit-msg` in
-  `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of `AGENTS.md` if you don't want it. Your
-  list of private names is yours to keep or delete. `git config --global --unset home-keeper.names` forgets its place.
+- **Remove it:** delete `.home-keeper/`, its blocks in `.claude/settings.json` and `.codex/hooks.json`, and the files
+  `pre-commit` and `commit-msg` in `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of
+  `AGENTS.md` if you don't want it. Your list of private names is yours to keep or delete.
+  `git config --global --unset home-keeper.names` forgets its place.
 
 ## What it can't do
 
@@ -681,7 +781,8 @@ The check has no AI in it, so:
   not to write it down, and nothing enforces that.
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
   hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
-  plain text. It doesn't look at branch names, or at issues and pull requests.
+  plain text. It doesn't look at branch names. In issues and pull requests it sees only
+  [what your agent sends with a command](#before-your-agent-sends-text).
 - It can't tell an edit from something new on the same line. If a line had the name already, whatever you add to that line
   goes through.
 - Git doesn't run it for every new commit. `git revert`, `git am`, a rebase and a cherry-pick go past it when there are no
@@ -692,7 +793,7 @@ The check has no AI in it, so:
 
 | Part | What it sends |
 | --- | --- |
-| The check | Nothing. It never uses the network. When a commit waits for a private name, your agent sees where it is, not the name. |
+| The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits.
+home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits
+and out of what agents send to a Git server.
 
   home_keeper.py check             everything on disk, old problems included
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the person said that the names on these lines of their list are fine here
-  home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse)
+  home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse), or private names in
+                                   a command it is about to run (PreToolUse, Claude Code and Codex)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -28,6 +30,7 @@ import subprocess
 import sys
 import unicodedata
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
@@ -765,28 +768,34 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
-def hold(names: list[PrivateName], added: dict[int, list[Place]]) -> bool:
+def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
     """
-    Say where each name was found, without repeating it. True if there is any, and then the commit has to wait.
+    Where each name was found, without repeating it, and what to do about it.
     """
-    if not added:
-        return False
-    messages: list[str] = []
+    messages = [f"home-keeper: {title}"]
     for line, places in added.items():
         shown = [describe_place(place, names) for place in places[:MOST_PLACES]]
         if len(places) > MOST_PLACES:
             shown.append(f"and {len(places) - MOST_PLACES} more")
         what = f"the name on line {line} of the list" if line else "where the list is kept"
-        messages.append(f"{what}: {', '.join(shown)}")
-    show("this commit waits, because it adds private names", messages)
+        messages.append(f"  - {what}: {', '.join(shown)}")
     lines = " ".join(str(line) for line in added if line)
     if lines:
-        print(
+        messages.append(
             "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
             f" python3 {HOME}/home_keeper.py fine {lines}"
         )
-    print("  Agents: don't open the list, and don't write the name anywhere else.")
-    return True
+    messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
+    return "\n".join(messages)
+
+
+def hold(names: list[PrivateName], added: dict[int, list[Place]]) -> bool:
+    """
+    True if there is any name, and then the commit has to wait.
+    """
+    if added:
+        print(explain_names("this commit waits, because it adds private names", names, added))
+    return bool(added)
 
 
 def check_names(root: Path) -> list[PrivateName]:
@@ -872,6 +881,461 @@ def say_fine(root: Path, numbers: list[int]) -> int:
     except OSError as problem:
         raise SetupError(f"The list of private names can't be changed: {problem.strerror}") from None
     print(f"Fine in this project from now on: line {', '.join(map(str, numbers))} of the list of private names")
+    return 0
+
+
+# Text on its way to a Git server
+
+# Commands go by their shape, "issue create" or "api", so that no list of Git servers is needed.
+KINDS = ("issue", "issues", "pr", "prs", "pull", "pulls", "mr", "mrs")
+ADDING = ("create", "new", "comment", "note")
+SENDING = (*ADDING, "edit", "update", "review", "close", "reopen", "merge", "revert")
+MAY_SEND = re.compile(rf"\b(?:{'|'.join(KINDS)}|api)\b")  # most commands stop here
+# The flags of gh and glab. The others, a label for example, are checked as text too.
+TEXT_FLAGS = ("-b", "--body", "-d", "--description", "-m", "--message")
+FILE_FLAGS = ("-F", "--body-file", "--description-file", "--input", "--attach")
+FIELD_FLAGS = ("-f", "--raw-field", "-F", "--field", "--form")  # of the api command, with key=value or key=@file
+PLACE_FLAGS = ("-R", "--repo", "-H", "--head", "-B", "--base", "-s", "--source-branch", "--target-branch", "--hostname")
+TYPED_FLAGS = ("-e", "--editor", "-w", "--web", "-T", "--template", "--recover")
+TYPED = "text from an editor or a web page"
+FLAG = re.compile(r"(--[\w-]+)(?:=(.*))?|(-[A-Za-z])=?(.*)", re.DOTALL)
+WEB_ADDRESS = re.compile(r"https?://\S+")
+
+# How a shell command is written
+PLAIN = re.compile(r"[^\s;&|()<>\\'\"$`]+")  # letters that mean nothing special
+PLAIN_IN_QUOTES = re.compile(r"[^\\$`\"]+|\"")
+END_OF_COMMAND = re.compile(r"\|\||&&|\|&|[;&|\n()]")
+REDIRECT = re.compile(r"(\d*|&)(<<<|<<-?|<&|<>|<(?!\()|>>|>&|>\||>(?!\())")
+VARIABLE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)([^}]*)\})")
+ESCAPED_TEXT = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
+ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)")
+ASSIGNED = re.compile(r"([A-Za-z_]\w*)(\+?)=(.*)", re.DOTALL)
+BEFORE_A_COMMAND = (
+    *("if", "then", "elif", "else", "while", "until", "do", "!", "{", "time"),
+    *("export", "local", "declare", "readonly"),
+)
+AFTER_A_GROUP = ("}", ")", "done", "fi", "esac")
+ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
+SHELLS = ("bash", "sh", "zsh")
+ONLY_READ = ("git", "grep", "head", "ls", "rg", "tail", "test", "wc", "[", "[[")
+
+
+class Text(NamedTuple):
+    """
+    What a part of a shell command stands for.
+    """
+
+    written: str = ""  # in the command itself
+    files: tuple[tuple[str, str], ...] = ()  # the path and the text of each file it reads
+    missing: tuple[str, ...] = ()  # what can't be known without running the command
+
+
+class Command:
+    def __init__(self, given: Text | None = None) -> None:
+        self.words: list[Text] = []
+        self.given = given  # its standard input
+        self.saved_in: Text | None = None  # the file that it writes to
+        self.adds = False  # to that file
+
+
+class Shell:
+    """
+    Reads a shell command far enough to know what text it sends. It runs nothing.
+    """
+
+    def __init__(self, command: str, folder: str) -> None:
+        self.text = command
+        self.at = 0
+        self.after_heredoc = 0  # where the line after this one starts, when it isn't simply the next one
+        self.folder = folder
+        self.variables: dict[str, Text] = {}
+        self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
+        self.touched: set[str] = set()  # files that it may change in a way we can't follow
+        self.sent: dict[str, str] = {}  # where the text is, and the text
+        self.missing: list[str] = []
+
+    # Reading
+
+    def read_commands(self, nested: bool = False) -> Text:
+        """
+        Read to the end, or to the closing bracket when nested. Returns what the commands write.
+        """
+        outputs: list[Text] = []
+        command = Command()
+        depth = 0
+        while self.at < len(self.text):
+            if self.text[self.at] == "#":
+                self.at = self.find("\n")
+            elif redirect := REDIRECT.match(self.text, self.at):
+                self.at = redirect.end()
+                self.read_redirect(command, *redirect.groups())
+            elif end := END_OF_COMMAND.match(self.text, self.at):
+                self.at = end.end()
+                output = self.finish(command)
+                if end[0] in ("|", "|&"):
+                    command = Command(given=output)
+                    continue
+                outputs.append(output)
+                command = Command()
+                depth += end[0] == "("
+                if end[0] == ")":
+                    if nested and not depth:
+                        return join(outputs)
+                    depth -= 1
+                    command.words.append(Text(")"))
+                if end[0] == "\n" and self.after_heredoc:
+                    self.at, self.after_heredoc = self.after_heredoc, 0
+            elif self.text[self.at].isspace():
+                self.at += 1
+            else:
+                command.words.append(self.read_word())
+        return join([*outputs, self.finish(command)])
+
+    def find(self, end: str) -> int:
+        at = self.text.find(end, self.at)
+        return at if at >= 0 else len(self.text)
+
+    def read_word(self) -> Text:
+        parts: list[Text] = []
+        while self.at < len(self.text):
+            if self.text[self.at] == "\\":
+                after = self.text[self.at + 1 : self.at + 2]
+                parts.append(Text("" if after == "\n" else after))
+                self.at += 2
+            elif self.text[self.at] == "'":
+                self.at += 1
+                end = self.find("'")
+                parts.append(Text(self.text[self.at : end]))
+                self.at = end + 1
+            elif self.text[self.at] == '"':
+                self.at += 1
+                parts.append(self.read_quoted('"'))
+            elif escaped := ESCAPED_TEXT.match(self.text, self.at):
+                parts.append(Text(unescape(escaped[1])))
+                self.at = escaped.end()
+            elif self.text[self.at] in "$`":
+                parts.append(self.read_live())
+            elif self.text.startswith(("<(", ">("), self.at):
+                self.at += 2
+                parts.append(Text(f"/dev/fd/{self.at}"))
+                self.saved[parts[-1].written] = self.read_commands(nested=True)
+            elif plain := PLAIN.match(self.text, self.at):
+                parts.append(Text(plain[0]))
+                self.at = plain.end()
+            else:
+                break
+        return join(parts)
+
+    def read_quoted(self, end: str = "") -> Text:
+        """
+        Read to the closing quote. Without one, read everything, as in a heredoc.
+        """
+        parts: list[Text] = []
+        while self.at < len(self.text):
+            if self.text[self.at] == end:
+                self.at += 1
+                break
+            if self.text[self.at] == "\\":
+                after = self.text[self.at + 1 : self.at + 2]
+                parts.append(Text("" if after == "\n" else after if after in '"\\$`' else f"\\{after}"))
+                self.at += 2
+            elif self.text[self.at] in "$`":
+                parts.append(self.read_live())
+            elif plain := PLAIN_IN_QUOTES.match(self.text, self.at):
+                parts.append(Text(plain[0]))
+                self.at = plain.end()
+        return join(parts)
+
+    def read_live(self) -> Text:
+        """
+        Read a variable or another command, which the shell replaces by its text.
+        """
+        if self.text.startswith("$(", self.at):
+            self.at += 2
+            return self.read_commands(nested=True)
+        if self.text[self.at] == "`":
+            self.at += 1
+            end = self.find("`")
+            inner = self.text[self.at : end]
+            self.at = end + 1
+            return self.read_apart(inner, self.read_commands)
+        variable = VARIABLE.match(self.text, self.at)
+        if not variable:
+            self.at += 1
+            return Text("$")
+        self.at = variable.end()
+        name = variable[1] or variable[2]
+        if variable[3]:
+            return Text(variable[3], missing=(f"${name}",))
+        if name in self.variables:
+            return self.variables[name]
+        return Text(os.environ[name]) if name in os.environ else Text(missing=(f"${name}",))
+
+    def read_apart(self, text: str, read: Callable[[], Text]) -> Text:
+        kept = self.text, self.at, self.after_heredoc
+        self.text, self.at, self.after_heredoc = text, 0, 0
+        found = read()
+        self.text, self.at, self.after_heredoc = kept
+        return found
+
+    def read_redirect(self, command: Command, stream: str, arrow: str) -> None:
+        while self.text[self.at : self.at + 1] in (" ", "\t"):
+            self.at += 1
+        start = self.at
+        target = self.read_word()
+        if arrow.startswith("<<") and arrow != "<<<":
+            is_live = self.text[start : self.at] == target.written  # quotes around the end word keep it as it is
+            command.given = self.read_heredoc(target.written, arrow == "<<-", is_live)
+        elif arrow == "<<<":
+            command.given = target
+        elif arrow == "<" and not stream:
+            command.given = self.read_file(target)
+        elif arrow in (">", ">>", ">|") and stream in ("", "1", "&"):
+            command.saved_in, command.adds = target, arrow == ">>"
+
+    def read_heredoc(self, end: str, is_indented: bool, is_live: bool) -> Text:
+        at = self.after_heredoc or self.find("\n") + 1
+        lines: list[str] = []
+        while at < len(self.text):
+            line = self.text[at:].split("\n", 1)[0]
+            at += len(line) + 1
+            line = line.lstrip("\t") if is_indented else line
+            if line == end:
+                break
+            lines.append(line)
+        self.after_heredoc = at
+        text = "\n".join(lines)
+        return self.read_apart(text, self.read_quoted) if is_live else Text(text)
+
+    # Following what the commands do
+
+    def finish(self, command: Command) -> Text:
+        """
+        Follow one command that was read to its end. Returns what it writes.
+        """
+        words = deque(command.words)
+        while words:
+            assigned = ASSIGNED.fullmatch(words[0].written)
+            if assigned:
+                value = words[0]._replace(written=assigned[3])
+                before = [self.variables.get(assigned[1], Text())] if assigned[2] else []
+                self.variables[assigned[1]] = join([*before, value])
+            elif words[0].written not in BEFORE_A_COMMAND:
+                break
+            words.popleft()
+        output = self.follow(list(words), command.given) if words else Text()
+        if command.saved_in is None:
+            return output
+        self.save(command.saved_in, output, command.adds)
+        return Text()
+
+    def follow(self, words: list[Text], given: Text | None) -> Text:
+        name = posixpath.basename(words[0].written)
+        flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
+        others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
+        if name == "cd":
+            self.folder = self.locate(others[0]) if others else self.folder
+            return Text()
+        if name == "read":
+            self.variables[others[-1].written if others else "REPLY"] = given or Text()
+            return Text()
+        if name == "cat":
+            return join([self.read_file(word, given) for word in others]) if others else given or Text()
+        if name == "tee":
+            for word in others:
+                self.save(word, given or Text(), "-a" in flags)
+            return given or Text()
+        if name in ("echo", "printf"):
+            text = join([word for word in words[1:] if word.written not in ECHO_FLAGS], " ")
+            text = text._replace(written=unescape(text.written) if name == "printf" or "-e" in flags else text.written)
+            return text if name == "printf" else text._replace(written=f"{text.written}\n")
+        if name == "mktemp":
+            return Text(f"/new file {self.at}")  # a path of its own, so what is written there can be found again
+        if name in SHELLS and others and any(flag in ("-c", "-lc") for flag in flags):
+            return self.read_apart(others[0].written, self.read_commands)
+        if name not in ONLY_READ:
+            self.follow_sending(words[1:], given)
+            self.touched.update(self.locate(word) for word in others)
+        # The words are a hint of what it writes. A path isn't, and often holds the person's own name.
+        hints = join([word for word in words[1:] if not word.written.startswith(("/", "~"))], " ")
+        who = "another command" if name in AFTER_A_GROUP else name
+        return join([given or Text(), hints, Text(missing=(f"what {who} writes",))])
+
+    def locate(self, path: Text) -> str:
+        return posixpath.normpath(posixpath.join(self.folder, posixpath.expanduser(path.written)))
+
+    def save(self, path: Text, text: Text, adds: bool) -> None:
+        place = self.locate(path)
+        before = [self.read_file(path)] if adds and (place in self.saved or Path(place).exists()) else []
+        self.saved[place] = join([*before, text])
+        self.touched.discard(place)
+
+    def read_file(self, path: Text, given: Text | None = None) -> Text:
+        if path.written in ("-", "/dev/stdin"):
+            return given or Text(missing=("its standard input",))
+        if path.missing:
+            return Text(missing=path.missing)
+        place = self.locate(path)
+        doubt = (f"{path.written}, which the same command may change",) if place in self.touched else ()
+        if place in self.saved:
+            return join([self.saved[place], Text(missing=doubt)])
+        try:
+            return Text(files=((path.written, Path(place).read_text(encoding="utf-8")),), missing=doubt)
+        except (OSError, UnicodeDecodeError, ValueError):
+            return Text(missing=(path.written,))
+
+    # What is sent
+
+    def follow_sending(self, words: list[Text], given: Text | None) -> None:
+        pairs = pair_flags(words)
+        bare = [value.written for flag, value in pairs if value and not flag]
+        if "api" in bare[:2]:
+            self.follow_api(pairs, given)
+            return
+        act = next((act for kind, act in zip(bare, bare[1:]) if kind in KINDS and act in SENDING), "")
+        if not act:
+            return
+        has_text = False
+        for flag, value in pairs:
+            if flag.startswith("--fill") or flag == "-f":
+                self.missing.append("text from the commits")
+                has_text = True
+            elif flag in TYPED_FLAGS and (flag.startswith("--") or not value):
+                self.missing.append(TYPED)
+                has_text = True
+            elif not value or flag in PLACE_FLAGS:
+                continue
+            elif flag in FILE_FLAGS:
+                self.send(flag, self.read_file(value._replace(written=value.written.split("#")[0]), given))
+                has_text = True
+            elif flag in ("-d", "--description") and value.written == "-":
+                self.missing.append(TYPED)
+                has_text = True
+            elif flag in TEXT_FLAGS or not (WEB_ADDRESS.fullmatch(value.written) or (not flag and is_word(value))):
+                self.send(flag, value)
+                has_text = has_text or flag in TEXT_FLAGS
+        if act in ADDING and not has_text:
+            self.send("its standard input", given or Text(missing=(TYPED,)))
+
+    def follow_api(self, pairs: list[tuple[str, Text | None]], given: Text | None) -> None:
+        method = next((value.written for flag, value in pairs if value and flag in ("-X", "--method")), "")
+        for flag, value in pairs:
+            if not value or method.upper() == "GET":
+                continue
+            if flag == "--input":
+                self.send(flag, self.read_file(value, given), is_json=True)
+            elif flag in FIELD_FLAGS:
+                key, _, text = value.written.partition("=")
+                value = value._replace(written=text.lstrip("@") if text.startswith("@") else text)
+                is_file = text.startswith("@") and flag != "-f"
+                self.send(f"{flag} {key}", self.read_file(value, given) if is_file else value, is_json=True)
+
+    def send(self, where: str, text: Text, is_json: bool = False) -> None:
+        self.missing += text.missing
+        for place, part in ((where or "the command", text.written), *text.files):
+            part = unescape(part, line_end=" ") if is_json else part  # one line of JSON may hold many
+            self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
+
+
+def join(texts: Iterable[Text], between: str = "") -> Text:
+    texts = list(texts)
+    return Text(
+        written=between.join(text.written for text in texts),
+        files=tuple(file for text in texts for file in text.files),
+        missing=tuple(what for text in texts for what in text.missing),
+    )
+
+
+def unescape(text: str, line_end: str = "\n") -> str:
+    """
+    Replace what stands for another letter, such as \\n and \\u00eb.
+    """
+
+    def replace(escape: re.Match[str]) -> str:
+        letter = escape[1]
+        if len(letter) > 1:
+            return chr(int(letter[1:], 16))
+        return {"n": line_end, "r": " ", "t": " "}.get(letter, letter)
+
+    return ESCAPE.sub(replace, text)
+
+
+def is_word(text: Text) -> bool:
+    """
+    A number or a branch, and no sentence.
+    """
+    return not text.files and len(text.written.split()) < 2
+
+
+def pair_flags(words: list[Text]) -> list[tuple[str, Text | None]]:
+    """
+    Put each flag with the word after it, because which flags take one differs between commands.
+    """
+    pairs: list[tuple[str, Text | None]] = []
+    rest = deque(words)
+    while rest:
+        word = rest.popleft()
+        match = FLAG.fullmatch(word.written)
+        if not match:
+            pairs.append(("", word))
+            continue
+        flag = match[1] or match[3]
+        joined = match[2] if match[1] else match[4] or None
+        if joined is not None:
+            pairs.append((flag, word._replace(written=joined)))
+        elif rest and (not is_word(rest[0]) or not FLAG.fullmatch(rest[0].written)):
+            pairs.append((flag, rest.popleft()))
+        else:
+            pairs.append((flag, None))
+    return pairs
+
+
+def find_project(event: dict[str, Any]) -> Path | None:
+    """
+    The project the agent works in, also when the command runs somewhere else.
+    """
+    for folder in (event.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR")):
+        try:
+            root = find_root(folder) if folder else None
+        except SetupError:
+            continue  # not in a git repo
+        if root and (root / CONFIG).is_file():
+            return root
+    return None
+
+
+def answer_before_command(event: dict[str, Any]) -> int:
+    """
+    Stop a command that sends a private name. Say so when a part of the text can't be checked, and let it run.
+    """
+    command = event.get("tool_input", {}).get("command") or ""
+    if not MAY_SEND.search(command):
+        return 0
+    shell = Shell(command, event.get("cwd") or ".")
+    shell.read_commands()
+    root = find_project(event)
+    if not root or not (shell.sent or shell.missing):
+        return 0
+    unread = ", ".join(dict.fromkeys(shell.missing))
+    added: dict[int, list[Place]] = {}
+    names: list[PrivateName] = []
+    try:
+        if not is_on(load_config(root), "names"):
+            return 0
+        names = read_private(root)
+        change = Change(before={}, now=shell.sent, hunks={}, came=set(), origins={})
+        added = find_added_names(names, [change])
+        told = f"home-keeper: this wasn't checked for private names: {hide(unread, names)}." if unread else ""
+    except SetupError as reason:
+        told = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
+    if added:
+        title = "this wasn't sent, because it has private names in it"
+        refused = "\n".join(filter(None, [explain_names(title, names, added), told]))
+        output = {"permissionDecision": "deny", "permissionDecisionReason": refused}
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}))
+    elif told:
+        output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
+        print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
 
 
@@ -978,7 +1442,10 @@ def list_notes(root: Path) -> int:
 
 
 def hook() -> int:
-    saved = Path(json.load(sys.stdin).get("tool_input", {}).get("file_path") or "")
+    event = json.load(sys.stdin)
+    if event.get("hook_event_name") == "PreToolUse":
+        return answer_before_command(event)
+    saved = Path(event.get("tool_input", {}).get("file_path") or "")
     if not is_note(saved.name) or not saved.is_file():
         return 0
     try:
@@ -1059,6 +1526,7 @@ def install(folder: str) -> int:
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
+    print("To check what an agent sends to the Git server, see 'Before your agent sends text' there.")
     return 0
 
 

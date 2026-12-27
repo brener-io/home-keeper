@@ -102,3 +102,16 @@ def repo(bare_repo: Repo) -> Repo:
     """
     bare_repo.configure()
     return bare_repo
+
+
+@pytest.fixture
+def names(repo: Repo) -> Path:
+    """
+    A list of made-up private names, outside the repo, with the names rule on in warn mode.
+    """
+    path = repo.path.parent / "names.txt"
+    path.write_text("# Names that stay out\nBlue Heron\nAna\n", encoding="utf-8")
+    repo.git("config", "home-keeper.names", str(path))
+    repo.configure(mode="warn", rules={"names": True})
+    repo.commit()
+    return path
