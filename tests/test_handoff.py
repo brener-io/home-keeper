@@ -343,6 +343,22 @@ def test_one_that_was_taken_no_longer_waits(window: Window) -> None:
     assert window.start("s3") == NOTHING
 
 
+def test_reading_your_own_one_does_not_use_it(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed", "Next: paint the door.")
+    assert "Next: paint the door." in window.handoff("take", "s1").stdout
+    assert "waiting" in window.handoff("list").stdout
+    assert window.clear("s2").agent.startswith("Handoff: The shed\n")
+
+
+def test_a_person_who_reads_one_does_not_use_it(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed", "Next: paint the door.")
+    window.clear("s2")
+    assert "Next: paint the door." in window.repo.apart("handoff", "take", "s1").stdout
+    assert window.clear("s3").agent.startswith("Handoff: The shed\n")
+
+
 @pytest.mark.parametrize("source", ["resume", "fork"])
 def test_an_old_session_and_a_copy_get_nothing(window: Window, source: str) -> None:
     window.start("s1")
@@ -575,13 +591,16 @@ def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
     if closed != ".home-keeper":  # another session made the folder before
         window.start("s0")
         window.save("The gate")
-        window.handoff("take", "s0")
+        window.clear("s1")
+        window.say()
     there.session = "w1"
     with refuse_to_write(window.repo.path / closed):
         assert "don't remove this worktree" in there.save("The shed", "Next: paint the door.")
         assert "waiting" in there.handoff("list").stdout
+        there.session = "w0"
         assert there.handoff("take", "w1").returncode == 0
         assert "used" in there.handoff("list").stdout
+        there.session = "w1"
         assert "don't remove this worktree" in there.save("The shed", "Next: paint the door twice.")
     if next_event == "SessionStart":
         there = window  # one in another folder will do

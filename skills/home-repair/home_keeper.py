@@ -15,7 +15,7 @@ and out of what agents send to a Git server.
                                    session that starts (SessionStart, for the handoff and the offer to make one)
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
-  home_keeper.py handoff take ID   print one, and mark it as used
+  home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about, and "let-go" deletes it (never for
                                    an agent)
@@ -3149,13 +3149,16 @@ def list_handoffs(root: Path) -> int:
 
 def take_handoff(root: Path, session: str) -> int:
     """
-    One that was used can be taken again, because the session that got it may have crashed.
+    One that was used can be taken again, because the session that got it may have crashed. For the person, and for the
+    session that saved it, this only reads it.
     """
+    reader = find_own_session()
     for handoff in read_handoffs(root):
         if handoff.session == session:
             print(explain_handoff(handoff, TAKEN, find_where(root, handoff)))
-            with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
-                write_handoff(root, handoff._replace(given=find_own_session(), used=int(time.time())))
+            if reader not in ("", session):
+                with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
+                    write_handoff(root, handoff._replace(given=reader, used=int(time.time())))
             return 0
     raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
 
