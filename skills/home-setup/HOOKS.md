@@ -12,7 +12,7 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | | `PostToolUse` | `Write\|Edit` | leave out | |
 | The pick-up of a handoff, all three | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
-| | `Stop`, for a handoff that Codex could only save in a worktree | none | `true` | |
+| | `Stop`, in both tools: it brings home a handoff that was saved in a worktree | none | `true` | |
 | The reminder, both | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 

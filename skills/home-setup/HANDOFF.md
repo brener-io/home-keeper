@@ -30,13 +30,12 @@ each hook that seems to be about a handoff, by file and event, or have the quest
 
 Both rows are in the table of step 2 of [SKILL.md](SKILL.md). Show them in full.
 
-Say under the table that `/home-handoff` also clears up, whatever they answer about the switches: when old handoffs are
-deleted, and when the person is asked first, with the days that `handoff hooks` printed.
-
-Then ask, with the figures that the script gave:
+Then ask all of this, with the figures that `handoff point` and `handoff hooks` gave:
 
 **"Shall I switch on the pick-up, the reminder, both or neither? This session gets shortened at about (point) tokens, so the
-reminder would come at (figure). Is that right?"**
+reminder would come at (figure). Is that right? Whatever you choose, `/home-handoff` also clears up when it saves one: a used
+handoff goes after (days). About one that was never used you are asked after (days), and without an answer it goes after
+(days)."**
 
 If the script couldn't say, tell them so, and ask instead at how many tokens it gets shortened. Without a figure the
 reminder stays silent, so then it is no use to switch it on.
@@ -71,7 +70,8 @@ Only what they said yes to:
 
 **Done when** both switches say what the person answered, `python3 .home-keeper/home_keeper.py handoff hooks` says of each
 one that is on that its hooks are there, `python3 .home-keeper/home_keeper.py check` says nothing about the settings, and
-you told the person how they make a handoff, as step 4 of [SKILL.md](SKILL.md) says.
+you told the person how they make a handoff, as step 4 of [SKILL.md](SKILL.md) says. Add each hook that is named as missing
+right away, before you reply: their yes to the switch covers it.
 
 ## Set up already
 
