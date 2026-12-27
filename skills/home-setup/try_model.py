@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "home-repair"))
+sys.dont_write_bytecode = True  # the skills can be in the project, and nothing may be left there
 
 from examples import EXAMPLES, Example, Problem  # noqa: E402
 
