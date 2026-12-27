@@ -976,7 +976,7 @@ def find_agents() -> list[Program]:
     fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
     listed = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, check=True, env=fixed)
     lines = (line.split(None, 7) for line in listed.stdout.decode(errors="replace").splitlines())
-    programs = {pid: (parent, " ".join(when), "".join(name)) for pid, parent, *when, name in lines}
+    programs = {pid: (parent, " ".join(when), name) for pid, parent, *when, name in lines}
     found = []
     at, name = str(os.getpid()), ""
     while at in programs:

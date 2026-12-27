@@ -35,10 +35,10 @@ These parts are always in it, each under its own heading:
 - **What is being worked on**, and how far it is
 - **Yes and no**: each answer of the person that still counts, quoted, with exactly what it was about and how far it goes.
   What they refused is as important as what they agreed to, with their reason. Only what they said themselves is an answer.
-  Your own plan, or what a helper reported, isn't one. If you can't tell which question a yes was for, that question still
-  waits.
-- **Waiting questions**: every question that you asked and they didn't answer. Go through the whole conversation for them,
-  because they easily get lost under later messages. If there are none, say so.
+  Your own plan, or what a helper reported, isn't one.
+- **Waiting questions**: every question that you asked and they didn't answer. They easily get lost under later messages, so
+  go through the whole conversation, and find for each question the sentence that answers it. A question still waits if its
+  only answer is a loose "yes" in a sentence about something else. If none wait, say so.
 - **Next step**: the first thing to do
 
 If this session began with a handoff itself, take over what still counts from it: the answers, and the questions that still
