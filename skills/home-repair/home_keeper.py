@@ -3051,18 +3051,18 @@ def take_untold(root: Path) -> str:
             is_here = one.folder == here or not (find_main_folder(root) / one.folder).is_dir()
             if one.told or not is_here or len(told) == MOST_FINDINGS:
                 continue
-            on_disk = read_as_git_does(root / one.file) if read_stamp(root / one.file) else ""
-            marks = mark_lines(on_disk)
             if one.is_sent:
                 told.append(Held(one, Point(one.file, one.kind, 0, "")))
                 lines.append(f"{list_held(told[-1:])}. It was sent already.")
-            elif set(one.marks) <= set(marks):  # or it is gone, and it is told when it comes back
-                told.append(Held(one, find_private_point(one, one.file, marks)))
-                committed = read_blobs(root, [one.file], "HEAD:") if has_a_commit(root) else {}
-                is_in = set(one.marks) <= set(mark_lines(committed.get(one.file, "")))
-                lines.append(f"{list_held(told[-1:])}." + (" It is in a commit already." if is_in else ""))
             else:
-                continue
+                on_disk = mark_lines(read_as_git_does(root / one.file) if read_stamp(root / one.file) else "")
+                last = read_blobs(root, [one.file], "HEAD:") if has_a_commit(root) else {}
+                committed = mark_lines(last.get(one.file, ""))
+                is_in = set(one.marks) <= set(committed)
+                if not is_in and not set(one.marks) <= set(on_disk):
+                    continue  # it is gone, and it is told when it comes back
+                told.append(Held(one, find_private_point(one, one.file, committed if is_in else on_disk)))
+                lines.append(f"{list_held(told[-1:])}." + (" It is in a commit already." if is_in else ""))
             write_private(shared, one._replace(told=True))
     if not told:
         return ""

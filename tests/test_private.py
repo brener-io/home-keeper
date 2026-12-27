@@ -318,6 +318,33 @@ def test_what_a_late_reader_finds_comes_with_the_next_message_too(shop: Repo, mo
     assert "docs/club.md may be a leftover" in told
 
 
+def test_a_late_finding_is_told_when_only_the_commit_still_has_it(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, commit_seconds=1)
+    shop.commit()
+    models.behave(find(), after=3)
+    assert commit_docs(shop)[0] == 0
+    shop.write("docs/club.md", "Somebody lives at a canal.\n")
+    told = tell(shop, "Stop", "--wake")[2]
+    assert "finding 1: docs/club.md, line 1, may hold something private" in told
+    assert "It is in a commit already." in told
+
+
+def test_a_finding_is_told_in_the_worktree_where_it_was_written(shop: Repo, models: StandIn) -> None:
+    switch_on(shop, after_reply=True, commit_seconds=1)
+    shop.commit()
+    beside, main = shop.path.parent / "beside", shop.path
+    shop.git("worktree", "add", "-q", str(beside))
+    models.behave(find(), after=3)
+    shop.path = beside
+    assert commit_docs(shop)[0] == 0
+    wait_for_run(shop, "read for a commit")
+    time.sleep(0.5)
+    shop.path = main
+    assert "finding 1" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+    shop.path = beside
+    assert "finding 1: docs/club.md" in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+
+
 def test_a_late_reader_that_fails_is_told(shop: Repo, models: StandIn) -> None:
     switch_on(shop, commit_seconds=1)
     shop.commit()

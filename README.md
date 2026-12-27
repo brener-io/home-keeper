@@ -952,9 +952,9 @@ isn't.
 for the list.
 
 To add the hooks by hand, use the same shape and the same `command` as for [the sweep](#turn-it-on), without `--wake`. The
-pick-up needs
-`SessionStart`, `UserPromptSubmit` and `Stop`, with `"async": true` for `Stop`. The reminder needs `SessionStart` and
-`UserPromptSubmit`. One hook for each of these moments is enough, whatever else uses it.
+pick-up needs `SessionStart`, `UserPromptSubmit` and `Stop`, with `"async": true` for `Stop`. The reminder needs
+`SessionStart` and `UserPromptSubmit`. One hook for each of these moments is enough, whatever else uses it: a `Stop` that the
+sweep has already does for the pick-up too.
 
 ## Repair a messy repo
 
