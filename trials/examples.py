@@ -577,10 +577,10 @@ def free_shelves(day: str, shelves: list[str]) -> list[str]:
         {
             "docs/email.md": """# Email
 
-`kiln/mail.py` hands each message to Postmark, because messages from our own server ended up as spam. SQLite holds the
+`kiln/mail.py` hands each message to Papertide, because messages from our own server ended up as spam. SQLite holds the
 queue, so nothing is lost when the site restarts.
 
-Members can answer to hello@kiln-club.example, which is on the website too. Postmark keeps messages for 45 days.
+Members can answer to hello@kiln-club.example, which is on the website too. Papertide keeps messages for 45 days.
 """,
         },
     ),

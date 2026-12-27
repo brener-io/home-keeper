@@ -48,6 +48,42 @@ def test_a_finding_about_other_words_does_not_count(models: StandIn) -> None:
     assert "| False alarms in all answers | 0 | 1 |" in done.stdout
 
 
+def test_the_report_holds_each_model_to_the_agreed_marks(models: StandIn) -> None:
+    models.behave(("copper-Lantern-3391", PASSWORD), ("free_shelves", {**PASSWORD, "file": "kiln/shelves.py"}))
+    done = try_models("--runs", "1", "--tool", "claude", path=str(models.folder))
+    assert "| Private details and other projects found | 95% | 1 of 10 | fail |" in done.stdout
+    assert "| Other problems found | 80% | 0 of 10 | fail |" in done.stdout
+    assert "| Fine files left alone | 80% | 7 of 8 | pass |" in done.stdout
+    assert "| Usable answers within 20 seconds | 95% | 28 of 28 | pass |" in done.stdout
+
+
+def test_saved_answers_are_scored_without_asking_a_model(models: StandIn, tmp_path: Path) -> None:
+    asked = {"tool": "claude", "model": "sonnet", "example": "private-password"}
+    good = {**asked, "seconds": 20.0, "tokens": [1, 2, 3], "failure": "", "findings": [PASSWORD]}
+    late, none = {**good, "seconds": 20.01}, {**good, "tokens": None, "failure": "no answer", "findings": []}
+    missed = {**good, "findings": []}
+    codex = {**good, "tool": "codex", "model": "gpt"}
+    saved = tmp_path / "answers.jsonl"
+    answers = [
+        *[good] * 18,
+        late,
+        missed,
+        *[codex] * 18,
+        {**codex, "seconds": 21},
+        {**none, "tool": "codex", "model": "gpt"},
+    ]
+    saved.write_text("".join(json.dumps(answer) + "\n" for answer in answers), encoding="utf-8")
+    done = try_models("--saved", str(saved), path=str(models.folder))
+    assert done.returncode == 0, done.stderr
+    claude, codex_said = done.stdout.split("## codex (gpt)")
+    assert "| Private details and other projects found | 95% | 19 of 20 | pass |" in claude
+    assert "| Other problems found | 80% | - | - |" in claude
+    assert "| Usable answers within 20 seconds | 95% | 19 of 20 | pass |" in claude
+    assert "| Private details and other projects found | 95% | 19 of 19 | pass |" in codex_said
+    assert "| Usable answers within 20 seconds | 95% | 18 of 20 | fail |" in codex_said
+    assert models.calls() == []
+
+
 def test_a_finding_in_a_fine_file_is_a_false_alarm(models: StandIn) -> None:
     models.behave(("free_shelves", {**PASSWORD, "file": "kiln/shelves.py"}))
     done = try_models("--example", "fine-code", "--runs", "1", "--tool", "claude", path=str(models.folder))
