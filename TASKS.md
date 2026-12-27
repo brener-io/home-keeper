@@ -11,7 +11,7 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 - [x] The sweep and the check before sending are switched on here, since 2026-12-27
 - [x] The faults that real sessions and reviews found in both are fixed, on `main` since 2026-12-27
 - [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
-      branch `home-handoff`. 38 to 41 are done. 42 is being built, then 43, a review, and the owner's yes for `main`.
+      branch `home-handoff`. 38 to 42 are done. 43 is being built, then a review, and the owner's yes for `main`.
       After that the owner types `/home-setup` again.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. Codex can't be woken, which the spec now says.
