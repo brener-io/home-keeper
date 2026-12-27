@@ -2114,9 +2114,12 @@ def read_claude(said: str) -> tuple[str, Tokens]:
     result = pick(answer, str, "result")
     if pick(answer, bool, "is_error"):
         raise NoAnswer(f"Claude Code says: {result}")
-    use = pick(answer, dict, "usage")
+    return result, read_claude_use(pick(answer, dict, "usage"))
+
+
+def read_claude_use(use: dict[str, Any]) -> Tokens:
     new = pick(use, int, "input_tokens") + pick(use, int, "cache_creation_input_tokens")
-    return result, Tokens(new, pick(use, int, "cache_read_input_tokens"), pick(use, int, "output_tokens"))
+    return Tokens(new, pick(use, int, "cache_read_input_tokens"), pick(use, int, "output_tokens"))
 
 
 def read_codex(said: str) -> tuple[str, Tokens]:
@@ -2128,12 +2131,15 @@ def read_codex(said: str) -> tuple[str, Tokens]:
         if kind == "item.completed" and pick(event, str, "item", "type") == "agent_message":
             answer = pick(event, str, "item", "text")
         if kind == "turn.completed":
-            use = pick(event, dict, "usage")
-            cached = pick(use, int, "cached_input_tokens")
-            tokens = Tokens(pick(use, int, "input_tokens") - cached, cached, pick(use, int, "output_tokens"))
+            tokens = read_codex_use(pick(event, dict, "usage"))
     if answer is None or tokens is None:
         raise ValueError("no answer, or no word that it was the whole one")
     return answer, tokens
+
+
+def read_codex_use(use: dict[str, Any]) -> Tokens:
+    cached = pick(use, int, "cached_input_tokens")
+    return Tokens(pick(use, int, "input_tokens") - cached, cached, pick(use, int, "output_tokens"))
 
 
 def read_findings(answer: str) -> list[Finding]:
@@ -4009,6 +4015,7 @@ def read_script(file: Path) -> str | None:
 
 RUNS = f"{WORK}/runs.jsonl"
 DAYS_OF_COST = 7
+IN_A_TALK = re.compile('"(?:assistant|token_usage_record)"')  # the lines that count
 
 
 class Run(NamedTuple):
@@ -4058,23 +4065,135 @@ def add_up(tokens: Iterable[Tokens]) -> Tokens:
     return Tokens(*map(sum, zip(Tokens(0, 0, 0), *tokens)))
 
 
-def show_cost(root: Path, days: int) -> int:
-    start = time.time() - days * DAY
-    runs = [run for run in read_runs(root) if run.when >= start]
+class Answer(NamedTuple):
+    when: float
+    tokens: Tokens
+
+
+class Talk(NamedTuple):
+    """
+    What one record of Claude Code or Codex holds: a conversation, or an agent that works for one.
+    """
+
+    answers: dict[str, Answer]  # by the number that the tool gave each
+
+
+def read_talks(root: Path, tool: str, start: float, environment: Mapping[str, str]) -> list[Talk]:
+    """
+    Every conversation in this project that went on after this time.
+    """
+    places = list(dict.fromkeys([find_main_folder(root), *find_worktrees(root)]))
+    claude, codex = find_settings_folders(environment)
+    if tool == "codex":
+        files = set(codex.glob("sessions/*/*/*/rollout-*.jsonl"))
+    else:  # it names a folder after the place, and cuts off a long name
+        names = [re.sub(r"[^A-Za-z0-9]", "-", str(place))[:200] for place in places]
+        files = {file for name in names for file in claude.glob(f"projects/{name}*/**/*.jsonl")}
+    talks = []
+    for file in sorted(files):
+        with suppress(OSError):  # it was deleted just now, or is closed
+            if file.stat().st_mtime >= start:
+                talks.append(read_talk(file, tool == "codex", places))
+    return [talk for talk in talks if talk]
+
+
+def read_talk(file: Path, in_codex: bool, places: list[Path]) -> Talk | None:
+    """
+    Nothing when it is about another project. The layout is the tool's own and can change, so what has another shape is
+    skipped.
+    """
+    is_here = False
+    answers: dict[str, Answer] = {}
+    with file.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if not is_here and '"cwd"' in line:
+                with suppress(ValueError):
+                    entry = json.loads(line)
+                    folder = Path(pick(entry, str, *(["payload"] if in_codex else []), "cwd")).resolve()
+                    is_here = any(place in (folder, *folder.parents) for place in places)
+                    if not is_here:
+                        return None
+            if IN_A_TALK.search(line):  # a record can be very long, and most of it is something else
+                with suppress(ValueError):
+                    number, answer = (read_codex_answer if in_codex else read_claude_answer)(json.loads(line))
+                    # Claude Code writes one answer over several lines. A command can have ended in between.
+                    first = answers.get(number, answer)
+                    answers[number] = answer._replace(when=first.when)
+    return Talk(answers) if is_here else None
+
+
+def read_claude_answer(entry: dict[str, Any]) -> tuple[str, Answer]:
+    use = pick(entry, dict, "message", "usage")
+    return pick(entry, str, "message", "id"), Answer(read_time(pick(entry, str, "timestamp")), read_claude_use(use))
+
+
+def read_codex_answer(entry: dict[str, Any]) -> tuple[str, Answer]:
+    use = pick(entry, dict, "payload", "usage")
+    when = read_time(pick(entry, str, "timestamp"))
+    return pick(entry, str, "payload", "response_id"), Answer(when, read_codex_use(use))
+
+
+def explain_missing_records(root: Path, tool: str, start: float, environment: Mapping[str, str]) -> str:
+    """
+    Why nobody can say what was used since then, or nothing when the records go back that far.
+    """
+    if tool == "codex":
+        return ""
+    try:
+        settings = read_claude_settings(root, environment)
+        kept = next((pick(one, int, "cleanupPeriodDays") for one in settings if "cleanupPeriodDays" in one), 30)
+    except (OSError, ValueError):
+        return "Claude Code's settings can't be read, and they say how long it keeps its records"
+    return f"Claude Code deletes its records after {kept} days" if start < time.time() - kept * DAY else ""
+
+
+def show_share(part: int, whole: int) -> str:
+    if not part or not whole:
+        return f"{part:,}"
+    share = 100 * part / whole
+    return f"{part:,} ({'under 0.1' if share < 0.1 else f'{share:.1f}' if share < 10 else f'{share:.0f}'}%)"
+
+
+def show_cost(root: Path, days: int, environment: Mapping[str, str]) -> int:
+    known = read_runs(root)
+    # What was used before the first run would make the share look small.
+    start = max(time.time() - days * DAY, min((run.when for run in known), default=0))
+    runs = [run for run in known if run.when >= start]
     if not runs:
         print(f"home-keeper: it used nothing yet that it knows of, in the last {days} days.")
         return 0
-    print(f"home-keeper: the tokens that it used in this project in the last {days} days")
+    since = time.strftime("%Y-%m-%d %H:%M", time.localtime(start))
+    print(f"home-keeper: the tokens that it used in this project since {since}")
     for tool in dict.fromkeys(run.tool for run in runs):
-        print(f"\n{TOOLS[tool]}\n")
-        print("| What ran | Times | New | Cached | Written |")
-        print("| --- | --- | --- | --- | --- |")
-        ours = [run for run in runs if run.tool == tool]
-        steps = {step: [run for run in ours if run.step == step] for step in sorted({run.step for run in ours})}
-        for name, those in {**steps, "total": ours}.items():
-            used = add_up(run.tokens for run in those if run.tokens)
-            print(f"| {name.capitalize()} | {len(those)} | {used.new:,} | {used.cached:,} | {used.out:,} |")
+        show_cost_in(tool, [run for run in runs if run.tool == tool], root, start, environment)
     return 0
+
+
+def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environment: Mapping[str, str]) -> None:
+    notes = []
+    missing = explain_missing_records(root, tool, start, environment)
+    talks = [] if missing else read_talks(root, tool, start, environment)
+    # By its number, because a conversation that was split off from another one has the same answers again.
+    answers = {number: one for talk in talks for number, one in talk.answers.items() if one.when >= start}
+    exact = [run.tokens for run in runs if run.tokens]
+    everything = add_up([*exact, *(one.tokens for one in answers.values())]) if answers else Tokens(0, 0, 0)
+    if not answers:
+        why = missing or f"{TOOLS[tool]} has no record of a conversation here that can be read"
+        notes.append(f"No share of everything used: {why}.")
+
+    print(f"\n{TOOLS[tool]}\n")
+    print("| What ran | Times | New | Cached | Written |")
+    print("| --- | --- | --- | --- | --- |")
+    steps = {step: [run for run in runs if run.step == step] for step in sorted({run.step for run in runs})}
+    for name, those in {**steps, "total": runs}.items():
+        used = add_up(run.tokens for run in those if run.tokens)
+        print("|", " | ".join([name.capitalize(), str(len(those)), *map(show_share, used, everything)]), "|")
+    if answers:
+        print("| Everything used here (about) |  |", " | ".join(f"{part:,}" for part in everything), "|")
+    if notes:
+        print()
+    for note in notes:
+        print(f"- {note}")
 
 
 # Commands
@@ -4277,7 +4396,7 @@ def main() -> int:
         if args.command == "hook":
             return hook()
         if args.command == "cost":
-            return show_cost(find_root("."), args.days)
+            return show_cost(find_root("."), args.days, os.environ)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)
