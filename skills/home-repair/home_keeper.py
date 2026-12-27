@@ -34,7 +34,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
 from functools import cache
@@ -898,10 +898,13 @@ def say_fine(root: Path, numbers: list[int]) -> int:
 # Text on its way to a Git server
 
 # Commands go by their shape, "issue create" or "api", so that no list of Git servers is needed.
-THINGS_SENT = ("issue", "issues", "pr", "prs", "pull", "pulls", "mr", "mrs")
+THINGS_SENT = (
+    *("issue", "issues", "pr", "prs", "pull", "pulls", "mr", "mrs"),
+    *("incident", "incidents", "epic", "epics", "discussion", "discussions"),
+)
 ADDING = ("create", "new", "comment", "note")
 SENDING = (*ADDING, "edit", "update", "review", "close", "reopen", "merge", "revert")
-MAY_SEND = re.compile(rf"\b(?:{'|'.join(THINGS_SENT)}|api)\b")  # most commands stop here
+MAY_SEND = re.compile(rf"\b(?:{'|'.join(THINGS_SENT)}|comment|api)\b")  # most commands stop here
 # The flags of gh and glab. The others, a label for example, are checked as text too.
 TEXT_FLAGS = ("-b", "--body", "-d", "--description", "-m", "--message")
 FILE_FLAGS = ("-F", "--body-file", "--description-file", "--input", "--attach")
@@ -913,11 +916,14 @@ FLAG = re.compile(r"(--[\w-]+)(?:=(.*))?|(-[A-Za-z])=?(.*)", re.DOTALL)
 WEB_ADDRESS = re.compile(r"https?://\S+")
 
 # How a shell command is written
+LINE_GOES_ON = "\\\n"  # a backslash at the end of a line
+SPACE = re.compile(r"(?:[^\S\n]|\\\n)+")
 PLAIN = re.compile(r"[^\s;&|()<>\\'\"$`]+")  # letters that mean nothing special
 PLAIN_IN_QUOTES = re.compile(r"[^\\$`\"]+|\"")
 END_OF_COMMAND = re.compile(r"\|\||&&|\|&|[;&|\n()]")
 REDIRECT = re.compile(r"(\d*|&)(<<<|<<-?|<&|<>|<(?!\()|>>|>&|>\||>(?!\())")
-VARIABLE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)([^}]*)\})")
+VARIABLE = re.compile(r"\$(?:([A-Za-z_]\w*|[0-9@*])|\{([A-Za-z_]\w*|[0-9]+|[@*])([^}]*)\}|(\{![^}]*\}))")
+MANY_WORDS = " "  # stands for any number of words that can't be known, such as "$@"
 ESCAPED_TEXT = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
 ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)")
 ASSIGNED = re.compile(r"([A-Za-z_]\w*)(\+?)=(.*)", re.DOTALL)
@@ -927,8 +933,11 @@ BEFORE_A_COMMAND = (
 )
 AFTER_A_GROUP = ("}", ")", "done", "fi", "esac")
 ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
-SHELLS = ("bash", "sh", "zsh")
-ONLY_READ = ("git", "grep", "head", "ls", "rg", "tail", "test", "wc", "[", "[[")
+SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
+RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
+SHELLS_DEEP = 5  # a script may start itself
+FILLS_IN = ("xargs", "parallel")  # they put their standard input among the words of another command
+ONLY_READ = ("chmod", "git", "grep", "head", "ls", "rg", "tail", "test", "wc", "[", "[[")
 
 
 class Text(NamedTuple):
@@ -954,16 +963,18 @@ class Shell:
     Reads a shell command far enough to know what text it sends. It runs nothing.
     """
 
-    def __init__(self, command: str, folder: str) -> None:
+    def __init__(self, command: str, folder: str, environment: Mapping[str, str]) -> None:
         self.text = command
         self.at = 0
         self.after_heredoc = 0  # where the line after this one starts, when it isn't simply the next one
         self.folder = folder
-        self.variables: dict[str, Text] = {}
+        self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
         self.touched: set[str] = set()  # files that it may change in a way we can't follow
         self.sent: dict[str, str] = {}  # where the text is, and the text
         self.missing: list[str] = []
+        self.sendings = 0  # how many of its commands send something
+        self.depth = 0  # how many shells inside each other
 
     # Reading
 
@@ -996,8 +1007,8 @@ class Shell:
                     command.words.append(Text(")"))
                 if end[0] == "\n" and self.after_heredoc:
                     self.at, self.after_heredoc = self.after_heredoc, 0
-            elif self.text[self.at].isspace():
-                self.at += 1
+            elif space := SPACE.match(self.text, self.at):
+                self.at = space.end()
             else:
                 command.words.append(self.read_word())
         return join([*outputs, self.finish(command)])
@@ -1075,12 +1086,14 @@ class Shell:
             self.at += 1
             return Text("$")
         self.at = variable.end()
+        if variable[4]:
+            return Text(missing=(f"${variable[4]}",))
         name = variable[1] or variable[2]
+        if variable[3] in ("[@]", "[*]") or (name in ("@", "*") and name not in self.variables):
+            return Text(MANY_WORDS, missing=(f"${name}",))
         if variable[3]:
             return Text(variable[3], missing=(f"${name}",))
-        if name in self.variables:
-            return self.variables[name]
-        return Text(os.environ[name]) if name in os.environ else Text(missing=(f"${name}",))
+        return self.variables.get(name, Text(missing=(f"${name}",)))
 
     def read_apart(self, text: str, read: Callable[[], Text]) -> Text:
         kept = self.text, self.at, self.after_heredoc
@@ -1090,8 +1103,8 @@ class Shell:
         return found
 
     def read_redirect(self, command: Command, stream: str, arrow: str) -> None:
-        while self.text[self.at : self.at + 1] in (" ", "\t"):
-            self.at += 1
+        if space := SPACE.match(self.text, self.at):
+            self.at = space.end()
         start = self.at
         target = self.read_word()
         if arrow.startswith("<<") and arrow != "<<<":
@@ -1134,7 +1147,7 @@ class Shell:
             elif words[0].written not in BEFORE_A_COMMAND:
                 break
             words.popleft()
-        output = self.follow(list(words), command.given) if words else Text()
+        output = self.follow(list(words), command.given) if words else command.given or Text()  # as in $(< file)
         if command.saved_in is None:
             return output
         self.save(command.saved_in, output, command.adds)
@@ -1148,7 +1161,8 @@ class Shell:
             self.folder = self.locate(others[0]) if others else self.folder
             return Text()
         if name == "read":
-            self.variables[others[-1].written if others else "REPLY"] = given or Text()
+            variable = others[-1].written if others else "REPLY"
+            self.variables[variable] = given or Text(missing=(f"${variable}",))
             return Text()
         if name == "cat":
             return join([self.read_file(word, given) for word in others]) if others else given or Text()
@@ -1162,15 +1176,69 @@ class Shell:
             return text if name == "printf" else text._replace(written=f"{text.written}\n")
         if name == "mktemp":
             return Text(f"/new file {self.at}")  # a path of its own, so what is written there can be found again
-        if name in SHELLS and others and any(flag in ("-c", "-lc") for flag in flags):
-            return self.read_apart(others[0].written, self.read_commands)
+        if name == "shift" or (name == "set" and "--" in flags):
+            self.variables = {key: text for key, text in self.variables.items() if not re.fullmatch("[0-9]+|[@*]", key)}
+            return Text()
+        if name in RUNS_ITS_WORDS:
+            return self.run(join([join(words[1:], " "), given or Text()], "\n"))
         if name not in ONLY_READ:
-            self.follow_sending(words[1:], given)
+            words = fill_in(words, given) if given else words
+            self.follow_sending(words, given)
+            output = self.follow_script(words, given)
+            if output:
+                return output
             self.touched.update(self.locate(word) for word in others)
         # The words are a hint of what it writes. A path isn't, and often holds the person's own name.
         hints = join([word for word in words[1:] if not word.written.startswith(("/", "~"))], " ")
         who = "another command" if name in AFTER_A_GROUP else name
         return join([given or Text(), hints, Text(missing=(f"what {who} writes",))])
+
+    def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
+        """
+        Follow the shell commands inside a command, as in bash -c. Returns what they write, or None without any.
+        """
+        words = words[1:] if words[0].written in ("source", ".") else words
+        script = self.find_script(words, given)
+        if script:
+            return self.run(script, words[1:])
+        at = next((at for at, word in enumerate(words) if posixpath.basename(word.written) in SHELLS), None)
+        if at is None:
+            return None
+        letters, rest = split_shell_options(words[at + 1 :])
+        if "c" in letters:
+            return self.run(rest[0], rest[2:]) if rest else None
+        if not rest or "s" in letters:
+            return self.run(given, rest) if given else None
+        script = self.find_script(rest, given)
+        return self.run(script, rest[1:]) if script else None
+
+    def find_script(self, words: list[Text], given: Text | None) -> Text | None:
+        """
+        What is in the script that these words start, when the same command writes it.
+        """
+        if words and words[0].written == "/dev/stdin":
+            return given
+        return self.read_file(words[0]) if words and self.locate(words[0]) in self.saved else None
+
+    def run(self, script: Text, arguments: list[Text] | None = None) -> Text:
+        """
+        Follow a script. Without arguments, not even an empty list, it is a part of the shell that starts it.
+        """
+        if self.depth == SHELLS_DEEP:
+            return Text(missing=("what a script in a script writes",))
+        kept, sendings = self.variables, self.sendings
+        if arguments is not None:
+            numbered = {str(number): argument for number, argument in enumerate(arguments, 1)}
+            every = join(arguments, " ")
+            self.variables = {**self.variables, **numbered, "@": every, "*": every}
+        self.depth += 1
+        text = script.written if script.written.strip() else "\n".join(text for _, text in script.files)
+        output = self.read_apart(text, self.read_commands)
+        self.depth -= 1
+        self.variables = self.variables if arguments is None else kept
+        if self.sendings > sendings:  # what was put into the script may be in what it sends
+            self.send("", script._replace(written=""))
+        return output
 
     def locate(self, path: Text) -> str:
         return posixpath.normpath(posixpath.join(self.folder, posixpath.expanduser(path.written)))
@@ -1199,12 +1267,14 @@ class Shell:
 
     def follow_sending(self, words: list[Text], given: Text | None) -> None:
         pairs = pair_flags(words)
-        bare = [value.written for flag, value in pairs if value and not flag]
-        if "api" in bare[:2]:
-            self.follow_api(pairs, given)
+        # Another program may start it, so it can be anywhere. A flag without a value seems to take the word after it.
+        after_flags = [value.written for _, value in pairs if value]
+        act = find_act([value.written for flag, value in pairs if value and not flag]) or find_act(after_flags)
+        if not act and "api" not in after_flags:
             return
-        act = next((act for kind, act in zip(bare, bare[1:]) if kind in THINGS_SENT and act in SENDING), "")
+        self.sendings += 1
         if not act:
+            self.follow_api(pairs, given)
             return
         has_text = False
         for flag, value in pairs:
@@ -1223,6 +1293,9 @@ class Shell:
                 self.missing.append(TYPED)
                 has_text = True
             elif flag in TEXT_FLAGS or not (WEB_ADDRESS.fullmatch(value.written) or (not flag and is_word(value))):
+                if not flag and value.written.strip():  # often a number that another command looks up
+                    has_text = has_text or not value.missing
+                    value = value._replace(missing=())
                 self.send(flag, value)
                 has_text = has_text or flag in TEXT_FLAGS
         if act in ADDING and not has_text:
@@ -1271,11 +1344,66 @@ def unescape(text: str, line_end: str = "\n") -> str:
     return ESCAPE.sub(replace, text)
 
 
+def fill_in(words: list[Text], given: Text) -> list[Text]:
+    """
+    The words after xargs, or a program like it, has put its standard input among them.
+    """
+    names = [posixpath.basename(word.written) for word in words]
+    at = next((at for at, name in enumerate(names) if name in FILLS_IN), None)
+    if at is None:
+        return words
+    mark = "{}"
+    for place, word in enumerate(words[at + 1 :], at + 1):
+        if word.written.startswith("-I"):
+            mark = word.written[2:] or "".join(names[place + 1 : place + 2])
+            at = place if word.written[2:] else place + 1
+            break
+    if not mark or not any(mark in word.written for word in words[at + 1 :]):
+        return [*words, given]
+    filled = [
+        join([given._replace(written=word.written.replace(mark, given.written)), word._replace(written="")])
+        if mark in word.written
+        else word
+        for word in words[at + 1 :]
+    ]
+    return [*words[: at + 1], *filled]
+
+
+def split_shell_options(words: list[Text]) -> tuple[str, list[Text]]:
+    """
+    The letters of a shell's options, such as euc in -euc, and the words after its options.
+    """
+    letters = ""
+    rest = deque(words)
+    while rest and rest[0].written[:1] in ("-", "+"):
+        option = rest.popleft().written
+        if option in ("-", "--"):
+            break
+        is_long = option.startswith("--")
+        letters += "" if is_long else option[1:]
+        takes = option in ("--rcfile", "--init-file") if is_long else len(re.findall("[oO]", option))
+        for _ in range(min(takes, len(rest))):  # such as pipefail after -o
+            rest.popleft()
+    return letters, list(rest)
+
+
+def find_act(words: list[str]) -> str:
+    """
+    What the command does to an issue or another thing it sends, such as create. Empty when it sends nothing.
+    """
+    for thing, act in zip(words, words[1:]):
+        if thing in THINGS_SENT and act in SENDING:
+            return act
+        if thing == "comment" and act.isdigit():  # on the issue with this number
+            return thing
+    return ""
+
+
 def is_word(text: Text) -> bool:
     """
     A number or a branch, and no sentence.
     """
-    return not text.files and len(text.written.split()) < 2
+    return not text.files and len(text.written.split()) < 2 and text.written != MANY_WORDS
 
 
 def pair_flags(words: list[Text]) -> list[tuple[str, Text | None]]:
@@ -1320,9 +1448,9 @@ def answer_before_command(event: dict[str, Any]) -> int:
     Stop a command that sends a private name. Say so when a part of the text can't be checked, and let it run.
     """
     command = event.get("tool_input", {}).get("command") or ""
-    if not MAY_SEND.search(command):
+    if not MAY_SEND.search(command.replace(LINE_GOES_ON, "")):
         return 0
-    shell = Shell(command, event.get("cwd") or ".")
+    shell = Shell(command, event.get("cwd") or ".", os.environ)
     shell.read_commands()
     root = find_project(event)
     if not root or not (shell.sent or shell.missing):

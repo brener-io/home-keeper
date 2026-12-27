@@ -69,6 +69,11 @@ def test_a_new_issue_with_a_name_in_it_is_not_sent(repo: Repo, names: Path) -> N
         ("glab mr note create 3 -m 'Ask Blue Heron'", "-m line 1"),
         ("glab api projects/1/issues/3/notes -F body='Ask Blue Heron'", "-F body line 1"),
         ("tea pr edit 3 --title 'Ask Blue Heron'", "--title line 1"),
+        ("tea comment 3 'Ask Blue Heron'", "the command line 1"),
+        ("glab incident note 3 -m 'Ask Blue Heron'", "-m line 1"),
+        ("glab incident create -t 'Ask Blue Heron' -d x", "-t line 1"),
+        ("glab epic note 3 -m 'Ask Blue Heron'", "-m line 1"),
+        ("gh discussion create --title x --body 'Ask Blue Heron'", "--body line 1"),
     ],
 )
 def test_every_kind_of_text_is_checked(repo: Repo, names: Path, command: str, place: str) -> None:
@@ -84,6 +89,7 @@ def test_every_kind_of_text_is_checked(repo: Repo, names: Path, command: str, pl
         ("gh issue comment 3 -F - < notes/plan.md", "notes/plan.md line 2"),
         ("cat notes/plan.md | gh issue comment 3 --body-file -", "notes/plan.md line 2"),
         ('gh issue comment 3 --body "$(cat notes/plan.md)"', "notes/plan.md line 2"),
+        ('gh issue comment 3 --body "$(< notes/plan.md)"', "notes/plan.md line 2"),
         ('text=$(cat notes/plan.md)\ngh issue comment 3 --body "$text"', "notes/plan.md line 2"),
         ("gh api repos/me/shed/issues/3/comments -F body=@notes/plan.md", "notes/plan.md line 2"),
         ("gh api repos/me/shed/issues/3/comments --input notes/plan.md", "notes/plan.md line 2"),
@@ -136,9 +142,82 @@ def test_text_that_the_command_writes_itself_is_checked(repo: Repo, names: Path,
 
 
 @pytest.mark.parametrize(
+    ("command", "place"),
+    [
+        ("gh issue comment 3 --body-file \\\n  notes/plan.md", "notes/plan.md line 2"),
+        ("gh api repos/a/b/issues --input \\\nnotes/plan.md", "notes/plan.md line 2"),
+        ("gh api repos/a/b/issues -f \\\n  body='Blue Heron'", "-f body line 1"),
+        ("gh issue \\\n  comment 3 --body 'Blue Heron'", "--body line 1"),
+        ("gh issue comment 3 -b \\\n \\\n 'Blue Heron'", "-b line 1"),
+        ("gh is\\\nsue comment 3 -b 'Blue Heron'", "-b line 1"),
+        ("gh issue comment 3 -F - < \\\n notes/plan.md", "notes/plan.md line 2"),
+        ("cd notes \ngh issue comment 3 -F plan.md", "plan.md line 2"),
+        ('x="$(\\\ncat notes/plan.md)"; gh issue comment 3 -b "$x"', "notes/plan.md line 2"),
+    ],
+)
+def test_a_command_may_go_on_over_several_lines(repo: Repo, names: Path, command: str, place: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    assert place in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    ("command", "place"),
+    [
+        ("timeout 30 gh api repos/a/b/issues -f title='Blue Heron'", "-f title line 1"),
+        ("env GH_TOKEN=x gh api repos/a/b/issues -f title='Blue Heron'", "-f title line 1"),
+        ("timeout -k 5 30 nice -n 5 gh api repos/a/b/issues -f title='Blue Heron'", "-f title line 1"),
+        ("sudo -u me gh --verbose api repos/a/b/issues -f title='Blue Heron'", "-f title line 1"),
+        ("docker run --rm image gh api repos/a/b/issues -f title='Blue Heron'", "-f title line 1"),
+        ("timeout 30 gh --verbose issue comment 3 -b 'Blue Heron'", "-b line 1"),
+        ("echo 'Blue Heron' | xargs -I{} gh issue comment 3 -b {}", "-b line 1"),
+        ("echo 'Blue Heron' | xargs -0 gh issue comment 3 -b", "-b line 1"),
+        ("echo 'Blue Heron' | timeout 9 xargs -I{} gh api repos/a/b/issues -f title={}", "-f title line 1"),
+    ],
+)
+def test_a_program_that_starts_another_hides_nothing(repo: Repo, names: Path, command: str, place: str) -> None:
+    assert f"of the list: {place}" in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    ("command", "place"),
+    [
+        ("bash -euo pipefail -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash -ec \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash -ceuo pipefail \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash -c -e \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash -O extglob --norc -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("dash -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("timeout 30 bash -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("env A=1 /bin/sh -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("docker exec -it box sh -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash -c \"gh issue comment 3 -b '$(cat notes/plan.md)'\"", "notes/plan.md line 2"),
+        ("bash -c 'gh issue comment 3 -b \"$1\"' _ 'Blue Heron'", "-b line 1"),
+        ("bash -c 'gh issue comment 3 -b \"${1}\"' _ 'Blue Heron'", "-b line 1"),
+        ("bash -c 'gh issue comment 3 \"$@\"' _ -b 'Blue Heron'", "-b line 1"),
+        ("eval \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("bash <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF", "-b line 1"),
+        ("bash -s -- one <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF", "-b line 1"),
+        ("echo \"gh issue comment 3 -b 'Blue Heron'\" | sh", "-b line 1"),
+        ("bash - <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF", "-b line 1"),
+        ("source /dev/stdin <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF", "-b line 1"),
+        ("echo 'Blue Heron' | xargs -I{} sh -c 'gh issue comment 3 -b \"{}\"'", "-b line 1"),
+        ("echo 'Blue Heron' | xargs -I{} sh -c 'gh issue comment 3 -b \"$1\"' _ {}", "-b line 1"),
+        ("ssh box \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("ssh box <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF", "-b line 1"),
+        ("su me -c \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
+        ("cat > new.sh <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF\nbash new.sh", "-b line 1"),
+        ("cat > new.sh <<'EOF'\ngh issue comment 3 -b 'Blue Heron'\nEOF\nchmod +x new.sh && ./new.sh", "-b line 1"),
+    ],
+)
+def test_a_shell_inside_the_command_is_followed(repo: Repo, names: Path, command: str, place: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    assert place in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
     "command",
     [
-        "gh issue create -t 'A plan' -b 'Nothing \"special\" costs $5, says `x`'",
+        "gh issue create -t 'A plan'-b 'Nothing \"special\" costs $5, says `x`'",
         "gh issue list --search 'Blue Heron'",
         "gh api -X GET search/issues -f q='Blue Heron'",
         "gh api repos/me/blue-heron/issues",
@@ -152,6 +231,15 @@ def test_text_that_the_command_writes_itself_is_checked(repo: Repo, names: Path,
         'for n in 1 2; do gh issue comment "$n" -b x; done',
         "/opt/blue-heron/gh issue comment 3 -b x",
         "grep -rn issue new notes",
+        "gh pr list --search api --label blue-heron",
+        "gh issue view 3 --comments --template 'Blue Heron'",
+        "timeout 30 gh api -X GET search/issues -f q='Blue Heron'",
+        "docker compose -f blue-heron.yml up api",
+        "gh pr list | xargs -n1 gh pr merge",
+        "gh pr list | xargs -I{} gh pr merge {}",
+        "gh pr list | xargs -I {} gh api repos/me/shed/issues/{}",
+        "bash -c 'echo Blue Heron' && gh issue comment 3 -b x",
+        "bash -euo pipefail -c 'grep -rn issue blue-heron.md'",
     ],
 )
 def test_there_is_nothing_to_say_when_no_name_is_sent(repo: Repo, names: Path, command: str) -> None:
@@ -183,6 +271,13 @@ def test_a_file_whose_path_holds_a_name_may_be_sent(repo: Repo, names: Path) -> 
         ("gh pr create --fill", "the commits"),
         ("glab mr update 3 --fill-title", "the commits"),
         ("git log -1 --format=%B | xargs gh issue comment 3 -b", "what git writes"),
+        ("bash -c \"gh issue comment 3 -b '$(python3 write.py)'\"", "what python3 writes"),
+        ("post() { gh issue comment 3 -b \"$1\"; }; post 'Blue Heron'", "$1"),
+        ("edit() { gh issue edit 3 \"$@\"; }; edit -b 'Blue Heron'", "$@"),
+        ("args=(-b 'Blue Heron'); gh issue edit 3 \"${args[@]}\"", "$args"),
+        ('gh issue comment 3 -b "${!which}"', "${!which}"),
+        ("bash -c 'shift; gh issue comment 3 -b \"$1\"' _ one 'Blue Heron'", "$1"),
+        ('while read -r line; do gh issue comment 3 -b "$line"; done < here.md', "$line"),
     ],
 )
 def test_the_person_is_told_when_text_could_not_be_read(repo: Repo, names: Path, command: str, what: str) -> None:
@@ -241,8 +336,14 @@ def test_a_repo_without_home_keeper_hears_nothing(bare_repo: Repo) -> None:
 
 
 @pytest.mark.parametrize(
-    "command", ["", "gh issue comment 3 -b 'open", "$(", "<<", "cat <<EOF", "a `b", ")", '"${', "`"]
+    "command",
+    [
+        *("", "gh issue comment 3 -b 'open", "$(", "<<", "cat <<EOF", "a `b", ")", '"${', "`"),
+        *("bash -c", "bash -o", "eval", "source", "xargs -I"),
+        "cat > new.sh <<'EOF'\ngh issue comment 3 -b x\nbash new.sh\nEOF\nbash new.sh",  # it starts itself
+    ],
 )
 def test_a_command_that_makes_no_sense_breaks_nothing(repo: Repo, names: Path, command: str) -> None:
     ask(repo, f"{command}")
     ask(repo, f"gh issue comment 3 -b x {command}")
+    ask(repo, f"gh issue comment 3 -b x; {command}")
