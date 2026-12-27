@@ -1,7 +1,7 @@
 """
 Programs that take the place of `claude` and `codex` in the tests, so that no real model is asked.
 
-What they print was copied from real runs of Claude Code 2.1.354 and codex-cli 0.179.0, and shortened.
+What they print was copied from real runs of Claude Code 2.1.354 and codex-cli 0.179.0 and 0.180.0, and shortened.
 """
 
 from __future__ import annotations
@@ -19,6 +19,12 @@ from pathlib import Path
 tool = Path(sys.argv[0]).name
 asked = sys.stdin.read()
 settings = json.loads((Path(sys.argv[0]).parent / "stand-in.json").read_text())
+if sys.argv[1:3] == ["auth", "status"]:  # no model is asked, so this isn't a call
+    if "--json" in sys.argv:
+        print(json.dumps({{"loggedIn": settings["does"] != "signed out", "apiProvider": settings["provider"]}}))
+    elif settings["address"]:
+        print("Anthropic base URL: " + settings["address"])
+    sys.exit(0)
 with (Path(sys.argv[0]).parent / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps({{"tool": tool, "args": sys.argv[1:], "folder": os.listdir("."), "asked": asked}}) + "\\n")
 if settings["hook"]:  # as a model with its hooks on would
@@ -27,6 +33,12 @@ if settings["does"] == "sleep":  # as the real ones do, leave the work to a seco
     worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid))
     worker.wait()
+if settings["does"] == "signed out":
+    if tool == "claude":
+        print(json.dumps({{"is_error": True, "result": "Not logged in · Please run /login", "usage": {{}}}}))
+    else:
+        print("Error: Not logged in. Run `codex login` or set CODEX_API_KEY.", file=sys.stderr)
+    sys.exit(1)
 if settings["does"] == "fail":
     if tool == "claude":
         print(json.dumps({{"is_error": True, "result": "There's an issue with the selected model.", "usage": {{}}}}))
@@ -62,11 +74,15 @@ class StandIn:
         does: str = "answer",
         says: str = "",
         hook: object = None,
+        provider: str = "firstParty",
+        address: str = "",
     ) -> None:
         """
-        Each finding comes with words, and is only reported when what the model is given holds them.
+        Each finding comes with words, and is only reported when what the model is given holds them. The provider and
+        the address are what Claude Code says about where it sends the text.
         """
         settings = {"findings": findings, "does": does, "says": says, "hook": hook}
+        settings.update(provider=provider, address=address)
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
 
     def worker_is_running(self) -> bool:
