@@ -250,6 +250,25 @@ def test_something_private_wakes_an_agent_that_can_be_woken(shop: Repo) -> None:
     assert "finding" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
 
 
+def test_waking_it_is_written_down_for_the_cost(shop: Repo) -> None:
+    write_in_a_reply(shop, f"{ADDRESS}\n")
+    told = tell(shop, "Stop", "--wake")[2]
+    (woken,) = read_runs(shop, "woken agent")
+    assert (woken["tool"], woken["session"], woken["caused"]) == ("claude", "s1", "turn")
+    assert "home-keeper: " in told  # by this, the cost command finds the turn
+    tell(shop, "Stop", "--wake")
+    assert len(read_runs(shop, "woken agent")) == 1
+
+
+def test_what_waits_for_the_person_is_counted_once(shop: Repo) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    assert [(run["session"], run["caused"]) for run in read_runs(shop, "held commit")] == [("s1", "answer")]
+    command = f"gh issue create --title Club --body '{ADDRESS}'"
+    assert "wasn't sent" in tell(shop, "PreToolUse", tool_input={"command": command})[1]
+    assert [(run["session"], run["caused"]) for run in read_runs(shop, "held text")] == [("s1", "answer")]
+
+
 def test_nothing_else_wakes_it(shop: Repo, models: StandIn) -> None:
     models.behave(find(kind="not-needed"))
     write_in_a_reply(shop, f"{ADDRESS}\n")
@@ -337,9 +356,9 @@ def test_a_finding_is_told_in_the_worktree_where_it_was_written(shop: Repo, mode
     models.behave(find(), after=3)
     shop.path = beside
     assert commit_docs(shop)[0] == 0
+    shop.path = main
     wait_for_run(shop, "read for a commit")
     time.sleep(0.5)
-    shop.path = main
     assert "finding 1" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
     shop.path = beside
     assert "finding 1: docs/club.md" in tell(shop, "UserPromptSubmit", prompt="Go on")[1]

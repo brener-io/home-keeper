@@ -234,6 +234,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 Then say in a few lines:
 
 - what is set up, and that `.home-keeper/config.json` holds the switches
+- with the sweep or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
+  used, and what share of everything that is
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
   to clear", then type `/clear`
 - in Codex, with any hook added: trust the hooks, then start Codex again, in the words of [HOOKS.md](HOOKS.md)
