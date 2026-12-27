@@ -9,9 +9,7 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 
 - [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
 - [x] The sweep and the check before sending are switched on here, since 2026-12-27
-- [ ] Real sessions and reviews found faults in both. The fixes are on the branch `home-check-fixes`, checked, with a last
-      review running. Then the owner's yes for `main`, for the findings on tickets 19 and 31, for new words in issues 13 and
-      31 about how the person says yes, and for closing 19.
+- [x] The faults that real sessions and reviews found in both are fixed, on `main` since 2026-12-27
 - [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
       branch `home-handoff`. 38 and 39 are done. 40 is being built, then 41, 42, 43, a review, and the owner's yes for `main`.
       After that the owner types `/home-setup` again.
