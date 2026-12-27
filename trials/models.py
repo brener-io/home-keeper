@@ -20,8 +20,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "home-setup"))
 
 # home-setup brings these to other projects, so they are kept there.
-from examples import EXAMPLES, Example, Problem  # noqa: E402
-from try_model import Run, ask_all, count_found, count_left_alone, mark  # noqa: E402
+from examples import EXAMPLES, Example  # noqa: E402
+from try_model import Run, alarm_words, ask_all, count_found, count_left_alone, mark, missed_words  # noqa: E402
 
 from home_keeper import MODELS, Finding, Tokens  # noqa: E402
 
@@ -59,14 +59,6 @@ def describe_cost(answered: list[Run]) -> list[str]:
         f"Tokens in the middle: {middle[0]} new, {middle[1]} cached, {middle[2]} out",
         f"Tokens in total: {total[0]} new, {total[1]} cached, {total[2]} out",
     ]
-
-
-def missed_words(problem: Problem) -> str:
-    return f"{' or '.join(problem.kinds)} in {problem.file}"
-
-
-def alarm_words(finding: Finding) -> str:
-    return f"{finding.kind} in {finding.file}"
 
 
 def describe_list(title: str, found: list[tuple[Run, str]]) -> list[str]:

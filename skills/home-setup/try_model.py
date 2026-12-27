@@ -1,9 +1,17 @@
 """
-Score a model on made-up files: what it misses, its false alarms and the time.
+Try another model for the sweep on ten made-up files, and say what it missed and which false alarms it gave.
+
+Run it in the project's folder, with the tool and the model:
+
+  python3 try_model.py claude haiku
+
+It asks that model ten times, and only after the person's yes to it. Nothing of the project goes there.
 """
 
 from __future__ import annotations
 
+import argparse
+import statistics
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -14,9 +22,24 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "home-repair"))
 
-from examples import Example, Problem  # noqa: E402
+from examples import EXAMPLES, Example, Problem  # noqa: E402
 
-from home_keeper import PRIVATE, Finding, NoAnswer, Tokens, ask_model, describe_new_files  # noqa: E402
+from home_keeper import (  # noqa: E402
+    CONFIG,
+    MODELS,
+    PRIVATE,
+    Choice,
+    Finding,
+    NoAnswer,
+    SetupError,
+    Tokens,
+    ask_model,
+    check_yes,
+    describe_new_files,
+    find_root,
+    load_config,
+    read_choice,
+)
 
 SOON_ENOUGH = 20  # seconds
 
@@ -128,3 +151,79 @@ def count_found(runs: list[Run], private: bool | None = None) -> Count:
 def count_left_alone(runs: list[Run]) -> Count:
     fine = [run for run in runs if not run.example.problems]
     return Count(sum(not run.findings for run in fine), len(fine))
+
+
+def missed_words(problem: Problem) -> str:
+    return f"{' or '.join(problem.kinds)} in {problem.file}"
+
+
+def alarm_words(finding: Finding) -> str:
+    return f"{finding.kind} in {finding.file}"
+
+
+# The command
+
+
+# Short ones, and each kind of problem that weighs most. All of them take three times as long: python3 -m trials.models
+TEN = (
+    *("private-person", "private-password", "other-project-named", "other-results-unnamed"),
+    *("one-off-script", "task-list", "copy-of-the-readme"),
+    *("fine-code", "fine-note-with-names", "fine-made-up-people"),
+)
+
+
+def describe(choice: Choice, runs: list[Run]) -> str:
+    answered = [run for run in runs if not run.failure]
+    found = count_found(answered)
+    missed = [missed_words(problem) for run in answered for problem in run.missed]
+    alarms = [alarm_words(finding) for run in answered for finding in run.false_alarms]
+    times = [run.seconds for run in answered]
+    lines = [f"{choice} read {len(runs)} made-up examples."]
+    lines += describe_words(f"Missed: {len(missed)} of {found.total} problems", missed)
+    lines += describe_words(f"False alarms: {len(alarms)}", alarms)
+    lines += describe_words(f"No answer: {len(runs) - len(answered)}", [run.failure for run in runs if run.failure])
+    lines += [f"Time for one: {statistics.median(times):.0f} seconds in the middle, {max(times):.0f} at most."]
+    lines += [
+        "Ten examples say little: one answer changes these figures a lot, and a second try can give others. They show"
+        " that the model works, and not how good it is."
+    ]
+    below = [f"{one.name.lower()}, {one.got}" for one in mark(runs) if one.verdict == "fail"]
+    if below:
+        lines += [
+            f"Warning: this is less than home-keeper asks of a model: {'; '.join(below)}. In a trial this small, one"
+            " mistake is enough for that. The person can still use the model."
+        ]
+    return "\n".join(lines)
+
+
+def describe_words(title: str, words: list[str]) -> list[str]:
+    return [f"{title}{':' if words else '.'}", *(f"  - {one}" for one in dict.fromkeys(words))]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("tool", choices=MODELS)
+    parser.add_argument("model")
+    args = parser.parse_args(argv)
+    choice = read_choice(f"{args.tool} {args.model}")
+    if not choice:
+        parser.error(f"{args.model} is no name of a model")
+    try:
+        root = find_root(".")
+        if not (root / CONFIG).is_file():
+            raise SetupError("this project doesn't use home-keeper yet, so set it up first")
+        seconds = load_config(root)["sweep"]["seconds"]
+        check_yes(root, choice)
+    except (SetupError, NoAnswer) as problem:
+        print(f"home-keeper: {str(problem).rstrip('.')}.", file=sys.stderr)
+        return 2
+    runs = ask_all(*choice, [example for example in EXAMPLES if example.name in TEN], seconds, at_once=3)
+    if all(run.failure for run in runs):
+        print(f"home-keeper: {choice} gave no answer at all: {runs[0].failure.rstrip('.')}.", file=sys.stderr)
+        return 2
+    print(describe(choice, runs))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
