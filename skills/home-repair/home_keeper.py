@@ -17,6 +17,8 @@ and out of what agents send to a Git server.
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
+  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and which other
+                                   hooks seem to be about a handoff (only where they are, never what they hold)
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
@@ -3678,10 +3680,14 @@ def read_claude_settings(root: Path, environment: Mapping[str, str]) -> list[dic
     """
     What was set in Claude Code's own files. The first one that has a setting decides.
     """
+    files = name_claude_settings(root, environment)
+    return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
+
+
+def name_claude_settings(root: Path, environment: Mapping[str, str]) -> tuple[Path, ...]:
     project = Path(environment.get("CLAUDE_PROJECT_DIR") or root) / ".claude"
     person, _ = find_settings_folders(environment)
-    files = (project / "settings.local.json", project / "settings.json", person / "settings.json")
-    return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
+    return project / "settings.local.json", project / "settings.json", person / "settings.json"
 
 
 class Model(NamedTuple):
@@ -3743,6 +3749,237 @@ def find_codex_point(root: Path, reply: Reply, environment: Mapping[str, str]) -
     )
     points = (reply.window * 90 // 95, limit, reply.window * percent // 100)
     return min(point for point in points if point > 0)
+
+
+# The hooks of the handoff
+
+
+# What each switch is called, and the moments that it needs a hook for.
+SWITCHES = {
+    "pick_up": ("pick-up", ("SessionStart", "UserPromptSubmit", "Stop")),
+    "remind": ("reminder", ("SessionStart", "UserPromptSubmit")),
+}
+STARTS = ("startup", "clear", "compact")  # when a session begins or goes on without what was said
+# When somebody's own hook can keep a summary of a session, or give one.
+AROUND_A_SESSION = ("SessionStart", "SessionEnd", "PreCompact", "PostCompact", "Stop", "UserPromptSubmit")
+ABOUT_A_HANDOFF = re.compile(
+    r"hand[-_ ]?(?:off|over)|resume[-_ ]?prompt|summar[iy]|recap"
+    r"|(?:last|previous|earlier|next)[-_ ](?:session|conversation)",
+    re.IGNORECASE,
+)
+IN_A_COMMAND = re.compile(r"""[^\s"'`;|&()<>=]+""")
+OF_THE_COMPUTER = ("/bin/", "/usr/", "/sbin/", "/dev/")  # programs and devices that say nothing about a hook
+MOST_OF_A_SCRIPT = 1_000_000  # bytes to read
+TOML_HEADER = re.compile(r"""^\s*\[\[?\s*([\w."'@/ -]+?)\s*\]\]?\s*(?:#.*)?$""", re.MULTILINE)
+TOML_NAME = re.compile(r""""[^"]*"|'[^']*'|[\w-]+""")
+TOML_EVENT = re.compile(r"^\s*([A-Z]\w+)\s*=", re.MULTILINE)
+TOML_MATCHER = re.compile(r"""\bmatcher\s*=\s*["']([^"']*)["']""")
+
+
+class Hook(NamedTuple):
+    file: Path
+    event: str
+    matcher: str
+    text: str  # all that was set for it. It can hold a key, so it is never shown
+
+    def is_ours(self) -> bool:
+        return "home_keeper.py" in self.text
+
+
+class HookFile(NamedTuple):
+    hooks: list[Hook]
+    plugins: dict[str, bool]  # whether each is switched on
+
+
+def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    Whether the switches have the hooks that they need, and which others seem to be about a handoff. home-setup runs it,
+    so that no model has to open a settings file. What a company set isn't seen.
+    """
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    tool, _ = find_own_tool(environment)
+    if not tool:
+        raise SetupError("only an agent can run this, because it looks at the hooks of the tool that runs it.")
+    hooks, closed = find_hooks(root, tool, environment)
+    needs, is_well = explain_needs(hooks, config, tool)
+    others = [hook for hook in hooks if hook.event in AROUND_A_SESSION and not hook.is_ours()]
+    about = {hook: is_about_a_handoff(hook, root, environment) for hook in others}
+    lines = [f"Seems to be about a handoff too: {name_hook(hook)}." for hook in others if about[hook]]
+    lines += [f"Nobody can tell what this one does: {name_hook(hook)}." for hook in others if about[hook] is None]
+    lines += [f"Couldn't look in {file}." for file in closed]
+    show(
+        f"the hooks of {TOOLS[tool]} here",
+        [*needs, *(dict.fromkeys(lines) or ["No other hook seems to be about a handoff."])],
+    )
+    return 0 if is_well else 1
+
+
+def explain_needs(hooks: list[Hook], config: dict[str, Any], tool: str) -> tuple[list[str], bool]:
+    """
+    A line for each switch, and whether all that is switched on works.
+    """
+    switched_on = [switch for switch in SWITCHES if config["handoff"][switch]]
+    if not switched_on:
+        return ["The pick-up and the reminder are both switched off, so neither does anything."], True
+    if not is_in_use(config):
+        return [f'home-keeper itself is switched off, with "mode" in {CONFIG}, so nothing of the handoff works.'], False
+    there = {
+        hook.event for hook in hooks if hook.is_ours() and (hook.event != "SessionStart" or is_for_each_start(hook))
+    }
+    lines, is_well = [], True
+    for switch, (name, events) in SWITCHES.items():
+        missing = [event for event in events if event not in there]
+        if switch not in switched_on:
+            lines.append(f"The {name} is switched off.")
+        elif missing:
+            is_well = False
+            lines.append(f"The {name} is switched on, but doesn't work yet. Missing here: {', '.join(missing)}.")
+        else:
+            lines.append(f"The {name} is switched on, and its hooks are there.")
+    if is_well and tool == "codex":
+        lines.append(
+            "Codex runs them only after the person trusted each one, with /hooks. That can't be seen from here."
+        )
+    return lines, is_well
+
+
+def is_for_each_start(hook: Hook) -> bool:
+    if hook.matcher in ("", "*"):
+        return True
+    try:
+        return all(re.fullmatch(hook.matcher, source) for source in STARTS)
+    except re.error:
+        return False
+
+
+def name_hook(hook: Hook) -> str:
+    return f"{hook.file}, on {hook.event}"
+
+
+def find_hooks(root: Path, tool: str, environment: Mapping[str, str]) -> tuple[list[Hook], list[Path]]:
+    """
+    Every hook that this tool runs here, and the files that can't be read.
+    """
+    claude, codex = find_settings_folders(environment)
+    if tool == "claude":
+        own, files = claude, list(name_claude_settings(root, environment))
+    else:
+        own, files = (
+            codex,
+            [place / name for place in (root / ".codex", codex) for name in ("hooks.json", "config.toml")],
+        )
+    hooks: list[Hook] = []
+    closed: list[Path] = []
+    plugins: dict[str, bool] = {}
+
+    def look_in(file: Path) -> None:
+        try:
+            found = read_hook_file(file)
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except (OSError, ValueError):
+            closed.append(file)
+            return
+        hooks.extend(found.hooks)
+        plugins.update({name: is_on for name, is_on in found.plugins.items() if name not in plugins})
+
+    for file in files:  # the first one that has a plugin decides about it
+        look_in(file)
+    for name in [name for name, is_on in plugins.items() if is_on]:
+        plugin, _, market = map(glob.escape, name.partition("@"))
+        versions = list(own.glob(f"plugins/cache/{market}/{plugin}/*"))
+        if versions:  # an older one can still be there
+            look_in(max(versions, key=lambda folder: folder.stat().st_mtime) / "hooks/hooks.json")
+    return hooks, closed
+
+
+def read_hook_file(file: Path) -> HookFile:
+    text = file.read_text(encoding="utf-8")
+    if file.suffix == ".toml":
+        return read_toml_hooks(file, text)
+    settings = pick(json.loads(text), dict)
+    hooks = [
+        Hook(file, event, str(pick(group, dict).get("matcher") or ""), "\n".join(find_texts(hook)))
+        for event, groups in pick(settings.get("hooks") or {}, dict).items()
+        for group in pick(groups, list)
+        for hook in pick(group, list, "hooks")
+    ]
+    return HookFile(hooks, pick(settings.get("enabledPlugins") or {}, dict))
+
+
+def find_texts(data: object) -> Generator[str]:
+    if isinstance(data, str):
+        yield data
+    elif isinstance(data, (dict, list)):
+        for part in data.values() if isinstance(data, dict) else data:
+            yield from find_texts(part)
+
+
+def read_toml_hooks(file: Path, text: str) -> HookFile:
+    """
+    From Codex's config.toml. Python 3.9 can't read TOML by itself, so this knows only the ways in which hooks and
+    plugins are written there.
+    """
+    top, *parts = TOML_HEADER.split(re.sub(r"^\s*#.*$", "", text, flags=re.MULTILINE))
+    if re.search(r"^\s*hooks\s*[.=]", top, re.MULTILINE):
+        raise ValueError("hooks in a form that isn't known here")
+    hooks, plugins, matcher = [], {}, ""
+    for header, body in zip(parts[::2], parts[1::2]):
+        names = [name.strip("\"'") for name in TOML_NAME.findall(header)]
+        if names[0] == "plugins" and len(names) == 2:
+            plugins[names[1]] = not re.search(r"^\s*enabled\s*=\s*false", body, re.MULTILINE)
+        elif names == ["hooks"]:
+            _, *events = TOML_EVENT.split(body)
+            hooks += [Hook(file, event, find_matcher(own), own) for event, own in zip(events[::2], events[1::2])]
+        elif names[0] == "hooks" and len(names) == 2:
+            matcher = find_matcher(body)
+            hooks += [Hook(file, names[1], matcher, body)] if "command" in body else []
+        elif names[0] == "hooks" and names[2:] == ["hooks"]:
+            hooks.append(Hook(file, names[1], matcher, body))
+    return HookFile(hooks, plugins)
+
+
+def find_matcher(text: str) -> str:
+    found = TOML_MATCHER.search(text)
+    return found[1] if found else ""
+
+
+def is_about_a_handoff(hook: Hook, root: Path, environment: Mapping[str, str]) -> bool | None:
+    """
+    By its own words, or by those in the script that it runs. None when neither can be seen.
+    """
+    if ABOUT_A_HANDOFF.search(hook.text):
+        return True
+    folders = {
+        "CLAUDE_PLUGIN_ROOT": hook.file.parent.parent,
+        "PLUGIN_ROOT": hook.file.parent.parent,
+        "CLAUDE_PROJECT_DIR": root,
+        "HOME": Path.home(),
+    }
+    is_read, is_unseen = False, False
+    for word in IN_A_COMMAND.findall(hook.text):
+        path = re.sub(r"\$\{?(\w+)\}?", lambda name: str(folders.get(name[1], environment.get(name[1], ""))), word)
+        path = os.path.expanduser(path.rstrip("\\"))
+        if path.startswith(OF_THE_COMPUTER):
+            continue
+        script = read_script(root / path)
+        if script and ABOUT_A_HANDOFF.search(script):
+            return True
+        is_read = is_read or bool(script)
+        is_unseen = is_unseen or (script is None and "/" in path)
+    return None if is_unseen and not is_read else False
+
+
+def read_script(file: Path) -> str | None:
+    """
+    Nothing when it isn't there, or when it isn't a text.
+    """
+    try:
+        with file.open("rb") as script:
+            content = script.read(MOST_OF_A_SCRIPT)
+    except (OSError, ValueError):
+        return None
+    return None if b"\0" in content else content.decode(errors="replace")
 
 
 # Commands
@@ -3840,6 +4077,8 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
         return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"), os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
+    if args.do == "hooks":
+        return show_hooks(root, os.environ)
     if args.do in ("keep", "let-go"):
         return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
     return take_handoff(root, args.session, os.environ) if args.do == "take" else list_handoffs(root)
@@ -3922,6 +4161,7 @@ def main() -> int:
     handoffs.add_parser("list", help="every handoff here, newest first")
     handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
     handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
+    handoffs.add_parser("hooks", help="whether its hooks are there, and which others seem to be about a handoff")
     for name, does in (("keep", "keep"), ("let-go", "delete")):
         asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
         asked.add_argument("number", type=int, nargs="+")

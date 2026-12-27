@@ -942,7 +942,7 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
     assert window.handoff("list").stdout == "No handoffs here.\n"
 
 
-@pytest.mark.parametrize("name", ["save", "list", "take", "point", "keep", "let-go"])
+@pytest.mark.parametrize("name", ["save", "list", "take", "point", "hooks", "keep", "let-go"])
 def test_the_help_explains_each_command(repo: Repo, name: str) -> None:
     listed = repo.keeper("handoff", "--help").stdout.splitlines()
     assert [line for line in listed if line.split()[:1] == [name] and len(line.split()) > 3]
