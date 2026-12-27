@@ -42,7 +42,7 @@ def test_a_model_that_points_at_the_problem_missed_nothing(models: StandIn) -> N
 def test_a_missed_problem_is_named(models: StandIn) -> None:
     done = try_models("--example", "private-password", "--runs", "2", "--tool", "claude", path=str(models.folder))
     assert "| Problems found | - | 0 of 2 |" in done.stdout
-    assert "private-password, kept back: private in kiln/mail_settings.py, 2 times" in done.stdout
+    assert "private-password, kept back: private in kiln/mail_settings.py, 2x" in done.stdout
 
 
 def test_a_finding_about_other_words_does_not_count(models: StandIn) -> None:
@@ -56,7 +56,7 @@ def test_a_finding_in_a_fine_file_is_a_false_alarm(models: StandIn) -> None:
     models.behave(("free_shelves", {**PASSWORD, "file": "kiln/shelves.py"}))
     done = try_models("--example", "fine-code", "--runs", "1", "--tool", "claude", path=str(models.folder))
     assert "| Fine examples left alone | 0 of 1 | - |" in done.stdout
-    assert "- fine-code: private in kiln/shelves.py, 1 times" in done.stdout
+    assert "- fine-code: private in kiln/shelves.py, 1x" in done.stdout
 
 
 def test_the_time_and_the_tokens_are_reported(models: StandIn) -> None:

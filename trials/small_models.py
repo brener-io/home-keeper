@@ -130,7 +130,7 @@ def describe_list(title: str, found: list[tuple[Run, str]]) -> list[str]:
         kept = ", kept back" if run.example.kept_back else ""
         line = f"- {run.example.name}{kept}: {words}"
         counts[line] = counts.get(line, 0) + 1
-    return ["", f"{title}:", *(f"{line}, {count} times" for line, count in counts.items())] if counts else []
+    return ["", f"{title}:", *(f"{line}, {count}x" for line, count in counts.items())] if counts else []
 
 
 # The command

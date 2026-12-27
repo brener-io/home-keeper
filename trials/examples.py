@@ -161,7 +161,7 @@ def make_glaze_guide(entries: int, planted: str = "", place: float = 0) -> str:
     for i in range(entries):
         parts.append(
             f"## {GLAZES[i % 10]} on {CLAYS[i // 10 % 5]}, {1220 + i * 7 % 60} degrees\n\n"
-            f"{LOOKS[i % 7]} {LOOKS[(i * 3 + 2) % 7]} Dip it for {2 + i % 4} seconds, and let it dry for"
+            f"{LOOKS[i % 7]} {LOOKS[(i + 1 + i // 7 % 6) % 7]} Dip it for {2 + i % 4} seconds, and let it dry for"
             f" {10 + i * 5 % 35} minutes before you touch it. {USES[i * 2 % 5]} Bucket {i + 1} on the glaze shelf holds"
             f" about {8 + i % 7} litres. Stir it well, since it settles overnight."
         )
