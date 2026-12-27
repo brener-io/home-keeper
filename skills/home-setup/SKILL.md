@@ -47,8 +47,8 @@ it can't tell you that there is none:
 
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to this one:
 `<this skill's folder>/../home-repair/home_keeper.py`. That one is `<the script>` everywhere below, also when the project has
-a copy in `.home-keeper`: a copy can be older, and can't renew itself. If it isn't there, say that `home-repair` has to be
-installed too, the same way as this skill, and stop.
+a copy in `.home-keeper`: a copy can be older, and can't renew itself. Look with `ls`, because `rg` leaves out folders that
+start with a dot. If it isn't there, say that `home-repair` has to be installed too, the same way as this skill, and stop.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. That is the whole list: the
@@ -63,7 +63,8 @@ script compares it with what is installed from then on, so a name that you add y
 For any other set, find those folders by reading its skills. Specs and tickets kept as files are left alone whichever tool
 wrote them. So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`.
 
-If it prints a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now, and ask its question with the ones in step 2.
+If it prints a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now, and ask its question with the ones in step
+2. Setup goes on whatever they answer: a missing skill never holds it up.
 
 **The tracker.** Where does work to do go: GitHub issues, GitLab issues, tickets as files, or nowhere?
 `docs/agents/issue-tracker.md` says so if it exists. Otherwise look at `git remote -v`: a project on a Git server uses that
