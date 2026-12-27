@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # Decide what the person can't judge
 
+Before anything else, open `.home-keeper/config.json` in the project by its path. Unless `setup.done` is `true` there, do what
+`<this skill's folder>/../home-setup/OFFER.md` says first, if that file exists.
+
 The person typed this because they can't judge the question. A list of options or a question back leaves them where they
 were. **You make the decision, by best practice for this project, and explain it so that they understand it.**
 

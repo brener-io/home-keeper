@@ -7,8 +7,8 @@ disable-model-invocation: true
 # Set up home-keeper in a project
 
 The person answers four questions: "Is this right?", which names must stay out, whether they want the sweep, and whether they
-want the handoff. Two things can add to them: a clean-up, for private text and for new issues, and names that are fine here,
-which they confirm by typing `fine` with the numbers.
+want the handoff. Three things can add to them: a clean-up, for private text and for new issues, names that are fine here,
+which they confirm by typing `fine` with the numbers, and a skill that an installed one needs and that isn't here.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project stays exactly as it is until
 the yes.
 
@@ -50,19 +50,20 @@ it can't tell you that there is none:
 a copy in `.home-keeper`: a copy can be older, and can't renew itself. If it isn't there, say that `home-repair` has to be
 installed too, the same way as this skill, and stop.
 
-**The skill sets.** A skill set is a group of skills from one maker. Look only inside the project: its settings are shared
-with everyone who works on it, and your own skills aren't. Look at `skills-lock.json`, the skill folders such as
-`.claude/skills` and `.agents/skills`, the plugins in `.claude/settings.json`, and folders a tool has left behind.
+**The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
+the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. That is the whole list: the
+script compares it with what is installed from then on, so a name that you add yourself comes back as gone.
 
-| Skill set | Sign | Name in the settings | Leave alone |
-| --- | --- | --- | --- |
-| Spec-Kit | `.specify/` | `spec-kit` | `specs/*`, `.specify/*` |
-| Matt Pocock's skills | `mattpocock/skills` in `skills-lock.json`, or `docs/agents/issue-tracker.md` | `mattpocock/skills` | `.scratch/*`, only when its tickets are files |
-| Any other | Its skills, or files it wrote | Its `source` in `skills-lock.json`, or else the name its maker uses | Each folder that its skills say they write notes to |
+| Skill set | Leave alone |
+| --- | --- |
+| `spec-kit` | `specs/*`, `.specify/*` |
+| `mattpocock/skills` | `.scratch/*`, only when its tickets are files |
+| Any other, also skills that the list doesn't have | Each folder that its skills say they write notes to |
 
 For any other set, find those folders by reading its skills. Specs and tickets kept as files are left alone whichever tool
-wrote them. So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`. Leave home-keeper's own
-skills out of the list.
+wrote them. So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`.
+
+If it prints a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now, and ask its question with the ones in step 2.
 
 **The tracker.** Where does work to do go: GitHub issues, GitLab issues, tickets as files, or nowhere?
 `docs/agents/issue-tracker.md` says so if it exists. Otherwise look at `git remote -v`: a project on a Git server uses that
@@ -124,8 +125,8 @@ your-project/
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
 - **`docs/`:** if it isn't there, mark it `new`. With nothing to put in it yet, add `made when first needed`.
-- **`.claude/settings.json`:** in Codex it is `.codex/hooks.json`, for the check before sending, the sweep and the
-  handoff.
+- **`.claude/settings.json`:** in Codex it is `.codex/hooks.json`, for the check before sending, the skills, the sweep and
+  the handoff.
 - **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
   project keeps already, wherever it is. With no list either, `docs/ideas.md` is new.
 
@@ -138,6 +139,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2 in shop`. | `rules.names` |
 | The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
+| Skills: was a set added or taken away since setup, or does one need another that isn't here? | Once for each such thing, when a session starts or at a commit | Free, no AI. The agent reads a few lines, only when there is something. | `setup.notice_skills` |
 | The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
 | The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at (figure) tokens: `handoff.remind_at_percent` of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
 
@@ -164,8 +166,8 @@ Then a line for each of these that applies:
   - The rules for agents, old or new, get a line about keeping private things out, if there is no settings file yet. Without
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
-  - `.claude/settings.json` gets the check on save and the check before sending. In Codex, `.codex/hooks.json` gets the
-    second one. A yes to the sweep or the handoff adds its hooks to the same file. If the file isn't there yet, it goes in
+  - `.claude/settings.json` gets the check on save, the check before sending and the one on skills. In Codex,
+    `.codex/hooks.json` gets the last two. A yes to the sweep or the handoff adds its hooks to the same file. If the file isn't there yet, it goes in
     the tree as `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
@@ -203,8 +205,10 @@ person can take the next step. With a clean-up, that comes first, the way [CLEAN
    - `limits`: a line for each working file, also if they turned that row down. Name its exact path, because that is how the
      sweep knows that open work belongs there. The number is the limit it has already, from a pattern for example, or else
      700, and 400 for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
-   - `setup`: `{"done": true, "skill_sets": [...]}`, with the names from step 1
-4. If the check on save was in the table they agreed to, add its hook, the way [HOOKS.md](HOOKS.md) says.
+   - `setup`: `{"done": true, "skill_sets": [...]}`, with the list from step 1. If they turned down the row about skills,
+     `"notice_skills": false` too.
+4. For the check on save and the one on skills, each if it was in the table they agreed to, add the hooks, the way
+   [HOOKS.md](HOOKS.md) says.
 5. Without a tracker, add this line to the rules for agents, with the list you showed in it. Closed rules: keep the line for
    the person.
 
@@ -216,6 +220,7 @@ person can take the next step. With a clean-up, that comes first, the way [CLEAN
 6. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 7. Only with a yes to the sweep, switch it on the way [SWEEP.md](SWEEP.md) says.
 8. Only with a yes to the pick-up or the reminder, switch that one on the way [HANDOFF.md](HANDOFF.md) says.
+9. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
 
 ## 4. Check it
 
@@ -224,6 +229,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
+- `python3 .home-keeper/home_keeper.py skills` prints the list that is in `setup.skill_sets`, and nothing to put right that
+  they didn't say no to
 - `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
 - the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
   them before, and tell the person that a switch works only when they do.
@@ -259,6 +266,9 @@ when the project has some and `working_files` is empty. If the person asks for i
 and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
 `working_files` and `limits` as in point 3.
 
+Run `python3 <the script> skills`. If it prints a line under "to put right", do what [SKILL-SETS.md](SKILL-SETS.md) says about
+it. That is all when they only came for that line.
+
 Two things to offer: the handoff, when it is new in this project, and private names when they are off, because the names
 have to come from the person. Read [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or
 when it is on and the list is missing or not made yet. With names to keep out, do what that file says to set up. If the
@@ -289,6 +299,11 @@ question:
   - Yes: do point 2 of step 3, because an older copy of the script knows nothing of text that is sent, or of the person's
     `fine 2`. Then do point 4 of "Set it up" in [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
   - No: change nothing. Its switch is also the one for commits.
+- **The hooks about skills** are shared through Git too, and are missing in a project that was set up before they existed.
+  It then speaks only at a commit. Show its row from step 2 with the question, and say that a no switches it off in the
+  settings, for commits too.
+  - Yes: do point 2 of step 3, because an older copy of the script knows nothing of skills. Then do point 4.
+  - No: set `setup.notice_skills` to `false`, after point 2 of step 3.
 
 Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
 that changed.

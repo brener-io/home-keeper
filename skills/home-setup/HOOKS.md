@@ -7,6 +7,8 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | The check on save | `PostToolUse` | `Write\|Edit` | leave out | Claude Code |
 | The check before sending, both | `PreToolUse` | `Bash` | leave out | Claude Code, Codex |
 | | `UserPromptSubmit`, for the person's `fine 2` | none | leave out | |
+| The skills, both | `SessionStart` | none | leave out | Claude Code, Codex |
+| | `UserPromptSubmit`, for the person's `skip skills 1` | none | leave out | |
 | The sweep, all three | `Stop` | none | `true` | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 | | `PostToolUse` | `Write\|Edit` | leave out | |

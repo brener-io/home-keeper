@@ -101,6 +101,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
   table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
   them. It asks if this is right, which names must stay out, whether you want the sweep, and whether you want the
   handoff. Only text that looks private gets a question of its own. Nothing is written or moved before your yes.
+- **It also notices what changes later:** when a set of skills was added or taken away, or when a skill needs another one that
+  isn't there, you hear it once. It installs nothing by itself, and [a no is remembered](#when-your-skills-change).
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
@@ -279,6 +281,32 @@ and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. The [s
 too, with the name of the company that would see the text. So are the two parts of the
 [handoff](#go-on-in-a-new-conversation) that run by themselves. Each of these stays off without a yes of its own.
 You see all of it before you say yes.
+
+### When your skills change
+
+A skill can need another skill. If that one isn't installed, the agent is told to use something that isn't there, and goes on
+without it. And when you add or take away a set of skills, the settings no longer fit.
+
+So home-check compares what is installed with the settings, when a conversation starts and at each commit. It tells you each
+thing once, on each computer:
+
+```text
+home-keeper: about the skills in this project:
+- 1: the skill knead isn't here, and bake needs it. bake came from maker/bread.
+Type /home-setup to put it right, or "skip skills 1" to leave it.
+```
+
+- **To put it right,** type `/home-setup`. It shows the command that installs the skill, and runs it only after your yes.
+- **To leave it,** type `skip skills 1` as your whole message. That is kept for you on this computer, in Git's own settings for
+  the project, and not for the others: what is missing on your computer may be there on theirs. An agent can't say it for you.
+  `git config --unset-all home-keeper.skip-skills` takes back every no.
+- **It names only what is certain:** a skill whose own text tells the agent to load another one, by name and without an "if".
+  Skills put this in many ways, so it misses some. It never names a skill that nothing here needs. What a plugin needs is left
+  to Claude Code, which looks after that itself.
+- **It costs nothing** and uses no AI. `setup.notice_skills` switches it off. At the start of a conversation it needs the hooks
+  that `home-setup` adds; at a commit it doesn't. A conversation that an agent started never gets it.
+
+The other home skills look too: in a project without setup, each one offers it once, and carries on if you say no.
 
 ### Keep working files short
 
@@ -982,7 +1010,9 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
 | `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, or your `fine 2` | Claude Code. Codex for all but the first. |
+| `skills` | Which sets of skills the project has, and which skill is missing that another one needs. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
+| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). An agent can't run it. | You, in a new window that no agent started |
+| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff or a change in your skills when a conversation starts, or your `fine 2` or `skip skills 1` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
@@ -1016,6 +1046,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
+| `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
