@@ -8,11 +8,13 @@ and out of what agents send to a Git server.
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
+  home_keeper.py fine finding NUMBER...  what the sweep found isn't private, or may be here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
                                    (UserPromptSubmit, for their "fine 2", the sweep, the handoff and the reminder to
                                    make one), the end of a reply (Stop, for the sweep and the handoff), and a
                                    session that starts (SessionStart, for the handoff and the offer to make one)
+  home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
@@ -49,7 +51,7 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
-from functools import cache
+from functools import cache, partial
 from itertools import islice
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, TypeVar
@@ -69,7 +71,8 @@ DEFAULTS: dict[str, Any] = {
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
-    "sweep": {"after_reply": False, "words": 8000, "seconds": 60},  # off, because a model reads the files
+    # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it.
+    "sweep": {"after_reply": False, "at_commit": False, "words": 8000, "seconds": 60, "commit_seconds": 20},
     # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
     # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
     "handoff": {
@@ -813,23 +816,27 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
-def explain_yes(numbers: Iterable[int], project: str = "") -> str:
+def explain_yes(numbers: Iterable[int], project: str = "", thing: str = "") -> str:
     """
-    How the person says that names are fine. The project goes with it when the agent may be working in another one.
+    How the person says that names are fine, or findings, when that is the thing. The project goes with it when the
+    agent may be working in another one.
     """
-    lines = " ".join(map(str, numbers))
-    typed = f"fine {lines} in {project}" if project else f"fine {lines}"
+    typed = write_yes(numbers, thing) + (f" in {project}" if project else "")
     return (
         f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told, '
-        + explain_command(numbers, project)
+        + explain_command(numbers, project, thing)
     )
 
 
-def explain_command(numbers: Iterable[int], project: str) -> str:
+def explain_command(numbers: Iterable[int], project: str, thing: str = "") -> str:
     return (
         f"they run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py fine {' '.join(map(str, numbers))}"
+        f" {HOME}/home_keeper.py {write_yes(numbers, thing)}"
     )
+
+
+def write_yes(numbers: Iterable[int], thing: str) -> str:
+    return " ".join(["fine", *([thing] if thing else []), *map(str, numbers)])
 
 
 def list_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
@@ -965,8 +972,9 @@ def make_fine(root: Path, numbers: list[int]) -> str:
 
 QUOTES = " \t\r\n\"'`“”‘’"
 AROUND_A_YES = f"{QUOTES}.!"
+FINDING = "finding"  # keeps the number of what the sweep found apart from a line of the list of names
 YES = re.compile(  # the person's whole message
-    rf"[{AROUND_A_YES}]*fine((?:[ ,]+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
+    rf"[{AROUND_A_YES}]*fine( {FINDING}s?)?((?:(?:[ ,]|and)+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
 )
 AGENTS = ("claude", "codex")
 # What those two put in the environment: of every command that they run, and of such a command but not of a hook.
@@ -975,8 +983,9 @@ RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 
 
 class Yes(NamedTuple):
-    lines: list[int]  # of the list of private names
+    numbers: list[int]  # lines of the list of private names, or findings
     project: str  # as it was typed, or empty when the person didn't say which
+    thing: str  # FINDING, or empty for the names
 
 
 class Program(NamedTuple):
@@ -1029,25 +1038,28 @@ def is_typed_by_an_agent(environment: Mapping[str, str]) -> bool:
     return any(mark in environment for mark in RUN_AS_A_COMMAND) or count_agents() > 1
 
 
-def say_fine(root: Path, lines: list[int], environment: Mapping[str, str]) -> int:
+def say_fine(root: Path, numbers: list[int], thing: str, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
-        raise SetupError(f"Only the person can say this. {explain_yes(lines, find_main_folder(root).name)}")
-    print(make_fine(root, lines))
+        raise SetupError(f"Only the person can say this. {explain_yes(numbers, find_main_folder(root).name, thing)}")
+    print(make_findings_fine(root, numbers) if thing else make_fine(root, numbers))
     return 0
 
 
 def read_yes(message: str) -> Yes | None:
     """
-    What the person's whole message says, as in "fine 2" or "fine 2 in shed". What comes from a helper or another
-    session has more words around it.
+    What the person's whole message says, as in "fine 2" or "fine finding 2 in shed". What comes from a helper or
+    another session has more words around it.
     """
     said = YES.fullmatch(message)
-    return Yes([int(line) for line in re.findall(r"\d+", said[1])], said[2] or "") if said else None
+    if not said:
+        return None
+    return Yes([int(number) for number in re.findall(r"\d+", said[2])], said[3] or "", FINDING if said[1] else "")
 
 
 def take_yes(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
-    Change the list when the person's message says so. Returns what to tell them.
+    Change the list of names, or what is known of a finding, when the person's message says so. Returns what to tell
+    them.
     """
     yes = read_yes(str(event.get("prompt")))
     root = find_project(event) if yes else None
@@ -1056,24 +1068,27 @@ def take_yes(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     try:
         told = keep_yes(root, yes, environment)
     except SetupError as problem:
-        told = f"the list of private names wasn't changed: {problem}"
+        what = "nothing was" if yes.thing else "the list of private names wasn't"
+        told = f"{what} changed: {problem}"
     return told and f"home-keeper: {told}"
 
 
 def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     """
-    Returns nothing where names aren't checked: then it was a message like any other.
+    Returns nothing where such a thing isn't checked: then it was a message like any other.
     """
-    if not is_on(load_config(root), "names"):
+    config = load_config(root)
+    if not (is_sweep_on(config) if yes.thing else is_on(config, "names")):
         return ""
     here = find_main_folder(root).name
+    explain = partial(explain_command, yes.numbers, thing=yes.thing)
     if is_typed_by_an_agent(environment):
-        raise SetupError(f"Only the person can say this, so {explain_command(yes.lines, here)}")
+        raise SetupError(f"Only the person can say this, so {explain(here)}")
     before, found, after = tidy(yes.project).casefold().partition(tidy(here).casefold())
     if yes.project and (not found or before.strip(QUOTES) or after.strip(AROUND_A_YES)):
         typed = yes.project.strip(QUOTES)
-        raise SetupError(f"this project is {here}, not {typed}. So {explain_command(yes.lines, typed)}")
-    return make_fine(root, yes.lines)
+        raise SetupError(f"this project is {here}, not {typed}. So {explain(typed)}")
+    return make_findings_fine(root, yes.numbers) if yes.thing else make_fine(root, yes.numbers)
 
 
 # Text on its way to a Git server
@@ -1887,8 +1902,10 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     if MODES.index(now["mode"]) < MODES.index(before["mode"]):
         found.append(f"mode is {now['mode']}, was {before['mode']}")
     found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
-    if before["sweep"]["after_reply"] and not now["sweep"]["after_reply"]:
-        found.append("sweep.after_reply is off")
+    was, sweep = before["sweep"], now["sweep"]
+    found += [f"sweep.{name} is off" for name in ("after_reply", "at_commit") if was[name] and not sweep[name]]
+    if was["at_commit"] and sweep["commit_seconds"] < was["commit_seconds"]:
+        found.append(f"a commit waits {sweep['commit_seconds']} seconds for the sweep, was {was['commit_seconds']}")
     return found
 
 
@@ -2163,7 +2180,8 @@ PRIVATE = ("private", "other-project")
 ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 MOST_LETTERS = 200  # of what a model says about one finding
-KEPT_DAYS = 30  # for what is known about a session
+KEPT_DAYS = 30  # for what is known about a session, and about text that was read
+WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
 DAY = 24 * 3600  # seconds
 
 Stamps = dict[str, list[int]]  # path -> size and time of its last change
@@ -2225,7 +2243,7 @@ class Waiting(NamedTuple):
 
 
 def is_sweep_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["sweep"]["after_reply"]
+    return config["mode"] != "off" and (config["sweep"]["after_reply"] or config["sweep"]["at_commit"])
 
 
 def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
@@ -2236,7 +2254,7 @@ def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | N
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting", "handoffs", "programs"):
+    for part in ("sessions", "waiting", "private", "read", "handoffs", "programs"):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -2304,7 +2322,7 @@ def keep_what_was_written(event: dict[str, Any]) -> None:
         return
     with suppress(SetupError):  # the part that reports on a saved note says what is wrong
         found = find_swept_project(event)
-        if found:
+        if found and found[1]["sweep"]["after_reply"]:
             written = {os.path.join(event.get("cwd") or "", path): lines for path, lines in find_written(event).items()}
             wrote = find_session_file(open_work_folder(found[0]), event, "wrote")
             with wrote.open("a", encoding="utf-8") as file:
@@ -2456,14 +2474,22 @@ def find_fresh(root: Path, before: Moment, now: Moment, ignored: Ignored, config
             continue
         most -= words
         texts[path] = text
+    return Fresh(texts, unread, read_project(root, config, texts, old, was_there), ignored)
+
+
+def read_project(
+    root: Path, config: dict[str, Any], texts: Notes, old: Notes, was_there: Iterable[str] | None = None
+) -> Notes:
+    """
+    What the project held before the new text, or that text would look like a copy of itself.
+    """
     listed = split_names(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"))
     notes = notes_on_disk(root)
-    # Without the new text, or it would look like a copy of itself.
     project = {
         path: old.get(path, notes.get(path, "")) for path in listed if path not in texts and is_swept(path, config)
     }
-    project.update({path: old.get(path, "") for path in texts if path in was_there})
-    return Fresh(texts, unread, project, ignored)
+    project.update({path: old.get(path, "") for path in texts if path in (old if was_there is None else was_there)})
+    return project
 
 
 def is_swept(path: str, config: dict[str, Any]) -> bool:
@@ -2543,17 +2569,32 @@ def name_files(paths: Iterable[str]) -> str:
     return ", ".join(paths)
 
 
-def sweep(event: dict[str, Any]) -> int:
+def sweep(event: dict[str, Any], can_wake: bool) -> int:
     """
-    After a reply: have a model read what is new, and keep what it says for the person's next message.
+    After a reply: have a model read what is new, and keep what it says for the person's next message. What may be
+    private can't wait for that, so where the hook can wake the agent, it is told now.
     """
-    folder = None
     try:
         found = find_swept_project(event)
-        if not found:
-            return 0
-        root, config = found
-        folder = open_work_folder(root)
+    except SetupError:  # the settings are wrong, and the next message finds that out by itself
+        return 0
+    if not found:
+        return 0
+    root, config = found
+    if config["sweep"]["after_reply"]:
+        sweep_reply(root, config, event)
+    if not can_wake:
+        return 0
+    with take_turn(open_work_folder(root) / "running", wait=True):  # a commit may have left one at work
+        private = take_untold(root)
+    if private:
+        print(private, file=sys.stderr)
+    return WAKE if private else 0
+
+
+def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> None:
+    folder = open_work_folder(root)
+    try:
         session = read_session(folder, event)
         now = look_at(root, config)
         ignored = take_ignored(root, find_session_file(folder, event, "wrote"))
@@ -2561,39 +2602,62 @@ def sweep(event: dict[str, Any]) -> int:
         later = Session(now, bool(event.get("background_tasks")), session.told if session else [])
         write_whole(find_session_file(folder, event, "json"), later)
         if not session:
-            return 0  # nothing to compare with
+            return  # nothing to compare with
         fresh = find_fresh(root, session.before, now, ignored, config)
         if fresh.texts or fresh.unread:
-            with take_turn(folder / "running", wait=True) as running:
-                assert running
-                keep_for_next_message(folder, Waiting([], read_cut_off(running)))
-                running.write_text(name_files(fresh.texts), encoding="utf-8")
-                read_fresh(root, config, "codex" if "turn_id" in event else "claude", fresh)
-                running.write_text("", encoding="utf-8")
+            reading = read_in_turn(root, config, name_tool(event), "sweep", fresh)
+            notes = [f"No model read what is new in {name_files(fresh.texts)}: {reading.failed}."]
+            keep_for_next_message(folder, Waiting(reading.points, notes if reading.failed else []))
     except (SetupError, OSError) as reason:  # a file can go while it is being read
-        if folder:  # without it the settings are wrong, and the next message finds that out by itself
-            said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
-            keep_for_next_message(folder, Waiting([], [said]))
-    return 0
+        said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
+        keep_for_next_message(folder, Waiting([], [said]))
 
 
-def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh) -> None:
-    findings: list[Finding] = []
-    notes: list[str] = []
+def name_tool(event: dict[str, Any]) -> str:
+    return "codex" if "turn_id" in event else "claude"
+
+
+class Reading(NamedTuple):
+    """
+    What came of asking a model. What may be private isn't in it, because that is kept until the person answers.
+    """
+
+    points: list[Point]
+    failed: str
+
+
+def read_in_turn(root: Path, config: dict[str, Any], tool: str, step: str, fresh: Fresh) -> Reading:
+    folder = open_work_folder(root)
+    with take_turn(folder / "running", wait=True) as running:
+        assert running
+        keep_for_next_message(folder, Waiting([], read_cut_off(running)))
+        # Another sweep may have read it while this one waited.
+        fresh = fresh._replace(texts=find_unread(root, fresh.texts, everywhere=step != "sweep"))
+        running.write_text(name_files(fresh.texts), encoding="utf-8")
+        reading = read_fresh(root, config, tool, step, fresh)
+        running.write_text("", encoding="utf-8")
+    return reading
+
+
+def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: Fresh) -> Reading:
+    points: list[Point] = []
+    failed, tokens = "", None
     if fresh.texts:
         began = time.monotonic()
-        failed, tokens = "", None
         agreed = list(dict.fromkeys([*config["root_allow"], *config["working_files"]]))
+        findings: list[Finding] = []
         try:
             asked = describe_new_files(fresh.texts, fresh.project, agreed)
             findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"])
+            named = [name_the_file(finding, fresh.texts) for finding in findings]
+            findings = drop_known(root, config, fresh, named, is_on_disk=step == "sweep")
+            keep_what_was_read(root, fresh.texts, named, findings, is_sent=step == "send")
+            points = [
+                find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings if one.kind not in PRIVATE
+            ]
         except NoAnswer as reason:
             failed, tokens = shorten_line(str(reason)), reason.tokens
-            notes.append(f"No model read what is new in {name_files(fresh.texts)}: {failed}.")
-        findings = drop_known(root, config, fresh, findings)
         run = {
-            "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-            "step": "sweep",
             "tool": tool,
             "model": MODELS[tool],
             "seconds": round(time.monotonic() - began, 1),
@@ -2602,17 +2666,31 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh) -> N
             "tokens": tokens._asdict() if tokens else None,
             "failed": failed,
         }
-        with (root / WORK / "runs.jsonl").open("a", encoding="utf-8") as runs:
-            runs.write(json.dumps(run) + "\n")
+        keep_run(root, step if step == "sweep" else f"read for a {step}", run)
     if fresh.unread:
         limit = config["sweep"]["words"]
-        notes.append(f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}.")
-    keep_for_next_message(
-        root / WORK, Waiting([find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings], notes)
-    )
+        note = f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}."
+        keep_for_next_message(root / WORK, Waiting([], [note]))
+    return Reading(points, failed)
 
 
-def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[Finding]) -> list[Finding]:
+def keep_run(root: Path, step: str, run: Mapping[str, object]) -> None:
+    line = {"when": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "step": step, **run}
+    with (open_work_folder(root) / "runs.jsonl").open("a", encoding="utf-8") as runs:
+        runs.write(json.dumps(line) + "\n")
+
+
+def name_the_file(finding: Finding, texts: Notes) -> Finding:
+    """
+    A model that read only one text can't mean another one, whatever it calls it.
+    """
+    path = posixpath.normpath(finding.file)
+    return finding._replace(file=next(iter(texts)) if len(texts) == 1 and path not in texts else path)
+
+
+def drop_known(
+    root: Path, config: dict[str, Any], fresh: Fresh, findings: list[Finding], is_on_disk: bool
+) -> list[Finding]:
     """
     Leave out what needs no model to settle: what the project agreed on, and what the rules have said already.
     """
@@ -2623,16 +2701,17 @@ def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[
     problems = find_problems(notes_on_disk(root), config) if ruled else {}
     kept: list[Finding] = []
     for finding in findings:
-        path = posixpath.normpath(finding.file)
+        path = finding.file
         settled = (
             path not in fresh.texts
-            or not read_stamp(root / path)  # it went while the model was reading
+            # It went while the model was reading. A commit can hold it all the same, and only the private counts there.
+            or (not read_stamp(root / path) and (is_on_disk or finding.kind not in PRIVATE))
             or (finding.kind == "task-list" and path in for_open_work)
             or (finding.kind == "wrong-place" and ("root", path) in problems)
             or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
         )
         if not settled:
-            kept.append(finding._replace(file=path))
+            kept.append(finding)
     return kept
 
 
@@ -2683,6 +2762,7 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             return 0
         root, config = found
         folder = open_work_folder(root)
+        private = take_untold(root)
         with take_turn(folder / "handing-over", wait=True), take_turn(folder / "running", wait=False) as running:
             files = sorted((folder / "waiting").glob("*.json"))
             waiting = read_waiting(files)
@@ -2692,13 +2772,13 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             points = [
                 point
                 for point in waiting.points
-                if (root / point.file).is_file() and (point.kind in PRIVATE or [point.file, point.kind] not in told)
+                if (root / point.file).is_file() and point.kind not in PRIVATE and [point.file, point.kind] not in told
             ]
             now, later = points[:MOST_FINDINGS], points[MOST_FINDINGS:]
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
             # unread.
             before = session.before if session and session.replying else look_at(root, config)
-            print_message(now, notes, said, reminder)
+            print_message(now, notes, said, reminder, private)
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now)]
             write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
@@ -2752,8 +2832,8 @@ def remove_old_files(folder: Path) -> None:
                 file.unlink()
 
 
-def print_message(findings: list[Point], notes: list[str], said: str, reminder: str) -> None:
-    parts = [said] if said else []
+def print_message(findings: list[Point], notes: list[str], said: str, reminder: str, private: str = "") -> None:
+    parts = list(filter(None, (said, private)))
     if findings:
         points = [f"- {describe_point(one)}." for one in findings]
         parts.append(
@@ -2764,8 +2844,7 @@ def print_message(findings: list[Point], notes: list[str], said: str, reminder: 
             " so look at the file first. If you don't agree, or the person wanted it that way, say so in that line."
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
-            " Anything private or about another project, and any other file, is for the person to decide: ask them,"
-            " without the private words, and change nothing before their answer."
+            " Any other file is for the person to decide: ask them, and change nothing before their answer."
         )
     if notes:
         parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")
@@ -2778,6 +2857,272 @@ def print_message(findings: list[Point], notes: list[str], said: str, reminder: 
         answer["systemMessage"] = "\n".join(filter(None, shown))
     if answer:
         print(json.dumps(answer), flush=True)
+
+
+# What may be private
+
+
+class Private(NamedTuple):
+    """
+    A finding that only the person can settle. It holds no words of the text, only fingerprints of its lines.
+    """
+
+    number: int
+    kind: str
+    file: str  # where it was, or what was about to be sent
+    folder: str  # its worktree, seen from the main folder
+    marks: list[str]  # of the lines that it is about. A text with all of them still has it
+    text: list[str]  # of all that the model read there, which counts as read while the finding stands
+    is_sent: bool = False  # it is no file
+    told: bool = False
+    fine: bool = False  # the person said so
+
+
+ANY_PRIVATE = Private(0, "", "", "", [], [])
+
+
+def find_shared_folder(root: Path) -> Path:
+    """
+    The same for every worktree, because a text can be written in one and committed from another.
+    """
+    return open_work_folder(find_main_folder(root))
+
+
+def read_privates(shared: Path) -> list[Private]:
+    found = []
+    for file in (shared / "private").glob("*.json"):
+        try:
+            one = Private(**json.loads(file.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):  # damaged, so its text counts as unread again
+            continue
+        if [type(value) for value in one] == [type(value) for value in ANY_PRIVATE] and one.kind in PRIVATE:
+            found.append(one)
+    return sorted(found)
+
+
+def write_private(shared: Path, one: Private) -> None:
+    write_whole(shared / "private" / f"{one.number}.json", one._asdict())
+
+
+def keep_what_was_read(root: Path, texts: Notes, said: list[Finding], kept: list[Finding], is_sent: bool) -> None:
+    """
+    So that nothing waits for the same text twice. A text with something private counts as read only while that stands:
+    when it is taken out, the rest is read again, because a model often names one of several.
+    """
+    shared = find_shared_folder(root)
+    doubtful = {finding.file for finding in said if finding.kind in PRIVATE}
+    read = {path: mark_lines(text) for path, text in texts.items() if path not in doubtful}
+    if read:
+        write_whole(shared / "read" / f"{time.time_ns()}.json", read)
+    with take_turn(shared / "private.lock", wait=True):
+        for finding in kept:
+            if finding.kind in PRIVATE:
+                known = read_privates(shared)
+                text = mark_lines(texts[finding.file])
+                marks = find_marks(texts[finding.file], finding.words)
+                same = next((one for one in known if one.marks == marks), None)
+                if same:
+                    write_private(shared, same._replace(text=list(dict.fromkeys([*same.text, *text]))))
+                else:
+                    number = max((one.number for one in known), default=0) + 1
+                    folder = name_folder(root)
+                    write_private(shared, Private(number, finding.kind, finding.file, folder, marks, text, is_sent))
+        for name in ("private", "read"):
+            remove_old_files(shared / name)
+
+
+def find_marks(text: str, words: str) -> list[str]:
+    """
+    Of the line with these words, or of every line when the model didn't copy them well enough to find it.
+    """
+
+    def squeeze(part: str) -> str:
+        return " ".join(part.split()).casefold()
+
+    first = next(filter(None, map(squeeze, words.split("\n"))), "")
+    for line in text.splitlines():
+        if first and first in squeeze(line):
+            return mark_lines(line)
+    return list(dict.fromkeys(mark_lines("\n".join(line for line in text.splitlines() if line.strip()))))
+
+
+def find_unread(root: Path, texts: Notes, everywhere: bool) -> Notes:
+    """
+    Leave out the lines that a model has read: in the same file, or everywhere, where only the private counts.
+    """
+    shared = find_shared_folder(root)
+    read: dict[str, set[str]] = defaultdict(set)
+    for file in (shared / "read").glob("*.json"):
+        with suppress(OSError, ValueError, AttributeError, TypeError):  # damaged, so it is read again
+            for path, marks in json.loads(file.read_text(encoding="utf-8")).items():
+                read["" if everywhere else path].update(marks)
+    privates = read_privates(shared)
+    unread: Notes = {}
+    for path, text in texts.items():
+        now = set(mark_lines(text))
+        known = set(read["" if everywhere else path])
+        for one in privates:
+            if (everywhere or one.file == path) and now.issuperset(one.marks):
+                known.update(one.text)
+        left = "\n".join(line for line, mark in zip(text.splitlines(), mark_lines(text)) if mark not in known)
+        if left.strip():
+            unread[path] = left if now & known else text
+    return unread
+
+
+class Held(NamedTuple):
+    """
+    A finding, and where it is now.
+    """
+
+    private: Private
+    point: Point
+
+
+def find_held(shared: Path, texts: Notes) -> list[Held]:
+    """
+    The findings without an answer that are in these texts, also when their file has another name by now.
+    """
+    marked = {path: mark_lines(text) for path, text in texts.items()}
+    held = []
+    for one in read_privates(shared):
+        for path in sorted(marked, key=lambda path: path != one.file):
+            if not one.fine and set(one.marks) <= set(marked[path]):
+                held.append(Held(one, find_private_point(one, path, marked[path])))
+                break
+    return held
+
+
+def find_private_point(one: Private, path: str, marks: list[str]) -> Point:
+    return Point(path, one.kind, marks.index(one.marks[0]) + 1 if len(one.marks) == 1 else 0, "")
+
+
+def mark_as_told(shared: Path, found: Iterable[Private]) -> None:
+    with suppress(OSError), take_turn(shared / "private.lock", wait=True):  # Codex's sandbox can refuse it
+        now = {one.number: one for one in read_privates(shared)}
+        for one in found:
+            if one.number in now:
+                write_private(shared, now[one.number]._replace(told=True))
+
+
+def take_untold(root: Path) -> str:
+    """
+    What the agent has to hear about something private that was written in this worktree, or in one that is gone. Each
+    is told once, because the commit waits for it anyway.
+    """
+    shared, here = find_shared_folder(root), name_folder(root)
+    told: list[Held] = []
+    lines: list[str] = []
+    with take_turn(shared / "private.lock", wait=True):
+        for one in read_privates(shared):
+            is_here = one.folder == here or not (find_main_folder(root) / one.folder).is_dir()
+            if one.told or not is_here or len(told) == MOST_FINDINGS:
+                continue
+            on_disk = read_as_git_does(root / one.file) if read_stamp(root / one.file) else ""
+            marks = mark_lines(on_disk)
+            if one.is_sent:
+                told.append(Held(one, Point(one.file, one.kind, 0, "")))
+                lines.append(f"{list_held(told[-1:])}. It was sent already.")
+            elif set(one.marks) <= set(marks):  # or it is gone, and it is told when it comes back
+                told.append(Held(one, find_private_point(one, one.file, marks)))
+                committed = read_blobs(root, [one.file], "HEAD:") if has_a_commit(root) else {}
+                is_in = set(one.marks) <= set(mark_lines(committed.get(one.file, "")))
+                lines.append(f"{list_held(told[-1:])}." + (" It is in a commit already." if is_in else ""))
+            else:
+                continue
+            write_private(shared, one._replace(told=True))
+    if not told:
+        return ""
+    numbers = [one.private.number for one in told]
+    return (
+        "home-keeper: a second model found something that may be private. This can't wait:\n"
+        + "\n".join(lines)
+        + "\n  The person can't see this. Look at it, and ask them now which of the two they want, without the private"
+        " words: you take it out, or it is fine. The model can be wrong, and you may say so. Only the person can settle"
+        f" it, so change nothing before their answer. {explain_yes(numbers, find_main_folder(root).name, FINDING)}\n"
+        "  A commit with it waits until then. What is in a commit already isn't stopped, so push nothing with it before"
+        " the person has answered."
+    )
+
+
+def make_findings_fine(root: Path, numbers: list[int]) -> str:
+    """
+    Returns what to tell the person.
+    """
+    shared = find_shared_folder(root)
+    with take_turn(shared / "private.lock", wait=True):
+        known = {one.number: one for one in read_privates(shared)}
+        unknown = [str(number) for number in numbers if number not in known]
+        if unknown:
+            raise SetupError(f"there is no finding {', '.join(unknown)} here")
+        for number in numbers:
+            write_private(shared, known[number]._replace(told=True, fine=True))
+    which = ", ".join(f"{FINDING} {number}, in {known[number].file}" for number in dict.fromkeys(numbers))
+    return f"Fine in {find_main_folder(root).name} from now on: {which}."
+
+
+def list_held(held: list[Held]) -> str:
+    return "\n".join(f"  - {FINDING} {one.private.number}: {describe_point(one.point)}" for one in held)
+
+
+def explain_held(title: str, held: list[Held], project: str) -> str:
+    """
+    Where each one is, and what to do about it.
+    """
+    numbers = [one.private.number for one in held]
+    return (
+        f"home-keeper: {title}\n{list_held(held)}\n"
+        f"  Take it out, or let the person say that it is fine. {explain_yes(numbers, project, FINDING)}\n"
+        "  Agents: look at it, ask the person which of the two they want, without the private words, tell them what to"
+        " type, and end your reply there. The model can be wrong, and you may say so. Only the person can settle it."
+    )
+
+
+def find_commit_texts(root: Path, config: dict[str, Any]) -> Notes:
+    """
+    New files in full, and what the commit adds to notes and settings. An edit to code that exists isn't in it, nor a
+    line that only moves, or that one of the parents has.
+    """
+    texts: Notes = {}
+    for at, parent in enumerate(find_parents(root)):
+        change = read_change(root, parent)
+        moved: Counter[str] = Counter()
+        for path, text in change.before.items():
+            moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
+        del moved[mark_lines("\n")[0]]
+        added = {
+            path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
+            for path, text in change.now.items()
+            if is_swept(path, config) and (path not in change.before or can_be_added_to(path))
+        }
+        texts = {
+            path: text if not at else "\n".join(line for line in texts[path].splitlines() if line in text.splitlines())
+            for path, text in added.items()
+            if not at or path in texts
+        }
+    return {path: text for path, text in texts.items() if text.strip()}
+
+
+def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
+    """
+    Have a model read what is new in the commit, unless it was read already. Returns whether the commit waits.
+    """
+    if not is_sweep_on(config):
+        return False
+    texts = find_commit_texts(root, config)
+    shared = find_shared_folder(root)
+    held = find_held(shared, texts)
+    if not held and not hidden and config["sweep"]["at_commit"]:
+        tool, _ = find_own_tool(os.environ)
+        fresh = Fresh(texts, [], read_project(root, config, texts, read_blobs(root, list(texts), "HEAD:")), ())
+        reading = read_in_turn(root, config, tool, "commit", fresh)
+        keep_for_next_message(open_work_folder(root), Waiting(reading.points, []))
+        held = find_held(shared, texts)
+    if held:
+        title = "this commit waits, because a second model found something in it that may be private"
+        print(hide(explain_held(title, held, find_main_folder(root).name), hidden))
+        mark_as_told(shared, [one.private for one in held])
+    return bool(held)
 
 
 # The handoff
@@ -4019,8 +4364,9 @@ def check(root: Path, staged: bool) -> int:
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
         show_new_exceptions(root, config, hidden)
+    is_held = (staged and hold_private(root, config, hidden)) or bool(hidden)
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
-        return 1 if hidden else 0
+        return 1 if is_held else 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
@@ -4031,7 +4377,7 @@ def check(root: Path, staged: bool) -> int:
         show("already there (these may only get better)", old)
         if not now:
             print(f"home-keeper: all clear, {len(notes)} files read")
-    return 1 if refused or hidden else 0
+    return 1 if refused or is_held else 0
 
 
 def list_notes(root: Path) -> int:
@@ -4051,7 +4397,7 @@ def list_notes(root: Path) -> int:
     return 0
 
 
-def hook() -> int:
+def hook(can_wake: bool) -> int:
     if os.environ.get(IN_A_SWEEP):
         return 0
     event = json.load(sys.stdin)
@@ -4067,7 +4413,7 @@ def hook() -> int:
         said = take_yes(event, os.environ) or take_answer(event, os.environ)
         return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":
-        return sweep(event)
+        return sweep(event, can_wake)
     keep_what_was_written(event)
     saved = Path(event.get("tool_input", {}).get("file_path") or "")
     if not is_note(saved.name) or not saved.is_file():
@@ -4175,8 +4521,9 @@ def main() -> int:
     moment.add_argument("--staged", action="store_true")
     moment.add_argument("--message", type=Path)
     commands.add_parser("list")
-    commands.add_parser("hook")
-    commands.add_parser("fine").add_argument("line", type=int, nargs="+")
+    commands.add_parser("hook").add_argument("--wake", action="store_true")
+    fine = commands.add_parser("fine")
+    fine.add_argument("number", nargs="+", help=f"a line of the list of names, or after the word {FINDING} a finding")
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -4199,9 +4546,12 @@ def main() -> int:
         if args.command == "list":
             return list_notes(find_root("."))
         if args.command == "fine":
-            return say_fine(find_root("."), args.line, os.environ)
+            yes = read_yes(f"fine {' '.join(args.number)}")
+            if not yes or yes.project:
+                parser.error(f"fine needs numbers, or {FINDING} and numbers")
+            return say_fine(find_root("."), yes.numbers, yes.thing, os.environ)
         if args.command == "hook":
-            return hook()
+            return hook(args.wake)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)
