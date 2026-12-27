@@ -7,8 +7,11 @@ Do the next unticked item. Finished entries come out when the file is full; git 
 The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ashbrener/home-keeper/issues/13), and the
 design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
 
-- [ ] Tickets 31, 17 and 19 with `/implement-spec`, on the local branch `home-check-first`, started on 2026-12-27. 19 waits
-      until the owner agrees what counts as a pass for the small models. Then a pause to use it, before the rest.
+- [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
+- [ ] The owner types `/home-setup` to switch the sweep and the check before sending on here. That finishes ticket 19. Both
+      were fixed after a review, and that version hasn't been seen in a real session yet. Then a pause to use it.
+- [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), agreed on 2026-12-27: tickets 38 to 43
+      with `/implement-spec 32`. 38 comes first, and may need the owner to type a real `/clear`.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. Codex can't be woken, which the spec now says.
 - [ ] Used here for a few days, then a fresh `code-review`
@@ -47,6 +50,6 @@ The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
 - A fifth rule: warn when an area's code changes and its page doesn't. See how Repowise does it first.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
-- Ideas with an issue of their own: [a handover between conversations](https://github.com/ashbrener/home-keeper/issues/32),
-  [noticing a skipped skill](https://github.com/ashbrener/home-keeper/issues/34) and
-  [too many tests](https://github.com/ashbrener/home-keeper/issues/35).
+- Ideas with an issue of their own: [noticing a skipped skill](https://github.com/ashbrener/home-keeper/issues/34),
+  [too many tests](https://github.com/ashbrener/home-keeper/issues/35) and
+  [connectors that are never used](https://github.com/ashbrener/home-keeper/issues/37).
