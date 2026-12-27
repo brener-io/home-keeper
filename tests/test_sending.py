@@ -42,8 +42,9 @@ def why_not(answer: dict[str, Any]) -> str:
 def test_a_new_issue_with_a_name_in_it_is_not_sent(repo: Repo, names: Path) -> None:
     reason = why_not(ask(repo, "gh issue create --title 'A plan' --body 'First\nAsk Blue Heron'"))
     assert "the name on line 2 of the list: --body line 2" in reason
+    assert 'typing "fine 2" as their whole message' in reason
     assert "home_keeper.py fine 2" in reason
-    assert "Agents: don't open the list" in reason
+    assert "Agents: keep the list closed" in reason
 
 
 @pytest.mark.parametrize(
@@ -378,11 +379,18 @@ def test_both_are_said_when_a_name_was_found_and_the_rest_could_not_be_read(repo
 def test_a_name_that_is_fine_in_this_project_may_be_sent(repo: Repo, names: Path) -> None:
     command = "gh issue comment 3 -b 'Ask Blue Heron'"
     why_not(ask(repo, command))
-    assert repo.keeper("fine", "2").returncode == 0
+    assert repo.apart("fine", "2").returncode == 0
     assert ask(repo, command) == {}
 
 
 @pytest.mark.parametrize("settings", [{"rules": {"names": False}}, {"mode": "off", "rules": {"names": True}}])
+def test_where_the_list_is_kept_is_taken_out_and_never_made_fine(repo: Repo, names: Path) -> None:
+    reason = why_not(ask(repo, f"gh issue comment 3 -b 'See {names}'"))
+    assert "where the list is kept: -b line 1" in reason
+    assert "Take it out." in reason
+    assert "fine" not in reason
+
+
 def test_the_switch_of_the_commit_check_turns_it_off(repo: Repo, names: Path, settings: dict[str, Any]) -> None:
     repo.configure(**settings)
     assert ask(repo, "gh issue comment 3 -b 'Ask Blue Heron'") == {}

@@ -35,7 +35,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Collection, Generator, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
 from functools import cache
@@ -784,18 +784,9 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
-NO_FINE_NEEDED = (
-    "If they say to leave it out, don't run fine: that would let the name through from then on. Text without the name"
-    " goes through by itself."
-)
-
-
-def explain_names(
-    title: str, names: list[PrivateName], added: dict[int, list[Place]], answered: Collection[int] = ()
-) -> str:
+def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
     """
-    Where each name was found, without repeating it, and what to do about it. The person may have said yes to the
-    answered ones, but the list doesn't say so yet.
+    Where each name was found, without repeating it, and what to do about it.
     """
     messages = [f"home-keeper: {title}"]
     for line, places in added.items():
@@ -804,21 +795,18 @@ def explain_names(
             shown.append(f"and {len(places) - MOST_PLACES} more")
         what = f"the name on line {line} of the list" if line else "where the list is kept"
         messages.append(f"  - {what}: {', '.join(shown)}")
-    lines = " ".join(str(line) for line in added if line and line not in answered)
+    lines = " ".join(str(line) for line in added if line)
     if lines:
         messages.append(
-            "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
-            f" python3 {HOME}/home_keeper.py fine {lines}\n"
-            "  Agents: what the person asked for so far is not that yes. Ask them in your reply, and end it there."
-            f" {NO_FINE_NEEDED}"
+            "  Take each one out, or let the person say that it is fine in this project. They do that by typing"
+            f' "fine {lines}" as their whole message to you, or in their own terminal with: python3'
+            f" {HOME}/home_keeper.py fine {lines}\n"
+            "  Agents: ask the person which of the two they want, tell them what to type, and end your reply there."
+            " If they want it left out, take it out: text without the name goes through."
         )
-    if answered:
-        messages.append(
-            f"  The list doesn't say yet that line {', '.join(map(str, answered))} is fine here. If the person"
-            " said yes, run the fine command by itself first, and send with the next. "
-            f"{NO_FINE_NEEDED}"
-        )
-    messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
+    else:
+        messages.append("  Take it out.")
+    messages.append("  Agents: keep the list closed, and write the name nowhere else.")
     return "\n".join(messages)
 
 
@@ -827,7 +815,6 @@ def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) ->
     True if there is any name, and then the commit has to wait.
     """
     if added:
-        note_stopped(root, added)
         print(explain_names("this commit waits, because it adds private names", names, added))
     return bool(added)
 
@@ -892,9 +879,9 @@ def read_older_messages(root: Path) -> str:
     return "\n".join(messages)
 
 
-def say_fine(root: Path, numbers: list[int]) -> int:
+def make_fine(root: Path, numbers: list[int]) -> str:
     """
-    Remember, in the person's own list, that this project may mention these names.
+    Remember, in the person's own list, that this project may mention these names. Returns what to tell them.
     """
     names = {name.line: name for name in read_names(root)}
     for number in numbers:
@@ -914,66 +901,68 @@ def say_fine(root: Path, numbers: list[int]) -> int:
             file.write("".join(lines))
     except OSError as problem:
         raise SetupError(f"The list of private names can't be changed: {problem.strerror}") from None
-    print(f"Fine in this project from now on: line {', '.join(map(str, numbers))} of the list of private names")
-    return 0
+    return f"Fine in this project from now on: line {', '.join(map(str, numbers))} of the list of private names."
 
 
 # The person's yes
 
 
-def open_yes_folder(root: Path) -> Path:
-    """
-    Every worktree of a project shares it, and no commit can hold it.
-    """
-    folder = find_shared_git_folder(root) / "home-keeper"
-    for part in ("sessions", "stopped"):
-        (folder / part).mkdir(parents=True, exist_ok=True)
-    return folder
+YES = re.compile(r"fine((?:[ ,]+\d+)+)", re.IGNORECASE)  # the person's whole message
+AGENTS = ("claude", "codex")
+RUN_BY_AN_AGENT = ("CLAUDECODE", "CODEX_THREAD_ID")  # what those two put in the environment of every command
+ONLY_THE_PERSON = (
+    'Only the person can say this. Ask them to type "fine {lines}" as their whole message, or to run this in a terminal'
+    " of their own."
+)
 
 
-def note_turn(folder: Path, event: dict[str, Any]) -> int | None:
+def find_agents() -> list[str]:
     """
-    A turn is everything an agent does to answer one message of the person. Returns when the first command of this one
-    came by, in nanoseconds, or None if the tool doesn't name its turns.
+    The agents among the programs that started this one, nearest first. One that is made of two programs counts once.
     """
-    turn = event.get("prompt_id") or event.get("turn_id")
-    if not turn:
-        return None
-    file = find_session_file(folder, event, "json")
     try:
-        name, since = json.loads(file.read_text(encoding="utf-8"))
-        if name == turn:
-            return int(since)
-    except (OSError, ValueError, TypeError):  # none yet, or damaged
-        remove_old_files(folder / "sessions")
-        remove_old_files(folder / "stopped")
-    now = time.time_ns()
-    write_whole(file, [turn, now])
-    return now
-
-
-def note_stopped(root: Path, lines: Iterable[int], session: str = "") -> None:
-    """
-    Remember which names something waits for. A commit doesn't know in which conversation it was made.
-    """
-    with suppress(OSError, SetupError):  # without it the name is still stopped
-        write_whole(open_yes_folder(root) / "stopped" / f"{time.time_ns()}.json", [session, *lines])
-
-
-def find_stopped(folder: Path, session: str, since: int, until: float = float("inf")) -> set[int]:
-    """
-    The lines of the names that something was stopped for between those two moments.
-    """
-    found: set[int] = set()
-    for file in (folder / "stopped").glob("*.json"):
-        try:
-            moment = int(file.stem)
-            who, *lines = json.loads(file.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):  # gone or damaged
-            continue
-        if who in ("", session) and since <= moment < until:
-            found.update(lines)
+        listed = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, check=True)
+    except FileNotFoundError:  # Windows, for one
+        return []
+    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and a person's terminal doesn't
+        return ["an agent in a sandbox"]
+    programs = {pid: rest for pid, *rest in (line.split(None, 2) for line in listed.stdout.decode().splitlines())}
+    found: list[str] = []
+    at, name = str(os.getpid()), ""
+    while at in programs:
+        child = name
+        at, program = programs.pop(at)
+        name = posixpath.basename(program)
+        if name in AGENTS and name != child:
+            found.append(name)
     return found
+
+
+def say_fine(root: Path, numbers: list[int]) -> int:
+    if any(mark in os.environ for mark in RUN_BY_AN_AGENT) or find_agents():
+        raise SetupError(ONLY_THE_PERSON.format(lines=" ".join(map(str, numbers))))
+    print(make_fine(root, numbers))
+    return 0
+
+
+def take_yes(event: dict[str, Any]) -> str:
+    """
+    Change the list when the person's whole message says so, as in "fine 2". What comes from a helper or another
+    session has more words around it. Returns what to tell them.
+    """
+    said = YES.fullmatch(str(event.get("prompt")).strip())
+    root = find_project(event) if said else None
+    if not (said and root):
+        return ""
+    numbers = [int(number) for number in re.findall(r"\d+", said[1])]
+    try:
+        if not is_on(load_config(root), "names"):
+            return ""
+        if len(find_agents()) > 1:  # one of them typed the message to the other
+            raise SetupError(ONLY_THE_PERSON.format(lines=" ".join(map(str, numbers))))
+        return f"home-keeper: {make_fine(root, numbers)}"
+    except SetupError as problem:
+        return f"home-keeper: the list of private names wasn't changed: {problem}"
 
 
 # Text on its way to a Git server
@@ -985,7 +974,6 @@ THINGS_SENT = (
 )
 ADDING = ("create", "new", "comment", "note")
 SENDING = (*ADDING, "edit", "update", "review", "close", "reopen", "merge", "revert")
-SAYS_FINE = re.compile(r"home_keeper\.py\W+fine\b")  # nor do these
 MAY_SEND = re.compile(rf"\b(?:{'|'.join(THINGS_SENT)}|comment|api)\b")  # most commands stop here
 # The flags of gh and glab. The others, a label for example, are checked as text too.
 TEXT_FLAGS = ("-b", "--body", "-d", "--description", "-m", "--message")
@@ -1066,7 +1054,6 @@ class Shell:
         self.may_change: set[str] = set()  # the places among those whose text may be another by the time it is sent
         self.missing: list[str] = []
         self.sendings = 0  # how many of its commands send something
-        self.fine: list[str] = []  # the lines of the list that it says are fine, as far as they can be read
         self.depth = 0  # how many shells inside each other
 
     # Reading
@@ -1276,7 +1263,6 @@ class Shell:
             return self.run(join([join(words[1:], " "), given or Text()], "\n"))
         if name not in ONLY_READ:
             words = fill_in(words, given) if given else words
-            self.follow_fine(words)
             self.follow_sending(words, given)
             output = self.follow_script(words, given)
             if output:
@@ -1309,12 +1295,6 @@ class Shell:
                 hints = ((path, text.written), *text.hints) if text.written.strip() else text.hints
                 found[place] = Text(files=text.files, hints=hints)
         return list(found.values())
-
-    def follow_fine(self, words: list[Text]) -> None:
-        written = [posixpath.basename(word.written) for word in words]
-        for at, pair in enumerate(zip(written, written[1:])):
-            if pair == ("home_keeper.py", "fine"):
-                self.fine += [word.strip() for word in written[at + 2 :]] or [""]
 
     def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
@@ -1572,75 +1552,41 @@ def find_project(event: dict[str, Any]) -> Path | None:
 
 def answer_before_command(event: dict[str, Any]) -> int:
     """
-    Turn back a command that says yes for the person, or that sends a private name. Say so when a part of the text
-    can't be checked, and let it run.
+    Turn back a command that sends a private name. Say so when a part of the text can't be checked, and let it run.
     """
-    root = find_project(event)
+    command = event.get("tool_input", {}).get("command") or ""
+    root = find_project(event) if MAY_SEND.search(command.replace(LINE_GOES_ON, "")) else None
     if not root:
         return 0
-    with suppress(SetupError):  # the check of the text says what is wrong
+    names: list[PrivateName] = []
+    problem = ""
+    try:
         if not is_on(load_config(root), "names"):
             return 0
-    session = str(event.get("session_id"))
-    too_early: set[int] = set()  # the person can't have said yes to these yet
-    answered: set[int] = set()  # and maybe to these
-    with suppress(OSError, SetupError):  # work goes on when nothing can be kept
-        folder = open_yes_folder(root)
-        since = note_turn(folder, event)
-        if since is not None:
-            too_early = find_stopped(folder, session, since)
-            answered = find_stopped(folder, session, 0, since)
-    command = event.get("tool_input", {}).get("command") or ""
-    joined = command.replace(LINE_GOES_ON, "")
-    if not (MAY_SEND.search(joined) or (too_early and SAYS_FINE.search(joined))):
-        return 0
+        names = read_private(root)
+    except SetupError as reason:
+        problem = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
     shell = Shell(command, event.get("cwd") or ".", os.environ)
     shell.read_commands()
-    if shell.fine and all(line.isdigit() for line in shell.fine):
-        too_early.intersection_update(map(int, shell.fine))
-    if shell.fine and too_early:
-        return turn_back(explain_too_early(sorted(too_early)))
     if not (shell.sent or shell.missing):
         return 0
-    unread = ", ".join(dict.fromkeys(shell.missing))
-    added: dict[int, list[Place]] = {}
-    names: list[PrivateName] = []
-    try:
-        load_config(root)
-        names = read_private(root)
-        change = Change(before={}, now=shell.sent, hunks={}, came=set(), origins={})
-        added = find_added_names(names, [change])
-        told = f"home-keeper: this wasn't checked for private names: {hide(unread, names)}." if unread else ""
-    except SetupError as reason:
-        told = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
+    unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
+    told = problem or (f"home-keeper: this wasn't checked for private names: {unread}." if unread else "")
+    added = find_added_names(names, [Change(before={}, now=shell.sent, hunks={}, came=set(), origins={})])
     if added:
-        answered &= {int(line) for line in shell.fine if line.isdigit()} & {line for line in added if line}
-        if added.keys() - answered:
-            note_stopped(root, added.keys() - answered, session)
-        title = "this wasn't sent, because it has private names in it"
         may_change = any(place.path in shell.may_change for places in added.values() for place in places)
-        reasons = [explain_names(title, names, added, sorted(answered)), TWO_STEPS if may_change else "", told]
-        return turn_back("\n".join(filter(None, reasons)))
-    if told:
+        title = "this wasn't sent, because it has private names in it"
+        reasons = [explain_names(title, names, added), TWO_STEPS if may_change else "", told]
+        output = {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "\n".join(filter(None, reasons)),
+        }
+        print(json.dumps({"hookSpecificOutput": output}))
+    elif told:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
         print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
-
-
-def turn_back(reason: str) -> int:
-    output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
-    print(json.dumps({"hookSpecificOutput": output}))
-    return 0
-
-
-def explain_too_early(lines: list[int]) -> str:
-    which = f"the name on line {lines[0]}" if len(lines) == 1 else f"the names on lines {', '.join(map(str, lines))}"
-    return (
-        f"home-keeper: this wasn't run, because the person hasn't said yes to {which} of their list since it was"
-        " found. What they asked for before that is not that yes, also when they told you to run this command. Running"
-        " it in another way, or with another tool, would be saying yes in their place. Ask them in your reply, and end"
-        " it there. After their answer this command goes through."
-    )
 
 
 # Exceptions
@@ -1944,7 +1890,7 @@ PRIVATE = ("private", "other-project")
 ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 MOST_LETTERS = 200  # of what a model says about one finding
-KEPT_DAYS = 30  # for what is known about a session or a stop
+KEPT_DAYS = 30  # for what is known about a session
 
 Stamps = dict[str, list[int]]  # path -> size and time of its last change
 Ignored = dict[str, Optional[list[str]]]  # path -> fingerprints of the lines the agent put there, None for a new file
@@ -2437,13 +2383,15 @@ def keep_for_next_message(folder: Path, waiting: Waiting) -> None:
         write_whole(folder / "waiting" / f"{time.time_ns()}.json", waiting)
 
 
-def hand_over(event: dict[str, Any]) -> int:
+def hand_over(event: dict[str, Any], said: str) -> int:
     """
     With the person's message: give the agent what waited for it, and see what the project looks like before the reply.
+    What the person said about a private name goes with it.
     """
     try:
         found = find_swept_project(event)
         if not found:
+            print_message([], [], said)
             return 0
         root, config = found
         folder = open_work_folder(root)
@@ -2462,7 +2410,7 @@ def hand_over(event: dict[str, Any]) -> int:
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
             # unread.
             before = session.before if session and session.replying else look_at(root, config)
-            print_message(now, notes)
+            print_message(now, notes, said)
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now)]
             write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
@@ -2473,7 +2421,7 @@ def hand_over(event: dict[str, Any]) -> int:
                 running.write_text("", encoding="utf-8")
             remove_old_files(folder / "sessions")
     except SetupError as reason:
-        print_message([], [f"The sweep can't run: {reason}."])
+        print_message([], [f"The sweep can't run: {reason}."], said)
     return 0
 
 
@@ -2516,8 +2464,8 @@ def remove_old_files(folder: Path) -> None:
                 file.unlink()
 
 
-def print_message(findings: list[Point], notes: list[str]) -> None:
-    parts: list[str] = []
+def print_message(findings: list[Point], notes: list[str], said: str = "") -> None:
+    parts = [said] if said else []
     if findings:
         points = [f"- {describe_point(one)}." for one in findings]
         parts.append(
@@ -2537,8 +2485,9 @@ def print_message(findings: list[Point], notes: list[str]) -> None:
         return
     output = {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(parts)}
     answer: dict[str, Any] = {"hookSpecificOutput": output}
-    if notes:
-        answer["systemMessage"] = f"home-keeper: {' '.join(notes)}"
+    shown = [said, f"home-keeper: {' '.join(notes)}" if notes else ""]
+    if any(shown):
+        answer["systemMessage"] = "\n".join(filter(None, shown))
     print(json.dumps(answer), flush=True)
 
 
@@ -2597,7 +2546,7 @@ def hook() -> int:
     if name == "PreToolUse":
         return answer_before_command(event)
     if name == "UserPromptSubmit":
-        return hand_over(event)
+        return hand_over(event, take_yes(event))
     if name == "Stop":
         return sweep(event)
     keep_what_was_written(event)

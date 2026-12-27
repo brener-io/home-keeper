@@ -79,7 +79,7 @@ def test_a_name_the_person_said_is_fine_is_remembered_for_that_project_only(repo
     repo.write("app.py", "# Blue Heron\n")
     held = repo.check_staged()
     assert "home_keeper.py fine 2" in held.stdout
-    said = repo.keeper("fine", "2")
+    said = repo.apart("fine", "2")
     assert said.returncode == 0
     assert "Heron" not in said.stdout
     assert repo.check_staged().returncode == 0
@@ -87,13 +87,13 @@ def test_a_name_the_person_said_is_fine_is_remembered_for_that_project_only(repo
 
     repo.git("remote", "set-url", "origin", "https://example.com/birds/barn.git")
     assert repo.check_staged().returncode == 1
-    repo.keeper("fine", "2")
+    repo.apart("fine", "2")
     assert repo.check_staged().returncode == 0
     assert "Blue Heron: birds/shop, birds/barn\n" in names.read_text(encoding="utf-8")
 
 
 def test_a_project_without_a_git_server_goes_by_its_folder_in_every_worktree(repo: Repo, names: Path) -> None:
-    repo.keeper("fine", "2")
+    repo.apart("fine", "2")
     assert f"Blue Heron: {repo.path.resolve()}\n" in names.read_text(encoding="utf-8")
     repo.git("worktree", "add", "-q", "../other")
     other = Repo(repo.path.parent / "other")
@@ -102,7 +102,7 @@ def test_a_project_without_a_git_server_goes_by_its_folder_in_every_worktree(rep
 
 
 def test_fine_is_still_remembered_once_the_project_gets_a_git_server(repo: Repo, names: Path) -> None:
-    repo.keeper("fine", "2")
+    repo.apart("fine", "2")
     repo.git("remote", "add", "origin", "git@example.com:birds/shop.git")
     repo.write("app.py", "# Blue Heron\n")
     assert repo.check_staged().returncode == 0
@@ -117,7 +117,7 @@ def test_fine_does_not_count_for_another_folder_with_the_same_name(repo: Repo, n
 @pytest.mark.parametrize("line", ["1", "9", "0"])
 def test_only_a_line_with_a_name_can_be_fine(repo: Repo, names: Path, line: str) -> None:
     before = names.read_text(encoding="utf-8")
-    done = repo.keeper("fine", line)
+    done = repo.apart("fine", line)
     assert done.returncode == 2
     assert f"no name on line {line}" in done.stderr
     assert names.read_text(encoding="utf-8") == before
@@ -153,7 +153,7 @@ def test_a_list_without_names_is_said_to_be_empty(repo: Repo, names: Path) -> No
 def test_a_list_that_is_not_utf_8_is_said_to_be_unreadable(repo: Repo, names: Path) -> None:
     names.write_bytes("Zoë\nBlue Heron\n".encode("latin-1"))
     assert "can't be read as UTF-8 text" in not_checked(repo)
-    assert "can't be read as UTF-8 text" in repo.keeper("fine", "2").stderr
+    assert "can't be read as UTF-8 text" in repo.apart("fine", "2").stderr
 
 
 @pytest.mark.parametrize(
@@ -253,7 +253,7 @@ def test_a_name_in_the_commit_message_waits(installed: Repo) -> None:
     assert done.returncode == 1
     assert "the commit message line 3" in done.stdout + done.stderr
     assert "Heron" not in done.stdout + done.stderr
-    installed.keeper("fine", "2")
+    installed.apart("fine", "2")
     assert installed.run("git", "commit", "-m", "Start", "-m", "# For Blue Heron").returncode == 0
 
 
@@ -494,7 +494,7 @@ def test_a_web_address_on_the_list_leaves_other_addresses_alone(repo: Repo, name
     names.write_text("https://heron.example\n", encoding="utf-8")
     repo.write("app.txt", "https://owl.example\n")
     assert repo.check_staged().returncode == 0
-    repo.keeper("fine", "1")
+    repo.apart("fine", "1")
     repo.write("app.txt", "https://heron.example\n")
     assert repo.check_staged().returncode == 0
 
@@ -513,7 +513,7 @@ def test_a_message_file_that_is_not_there_is_a_mistake_not_a_name(repo: Repo, na
 
 def test_a_list_that_can_not_be_written_is_a_mistake_with_a_clear_message(repo: Repo, names: Path) -> None:
     names.chmod(0o444)
-    done = repo.keeper("fine", "2")
+    done = repo.apart("fine", "2")
     assert done.returncode == 2
     assert "can't be changed" in done.stderr
     assert "Traceback" not in done.stderr
@@ -607,7 +607,7 @@ def test_the_place_of_the_list_waits_however_it_is_written(repo: Repo, names: Pa
 
 def test_two_projects_with_the_same_end_to_their_address_stay_apart(repo: Repo, names: Path) -> None:
     repo.git("remote", "add", "origin", "https://t@example.com/one/docs/site.git")
-    repo.keeper("fine", "2")
+    repo.apart("fine", "2")
     assert "Blue Heron: one/docs/site\n" in names.read_text(encoding="utf-8")
     names.write_text("Blue Heron: two/docs/site\n", encoding="utf-8")
     repo.write("app.py", "# Blue Heron\n")

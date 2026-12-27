@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,42 @@ CONFIG = {
     "root_allow": ["AGENTS.md", "STATUS.md", "README.md"],
     "ignore": ["vendor/*"],
 }
+
+
+# Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started
+# it, also when an agent runs these tests.
+APART = """
+import os, subprocess, sys, time
+parent = os.getpid()
+if os.fork():
+    os._exit(0)
+while os.getppid() == parent:
+    time.sleep(0.01)
+code = subprocess.call(sys.argv[2:])
+with open(sys.argv[1], "w") as file:
+    file.write(str(code))
+"""
+
+
+def start_apart(
+    args: list[str], folder: Path, env: dict[str, str], stdin: str = ""
+) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as kept:
+        code = Path(kept) / "code"
+        done = subprocess.run(
+            [sys.executable, "-c", APART, str(code), *args],
+            cwd=folder,
+            env={name: value for name, value in env.items() if name not in ("CLAUDECODE", "CODEX_THREAD_ID")},
+            input=stdin,
+            text=True,
+            capture_output=True,  # which also waits until the command has ended
+            check=False,
+        )
+        for _ in range(500):  # it writes the code just after it has closed its output
+            if code.is_file() and code.read_text():
+                break
+            time.sleep(0.01)
+        return subprocess.CompletedProcess(args, int(code.read_text()), done.stdout, done.stderr)
 
 
 class Repo:
@@ -52,6 +90,12 @@ class Repo:
 
     def keeper(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         return self.run(sys.executable, str(SCRIPT), *args, stdin=stdin)
+
+    def apart(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+        """
+        The same, where no agent started it.
+        """
+        return start_apart([sys.executable, str(SCRIPT), *args], self.path, self.env, stdin)
 
     def configure(self, **changes: object) -> None:
         self.write(".home-keeper/config.json", json.dumps({**CONFIG, **changes}))
