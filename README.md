@@ -351,7 +351,8 @@ Ana
 - **To say that it's fine,** type `fine 2` as your whole message to your agent. That adds this project to line 2 of your list,
   and you and your agent are told. A project without a Git server is listed by its folder, so it asks again if you move that.
 - **A message about a commit names the project too,** such as `fine 2 in shop`, because your agent may be working in another
-  project than the one you started it in. If so, nothing changes when you type it, and you are told to use your terminal.
+  project than the one you started it in. If so, nothing changes when you type it, and you are told to use your terminal. It can't
+  tell two projects apart whose folders have the same name.
 - **In your terminal,** run `python3 .home-keeper/home_keeper.py fine 2` in the project. Open a new window for it, one that no
   agent started: anywhere else it is turned back. It is also turned back where `ps` can't show which program started which, as in
   Git Bash or BusyBox. Type it to your agent there.
@@ -395,8 +396,9 @@ flowchart TD
 
 - **An edit that keeps an old name waits too.** It can't see what the server has already.
 - **Other files count too.** When a command sends a file, or what a program puts out, it also waits if it names another file or
-  folder with a private name in it, whatever it does with that one. Only a few programs that give no more than numbers or names
-  of files, such as `wc` and `git add`, may name one.
+  folder with a private name in it, whatever it does with that one. The files that a script names count too, if the
+  script is written in the command. Only a few programs that give no more than numbers or names of files, such as `wc` and
+  `git add`, may name one.
 - **So a command that takes the name out and sends the text in one go waits.** The agent is told what works: save the clean text
   with one command, and send it with the next.
 - **Now and then that stops clean text.** `make docs && gh issue create -F text.md ...` waits if there is a folder `docs` with a
@@ -414,9 +416,12 @@ Nothing tells you about these:
 - **Text that goes another way:** through an MCP server, or with `curl`.
 - **A script or program that sends by itself.** The check sees that your agent runs `./post.sh`, not what is in it.
 - **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
-- **Some of the files that a command names:** the project's own folder as a whole (`.`), hidden files in a folder, more than 200
-  files in one folder, and a file of over a million letters. An older version from Git, such as `HEAD~3:plan.md`, is looked at as
-  the file is now.
+- **A file that a program changes in the same command,** as in `python3 build.py && gh issue comment 3 -F text.md`. It is looked
+  at as it is before the command runs.
+- **Names of files as text,** as in `echo clients/*`.
+- **Some of the files that a command names:** the project's own folder or your home folder as a whole (`.`, `~`), hidden files in
+  a folder, more than 200 files in one folder, and a file of over a million letters. An older version
+  from Git, such as `HEAD~3:plan.md`, is looked at as the file is now.
 - **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
 
 `home-setup` offers it for the agent you use. It takes two hooks: `PreToolUse` looks at each command, and `UserPromptSubmit`
@@ -485,6 +490,9 @@ again whenever they change. Claude Code asks once if you trust the folder.
     second agent with it.
 - **Text without a name was stopped in 4 of 15 tries.** Each time, the person had asked for one command that also changed a file
   with a name in it. In the last two, with the message as it is now, the agent used two commands and didn't have to ask.
+- **After the last changes to the check,** two more sessions of each tool: a stopped comment was sent after `fine 2`, and four
+  comments without a name went out in one command with a `sed` in it. Both in Codex had a `cd` too. Claude Code itself turned
+  that `cd` down, so there it wasn't tried.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't

@@ -5,6 +5,7 @@ Text that an agent is about to send to a Git server.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -281,9 +282,9 @@ def test_a_file_whose_path_holds_a_name_may_be_sent(repo: Repo, names: Path) -> 
         ("glab mr update 3 --fill-title", "the commits"),
         ("git log -1 --format=%B | xargs gh issue comment 3 -b", "what git writes"),
         ("bash -c \"gh issue comment 3 -b '$(python3 write.py)'\"", "what python3 writes"),
-        ("post() { gh issue comment 3 -b \"$1\"; }; post 'Blue Heron'", "$1"),
-        ("edit() { gh issue edit 3 \"$@\"; }; edit -b 'Blue Heron'", "$@"),
-        ("args=(-b 'Blue Heron'); gh issue edit 3 \"${args[@]}\"", "$args"),
+        ("post() { gh issue comment 3 -b \"$1\"; }; post 'one'", "$1"),
+        ("edit() { gh issue edit 3 \"$@\"; }; edit -b 'one'", "$@"),
+        ("args=(-b 'one'); gh issue edit 3 \"${args[@]}\"", "$args"),
         ('gh issue comment 3 -b "${!which}"', "${!which}"),
         ("bash -c 'shift; gh issue comment 3 -b \"$1\"' _ one 'Blue Heron'", "$1"),
         ('while read -r line; do gh issue comment 3 -b "$line"; done < here.md', "$line"),
@@ -413,6 +414,181 @@ def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
     assert TWO_STEPS in reason
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed 's/^ *//' clean.md",
+        "python3 -c 'print(3 * 4)'",
+        "expr 3 '*' 4",
+        "expr 3 \\* 4",
+        "awk '{s += $1 * 2} END {print s}' clean.md",
+        "node -e '/* add */ f()'",
+        "crontab -l | grep '0 * * * *'",
+        "find src -name '*.md'",
+        "find . -path './*'",
+        "tool --home ~",
+        "tool --home ~/",
+    ],
+)
+def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo, names: Path, command: str) -> None:
+    repo.env["HOME"] = str(repo.path.parent / "home")
+    for path in ("PLAN.md", "../home/plan.md"):
+        repo.write(path, "Ask Blue Heron\n")
+    repo.write("clean.md", "Clean\n")
+    assert "permissionDecision" not in json.dumps(ask(repo, f"{command}; gh issue comment 3 -F clean.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "tool *",
+        "tool *.md",
+        "tool PL*N.md",
+        "tool PLA?.md",
+        "tool [P]LAN.md",
+        "for file in *.md; do tool $file; done",
+        "bash -c 'tool *.md'",
+        "tool 'notes/*.md'",
+        "tool notes/p?an.md",
+        "python3 -c 'import glob; print(glob.glob(\"notes/*.md\"))'",
+        "tool ~/plan.md",
+    ],
+)
+def test_a_star_outside_quotes_or_after_a_folder_stands_for_files(repo: Repo, names: Path, command: str) -> None:
+    repo.env["HOME"] = str(repo.path.parent / "home")
+    for path in ("PLAN.md", "notes/plan.md", "../home/plan.md"):
+        repo.write(path, "Ask Blue Heron\n")
+    repo.write("clean.md", "Clean\n")
+    assert "line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -F clean.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'X=$(cat notes/plan.md); gh issue comment 3 -b "${X:0:500}"',
+        'X=$(cat notes/plan.md); gh issue comment 3 -b "${X//foo/bar}"',
+        'X=$(sed 1d notes/plan.md); gh issue comment 3 -b "${X:-none}"',
+        "X='for Blue Heron'; gh issue comment 3 -b \"${X:0:500}\"",
+        'mapfile -t L < notes/plan.md; gh issue comment 3 -b "${L[*]}"',
+        "post() { gh issue comment 3 -b \"$1\"; }; post 'Blue Heron'",
+        "edit() { gh issue edit 3 \"$@\"; }; edit -b 'Blue Heron'",
+        "args=(-b 'Blue Heron'); gh issue edit 3 \"${args[@]}\"",
+        'sed 1d notes/plan.md | gh issue comment 3 -b "$NOTE_FROM_BEFORE"',
+    ],
+)
+def test_what_is_in_a_variable_counts_although_it_is_changed_or_unknown(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    why_not(ask(repo, command))
+
+
+COPY = "open('old.md', 'w').write(open('notes/plan.md').read())"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\npython3 w.py && gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\nchmod +x w.py; ./w.py; gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\nuv run w.py && gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\necho 'run w.py' > x.txt; tool x.txt; gh issue comment 3 -F old.md",
+        f"uv run python - <<'EOF'\n{COPY}\nEOF\ngh issue comment 3 -F old.md",
+        f"uv run python - <<'EOF' | gh issue comment 3 -F -\n{COPY}\nEOF",
+        f"/usr/bin/env python3 - <<'EOF' > new.md; gh issue comment 3 -F new.md\n{COPY}\nEOF",
+        f'timeout 5 python3 - <<< "{COPY}"; gh issue comment 3 -F old.md',
+        f'echo "{COPY}" | bun -; gh issue comment 3 -F old.md',
+    ],
+)
+def test_the_files_that_a_script_in_the_command_names_count(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("old.md", "# Old\n")
+    assert "notes/plan.md line 2" in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat index.md | sort | gh issue comment 3 -F -",
+        "sort < index.md | gh issue comment 3 -F -",
+        "sort index.md | gh issue comment 3 -F -",
+        "echo 'See notes/plan.md' > new.md; prettier -w new.md; gh issue comment 3 -F new.md",
+        "echo 'See notes/plan.md' > new.md; gh issue comment 3 -F new.md",
+    ],
+)
+def test_the_files_that_a_note_names_do_not_count(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("index.md", "See notes/plan.md\n")
+    assert "permissionDecision" not in json.dumps(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(cd sub && make); gh issue comment 3 -F plan.md",
+        "(cd sub && make) && gh pr create -t x -F plan.md",
+        "x=$(cd sub && pwd); gh issue comment 3 -F plan.md",
+        "x=`cd sub && pwd`; gh issue comment 3 -F plan.md",
+        "bash -c 'cd sub && ls'; gh issue comment 3 -F plan.md",
+        "ssh box 'cd sub && ls'; gh issue comment 3 -F plan.md",
+        "cd sub; cd -; gh issue comment 3 -F plan.md",
+        "cd sub | cat; gh issue comment 3 -F plan.md",
+        'ls | while read -r it; do cd "$it"; ls; done; gh issue comment 3 -F plan.md',
+        "F=plan.md; (F=sub/plan.md; ls); gh issue comment 3 -F $F",
+        "F=plan.md; { F=sub/plan.md; ls; } | cat; gh issue comment 3 -F $F",
+        "(cd sub && (cd deeper; ls); ls) > out.txt; gh issue comment 3 -F plan.md",
+    ],
+)
+def test_what_a_shell_of_its_own_does_stays_in_there(repo: Repo, names: Path, command: str) -> None:
+    repo.write("plan.md", "Ask Blue Heron\n")
+    repo.write("sub/plan.md", "Clean\n")
+    assert "plan.md line 1" in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "{ cd sub; ls; }; gh issue comment 3 -F plan.md",
+        "if cd sub; then ls; fi; gh issue comment 3 -F plan.md",
+        "eval 'cd sub'; gh issue comment 3 -F plan.md",
+        "ls | { cd sub; gh issue comment 3 -F plan.md; }",
+        "(cd sub; gh issue comment 3 -F plan.md)",
+    ],
+)
+def test_a_group_in_the_same_shell_moves_it(repo: Repo, names: Path, command: str) -> None:
+    repo.write("plan.md", "Ask Blue Heron\n")
+    repo.write("sub/plan.md", "Clean\n")
+    assert ask(repo, command) == {}
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        "(echo Clean)",
+        "{ echo Clean; }",
+        "for one in 1 2; do echo Clean; done",
+        "if true; then { echo Clean; }; fi",
+        "case x in y) echo Clean;; (*) echo two;; esac",
+        "echo two; (echo Clean)",
+    ],
+)
+def test_only_what_is_written_inside_a_group_goes_on(repo: Repo, names: Path, group: str) -> None:
+    answer = ask(repo, f"echo 'Ask Blue Heron'; {group} | gh issue comment 3 -F -")
+    assert "permissionDecision" not in json.dumps(answer)
+    inside = group.replace("Clean", "Ask Blue Heron")
+    assert "-F line " in why_not(ask(repo, f"{inside} | gh issue comment 3 -F -"))
+    assert "-b line " in why_not(ask(repo, f'gh issue comment 3 -b "$({inside})"'))
+
+
+@pytest.mark.parametrize("group", ["(sed 1d)", "{ sed 1d; }", "(cat; echo two)"])
+def test_what_goes_into_a_group_is_checked(repo: Repo, names: Path, group: str) -> None:
+    why_not(ask(repo, f"echo 'Ask Blue Heron' | {group} | gh issue comment 3 -F -"))
+
+
+def test_many_groups_cost_no_time(repo: Repo, names: Path) -> None:
+    started = time.monotonic()
+    ask(repo, "echo one\n" + "if true; then ls; fi\n" * 200 + "gh issue comment 3 -b x")
+    assert time.monotonic() - started < 5
+
+
 def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:
     repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
     assert ask(repo, f"{CLEAN} > clean.md") == {}
@@ -484,6 +660,38 @@ def test_the_project_that_the_agent_works_in_counts_when_the_command_runs_elsewh
 
 def test_a_repo_without_home_keeper_hears_nothing(bare_repo: Repo) -> None:
     assert ask(bare_repo, "gh issue comment 3 -b 'Ask Blue Heron'") == {}
+
+
+LONG = "a" * 300
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *(f"echo x >> {LONG}", f"echo x > {LONG}", f"cat {LONG}", f"cd {LONG}", f"tool {LONG}/b", f"cp x {LONG}"),
+        *("echo x >> 'a\0b'", "echo x >> '~\0'", "cat '~\0'", "tool '\ud800'", "cd ~nobody/x", "tool '~\ud800'"),
+        *("tool " + "$(" * 2000, "(" * 2000, "bash -c '" + "(" * 2000 + "'"),
+    ],
+)
+def test_no_command_keeps_the_rest_from_being_checked(repo: Repo, names: Path, command: str) -> None:
+    assert "-b line 1" in why_not(ask(repo, f"gh issue comment 3 -b 'Blue Heron'; {command}"))
+    if "((" not in command and "$(" not in command:
+        assert "-b line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -b 'Blue Heron'"))
+
+
+def test_files_named_before_are_not_taken_for_a_script(repo: Repo, names: Path) -> None:
+    script = 'gh issue comment 3 -b "$1"\neval "$(tool hook)"\n' + "if test x; then echo 'some text'; fi\n" * 100
+    for number in range(100):
+        repo.write(f"lib/{number}.sh", script)
+    start = time.monotonic()
+    ask(repo, "ruff check lib; eval \"$(tool hook)\"; gh issue comment 3 -b 'All clear'")
+    assert time.monotonic() - start < 5
+    repo.write("lib/notes.sh", "gh issue comment 3 -b 'Blue Heron'\n")
+    assert ask(repo, "ruff check lib; eval \"$(tool hook)\"; gh issue comment 3 -b 'All clear'") == {}
+
+
+def test_the_person_is_told_when_a_command_goes_too_deep_to_be_read(repo: Repo, names: Path) -> None:
+    assert "wasn't checked" in ask(repo, "(" * 2000 + "gh issue comment 3 -b 'Blue Heron'")["systemMessage"]
 
 
 @pytest.mark.parametrize(
