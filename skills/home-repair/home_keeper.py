@@ -2846,6 +2846,7 @@ class Link(NamedTuple):
     start: str
     session: str
     shared: bool = False  # with other sessions, so nobody can tell which one is cleared
+    started: bool = False  # whether the hook for the start of a session ever ran for this program
 
 
 def is_pick_up_on(config: dict[str, Any]) -> bool:
@@ -3199,7 +3200,7 @@ def follow_program(root: Path, session: str, starts: bool) -> str:
         before = Link(program.start, "")
     # A session that goes on where another one started last: the program has both of them open.
     shared = before.shared or bool(not starts and before.session and before.session != session)
-    write_whole(file, Link(program.start, session, shared)._asdict())
+    write_whole(file, Link(program.start, session, shared, before.started or starts)._asdict())
     return "" if shared else before.session
 
 
@@ -3212,10 +3213,11 @@ def read_link(file: Path) -> Link | None:
 
 def is_followed(root: Path, session: str) -> bool:
     """
-    Whether the hook has seen this session. Without its hook nothing is picked up, whatever the settings say.
+    Whether the next session gets what this one saves. Only the hook for a start can give it, so without a sign of that
+    one nothing is promised, whatever the settings say and the other hooks have seen.
     """
     links = map(read_link, find_programs(root).glob("*.json"))
-    return any(link.session == session and not link.shared for link in links if link)
+    return any(link.session == session and link.started and not link.shared for link in links if link)
 
 
 def start(event: dict[str, Any]) -> int:

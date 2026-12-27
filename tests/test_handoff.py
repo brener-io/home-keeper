@@ -345,6 +345,18 @@ def test_saving_says_if_the_next_session_gets_it_by_itself(window: Window) -> No
     assert "gets it by itself" in window.save("The shed")
 
 
+def test_without_the_hook_for_a_start_saving_promises_nothing(window: Window) -> None:
+    # The hooks of the sweep have the other two moments, so the script does see this session.
+    window.session = "s1"
+    window.say("paint the shed")
+    window.tell("Stop")
+    said = window.save("The shed")
+    assert "by itself" in said
+    assert "handoff take s1" in said
+    window.start("s1", "resume")
+    assert "handoff take" not in window.save("The shed")
+
+
 def test_a_text_that_is_too_long_is_not_saved(window: Window) -> None:
     window.start("s1")
     refused = window.handoff("save", stdin="The shed\n\n" + "\u00e9" * 5000)
