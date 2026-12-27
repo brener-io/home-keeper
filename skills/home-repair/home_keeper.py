@@ -2799,11 +2799,13 @@ HOW_FAR = (
 )
 
 
-# The agent reads this in every session, so each word costs.
+SKILL = "home-handoff/SKILL.md"
+IN_A_PLUGIN = f"plugins/cache/*/home-keeper/*/skills/{SKILL}"  # below the folder of Claude Code or Codex
+# The agent reads this in every session, so each word costs. It can't start a skill that only the person may start.
 OFFER = (
-    "home-keeper: when the person's work is finished and nothing of it is open, end that reply with one line that"
-    " offers a handoff, so that they can clear this session. Offer once for that work, and only on a yes follow the"
-    " skill home-handoff (skills/home-handoff/SKILL.md)."
+    "home-keeper: when a change that the person asked for is finished, with no step or question left, end that reply"
+    " with one line that offers a handoff, so that they can clear this session without losing anything. Offer once for"
+    " that work. After a yes, read and follow {skill}."
 )
 
 
@@ -3218,8 +3220,9 @@ def start(event: dict[str, Any]) -> int:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
         return 0
     # A session that goes on from an earlier one has it already, and in one that an agent started nobody can answer.
-    if is_reminder_on(config) and event.get("source") != "resume" and not is_typed_by_an_agent(os.environ):
-        with_offer = "\n\n".join(filter(None, (agent, OFFER)))
+    skill = find_skill(root, os.environ) if is_reminder_on(config) and event.get("source") != "resume" else ""
+    if skill and not is_typed_by_an_agent(os.environ):
+        with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
     if agent or person:
         print_at_start(agent, person)
@@ -3250,6 +3253,41 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> tuple[
         (agent, person), asked = explain_waiting(waiting, config), ask_about_old(root, config)
         return " ".join(filter(None, (agent, asked[0]))), " ".join(filter(None, (person, asked[1])))
     return "", ""
+
+
+def find_skill(root: Path, environment: Mapping[str, str]) -> str:
+    """
+    Where the skill that makes a handoff is, for an agent that works in this folder.
+    """
+    claude, codex = find_settings_folders(environment)
+    for folder in (".agents/skills", ".claude/skills"):
+        if (root / folder / SKILL).is_file():
+            return f"{folder}/{SKILL}"
+    for folder in (claude / "skills", Path.home() / ".agents/skills", codex / "skills"):
+        if (folder / SKILL).is_file():
+            return str(folder / SKILL)
+    # An older version of a plugin can still be there.
+    kept = [*claude.glob(IN_A_PLUGIN), *codex.glob(IN_A_PLUGIN)]
+    return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
+
+
+def name_command(root: Path, in_codex: bool, environment: Mapping[str, str]) -> str:
+    """
+    What the person types to start that skill. Claude Code puts the plugin's name before it.
+    """
+    if in_codex:
+        return "$home-handoff"
+    claude, _ = find_settings_folders(environment)
+    is_copied = any((folder / SKILL).is_file() for folder in (root / ".claude/skills", claude / "skills"))
+    return "/home-handoff" if is_copied or not any(claude.glob(IN_A_PLUGIN)) else "/home-keeper:home-handoff"
+
+
+def find_settings_folders(environment: Mapping[str, str]) -> tuple[Path, Path]:
+    """
+    Where Claude Code and Codex keep what belongs to the person.
+    """
+    claude, codex = environment.get("CLAUDE_CONFIG_DIR"), environment.get("CODEX_HOME")
+    return Path(claude or Path.home() / ".claude"), Path(codex or Path.home() / ".codex")
 
 
 def use_handoff(event: dict[str, Any]) -> None:
@@ -3405,7 +3443,8 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
             return ""  # the person does it already
         return (
             f"home-keeper: this session is {now}% of the way to where it gets shortened."
-            f" To go on in a new one without losing anything, type {'$' if in_codex else '/'}home-handoff"
+            f" To go on in a new one without losing anything, type"
+            f" {name_command(root, in_codex, environment)}"
         )
     return ""
 
@@ -3489,7 +3528,7 @@ def read_claude_settings(root: Path, environment: Mapping[str, str]) -> list[dic
     What was set in Claude Code's own files. The first one that has a setting decides.
     """
     project = Path(environment.get("CLAUDE_PROJECT_DIR") or root) / ".claude"
-    person = Path(environment.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    person, _ = find_settings_folders(environment)
     files = (project / "settings.local.json", project / "settings.json", person / "settings.json")
     return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
 
@@ -3534,7 +3573,7 @@ def find_codex_point(root: Path, answer: Answer, environment: Mapping[str, str])
     The same for Codex: 90% of the whole window, or the limit that was set when that is lower. A profile, and what was
     given on its command line, aren't seen.
     """
-    person = Path(environment.get("CODEX_HOME") or Path.home() / ".codex")
+    _, person = find_settings_folders(environment)
     settings: dict[str, str] = {}
     for file in (person / "config.toml", root / ".codex" / "config.toml"):  # the project's own goes before
         if file.is_file():

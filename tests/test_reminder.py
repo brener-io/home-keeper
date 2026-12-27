@@ -25,6 +25,9 @@ SET_BY_THE_PERSON = (
     "DISABLE_COMPACT",
 )
 
+SKILL = "home-handoff/SKILL.md"
+IN_A_PLUGIN = f"plugins/cache/shed/home-keeper/1.0/skills/{SKILL}"
+
 
 class Talk:
     """
@@ -71,8 +74,10 @@ def on(repo: Repo, tmp_path: Path) -> Repo:
     """
     for name in SET_BY_THE_PERSON:
         repo.env.pop(name, None)
-    repo.env.update(CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
+    home = tmp_path / "home"
+    repo.env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
     repo.configure(handoff={"remind": True})
+    repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
     repo.commit()
     return repo
 
@@ -589,7 +594,7 @@ def test_it_comes_once_when_the_agent_goes_to_a_worktree(on: Repo, talk: Talk) -
 
 
 def is_offer(told: Told) -> bool:
-    return told.person == "" and "\n" not in told.agent and "handoff" in told.agent and "only on a yes" in told.agent
+    return told.person == "" and "\n" not in told.agent and "handoff" in told.agent and "After a yes" in told.agent
 
 
 @pytest.mark.parametrize("source", ["startup", "clear", "compact"])
@@ -637,3 +642,57 @@ def test_a_handoff_that_fills_the_room_arrives_whole(on: Repo, talk: Talk) -> No
     told = talk.window.clear("s2").agent
     assert told.endswith(text)
     assert len(told.encode()) <= 10_000
+
+
+@pytest.fixture
+def without_skill(on: Repo) -> Repo:
+    (on.path / ".agents/skills" / SKILL).unlink()
+    return on
+
+
+def add_skill(folder: Path, name: str = SKILL) -> Path:
+    file = folder / name
+    file.parent.mkdir(parents=True)
+    file.write_text("Make it safe to clear.\n", encoding="utf-8")
+    return file
+
+
+def test_the_agent_hears_where_the_skill_is(on: Repo, talk: Talk) -> None:
+    """
+    It can't start one that only the person may start, so after a yes it reads the file.
+    """
+    assert f"read and follow .agents/skills/{SKILL}." in talk.window.start("s1").agent
+
+
+@pytest.mark.parametrize(
+    ("place", "name"),
+    [
+        ("home/.agents/skills", SKILL),
+        ("claude/skills", SKILL),
+        ("codex/skills", SKILL),
+        ("claude", IN_A_PLUGIN),
+        ("codex", IN_A_PLUGIN),
+    ],
+)
+def test_a_skill_that_is_not_in_the_project_is_found_too(
+    without_skill: Repo, tmp_path: Path, talk: Talk, place: str, name: str
+) -> None:
+    file = add_skill(tmp_path / place, name)
+    assert f"read and follow {file}." in talk.window.start("s1").agent
+
+
+def test_no_handoff_is_offered_where_the_skill_is_missing(without_skill: Repo, talk: Talk) -> None:
+    assert talk.window.start("s1") == NOTHING
+
+
+def test_the_reminder_names_the_skill_the_way_a_plugin_does(without_skill: Repo, tmp_path: Path, talk: Talk) -> None:
+    add_skill(tmp_path / "claude", IN_A_PLUGIN)
+    fill(talk)
+    assert talk.say().person.endswith("type /home-keeper:home-handoff")
+
+
+def test_a_skill_in_the_project_goes_before_a_plugin(on: Repo, tmp_path: Path, talk: Talk) -> None:
+    add_skill(on.path / ".claude/skills")
+    add_skill(tmp_path / "claude", IN_A_PLUGIN)
+    fill(talk)
+    assert talk.say().person.endswith("type /home-handoff")
