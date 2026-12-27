@@ -535,7 +535,8 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
-The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder, and you can delete it at any time.
+The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder. You can delete it when no
+[handoff](skills/home-handoff/SKILL.md) in it waits for a new session.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -1049,6 +1050,7 @@ skills/home-repair/        # the skill, and home_keeper.py, the whole check
 skills/home-setup/         # the skill that sets up a project
 skills/home-architecture/  # the skill that writes the architecture down
 skills/home-best/          # the skill that decides what you can't judge
+skills/home-handoff/       # the skill that saves a handoff for the next session
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos

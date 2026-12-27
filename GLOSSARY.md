@@ -54,3 +54,7 @@ _Avoid_: problem, error, violation
 **Review**:
 The third step: was a finished piece of work done properly?
 _Avoid_: audit
+
+**Handoff**:
+The short text that one session leaves for the next, with only what is written nowhere else.
+_Avoid_: handover, summary, resume prompt
