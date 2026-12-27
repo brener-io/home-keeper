@@ -167,8 +167,8 @@ Then a line for each of these that applies:
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
   - `.claude/settings.json` gets the check on save, the check before sending and the one on skills. In Codex,
-    `.codex/hooks.json` gets the last two. A yes to the sweep or the handoff adds its hooks to the same file. If the file isn't there yet, it goes in
-    the tree as `new` instead.
+    `.codex/hooks.json` gets the last two. A yes to the sweep or the handoff adds its hooks to the same file. If the file
+    isn't there yet, it goes in the tree as `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
 
