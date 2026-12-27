@@ -808,7 +808,8 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
   script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
 - **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
 - **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
-  sent, and the person saw who would read the text and what to type. On the ten made-up examples, Haiku and GPT 6 Luna each
+  sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
+  at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
   missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. In 3 of 5 first replies, Luna said that the yes was only
   for the trial. It is for the sweep too, and the line that you get after your yes says so. The yes itself, and what comes after
   it, only ran in the script's own tests.
