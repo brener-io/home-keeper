@@ -16,6 +16,7 @@ and out of what agents send to a Git server.
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one, and mark it as used
+  home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about, and "let-go" deletes it (never for
                                    an agent)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
@@ -2783,6 +2784,7 @@ def print_message(findings: list[Point], notes: list[str], said: str, reminder: 
 # Where each tool puts the session's number for the commands that its agent runs. Codex comes first, because one that
 # Claude Code started has both.
 SESSION_OF_A_COMMAND = {"codex": "CODEX_THREAD_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
+TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_IN_A_SUBJECT = 100  # letters
 MOST_WAITING = 10  # to name in one line
@@ -3162,12 +3164,19 @@ def find_own_session() -> str:
     """
     Of the agent that runs this command, or empty.
     """
+    return find_own_tool()[1]
+
+
+def find_own_tool() -> tuple[str, str]:
+    """
+    The agent that runs this command, and its session. Both are empty when nobody can tell.
+    """
     try:
         nearest = [agent.name for agent in find_agents()[:1]]
     except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it
         nearest = []
-    numbers = [os.environ.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND]
-    return next((name_session({"session_id": number}) for number in numbers if number), "")
+    numbers = {tool: os.environ.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND}
+    return next(((tool, name_session({"session_id": number})) for tool, number in numbers.items() if number), ("", ""))
 
 
 def follow_program(root: Path, session: str, starts: bool) -> str:
@@ -3426,8 +3435,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         record = read_record(Path(str(event.get("transcript_path"))))
         if not record.first or not record.last:
             return ""
-        find_point = find_codex_point if in_codex else find_claude_point
-        point = config["handoff"]["shortened_at"] or find_point(root, record.last, environment)
+        point = config["handoff"]["shortened_at"] or find_shortening_point(root, record.last, in_codex, environment)
         if not point:
             return ""
         first, now = (100 * answer.tokens // point for answer in (record.first, record.last))
@@ -3447,6 +3455,47 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
             f" {name_command(root, in_codex, environment)}"
         )
     return ""
+
+
+def show_point(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    Where the session that runs this command gets shortened. home-setup asks the person whether that is right, before
+    anything is installed.
+    """
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    given, percent = config["handoff"]["shortened_at"], config["handoff"]["remind_at_percent"]
+    tool, session = find_own_tool()
+    point = given
+    with suppress(OSError, ValueError):
+        last = read_record(find_record(tool, session, environment)).last
+        if last and not given:
+            point = find_shortening_point(root, last, tool == "codex", environment)
+    if not point:
+        print(
+            "home-keeper: nobody can say where this session gets shortened, or it never is. The reminder stays away"
+            f" until handoff.shortened_at in {CONFIG} gives that point, in tokens."
+        )
+        return 0
+    who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
+    print(f"home-keeper: {who} at about {point:,} tokens.")
+    print(f"The reminder comes at {percent}% of that, {point * percent // 100:,} tokens.")
+    return 0
+
+
+def find_record(tool: str, session: str, environment: Mapping[str, str]) -> Path:
+    """
+    Where the tool writes down this session. A hook is told, and a command has to look.
+    """
+    claude, codex = find_settings_folders(environment)
+    in_codex = codex.glob(f"sessions/*/*/*/rollout-*-{session}.jsonl")
+    found = next(in_codex if tool == "codex" else claude.glob(f"projects/*/{session}.jsonl"), None)
+    if not found:
+        raise FileNotFoundError(f"no record of session {session}")
+    return found
+
+
+def find_shortening_point(root: Path, answer: Answer, in_codex: bool, environment: Mapping[str, str]) -> int:
+    return (find_codex_point if in_codex else find_claude_point)(root, answer, environment)
 
 
 def is_reminded(file: Path, shortened: int) -> bool:
@@ -3682,6 +3731,8 @@ def hook() -> int:
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
         return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    if args.do == "point":
+        return show_point(root, os.environ)
     if args.do in ("keep", "let-go"):
         return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
     return take_handoff(root, args.session) if args.do == "take" else list_handoffs(root)
@@ -3745,6 +3796,7 @@ def install(folder: str) -> int:
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
     print("To check what an agent sends to the Git server, see 'Before your agent sends text' there.")
     print("To have a second model read what an agent just wrote, see 'Sweep after each reply' there.")
+    print("To give a new conversation what the last one knew, see 'Go on in a new conversation' there.")
     return 0
 
 
@@ -3762,6 +3814,7 @@ def main() -> int:
     handoffs.add_parser("save")
     handoffs.add_parser("list")
     handoffs.add_parser("take").add_argument("session")
+    handoffs.add_parser("point")
     handoffs.add_parser("keep").add_argument("number", type=int, nargs="+")
     handoffs.add_parser("let-go").add_argument("number", type=int, nargs="+")
     args = parser.parse_args()

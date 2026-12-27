@@ -696,3 +696,74 @@ def test_a_skill_in_the_project_goes_before_a_plugin(on: Repo, tmp_path: Path, t
     add_skill(tmp_path / "claude", IN_A_PLUGIN)
     fill(talk)
     assert talk.say().person.endswith("type /home-handoff")
+
+
+# The command that shows the point, so that home-setup can ask whether it is right
+
+
+def keep_record(talk: Talk) -> None:
+    """
+    Where the tool itself keeps it. The hook is told the place, and a command has to find it.
+    """
+    env = talk.window.repo.env
+    talk.record = {
+        "claude": Path(env["CLAUDE_CONFIG_DIR"]) / "projects/-shed/s1.jsonl",
+        "codex": Path(env["CODEX_HOME"]) / "sessions/2026/12/27/rollout-2026-12-27T10-00-00-s1.jsonl",
+    }[talk.tool]
+    talk.record.parent.mkdir(parents=True)
+
+
+def show_point(talk: Talk) -> str:
+    done = talk.window.handoff("point")
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def test_it_shows_where_this_session_gets_shortened(talk: Talk) -> None:
+    keep_record(talk)
+    talk.answer(40_000)
+    said = show_point(talk)
+    assert "Claude Code shortens this session at about 167,000 tokens" in said
+    assert "at 75% of that, 125,250 tokens" in said
+
+
+def test_it_shows_the_point_of_a_session_of_codex(codex: CodexTalk) -> None:
+    keep_record(codex)
+    codex.answer(20_000)
+    said = show_point(codex)
+    assert "Codex shortens this session at about 244,800 tokens" in said
+    assert "at 75% of that, 183,600 tokens" in said
+
+
+def test_it_shows_the_point_before_home_keeper_is_set_up(on: Repo, talk: Talk) -> None:
+    keep_record(talk)
+    talk.answer(40_000)
+    (on.path / ".home-keeper/config.json").unlink()
+    assert "167,000" in show_point(talk)
+
+
+def test_a_point_that_was_given_is_shown_as_such(on: Repo, talk: Talk) -> None:
+    on.configure(handoff={"remind": True, "shortened_at": 60_000, "remind_at_percent": 50})
+    said = show_point(talk)
+    assert "config.json says that a session is shortened at about 60,000 tokens" in said
+    assert "at 50% of that, 30,000 tokens" in said
+
+
+def is_unknown(said: str) -> bool:
+    return "nobody can say" in said and "handoff.shortened_at" in said
+
+
+def test_it_says_so_when_the_point_cannot_be_known(on: Repo, talk: Talk) -> None:
+    assert is_unknown(show_point(talk))  # no record
+    keep_record(talk)
+    talk.record.touch()
+    assert is_unknown(show_point(talk))  # no answer in it yet
+    talk.answer(40_000)
+    on.write(OF_THE_PERSON, '{"autoCompactEnabled": false}')
+    assert is_unknown(show_point(talk))
+
+
+def test_the_point_of_a_person_in_a_terminal_cannot_be_known(on: Repo) -> None:
+    done = on.apart("handoff", "point")
+    assert (done.returncode, done.stderr) == (0, "")
+    assert is_unknown(done.stdout)
