@@ -3005,8 +3005,8 @@ def ask_about_old(root: Path, config: dict[str, Any]) -> tuple[str, str]:
     which = "; ".join(f"handoff {one.number}, {name_handoff(one)}, {say_last_day(one, config)}" for one in asked)
     title = f"home-keeper: never used, and saved more than {config['handoff']['old_after_days']} days ago: {which}."
     return (
-        f"{title} Always end your reply with this question to the person, about each of them: keep it, or let it go?"
-        f" That is for them to say, and not for you. {explain_answer(asked)}",
+        f"{title} At the end of your first reply, whatever it is about, ask the person this once, about each of them:"
+        f" keep it, or let it go? That is for them to say, and not for you. {explain_answer(asked)}",
         f"{title} Type {name_answer(asked)}.",
     )
 
@@ -3021,8 +3021,8 @@ def say_last_day(handoff: Handoff, config: dict[str, Any]) -> str:
 
 def explain_answer(asked: list[Handoff]) -> str:
     return (
-        f"They type {name_answer(asked)} as their whole message to you, and you are told when it worked. If you aren't"
-        f" told, {explain_answer_command(asked[0].number)}"
+        f"They type {name_answer(asked)} as their whole message to you. home-keeper then does it before you see that"
+        f" message, and tells you. If it doesn't tell you, {explain_answer_command(asked[0].number)}"
     )
 
 
@@ -3055,7 +3055,7 @@ def take_answer(event: dict[str, Any], environment: Mapping[str, str]) -> str:
             return ""  # a message like any other
         if is_typed_by_an_agent(environment):
             raise SetupError(f"only the person can say this, so {explain_answer_command(min(asked))}")
-        return f"home-keeper: {answer(root, read_answer(message, root, asked))}"
+        return f"home-keeper: done, as the person said: {answer(root, read_answer(message, root, asked))}"
     except (SetupError, OSError) as problem:
         return f"home-keeper: nothing was changed: {problem}"
 
@@ -3083,9 +3083,7 @@ def read_answer(message: str, root: Path, asked: dict[int, Handoff]) -> dict[int
 
 def answer(root: Path, answers: dict[int, bool]) -> str:
     asked = find_asked(root)
-    unknown_numbers = [str(number) for number in answers if number not in asked]
-    if unknown_numbers:
-        raise SetupError(f"nobody asked about handoff {', '.join(unknown_numbers)}, or it is gone already.")
+    check_numbers(answers, asked)
     for number, keep in answers.items():
         if keep:
             write_handoff(root, asked[number]._replace(kept=True))
@@ -3096,8 +3094,15 @@ def answer(root: Path, answers: dict[int, bool]) -> str:
     return f"{', '.join(kept + gone)}."
 
 
+def check_numbers(numbers: Iterable[int], asked: dict[int, Handoff]) -> None:
+    unknown_numbers = [str(number) for number in numbers if number not in asked]
+    if unknown_numbers:
+        raise SetupError(f"nobody asked about handoff {', '.join(unknown_numbers)}, or it is gone already.")
+
+
 def answer_in_terminal(root: Path, numbers: list[int], keep: bool, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
+        check_numbers(numbers, find_asked(root))
         raise SetupError(
             f'Only the person can say this. They type "{"keep" if keep else "let go of"} handoff {numbers[0]}" as their'
             " whole message to you, or run this command in a new terminal window that no agent started."

@@ -142,8 +142,11 @@ are so:
 - it prints no files: nothing at all, or only lines that end in `/`
 - none of your helpers is busy
 
-Otherwise say **"Not safe to clear yet"**, and which of the three it is. Nothing else is in the way: a list without an answer
-and a question that waits are in the handoff.
+Otherwise say **"Not safe to clear yet"**, and which of the three it is. Nothing else is in the way:
+
+- A list without an answer and a question that waits are in the handoff.
+- Another worktree stays as it is, with or without changes in it.
+- A commit that isn't on the server is safe here too.
 
 Below that, name the commits that aren't on the Git server, the programs that still run, and the other worktrees with files
 that aren't committed. Send nothing to the server unless the person asks for it.

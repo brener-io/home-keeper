@@ -706,9 +706,9 @@ def test_an_unused_one_is_asked_about_once(window: Window, other: Window) -> Non
         assert f"deleted after {day(15.9)}" in said
         assert said.count("Job 1") == 2  # it waits, and it is asked about
         assert said.count("Job 2") == 1
-    assert "Always end your reply with this question" in told.agent
+    assert "ask the person this once" in told.agent
     for again in (other.start("a2"), window.start("a3")):
-        assert "Always end your reply with this question" not in again.agent
+        assert "ask the person this once" not in again.agent
         assert f"deleted after {day(15.9)}" in again.person
 
 
@@ -726,7 +726,7 @@ def test_other_starts_do_not_ask(window: Window) -> None:
     told = window.clear("a2")
     assert "The gate" in told.agent
     assert "Job 1" not in told.agent + told.person
-    assert "Always end your reply with this question" in window.start("a3").agent
+    assert "ask the person this once" in window.start("a3").agent
 
 
 def test_without_an_answer_it_goes_after_30_days(window: Window) -> None:
@@ -777,7 +777,7 @@ def test_the_person_keeps_one(window: Window, message: str) -> None:
     told = window.start("a2")
     assert '"Job 1"' in told.person
     assert "deleted after" not in told.person
-    assert "Always end your reply with this question" not in told.agent
+    assert "ask the person this once" not in told.agent
 
 
 @pytest.mark.parametrize(
@@ -850,6 +850,7 @@ def test_an_agent_cannot_answer(window: Window) -> None:
     refused = window.handoff("let-go", "1")
     assert refused.returncode == 2
     assert "Only the person" in refused.stderr
+    assert "gone already" in window.handoff("let-go", "7").stderr  # after the person's message did it
     told = {"hook_event_name": "UserPromptSubmit", "session_id": "a1", "prompt": "let go of handoff 1"}
     event = json.dumps({**told, "cwd": str(window.repo.path)})
     done = window.run(f"CLAUDE_CODE_EXECPATH=x '{sys.executable}' '{SCRIPT}' hook", event)
@@ -872,8 +873,8 @@ def test_a_session_that_an_agent_started_is_not_asked(window: Window) -> None:
     event = {"hook_event_name": "SessionStart", "session_id": "h1", "source": "startup", "cwd": str(window.repo.path)}
     done = window.run(f"'{window.folder}/codex' -c \"'{sys.executable}' '{SCRIPT}' hook; true\"", json.dumps(event))
     assert "Job 1" in done.stdout
-    assert "Always end your reply with this question" not in done.stdout
-    assert "Always end your reply with this question" in window.start("a1").agent
+    assert "ask the person this once" not in done.stdout
+    assert "ask the person this once" in window.start("a1").agent
 
 
 def test_where_the_pick_up_is_off_saving_asks(repo: Repo) -> None:
