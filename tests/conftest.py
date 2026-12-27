@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from stand_in import StandIn
 
 SCRIPT = Path(__file__).parent.parent / "home_keeper.py"
 CONFIG = {
@@ -115,3 +116,11 @@ def names(repo: Repo) -> Path:
     repo.configure(mode="warn", rules={"names": True})
     repo.commit()
     return path
+
+
+@pytest.fixture
+def models(tmp_path: Path) -> StandIn:
+    """
+    Programs in place of Claude Code and Codex. A test has to put their folder in the PATH.
+    """
+    return StandIn(tmp_path / "bin")

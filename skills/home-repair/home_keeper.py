@@ -8,8 +8,9 @@ and out of what agents send to a Git server.
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the person said that the names on these lines of their list are fine here
-  home_keeper.py hook              the file an agent just saved (Claude Code PostToolUse), or private names in
-                                   a command it is about to run (PreToolUse, Claude Code and Codex)
+  home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
+                                   about to run (PreToolUse, for private names), and for the sweep the end of a
+                                   reply (Stop) and the person's next message (UserPromptSubmit)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -30,15 +31,21 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Iterable
-from contextlib import suppress
+from collections.abc import Callable, Generator, Iterable
+from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import unquote
+
+try:
+    import fcntl
+except ImportError:  # Windows, where two sweeps can run at the same time
+    fcntl: Any = None
 
 HOME = ".home-keeper"
 CONFIG = f"{HOME}/config.json"
@@ -49,9 +56,10 @@ DEFAULTS: dict[str, Any] = {
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
+    "sweep": {"after_reply": False, "words": 8000, "seconds": 60},  # off, because a model reads the files
     "setup": {"done": False, "skill_sets": []},
 }
-GROUPS = ("rules", "setup")  # a setting left out of one of these keeps its default
+GROUPS = ("rules", "sweep", "setup")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 PRE_COMMIT = f"""#!/bin/sh
@@ -150,7 +158,7 @@ def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
         raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
     for name, value in given.items():
         if type(value) is not type(defaults[name]):
-            kind = "a list" if isinstance(defaults[name], list) else "true or false"
+            kind = {list: "a list", bool: "true or false", int: "a whole number"}[type(defaults[name])]
             raise SetupError(f"{path}: {group}.{name} must be {kind}")
     return {**defaults, **given}
 
@@ -1367,6 +1375,8 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     if MODES.index(now["mode"]) < MODES.index(before["mode"]):
         found.append(f"mode is {now['mode']}, was {before['mode']}")
     found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
+    if before["sweep"]["after_reply"] and not now["sweep"]["after_reply"]:
+        found.append("sweep.after_reply is off")
     return found
 
 
@@ -1381,7 +1391,7 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         before = parse_config(committed, root / CONFIG)
     except SetupError:
         return  # nothing to compare with
-    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]):
+    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]) and not sweeps(before):
         return
     found = find_exceptions(before, on_disk)
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
@@ -1397,10 +1407,10 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         print(f"home-keeper: new exceptions in the settings, tell the person: {named}")
 
 
-# The small models
+# The models
 
-# One for each agent, from the company the person uses already. python3 -m trials.small_models scores them.
-SMALL_MODELS = {"claude": "haiku", "codex": "gpt-6-luna"}
+# One for each agent, from the company the person uses already. python3 -m trials.models scores them.
+MODELS = {"claude": "sonnet", "codex": "gpt-6.2-sol"}
 KINDS = {
     "private": "details of a real person, such as a name with an address or health, or a real password or key",
     "other-project": "tells about another project, client or employer, or results from there, also when it isn't named",
@@ -1426,14 +1436,19 @@ Point out only what is clearly so. Most files have no problem, and a false alarm
 Answer with JSON only, and with an empty list when all is well:
 {{"findings": [{{"file": "its path", "kind": "one of the names above", "words": "a few exact words from the file", \
 "why": "one short sentence"}}]}}"""
+IN_A_SWEEP = "HOME_KEEPER_SWEEP"  # set for the model, so that no hook of its own can start another sweep
 MOST_NAMES = 200
 MOST_WORDS = 300
 
 
 class NoAnswer(Exception):
     """
-    The small model is missing, slow or failing, or it talks nonsense.
+    The model is missing, slow or failing, or it talks nonsense. An answer that can't be read has used tokens too.
     """
+
+    def __init__(self, reason: str, tokens: Tokens | None = None) -> None:
+        super().__init__(reason)
+        self.tokens = tokens
 
 
 class Finding(NamedTuple):
@@ -1451,7 +1466,7 @@ class Tokens(NamedTuple):
 
 def describe_new_files(new: Notes, project: Notes, agreed: list[str]) -> str:
     """
-    What the small model gets to read. A new file that the project has already is text added to it.
+    What the model gets to read. A new file that the project has already is text added to it.
     """
     parts: list[str] = []
     for name in ("README.md", *LOADED_WITHOUT_A_LINK):
@@ -1500,11 +1515,11 @@ def find_long_words(text: str) -> set[str]:
     return set(re.findall(r"\w{4,}", text.lower()))
 
 
-def ask_small_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[list[Finding], Tokens]:
+def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[list[Finding], Tokens]:
     """
-    Start the tool's small model with its hooks and tools off, in an empty folder, so that it sees only this text.
+    Start the tool's model with its hooks and tools off, in an empty folder, so that it sees only this text.
     """
-    model = model or SMALL_MODELS[tool]
+    model = model or MODELS[tool]
     if tool == "claude":
         command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--tools", ""]
         command += ["--output-format", "json", "--system-prompt", QUESTION]
@@ -1514,11 +1529,12 @@ def ask_small_model(tool: str, text: str, seconds: float, model: str = "") -> tu
         command += ["-c", 'approval_policy="never"', "-c", 'model_reasoning_effort="low"', "--json", "-"]
         text = f"{QUESTION}\n\n{text}"
     said = run_and_wait(command, text, seconds)
+    tokens = None
     try:
         answer, tokens = read_claude(said) if tool == "claude" else read_codex(said)
         return read_findings(answer), tokens
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-        raise NoAnswer(f"{model} gave an answer that can't be read") from None
+        raise NoAnswer(f"{model} gave an answer that can't be read", tokens) from None
 
 
 def run_and_wait(command: list[str], text: str, seconds: float) -> str:
@@ -1529,6 +1545,7 @@ def run_and_wait(command: list[str], text: str, seconds: float) -> str:
         process = subprocess.Popen(
             [program, *command[1:]],
             cwd=empty,
+            env={**os.environ, IN_A_SWEEP: "1"},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -1583,6 +1600,439 @@ def read_findings(answer: str) -> list[Finding]:
     return findings
 
 
+# The sweep
+
+WORK = f"{HOME}/work"  # Git ignores it, and a full Git clean-up empties it
+SETTINGS = (".json", ".jsonc", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties")
+MADE_BY_A_TOOL = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|[^/]+\.lock)$")
+NOT_FOR_OPEN_WORK = ("README.md", "ARCHITECTURE.md", "GLOSSARY.md", *LOADED_WITHOUT_A_LINK)
+ADDED_FILE = re.compile(r"^\*\*\* Add File: (.+)$", re.MULTILINE)  # in the patches Codex writes files with
+MEANS = {
+    "private": "may hold something private, such as details of a real person, a password or a key",
+    "other-project": "may tell about another project, client or employer",
+    "task-list": "reads like a list of open work",
+    "copy": "may say again what is written elsewhere",
+    "not-needed": "may be a leftover that nobody needs",
+    "wrong-place": "may be in the wrong folder",
+}
+KEPT_QUIET = ("private", "other-project")  # a message about these gives the line, never the words
+MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
+MOST_LETTERS = 200  # of what a model says about one finding
+KEPT_DAYS = 30  # for what is known about a session
+
+Stamps = dict[str, list[int]]  # path -> size and time of its last change
+
+
+class Moment(NamedTuple):
+    """
+    What a project looked like, to see later what is new.
+    """
+
+    commit: str  # "" before the first one
+    seconds: int
+    files: Stamps  # those that differ from the commit, or aren't in it
+
+
+class Session(NamedTuple):
+    """
+    What is known about one conversation between a person and an agent.
+    """
+
+    before: Moment
+    replying: bool  # the agent hasn't finished what it was asked
+    told: list[list[str]]  # file and kind of each finding that the agent has had
+
+
+class Fresh(NamedTuple):
+    """
+    What an agent just wrote, and what the project held before.
+    """
+
+    texts: Notes
+    unread: list[str]  # too much for one sweep
+    project: Notes
+    ignored: list[str]  # by Git
+
+
+def sweeps(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["sweep"]["after_reply"]
+
+
+def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
+    root = find_project(event)
+    config = load_config(root) if root else DEFAULTS
+    return (root, config) if root and sweeps(config) else None
+
+
+def open_work_folder(root: Path) -> Path:
+    folder = root / WORK
+    for part in ("sessions", "waiting"):
+        (folder / part).mkdir(parents=True, exist_ok=True)
+    if not (folder / ".gitignore").exists():
+        (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+    return folder
+
+
+def write_whole(path: Path, content: object) -> None:
+    """
+    Another hook never sees half a file.
+    """
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    part.write_text(json.dumps(content), encoding="utf-8")
+    part.replace(path)
+
+
+def find_session_file(folder: Path, event: dict[str, Any], suffix: str) -> Path:
+    return folder / "sessions" / f"{re.sub(r'[^A-Za-z0-9-]', '-', str(event.get('session_id')))}.{suffix}"
+
+
+def read_session(folder: Path, event: dict[str, Any]) -> Session | None:
+    try:
+        kept = json.loads(find_session_file(folder, event, "json").read_text(encoding="utf-8"))
+        return Session(Moment(*kept[0]), *kept[1:])
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def look_at(root: Path) -> Moment:
+    commit = git(root, "rev-parse", "HEAD").decode().strip() if has_a_commit(root) else ""
+    # Without the lock that git status takes to save time, because the agent may be using git right now.
+    status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    paths = [entry[3:] for entry in split_names(git(root, *status))]
+    return Moment(commit, int(time.time()), {path: stamp for path in paths if (stamp := read_stamp(root / path))})
+
+
+def read_stamp(path: Path) -> list[int] | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    found = path.stat()
+    return [found.st_size, found.st_mtime_ns]
+
+
+def keep_what_was_written(event: dict[str, Any]) -> None:
+    """
+    Git doesn't tell about a file it ignores, so the sweep has to hear of it here.
+    """
+    given = event.get("tool_input", {})
+    paths = [given.get("file_path")] if event.get("tool_name") == "Write" else []
+    if event.get("tool_name") == "apply_patch":
+        paths = ADDED_FILE.findall(given.get("command") or "")
+    with suppress(SetupError):  # the part that reports on a saved note says what is wrong
+        found = find_swept_project(event) if paths else None
+        if found:
+            file = find_session_file(open_work_folder(found[0]), event, "wrote")
+            with file.open("a", encoding="utf-8") as wrote:
+                wrote.writelines(json.dumps(os.path.join(event.get("cwd") or "", path)) + "\n" for path in paths)
+
+
+def take_ignored(root: Path, wrote: Path) -> list[str]:
+    """
+    The files in this project that Git ignores and the agent wrote with its own tool since the last reply.
+    """
+    if not wrote.exists():
+        return []
+    files = [Path(json.loads(line)) for line in wrote.read_text(encoding="utf-8").splitlines()]
+    wrote.unlink()
+    resolved = [file.parent.resolve() / file.name for file in files]
+    paths = [file.relative_to(root.resolve()).as_posix() for file in resolved if root.resolve() in file.parents]
+    if not paths:
+        return []
+    listing = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--")
+    return split_names(git(root, "--literal-pathspecs", *listing, *paths))
+
+
+def find_committed(root: Path, before: Moment) -> set[str]:
+    """
+    What was committed since then. Older commits that came in from elsewhere were written by somebody else.
+    """
+    if not has_a_commit(root):
+        return set()
+    span = f"{before.commit}..HEAD" if before.commit else "HEAD"
+    log = git(root, "log", "-z", "--format=", "--name-only", f"--since={before.seconds}", span)
+    return {path.strip("\n") for path in split_names(log)} - {""}
+
+
+def find_fresh(root: Path, before: Moment, now: Moment, ignored: list[str], config: dict[str, Any]) -> Fresh:
+    """
+    New files in full, and what was added to notes and settings.
+    """
+    changed = [
+        path
+        for path in {*now.files, *find_committed(root, before), *ignored}
+        if (stamp := read_stamp(root / path)) and stamp != before.files.get(path) and is_swept(path, config)
+    ]
+    old = read_blobs(root, changed, f"{before.commit}:") if before.commit else {}
+    most = config["sweep"]["words"]
+    texts: Notes = {}
+    unread: list[str] = []
+    for path in sorted(changed, key=lambda path: (not is_note(path), (root / path).stat().st_size, path)):
+        if (path in old or path in before.files) and not (is_note(path) or is_settings(path)):
+            continue
+        if (root / path).stat().st_size > most * 40:  # far too long, so it isn't even opened
+            unread.append(path)
+            continue
+        text = read_as_git_does(root / path)
+        if path in old:
+            text = find_added_lines(old[path], text)
+        if "\0" in text or not text.strip():
+            continue
+        words = count_words(text)
+        if words > most:
+            unread.append(path)
+            continue
+        most -= words
+        texts[path] = text
+    listed = split_names(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"))
+    notes = notes_on_disk(root)
+    project = {path: old.get(path, notes.get(path, "")) for path in listed if is_swept(path, config)}
+    project = {path: text for path, text in project.items() if path in old or path not in texts}
+    return Fresh(texts, unread, project, ignored)
+
+
+def is_swept(path: str, config: dict[str, Any]) -> bool:
+    return not (is_ignored(path, config) or path.startswith(f"{HOME}/") or MADE_BY_A_TOOL.search(path) or "\n" in path)
+
+
+def is_settings(path: str) -> bool:
+    return path.lower().endswith(SETTINGS) or posixpath.basename(path).startswith(".env")
+
+
+def find_added_lines(old: str, new: str) -> str:
+    left = Counter(old.splitlines())
+    added: list[str] = []
+    for line in new.splitlines():
+        if left[line]:
+            left[line] -= 1
+        else:
+            added.append(line)
+    return "\n".join(added)
+
+
+def count_words(text: str) -> int:
+    """
+    Settings and data can be long without a single space.
+    """
+    return max(len(text.split()), len(text) // 8)
+
+
+@contextmanager
+def take_turn(folder: Path, wait: bool) -> Generator[Path | None]:
+    """
+    One sweep at a time. The system gives the turn back when a sweep is killed.
+    """
+    path = folder / "running"
+    with path.open("a") as file:
+        if fcntl:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield None
+                return
+        yield path
+
+
+def take_cut_off(running: Path) -> list[str]:
+    """
+    A sweep empties this list when it is done, so what is left was never read.
+    """
+    text = running.read_text(encoding="utf-8")
+    running.write_text("", encoding="utf-8")
+    if not text:
+        return []
+    return [f"A sweep was stopped before it finished, so this wasn't read: {text}."]
+
+
+def name_files(paths: Iterable[str]) -> str:
+    names = list(paths)
+    more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+    return ", ".join(names[:5]) + more
+
+
+def sweep(event: dict[str, Any]) -> int:
+    """
+    After a reply: have a model read what is new, and keep what it says for the person's next message.
+    """
+    folder = None
+    try:
+        found = find_swept_project(event)
+        if not found:
+            return 0
+        root, config = found
+        folder = open_work_folder(root)
+        session = read_session(folder, event)
+        now = look_at(root)
+        ignored = take_ignored(root, find_session_file(folder, event, "wrote"))
+        # Claude Code tells about agents that go on in the background. What they write belongs to the next sweep.
+        later = Session(now, bool(event.get("background_tasks")), session.told if session else [])
+        write_whole(find_session_file(folder, event, "json"), later)
+        if not session:
+            return 0  # nothing to compare with
+        fresh = find_fresh(root, session.before, now, ignored, config)
+        if fresh.texts or fresh.unread:
+            with take_turn(folder, wait=True) as running:
+                assert running
+                notes = take_cut_off(running)
+                running.write_text(name_files(fresh.texts), encoding="utf-8")
+                read_fresh(root, config, "codex" if "turn_id" in event else "claude", fresh, notes)
+                running.write_text("", encoding="utf-8")
+    except SetupError as reason:
+        if folder:  # without it the settings are wrong, and the next message finds that out by itself
+            keep_for_next_message(folder, [], [f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."])
+    return 0
+
+
+def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh, notes: list[str]) -> None:
+    findings: list[Finding] = []
+    if fresh.texts:
+        began = time.monotonic()
+        failed, tokens = "", None
+        agreed = list(dict.fromkeys([*config["root_allow"], *config["working_files"]]))
+        try:
+            asked = describe_new_files(fresh.texts, fresh.project, agreed)
+            findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"])
+        except NoAnswer as reason:
+            failed, tokens = shorten_line(str(reason)), reason.tokens
+            notes.append(f"No model read what is new in {name_files(fresh.texts)}: {failed}.")
+        findings = drop_known(root, config, fresh, findings)
+        run = {
+            "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "step": "sweep",
+            "tool": tool,
+            "model": MODELS[tool],
+            "seconds": round(time.monotonic() - began, 1),
+            "files": len(fresh.texts),
+            "findings": len(findings),
+            "tokens": tokens._asdict() if tokens else None,
+            "failed": failed,
+        }
+        with (root / WORK / "runs.jsonl").open("a", encoding="utf-8") as runs:
+            runs.write(json.dumps(run) + "\n")
+    if fresh.unread:
+        limit = config["sweep"]["words"]
+        notes.append(f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}.")
+    if findings or notes:
+        keep_for_next_message(root / WORK, [describe_finding(root, one) for one in findings], notes)
+
+
+def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[Finding]) -> list[Finding]:
+    """
+    Leave out what needs no model to settle: what the project agreed on, and what the rules have said already.
+    """
+    for_open_work = [name for name in config["root_allow"] if name not in NOT_FOR_OPEN_WORK] + config["working_files"]
+    ruled = is_on(config, "on_save") or is_on(config, "on_commit")
+    problems = find_problems(notes_on_disk(root), config) if ruled else {}
+    kept: list[Finding] = []
+    for finding in findings:
+        path = posixpath.normpath(finding.file)
+        settled = (
+            path not in fresh.texts
+            or (finding.kind == "task-list" and path in for_open_work)
+            or (finding.kind == "wrong-place" and ("root", path) in problems)
+            or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
+        )
+        if not settled:
+            kept.append(finding._replace(file=path))
+    return kept
+
+
+def describe_finding(root: Path, finding: Finding) -> dict[str, str]:
+    """
+    What is kept until the next message. Private words stay in the file they were found in.
+    """
+    kept = {"file": finding.file, "kind": finding.kind, "where": "", "why": ""}
+    if finding.kind in KEPT_QUIET:
+        first = finding.words.strip().split("\n")[0]
+        lines = read_as_git_does(root / finding.file).splitlines() if first else []
+        number = next((number for number, line in enumerate(lines, 1) if first in line), None)
+        return {**kept, "where": f", line {number}," if number else ""}
+    return {**kept, "why": f' ("{shorten_line(finding.words)}"): {shorten_line(finding.why)}'}
+
+
+def shorten_line(text: str) -> str:
+    line = " ".join(text.split())
+    return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
+
+
+def keep_for_next_message(folder: Path, findings: list[dict[str, str]], notes: list[str]) -> None:
+    write_whole(folder / "waiting" / f"{time.time_ns()}.json", {"findings": findings, "notes": notes})
+
+
+def hand_over(event: dict[str, Any]) -> int:
+    """
+    With the person's message: give the agent what waited for it, and see what the project looks like before the reply.
+    """
+    try:
+        found = find_swept_project(event)
+        if not found:
+            return 0
+        root, _ = found
+        folder = open_work_folder(root)
+        findings, notes = take_waiting(folder)
+        session = read_session(folder, event)
+        told = session.told if session else []
+        new = [
+            finding
+            for finding in findings
+            if (root / finding["file"]).is_file()
+            and (finding["kind"] in KEPT_QUIET or [finding["file"], finding["kind"]] not in told)
+        ]
+        if new[MOST_FINDINGS:]:
+            keep_for_next_message(folder, new[MOST_FINDINGS:], [])
+        new = new[:MOST_FINDINGS]
+        told = [*told, *([finding["file"], finding["kind"]] for finding in new)]
+        # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still unread.
+        before = session.before if session and session.replying else look_at(root)
+        write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
+        remove_old_sessions(folder)
+    except SetupError as reason:
+        new, notes = [], [f"The sweep can't run: {reason}."]
+    print_message(new, notes)
+    return 0
+
+
+def take_waiting(folder: Path) -> tuple[list[dict[str, str]], list[str]]:
+    findings: list[dict[str, str]] = []
+    notes: list[str] = []
+    for file in sorted((folder / "waiting").glob("*.json")):
+        kept = json.loads(file.read_text(encoding="utf-8"))
+        file.unlink()
+        findings += kept["findings"]
+        notes += kept["notes"]
+    with take_turn(folder, wait=False) as running:
+        if running:
+            notes += take_cut_off(running)
+    return findings, notes
+
+
+def remove_old_sessions(folder: Path) -> None:
+    for file in (folder / "sessions").iterdir():
+        if file.stat().st_mtime < time.time() - KEPT_DAYS * 24 * 3600:
+            file.unlink()
+
+
+def print_message(findings: list[dict[str, str]], notes: list[str]) -> None:
+    parts: list[str] = []
+    if findings:
+        points = [f"- {one['file']}{one['where']} {MEANS[one['kind']]}{one['why'] or '.'}" for one in findings]
+        parts.append(
+            "home-keeper: a second model read what was written before this message and points at the following."
+            " It only points and can be wrong, so each one needs a look at the file first.\n"
+            + "\n".join(points)
+            + "\nWhat is clearly right about a file you made in this conversation is yours to put right,"
+            " with one line to the person about it. Anything private or about another project, and any other file,"
+            " is for the person to decide: they get told, and nothing changes before their answer."
+        )
+    if notes:
+        parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")
+    if not parts:
+        return
+    output = {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(parts)}
+    answer: dict[str, Any] = {"hookSpecificOutput": output}
+    if notes:
+        answer["systemMessage"] = f"home-keeper: {' '.join(notes)}"
+    print(json.dumps(answer))
+
+
 # Commands
 
 
@@ -1631,9 +2081,17 @@ def list_notes(root: Path) -> int:
 
 
 def hook() -> int:
+    if os.environ.get(IN_A_SWEEP):
+        return 0
     event = json.load(sys.stdin)
-    if event.get("hook_event_name") == "PreToolUse":
+    name = event.get("hook_event_name")
+    if name == "PreToolUse":
         return answer_before_command(event)
+    if name == "UserPromptSubmit":
+        return hand_over(event)
+    if name == "Stop":
+        return sweep(event)
+    keep_what_was_written(event)
     saved = Path(event.get("tool_input", {}).get("file_path") or "")
     if not is_note(saved.name) or not saved.is_file():
         return 0

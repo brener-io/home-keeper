@@ -1,9 +1,9 @@
 """
-Score the small models on made-up files: what they miss, their false alarms, the time and the tokens.
+Score the models on made-up files: what they miss, their false alarms, the time and the tokens.
 
 Run it from the folder of this repo when a model is chosen or changed, or when the question to it changes:
 
-  python3 -m trials.small_models
+  python3 -m trials.models
 
 It asks real models, so it uses tokens and its answers vary. That is why it isn't one of the tests.
 """
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from home_keeper import SMALL_MODELS, Finding, NoAnswer, Tokens, ask_small_model, describe_new_files
+from home_keeper import MODELS, Finding, NoAnswer, Tokens, ask_model, describe_new_files
 from trials.examples import EXAMPLES, Example, Problem
 
 
@@ -59,7 +59,7 @@ def ask(tool: str, model: str, example: Example, seconds: float) -> Run:
     text = describe_new_files(example.new, example.project, list(example.agreed))
     began = time.monotonic()
     try:
-        findings, tokens = ask_small_model(tool, text, seconds, model)
+        findings, tokens = ask_model(tool, text, seconds, model)
     except NoAnswer as reason:
         return Run(example, time.monotonic() - began, failure=str(reason))
     return Run(example, time.monotonic() - began, tuple(findings), tokens)
@@ -159,7 +159,7 @@ def save(path: Path, tool: str, model: str, runs: list[Run]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tool", choices=SMALL_MODELS, help="only this one; both without it")
+    parser.add_argument("--tool", choices=MODELS, help="only this one; both without it")
     parser.add_argument("--model", default="", help="try another model than the one in home_keeper.py; needs --tool")
     parser.add_argument("--runs", type=int, default=3, help="how often each example is asked (3)")
     parser.add_argument("--examples", choices=("all", "tuning", "kept-back"), default="all")
@@ -174,10 +174,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--runs and --at-once must be at least 1")
 
     examples = choose(args.examples, args.example) * args.runs
-    print(f"# Small models on made-up files\n\n{len(examples)} questions for each model, {args.runs} for each example")
+    print(f"# Models on made-up files\n\n{len(examples)} questions for each model, {args.runs} for each example")
     silent = 0
-    for tool in [args.tool] if args.tool else SMALL_MODELS:
-        model = args.model or SMALL_MODELS[tool]
+    for tool in [args.tool] if args.tool else MODELS:
+        model = args.model or MODELS[tool]
         with ThreadPoolExecutor(args.at_once) as pool:
             runs = list(pool.map(partial(ask, tool, model, seconds=args.seconds), examples))
         if args.save:
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{describe(tool, model, runs)}", flush=True)
         silent += all(run.failure for run in runs)
     if silent:
-        print("small-models: a model gave no answer at all, so it has no score", file=sys.stderr)
+        print("trial: a model gave no answer at all, so it has no score", file=sys.stderr)
     return 2 if silent else 0
 
 

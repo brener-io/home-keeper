@@ -14,14 +14,9 @@ ROOT = Path(__file__).parent.parent
 PASSWORD = {"file": "kiln/mail_settings.py", "kind": "private", "words": "copper-Lantern-3391", "why": "a password"}
 
 
-@pytest.fixture
-def models(tmp_path: Path) -> StandIn:
-    return StandIn(tmp_path / "bin")
-
-
 def try_models(*args: str, path: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "trials.small_models", *args],
+        [sys.executable, "-m", "trials.models", *args],
         cwd=ROOT,
         env={**os.environ, "PATH": path},
         text=True,
@@ -34,8 +29,8 @@ def test_a_model_that_points_at_the_problem_missed_nothing(models: StandIn) -> N
     models.behave(("copper-Lantern-3391", PASSWORD))
     done = try_models("--example", "private-password", "--runs", "2", path=str(models.folder))
     assert done.returncode == 0, done.stderr
-    assert "claude (haiku)" in done.stdout
-    assert "codex (gpt-6-luna)" in done.stdout
+    assert "claude (sonnet)" in done.stdout
+    assert "codex (gpt-6.2-sol)" in done.stdout
     assert done.stdout.count("| Problems found | - | 2 of 2 |") == 2
     assert len(models.calls()) == 4
 

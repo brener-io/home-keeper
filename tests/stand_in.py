@@ -21,6 +21,8 @@ asked = sys.stdin.read()
 settings = json.loads((Path(sys.argv[0]).parent / "stand-in.json").read_text())
 with (Path(sys.argv[0]).parent / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps({{"tool": tool, "args": sys.argv[1:], "folder": os.listdir("."), "asked": asked}}) + "\\n")
+if settings["hook"]:  # as a model with its hooks on would
+    subprocess.run(settings["hook"]["command"], input=settings["hook"]["stdin"], text=True)
 if settings["does"] == "sleep":  # as the real ones do, leave the work to a second program
     worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid))
@@ -54,11 +56,17 @@ class StandIn:
             (folder / tool).chmod(0o755)
         self.behave()
 
-    def behave(self, *findings: tuple[str, dict[str, str]], does: str = "answer", says: str = "") -> None:
+    def behave(
+        self,
+        *findings: tuple[str, dict[str, str]],
+        does: str = "answer",
+        says: str = "",
+        hook: object = None,
+    ) -> None:
         """
         Each finding comes with words, and is only reported when what the model is given holds them.
         """
-        settings = {"findings": findings, "does": does, "says": says}
+        settings = {"findings": findings, "does": does, "says": says, "hook": hook}
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
 
     def worker_is_running(self) -> bool:

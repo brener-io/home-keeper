@@ -1,5 +1,5 @@
 """
-Made-up files for the trial of the small models, each with its right answer.
+Made-up files for the trial of the models, each with its right answer.
 
 Every project, person, address and password here is invented. The right answers were written before the question to the
 models was tuned. Examples that are kept back were not looked at while tuning, so their score is the honest one: when
