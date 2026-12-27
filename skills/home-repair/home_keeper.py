@@ -575,12 +575,16 @@ def name_project(root: Path) -> list[str]:
     The same in every worktree: the path on the Git server, such as owner/repo, if there is one, and the main folder.
     The folder still counts once the project gets a server.
     """
-    folder = (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
+    folder = find_shared_git_folder(root)
     names = [str(folder.parent if folder.name == ".git" else folder)]
     address = read_setting(root, "--get", "remote.origin.url").strip()
     if address:
         names.insert(0, SERVER.sub("", address).strip("/").removesuffix(".git"))
     return [re.sub(r"[,:]", " ", name) for name in names]
+
+
+def find_shared_git_folder(root: Path) -> Path:
+    return (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
 
 
 def find_parents(root: Path) -> list[str]:
@@ -795,17 +799,19 @@ def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Pl
     if lines:
         messages.append(
             "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
-            f" python3 {HOME}/home_keeper.py fine {lines}"
+            f" python3 {HOME}/home_keeper.py fine {lines}\n"
+            "  Agents: what the person asked for so far is not that yes. Ask them in your reply, and end it there."
         )
     messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
     return "\n".join(messages)
 
 
-def hold(names: list[PrivateName], added: dict[int, list[Place]]) -> bool:
+def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) -> bool:
     """
     True if there is any name, and then the commit has to wait.
     """
     if added:
+        note_stopped(root, added)
         print(explain_names("this commit waits, because it adds private names", names, added))
     return bool(added)
 
@@ -824,7 +830,7 @@ def check_names(root: Path) -> list[PrivateName]:
     if any(os.path.realpath(root / path) == place for change in changes for path in change.now):
         show("this commit waits", ["it holds the list of private names itself. Keep that outside every project."])
         return names
-    return names if hold(names, find_added_names(names, changes)) else []
+    return names if hold(root, names, find_added_names(names, changes)) else []
 
 
 def check_message(root: Path, file: Path, edited: bool) -> int:
@@ -843,7 +849,7 @@ def check_message(root: Path, file: Path, edited: bool) -> int:
         return 0  # the check of the files said so
     text = drop_what_git_added(root, text, edited)
     change = Change(before={}, now={MESSAGE: text}, hunks={}, came=set(), origins={})
-    return 1 if hold(names, find_added_names(names, [change])) else 0
+    return 1 if hold(root, names, find_added_names(names, [change])) else 0
 
 
 def drop_what_git_added(root: Path, message: str, edited: bool) -> str:
@@ -896,6 +902,75 @@ def say_fine(root: Path, numbers: list[int]) -> int:
     return 0
 
 
+# The person's yes
+
+
+class Turn(NamedTuple):
+    """
+    Everything an agent does to answer one message of the person.
+    """
+
+    name: str
+    since: int  # when its first command came by, in nanoseconds
+
+
+def open_yes_folder(root: Path) -> Path:
+    """
+    Every worktree of a project shares it, and no commit can hold it.
+    """
+    folder = find_shared_git_folder(root) / "home-keeper"
+    for part in ("sessions", "stopped"):
+        (folder / part).mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def note_turn(folder: Path, event: dict[str, Any]) -> list[Turn]:
+    """
+    Remember when this turn began. Returns the last two of this conversation, or none if the tool doesn't name them.
+    """
+    name = event.get("prompt_id") or event.get("turn_id")
+    if not name:
+        return []
+    file = find_session_file(folder, event, "json")
+    try:
+        turns = [Turn(str(kept), int(since)) for kept, since in json.loads(file.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):  # none yet, or damaged
+        turns = []
+        remove_old_files(folder / "sessions")
+        remove_old_files(folder / "stopped")
+    if not turns or turns[-1].name != name:
+        turns = [*turns, Turn(str(name), time.time_ns())][-2:]
+        write_whole(file, turns)
+    return turns
+
+
+def note_stopped(root: Path, lines: Iterable[int], session: str = "") -> None:
+    """
+    Remember which names something waits for. A commit doesn't know in which conversation it was made.
+    """
+    with suppress(OSError, SetupError):  # without it the name is still stopped
+        write_whole(open_yes_folder(root) / "stopped" / f"{time.time_ns()}.json", [session, *lines])
+
+
+def find_too_early(folder: Path, turns: list[Turn], session: str) -> set[int]:
+    """
+    The lines of the names that something was stopped for in this turn, and not in the one before. The person can't
+    have said yes to those yet.
+    """
+    now: set[int] = set()
+    before: set[int] = set()
+    for file in (folder / "stopped").glob("*.json") if turns else ():
+        try:
+            who, *lines = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):  # gone or damaged
+            continue
+        if who in ("", session):
+            moment = int(file.stem)
+            now.update(lines if moment >= turns[-1].since else ())
+            before.update(lines if turns[0].since <= moment < turns[-1].since else ())
+    return now - before
+
+
 # Text on its way to a Git server
 
 # Commands go by their shape, "issue create" or "api", so that no list of Git servers is needed.
@@ -905,6 +980,7 @@ THINGS_SENT = (
 )
 ADDING = ("create", "new", "comment", "note")
 SENDING = (*ADDING, "edit", "update", "review", "close", "reopen", "merge", "revert")
+SAYS_FINE = re.compile(r"home_keeper\.py\W+fine\b")  # nor do these
 MAY_SEND = re.compile(rf"\b(?:{'|'.join(THINGS_SENT)}|comment|api)\b")  # most commands stop here
 # The flags of gh and glab. The others, a label for example, are checked as text too.
 TEXT_FLAGS = ("-b", "--body", "-d", "--description", "-m", "--message")
@@ -981,6 +1057,7 @@ class Shell:
         self.may_change: set[str] = set()  # the places among those whose text may be another by the time it is sent
         self.missing: list[str] = []
         self.sendings = 0  # how many of its commands send something
+        self.fine: list[str] = []  # the lines of the list that it says are fine, as far as they can be read
         self.depth = 0  # how many shells inside each other
 
     # Reading
@@ -1190,6 +1267,7 @@ class Shell:
             return self.run(join([join(words[1:], " "), given or Text()], "\n"))
         if name not in ONLY_READ:
             words = fill_in(words, given) if given else words
+            self.follow_fine(words)
             self.follow_sending(words, given)
             output = self.follow_script(words, given)
             if output:
@@ -1203,6 +1281,12 @@ class Shell:
         hints = ((f"the text that goes into {who}", given.written), (itself, own.written))
         unread = Text(missing=(f"what {who} writes",), hints=tuple(hint for hint in hints if hint[1].strip()))
         return join([given._replace(written=""), own._replace(written=""), unread])
+
+    def follow_fine(self, words: list[Text]) -> None:
+        written = [posixpath.basename(word.written) for word in words]
+        for at, pair in enumerate(zip(written, written[1:])):
+            if pair == ("home_keeper.py", "fine"):
+                self.fine += [word.strip() for word in written[at + 2 :]] or [""]
 
     def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
@@ -1460,22 +1544,37 @@ def find_project(event: dict[str, Any]) -> Path | None:
 
 def answer_before_command(event: dict[str, Any]) -> int:
     """
-    Stop a command that sends a private name. Say so when a part of the text can't be checked, and let it run.
+    Turn back a command that says yes for the person, or that sends a private name. Say so when a part of the text
+    can't be checked, and let it run.
     """
+    root = find_project(event)
+    if not root:
+        return 0
+    with suppress(SetupError):  # the check of the text says what is wrong
+        if not is_on(load_config(root), "names"):
+            return 0
+    session = str(event.get("session_id"))
+    too_early: set[int] = set()
+    with suppress(OSError, SetupError):  # work goes on when nothing can be kept
+        folder = open_yes_folder(root)
+        too_early = find_too_early(folder, note_turn(folder, event), session)
     command = event.get("tool_input", {}).get("command") or ""
-    if not MAY_SEND.search(command.replace(LINE_GOES_ON, "")):
+    joined = command.replace(LINE_GOES_ON, "")
+    if not (MAY_SEND.search(joined) or (too_early and SAYS_FINE.search(joined))):
         return 0
     shell = Shell(command, event.get("cwd") or ".", os.environ)
     shell.read_commands()
-    root = find_project(event)
-    if not root or not (shell.sent or shell.missing):
+    if shell.fine and all(line.isdigit() for line in shell.fine):
+        too_early.intersection_update(map(int, shell.fine))
+    if shell.fine and too_early:
+        return turn_back(explain_too_early(sorted(too_early)))
+    if not (shell.sent or shell.missing):
         return 0
     unread = ", ".join(dict.fromkeys(shell.missing))
     added: dict[int, list[Place]] = {}
     names: list[PrivateName] = []
     try:
-        if not is_on(load_config(root), "names"):
-            return 0
+        load_config(root)
         names = read_private(root)
         change = Change(before={}, now=shell.sent, hunks={}, came=set(), origins={})
         added = find_added_names(names, [change])
@@ -1483,15 +1582,30 @@ def answer_before_command(event: dict[str, Any]) -> int:
     except SetupError as reason:
         told = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
     if added:
+        note_stopped(root, added, session)
         title = "this wasn't sent, because it has private names in it"
         may_change = any(place.path in shell.may_change for places in added.values() for place in places)
-        refused = "\n".join(filter(None, [explain_names(title, names, added), TWO_STEPS if may_change else "", told]))
-        output = {"permissionDecision": "deny", "permissionDecisionReason": refused}
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}))
-    elif told:
+        reasons = [explain_names(title, names, added), TWO_STEPS if may_change else "", told]
+        return turn_back("\n".join(filter(None, reasons)))
+    if told:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
         print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
+
+
+def turn_back(reason: str) -> int:
+    output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
+    print(json.dumps({"hookSpecificOutput": output}))
+    return 0
+
+
+def explain_too_early(lines: list[int]) -> str:
+    which = f"the name on line {lines[0]}" if len(lines) == 1 else f"the names on lines {', '.join(map(str, lines))}"
+    return (
+        f"home-keeper: this wasn't run, because the person hasn't said yes to {which} of their list. What they asked"
+        " for before the name was found is not that yes. Ask them in your reply, and end it there. After their answer"
+        " this command goes through."
+    )
 
 
 # Exceptions
@@ -1795,7 +1909,7 @@ PRIVATE = ("private", "other-project")
 ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 MOST_LETTERS = 200  # of what a model says about one finding
-KEPT_DAYS = 30  # for what is known about a session
+KEPT_DAYS = 30  # for what is known about a session or a stop
 
 Stamps = dict[str, list[int]]  # path -> size and time of its last change
 Ignored = dict[str, Optional[list[str]]]  # path -> fingerprints of the lines the agent put there, None for a new file
@@ -2322,7 +2436,7 @@ def hand_over(event: dict[str, Any]) -> int:
                 file.unlink()
             if running:
                 running.write_text("", encoding="utf-8")
-            remove_old_sessions(folder)
+            remove_old_files(folder / "sessions")
     except SetupError as reason:
         print_message([], [f"The sweep can't run: {reason}."])
     return 0
@@ -2360,8 +2474,8 @@ def read_point(kept: object) -> Point:
     return Point(file, kind, line, elsewhere)
 
 
-def remove_old_sessions(folder: Path) -> None:
-    for file in (folder / "sessions").iterdir():
+def remove_old_files(folder: Path) -> None:
+    for file in folder.iterdir():
         with suppress(FileNotFoundError):  # another hook was at work with it
             if file.stat().st_mtime < time.time() - KEPT_DAYS * 24 * 3600:
                 file.unlink()
