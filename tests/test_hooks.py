@@ -108,6 +108,16 @@ def test_both_switches_off(claude: Person) -> None:
     assert "The pick-up and the reminder are both switched off" in done.stdout
 
 
+@pytest.mark.parametrize("handoff", [{}, {"pick_up": True}])
+def test_it_says_when_old_handoffs_go(claude: Person, handoff: dict[str, object]) -> None:
+    claude.repo.configure(handoff={**handoff, "old_after_days": 5, "delete_after_days": 40})
+    said = claude.look().stdout
+    assert "Whatever the switches say, saving a handoff deletes old ones" in said
+    assert "a used one after 5 days (handoff.old_after_days)" in said
+    assert "asked after 5 days" in said
+    assert "deleted after 40 days (handoff.delete_after_days)" in said
+
+
 def test_home_keeper_itself_is_off(claude: Person) -> None:
     claude.repo.configure(mode="off", handoff={"pick_up": True})
     claude.add(claude.repo.path / ".claude/settings.json", name_hooks(*PICK_UP))

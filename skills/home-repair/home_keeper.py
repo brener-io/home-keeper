@@ -3018,7 +3018,7 @@ def save_handoff(root: Path, given: str, environment: Mapping[str, str]) -> int:
     else:
         print(f"The new session doesn't get it by itself. There, the person asks the agent to run: {TAKE} {session}")
     # Where the pick-up is on, the start of a session asks.
-    question = "" if is_pick_up_on(config) else ask_about_old(root, config, MOST_BYTES).agent
+    question = "" if is_pick_up_on(config) else ask_once_about_old(root, config, MOST_BYTES).agent
     if question:
         print(question)
     if not is_home:
@@ -3067,7 +3067,7 @@ def drop_handoff(root: Path, handoff: Handoff) -> None:
             file.unlink(missing_ok=True)
 
 
-def ask_about_old(root: Path, config: dict[str, Any], room: int, but: str = "") -> Told:
+def ask_once_about_old(root: Path, config: dict[str, Any], room: int, but: str = "") -> Told:
     """
     Which ones were never used, except the one of the session in `but`. Each one is marked, so that it is asked about
     only once. When the question has no room, or nobody can answer it, it waits for another time.
@@ -3349,7 +3349,7 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
         told = give_handoff(root, given, session) if given else NOTHING
     between = "\n\n" if given else " "
     room = MOST_BYTES - len(f"{told.agent}{between}".encode())
-    question = ask_about_old(root, config, room, but=given.session if given else "")
+    question = ask_once_about_old(root, config, room, but=given.session if given else "")
     return Told(
         between.join(filter(None, (told.agent, question.agent))),
         " ".join(filter(None, (told.person, question.person))),
@@ -3578,7 +3578,9 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
         return 0
     who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
     print(f"home-keeper: {who} at about {point:,} tokens.")
-    print(f"The reminder comes at {percent}% of that, {point * percent // 100:,} tokens.")
+    print(
+        f"The reminder comes at {percent}% of that, {point * percent // 100:,} tokens. handoff.remind_at_percent sets that."
+    )
     return 0
 
 
@@ -3807,11 +3809,19 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
     lines = [f"Seems to be about a handoff too: {name_hook(hook)}." for hook in others if about[hook]]
     lines += [f"Nobody can tell what this one does: {name_hook(hook)}." for hook in others if about[hook] is None]
     lines += [f"Couldn't look in {file}." for file in closed]
-    show(
-        f"the hooks of {TOOLS[tool]} here",
-        [*needs, *(dict.fromkeys(lines) or ["No other hook seems to be about a handoff."])],
-    )
+    others_say = list(dict.fromkeys(lines)) or ["No other hook seems to be about a handoff."]
+    show(f"the hooks of {TOOLS[tool]} here", [*needs, *others_say, explain_clearing_up(config)])
     return 0 if is_well else 1
+
+
+def explain_clearing_up(config: dict[str, Any]) -> str:
+    old, last = config["handoff"]["old_after_days"], config["handoff"]["delete_after_days"]
+    return (
+        f"Whatever the switches say, saving a handoff deletes old ones: a used one after {old} days"
+        " (handoff.old_after_days), or sooner, when the session that got it saves its own. About one that was never"
+        f" used, the person is asked after {old} days. Without an answer it is deleted after {last} days"
+        f" (handoff.delete_after_days), and never less than {DAYS_TO_ANSWER} days after the question."
+    )
 
 
 def explain_needs(hooks: list[Hook], config: dict[str, Any], tool: str) -> tuple[list[str], bool]:

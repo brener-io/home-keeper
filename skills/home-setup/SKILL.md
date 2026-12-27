@@ -139,7 +139,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
 | Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 | The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
-| The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at 75% of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
+| The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at (figure) tokens: `handoff.remind_at_percent` of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
 
 The row about the sweep from [SWEEP.md](SWEEP.md) goes in the same table, off until they say yes to it. Show every row that
 applies in full, the ones that are off too: the person decides from them.
@@ -225,8 +225,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
 - `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
-- the command at the end of [HOOKS.md](HOOKS.md) printed every hook for each switch that is on. Run it now, even if you ran
-  it before.
+- the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
+  them before, and tell the person that a switch works only when they do.
 - `git status` shows only what you showed the person
 
 Then say in a few lines:

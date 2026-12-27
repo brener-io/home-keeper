@@ -11,42 +11,27 @@ covers neither. No answer means no.
 
 1. **The skill.** Look for `<this skill's folder>/../home-handoff/SKILL.md`. If it isn't there, say that `home-handoff` has to
    be installed first, the same way as this skill, and leave out the rest of this file.
-2. **The point.** `python3 <this skill's folder>/../home-repair/home_keeper.py handoff point` says where this session gets shortened, and when the reminder comes.
+2. **The point.** `python3 <the script> handoff point` says where this session gets shortened, and when the reminder comes.
    Codex only writes that down after the first answer. So if it can't say, run it once more just before you show the table.
 3. **Matt Pocock's `handoff`.** `/home-handoff` follows it for the text, and works without it too. Step 2 of that skill has
    the command that finds it, and three signs that a skill is his. One of them is enough.
-4. **A handoff hook of their own.** Look at the hooks that this person has already:
-   - Claude Code: `settings.json` in `~/.claude`, `settings.json` and `settings.local.json` in the project's `.claude`, and
-     `hooks/hooks.json` of the plugins that are switched on
-   - Codex: `hooks.json` and the `[hooks]` in `config.toml`, both in `~/.codex`, and the project's `.codex/hooks.json`
+4. **The hooks.** `python3 <the script> handoff hooks` looks in the settings of the tool you are, the project's and the
+   person's own. It prints which hooks the switches need, where another hook seems to be about a handoff, and when saving
+   one deletes old ones. Those settings can hold passwords and keys, and what you read goes to the company behind your
+   model. So go by what it prints, and leave the settings files and the scripts of their hooks closed.
 
-   These files can hold passwords and keys, and what you read goes to the company behind your model. So take out only the
-   hooks, with a command such as this one, and never open the whole file:
+   **If it is refused, or names a file it couldn't look in or a hook that nobody can tell about**, ask the person with the
+   question about the handoff: "Do you have a hook of your own that keeps or gives a summary of a session?"
 
-   ```bash
-   python3 -c 'import json, os, sys; [print(f, json.dumps(json.load(open(f)).get("hooks"))) for f in sys.argv[1:] if os.path.isfile(f)]' ~/.claude/settings.json .claude/settings.json .claude/settings.local.json
-   ```
-
-   For `~/.codex/config.toml`, which isn't JSON:
-
-   ```bash
-   awk '/^\[/ { on = /^\[+hooks/ } on' ~/.codex/config.toml
-   ```
-
-   Nothing printed, or `null`, means that there are no hooks there: go on.
-
-   **If the command is refused, stop there.** Leave the file closed to your other tools and commands too, and ask the person with
-   the question about the handoff: "Do you have a hook of your own that keeps or gives a summary of a session?"
-
-   Look for a hook that does that, on `SessionStart`, `SessionEnd`, `PreCompact`, `Stop` or `UserPromptSubmit`. If the
-   command doesn't show what it does, read the script that it runs.
+**Done when** you have the point or know that the script can't say it, know whose `handoff` skill is there, and can name
+each hook that seems to be about a handoff, by file and event, or have the question for the person ready.
 
 ## Ask
 
 Both rows are in the table of step 2 of [SKILL.md](SKILL.md). Show them in full.
 
-Say under the table that the pick-up also clears up. A handoff that was used is deleted after 14 days. For one that was never
-used, the person is asked first, and with no answer it goes after 30 days.
+Say under the table that `/home-handoff` also clears up, whatever they answer about the switches: when old handoffs are
+deleted, and when the person is asked first, with the days that `handoff hooks` printed.
 
 Then ask, with the figures that the script gave:
 
@@ -72,13 +57,10 @@ Add what applies:
 Only what they said yes to:
 
 1. In `.home-keeper/config.json`, set `handoff.pick_up` and `handoff.remind` each to `true` or `false`, as they answered. If
-   the settings have no `handoff`, first run
-   `python3 <this skill's folder>/../home-repair/home_keeper.py install .`, which puts the new script in the project. The
-   copy in `.home-keeper` is the old one: it can't renew itself, and stops at a setting it doesn't know.
+   the settings have no `handoff`, first run `python3 <the script> install .`, which puts the new script in the project.
 2. If they gave another point than the script did, put it in `handoff.shortened_at`, in tokens. Say that it then counts for
    everyone on the project, and in both tools. If the script's was right, leave the `0`, which looks it up each time.
-3. Add the hooks for it that aren't there yet, the way [HOOKS.md](HOOKS.md) says. The pick-up needs `SessionStart`,
-   `UserPromptSubmit` and `Stop`. The reminder needs the first two.
+3. Add the hooks for it that aren't there yet, the way [HOOKS.md](HOOKS.md) says.
 4. With a yes to Matt Pocock's `handoff`, run this. In Codex, `codex` goes in place of `claude-code`:
 
    ```bash
@@ -87,11 +69,13 @@ Only what they said yes to:
 
    If it fails, say so and go on: `/home-handoff` works without it.
 
-**Done when** both switches say what the person answered, each hook it needs is there once,
-`python3 .home-keeper/home_keeper.py check` says nothing about the settings, and you told the person how they make a
-handoff, as step 4 of [SKILL.md](SKILL.md) says.
+**Done when** both switches say what the person answered, `python3 .home-keeper/home_keeper.py handoff hooks` says of each
+one that is on that its hooks are there, `python3 .home-keeper/home_keeper.py check` says nothing about the settings, and
+you told the person how they make a handoff, as step 4 of [SKILL.md](SKILL.md) says.
 
 ## Set up already
+
+`python3 <the script> handoff hooks` says which switch is on, and which hooks it misses.
 
 | Switch | Hooks | Do this |
 | --- | --- | --- |
