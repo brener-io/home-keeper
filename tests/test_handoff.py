@@ -641,15 +641,47 @@ def test_two_can_be_answered_in_one_message(window: Window) -> None:
         assert '"keep handoff 1 and let go of handoff 2"' in said
 
 
-def test_other_starts_do_not_ask(window: Window) -> None:
+def test_a_session_that_goes_on_does_not_ask(window: Window) -> None:
     leave_unused(window, 20)
     window.start("a1", "resume")
-    window.save("The gate")
     assert "Job 1" not in window.start("a1", "compact").agent
+    assert "ask the person this once" in window.start("a2").agent
+
+
+@pytest.mark.parametrize("subject", ["The gate", ""])
+def test_a_person_who_only_clears_is_asked_too(window: Window, subject: str) -> None:
+    leave_unused(window, 20)
+    window.start("a1", "resume")
+    if subject:
+        window.save(subject)
     told = window.clear("a2")
-    assert "The gate" in told.agent
+    assert told.agent.startswith(f"Handoff: {subject}\n" if subject else "home-keeper: never used")
+    for said in told:
+        assert said.count("Job 1") == 1
+        assert '"keep handoff 1" or "let go of handoff 1"' in said
+    window.say()
+    assert "Job 1" not in window.clear("a3").agent
+
+
+def test_a_question_that_does_not_fit_beside_the_handoff_waits(window: Window) -> None:
+    leave_unused(window, 20)
+    window.start("a1", "resume")
+    window.save("The gate", "x" * 9_300)
+    told = window.clear("a2")
+    assert told.agent.endswith("x" * 9_300)
     assert "Job 1" not in told.agent + told.person
-    assert "ask the person this once" in window.start("a3").agent
+    assert "deleted after" not in window.handoff("list").stdout
+    window.say()
+    assert "ask the person this once" in window.clear("a3").agent
+
+
+def test_the_handoff_that_a_session_gets_is_not_asked_about(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed")
+    change(window.repo, "s1", saved=days_ago(20))
+    told = window.clear("s2")
+    assert told.agent.startswith("Handoff: The shed\n")
+    assert "let go" not in told.agent + told.person
 
 
 def test_without_an_answer_it_goes_after_30_days(window: Window) -> None:

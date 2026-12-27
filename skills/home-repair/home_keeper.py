@@ -2838,6 +2838,18 @@ class Handoff(NamedTuple):
 ANY_HANDOFF = Handoff("", "", 0, "", "")
 
 
+class Told(NamedTuple):
+    """
+    What a hook says at the start of a session.
+    """
+
+    agent: str = ""
+    person: str = ""
+
+
+NOTHING = Told()
+
+
 class Link(NamedTuple):
     """
     The session that an agent's program is in.
@@ -2998,7 +3010,8 @@ def save_handoff(root: Path, given: str) -> int:
         print("After /clear, the new session gets it by itself.")
     else:
         print(f"The new session doesn't get it by itself. There, the person asks the agent to run: {TAKE} {session}")
-    question = "" if is_pick_up_on(config) else ask_about_old(root, config)[0]  # else the start of a session asks
+    # Where the pick-up is on, the start of a session asks.
+    question = "" if is_pick_up_on(config) else ask_about_old(root, config, MOST_BYTES).agent
     if question:
         print(question)
     if not is_home:
@@ -3043,23 +3056,29 @@ def drop_handoff(root: Path, handoff: Handoff) -> None:
             file.unlink(missing_ok=True)
 
 
-def ask_about_old(root: Path, config: dict[str, Any]) -> tuple[str, str]:
+def ask_about_old(root: Path, config: dict[str, Any], room: int, but: str = "") -> Told:
     """
-    For the agent and for the person: which ones were never used. Each one only once, and not where nobody can answer.
+    Which ones were never used, except the one of the session in `but`. Each one is marked, so that it is asked about
+    only once. When the question has no room, or nobody can answer it, it waits for another time.
     """
     handoffs, now = read_handoffs(root), int(time.time())
     long_ago = now - config["handoff"]["old_after_days"] * DAY
-    old = [one for one in handoffs if not one.used and not one.asked and one.saved < long_ago][:MOST_WAITING]
+    unused = [one for one in handoffs if not one.used and not one.asked and one.session != but]
+    old = [one for one in unused if one.saved < long_ago][:MOST_WAITING]
     if not old or count_agents() > 1:
-        return "", ""
+        return NOTHING
     first = max(one.number for one in handoffs) + 1
-    planned = [(one, one._replace(asked=now, number=number)) for number, one in enumerate(old, first)]
-    asked = [after for before, after in planned if change_handoff(root, before, after)]
-    if not asked:
-        return "", ""
+    planned = [one._replace(asked=now, number=number) for number, one in enumerate(old, first)]
+    if len(explain_question(planned, config).agent.encode()) > room:
+        return NOTHING
+    asked = [after for before, after in zip(old, planned) if change_handoff(root, before, after)]
+    return explain_question(asked, config) if asked else NOTHING
+
+
+def explain_question(asked: list[Handoff], config: dict[str, Any]) -> Told:
     which = "; ".join(f"handoff {one.number}, {name_handoff(one)}, {say_last_day(one, config)}" for one in asked)
     title = f"home-keeper: never used, and saved more than {config['handoff']['old_after_days']} days ago: {which}."
-    return (
+    return Told(
         f"{title} At the end of your first reply, whatever it is about, ask the person this once, about each of them:"
         f" keep it, or let it go? That is for them to say, and not for you. {explain_answer(asked)}",
         f"{title} Type {name_answer(asked)}.",
@@ -3262,7 +3281,7 @@ def start(event: dict[str, Any]) -> int:
         config = load_config(root) if root else DEFAULTS
         if not root or event.get("agent_id"):
             return 0
-        agent, person = pick_up(root, config, event) if is_pick_up_on(config) else ("", "")
+        agent, person = pick_up(root, config, event) if is_pick_up_on(config) else NOTHING
     except (SetupError, OSError) as reason:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
         return 0
@@ -3276,9 +3295,9 @@ def start(event: dict[str, Any]) -> int:
     return 0
 
 
-def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> tuple[str, str]:
+def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
     """
-    The handoff that is meant for this session, or which ones wait: for the agent and for the person.
+    The handoff that is meant for this session, or which ones wait. After that comes the question about old ones.
     """
     open_work_folder(find_main_folder(root))
     session, source = name_session(event), event.get("source")
@@ -3287,19 +3306,30 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> tuple[
     clear_up(root, config, mine=(session, before))
     waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
     if source == "compact":
-        for handoff in waiting:
-            if handoff.session == session:
-                return explain_handoff(handoff, SHORTENED, find_where(root, handoff)), ""
-    elif source == "clear" and before:
-        for handoff in waiting:
-            if before in (handoff.session, handoff.given):
-                change_handoff(root, handoff, handoff._replace(given=session))
-                shown = f"home-keeper: this session has the handoff {name_handoff(handoff)}."
-                return explain_handoff(handoff, CLEARED, find_where(root, handoff)), shown
-    elif source in ("startup", "clear") and waiting:
-        (agent, person), asked = explain_waiting(waiting, config), ask_about_old(root, config)
-        return " ".join(filter(None, (agent, asked[0]))), " ".join(filter(None, (person, asked[1])))
-    return "", ""
+        own = next((handoff for handoff in waiting if handoff.session == session), None)
+        return Told(explain_handoff(own, SHORTENED, find_where(root, own))) if own else NOTHING
+    if source not in ("startup", "clear") or not waiting:
+        return NOTHING
+    if source == "startup" or not before:
+        told, given = explain_waiting(waiting, config), None
+    else:
+        given = next((handoff for handoff in waiting if before in (handoff.session, handoff.given)), None)
+        told = give_handoff(root, given, session) if given else NOTHING
+    between = "\n\n" if given else " "
+    room = MOST_BYTES - len(f"{told.agent}{between}".encode())
+    question = ask_about_old(root, config, room, but=given.session if given else "")
+    return Told(
+        between.join(filter(None, (told.agent, question.agent))),
+        " ".join(filter(None, (told.person, question.person))),
+    )
+
+
+def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
+    change_handoff(root, handoff, handoff._replace(given=session))
+    return Told(
+        explain_handoff(handoff, CLEARED, find_where(root, handoff)),
+        f"home-keeper: this session has the handoff {name_handoff(handoff)}.",
+    )
 
 
 def find_skill(root: Path, environment: Mapping[str, str]) -> str:
@@ -3378,10 +3408,7 @@ def say_where(folder: str, is_there: bool) -> str:
     return f" It was saved in {place}, {now}."
 
 
-def explain_waiting(waiting: list[Handoff], config: dict[str, Any]) -> tuple[str, str]:
-    """
-    For the agent and for the person.
-    """
+def explain_waiting(waiting: list[Handoff], config: dict[str, Any]) -> Told:
     count = "1 handoff is" if len(waiting) == 1 else f"{len(waiting)} handoffs are"
     older = [f"and {len(waiting) - MOST_WAITING} older"] if len(waiting) > MOST_WAITING else []
     shown = waiting[:MOST_WAITING]
@@ -3390,7 +3417,7 @@ def explain_waiting(waiting: list[Handoff], config: dict[str, Any]) -> tuple[str
     agent = "; ".join([f"{name_handoff(one)} ({one.session}){unanswered.get(one, '')}" for one in shown] + older)
     person = "; ".join([f"{name_handoff(one)}{unanswered.get(one, '')}" for one in shown] + older)
     how = explain_answer(list(unanswered)) if unanswered else ""
-    return (
+    return Told(
         f"{title} {agent}. Ask the person whether to go on with one, and use none before their yes. If their message is"
         " about something else, do that, and name what waits in one line. After a yes, this prints it and marks it as"
         f" used: {TAKE} and the number between brackets. If nobody can answer you, leave them."
