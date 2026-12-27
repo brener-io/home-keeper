@@ -685,6 +685,37 @@ The model comes from the company you use already:
 It uses your own sign-in, so there is no new account and no key. It sees whole new files. That includes a file with
 passwords, if your agent wrote it. [The list above](#sweep-after-each-reply) says what else it gets.
 
+### Use another model
+
+You can choose another one: a smaller model that uses less of your plan, or one from the other tool if you have both.
+`home-setup` doesn't bring this up. Ask your agent for it, such as "use Haiku for the sweep".
+
+1. **You hear which company would see the text.** Nothing is sent yet.
+2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you.
+3. **It is tried on ten made-up examples.** You hear how many problems it missed and how many false alarms it gave. Nothing of
+   your project goes there yet.
+4. **You decide** if it does the sweep from then on. Your agent then puts it in `sweep.model`.
+
+| You choose | Such as | Who sees the text |
+| --- | --- | --- |
+| A Claude model, through Claude Code | `claude haiku` | The company that your Claude Code uses: Anthropic, or Amazon, Google or Microsoft if you set it up that way |
+| An OpenAI model, through Codex | `codex gpt-6-luna` | OpenAI |
+
+- **It asks Claude Code itself which company that is.** If your Claude Code sends the text to an address of your employer, for
+  example, nobody can tell from your computer who is behind it. Then it says so, and names no company.
+- **Your yes is only yours.** It covers one model at one company, for one project, on your computer. If somebody else on the
+  project puts another model in the shared settings, nothing of yours goes there before your own yes. You are told once a
+  day at most.
+- **Ten examples say little.** One answer more or less changes the figures a lot, and a second try can give others. They show
+  that the model works, and not how good it is.
+- **A poor result is a warning.** You can still use the model.
+- **If it isn't installed or signed in, or doesn't exist,** you get one line that says so, and your work goes on.
+
+**It can't use** a model on your own computer, or another company that you set up in Codex: the sweep starts Codex without your
+own settings. If your employer manages Codex from a distance, it can't see an address that they set there.
+
+To take back every yes in a project: `git config --local --unset-all home-keeper.model`.
+
 ### Turn it on
 
 [`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. To do it by hand, set `sweep.after_reply` to
@@ -976,13 +1007,14 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
+| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
 | `handoff save` | Saves one, and says which old ones it deleted | Your agent |
 | `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
 | `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, or your `fine 2` | Claude Code. Codex for all but the first. |
+| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, or your `fine 2` or `use model 1` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
@@ -1008,6 +1040,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
+| `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: the small model of the tool you use |
 | `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
 | `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
 | `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
@@ -1160,7 +1193,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
-| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. |
+| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. With [another model](#use-another-model), it goes to the company that you said yes to. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
@@ -1197,7 +1230,7 @@ skills/home-handoff/       # the skill that makes it safe to clear, and saves a 
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
-trials/                    # made-up files that score the AI models
+trials/                    # scores the AI models on the made-up files in skills/home-setup/
 .home-keeper/              # this repo's own settings
 ```
 
@@ -1220,6 +1253,9 @@ A model passes when it reaches all four marks, and the report says so for each o
 | Other problems that it finds | 80% |
 | Fine files that it leaves alone | 80% |
 | Answers that can be used, within 20 seconds | 95% |
+
+The examples and the scoring are in `skills/home-setup/`, because other projects need them too: `try_model.py` there gives ten
+of them to [another model](#use-another-model) that somebody chose.
 
 `--save FILE` keeps the answers. `--saved FILE` scores them again without asking a model.
 
