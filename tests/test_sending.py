@@ -5,6 +5,7 @@ Text that an agent is about to send to a Git server.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -411,6 +412,75 @@ def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
     assert place in reason
     assert "--body" not in reason
     assert TWO_STEPS in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(cd sub && make); gh issue comment 3 -F plan.md",
+        "(cd sub && make) && gh pr create -t x -F plan.md",
+        "x=$(cd sub && pwd); gh issue comment 3 -F plan.md",
+        "x=`cd sub && pwd`; gh issue comment 3 -F plan.md",
+        "bash -c 'cd sub && ls'; gh issue comment 3 -F plan.md",
+        "ssh box 'cd sub && ls'; gh issue comment 3 -F plan.md",
+        "cd sub; cd -; gh issue comment 3 -F plan.md",
+        "cd sub | cat; gh issue comment 3 -F plan.md",
+        'ls | while read -r it; do cd "$it"; ls; done; gh issue comment 3 -F plan.md',
+        "F=plan.md; (F=sub/plan.md; ls); gh issue comment 3 -F $F",
+        "F=plan.md; { F=sub/plan.md; ls; } | cat; gh issue comment 3 -F $F",
+        "(cd sub && (cd deeper; ls); ls) > out.txt; gh issue comment 3 -F plan.md",
+    ],
+)
+def test_what_a_shell_of_its_own_does_stays_in_there(repo: Repo, names: Path, command: str) -> None:
+    repo.write("plan.md", "Ask Blue Heron\n")
+    repo.write("sub/plan.md", "Clean\n")
+    assert "plan.md line 1" in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "{ cd sub; ls; }; gh issue comment 3 -F plan.md",
+        "if cd sub; then ls; fi; gh issue comment 3 -F plan.md",
+        "eval 'cd sub'; gh issue comment 3 -F plan.md",
+        "ls | { cd sub; gh issue comment 3 -F plan.md; }",
+        "(cd sub; gh issue comment 3 -F plan.md)",
+    ],
+)
+def test_a_group_in_the_same_shell_moves_it(repo: Repo, names: Path, command: str) -> None:
+    repo.write("plan.md", "Ask Blue Heron\n")
+    repo.write("sub/plan.md", "Clean\n")
+    assert ask(repo, command) == {}
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        "(echo Clean)",
+        "{ echo Clean; }",
+        "for one in 1 2; do echo Clean; done",
+        "if true; then { echo Clean; }; fi",
+        "case x in y) echo Clean;; (*) echo two;; esac",
+        "echo two; (echo Clean)",
+    ],
+)
+def test_only_what_is_written_inside_a_group_goes_on(repo: Repo, names: Path, group: str) -> None:
+    answer = ask(repo, f"echo 'Ask Blue Heron'; {group} | gh issue comment 3 -F -")
+    assert "permissionDecision" not in json.dumps(answer)
+    inside = group.replace("Clean", "Ask Blue Heron")
+    assert "-F line " in why_not(ask(repo, f"{inside} | gh issue comment 3 -F -"))
+    assert "-b line " in why_not(ask(repo, f'gh issue comment 3 -b "$({inside})"'))
+
+
+@pytest.mark.parametrize("group", ["(sed 1d)", "{ sed 1d; }", "(cat; echo two)"])
+def test_what_goes_into_a_group_is_checked(repo: Repo, names: Path, group: str) -> None:
+    why_not(ask(repo, f"echo 'Ask Blue Heron' | {group} | gh issue comment 3 -F -"))
+
+
+def test_many_groups_cost_no_time(repo: Repo, names: Path) -> None:
+    started = time.monotonic()
+    ask(repo, "echo one\n" + "if true; then ls; fi\n" * 200 + "gh issue comment 3 -b x")
+    assert time.monotonic() - started < 5
 
 
 def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:

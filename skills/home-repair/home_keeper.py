@@ -1071,7 +1071,11 @@ BEFORE_A_COMMAND = (
     *("if", "then", "elif", "else", "while", "until", "do", "!", "{", "time"),
     *("export", "local", "declare", "readonly"),
 )
-AFTER_A_GROUP = ("}", ")", "done", "fi", "esac")
+ENDS_WITH = {  # what starts commands that count as one, and what ends them. Brackets are read apart
+    **{"{": "}", "if": "fi", "case": "esac"},
+    **dict.fromkeys(("for", "select", "until", "while"), "done"),
+}
+AFTER_A_GROUP = (")", *ENDS_WITH.values())
 ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
 SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
 RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
@@ -1105,10 +1109,23 @@ class Text(NamedTuple):
     is_from_outside: bool = False  # from a file or a program, so it isn't all written in the command
 
 
+class Group(NamedTuple):
+    """
+    Commands that count as one, such as those between { and }.
+    """
+
+    end: str  # the word that ends it
+    folder: str  # where it starts
+    variables: dict[str, Text]  # when it starts
+    is_piped: bool = False
+
+
 class Command:
-    def __init__(self, given: Text | None = None) -> None:
+    def __init__(self, given: Text | None = None, is_piped: bool = False) -> None:
         self.words: list[Text] = []
         self.given = given  # its standard input
+        self.is_piped = is_piped  # from another command
+        self.inside: list[Text] = []  # what the commands write in the group that it ends
         self.saved_in: Text | None = None  # the file that it writes to
         self.adds = False  # to that file
 
@@ -1140,9 +1157,8 @@ class Shell:
         """
         Read to the end, or to the closing bracket when nested. Returns what the commands write.
         """
-        outputs: list[Text] = []
+        groups = [(Group("", self.folder, self.variables), list[Text]())]
         command = Command()
-        depth = 0
         while self.at < len(self.text):
             if self.text[self.at] == "#":
                 self.at = self.find("\n")
@@ -1151,27 +1167,32 @@ class Shell:
                 self.read_redirect(command, *redirect.groups())
             elif end := END_OF_COMMAND.match(self.text, self.at):
                 self.at = end.end()
-                closes = bool(command.words) and command.words[0].written in AFTER_A_GROUP
-                output = self.finish(command)
-                output = join([*outputs, output]) if closes else output
-                if end[0] in ("|", "|&"):
-                    command = Command(given=output)
-                    continue
-                outputs.append(output)
-                command = Command()
-                depth += end[0] == "("
-                if end[0] == ")":
-                    if nested and not depth:
-                        return join(outputs)
-                    depth -= 1
+                goes_on = end[0] in ("|", "|&")
+                output = self.end_command(command, groups, goes_on)
+                command = Command(output, is_piped=True) if goes_on else Command()
+                if end[0] == "(":
+                    command.inside = [output, self.read_inner()]
                     command.words.append(Text(")"))
+                elif not goes_on:
+                    groups[-1][1].append(output)
+                if end[0] == ")" and nested and groups[-1][0].end != "esac":  # in a case, it ends a pattern
+                    break
                 if end[0] == "\n" and self.after_heredoc:
                     self.at, self.after_heredoc = self.after_heredoc, 0
             elif space := SPACE.match(self.text, self.at):
                 self.at = space.end()
             else:
                 command.words.append(self.read_word())
-        return join([*outputs, self.finish(command)])
+        return join([*(output for _, outputs in groups for output in outputs), self.end_command(command, groups)])
+
+    def read_inner(self) -> Text:
+        """
+        Read a shell of its own, to its closing bracket. Its folder and variables stay in there.
+        """
+        kept = self.folder, self.variables
+        output = self.read_commands(nested=True)
+        self.folder, self.variables = kept
+        return output
 
     def find(self, end: str) -> int:
         at = self.text.find(end, self.at)
@@ -1200,7 +1221,7 @@ class Shell:
             elif self.text.startswith(("<(", ">("), self.at):
                 self.at += 2
                 parts.append(Text(f"/dev/fd/{self.at}"))
-                self.saved[parts[-1].written] = self.read_commands(nested=True)
+                self.saved[parts[-1].written] = self.read_inner()
             elif plain := PLAIN.match(self.text, self.at):
                 parts.append(Text(plain[0]))
                 self.at = plain.end()
@@ -1234,13 +1255,13 @@ class Shell:
         """
         if self.text.startswith("$(", self.at):
             self.at += 2
-            return self.read_commands(nested=True)
+            return self.read_inner()
         if self.text[self.at] == "`":
             self.at += 1
             end = self.find("`")
             inner = self.text[self.at : end]
             self.at = end + 1
-            return self.read_apart(inner, self.read_commands)
+            return self.read_apart(inner, self.read_inner)
         variable = VARIABLE.match(self.text, self.at)
         if not variable:
             self.at += 1
@@ -1294,6 +1315,26 @@ class Shell:
 
     # Following what the commands do
 
+    def end_command(self, command: Command, groups: list[tuple[Group, list[Text]]], goes_on: bool = False) -> Text:
+        """
+        Follow a command that was read to its end, and the groups that its first words start or end. Returns what it
+        writes. In a pipe it runs in a shell of its own, but zsh keeps the variables of the last part.
+        """
+        start = Group("", self.folder, self.variables, command.is_piped)
+        for word in command.words:
+            if len(groups) > 1 and word.written == groups[-1][0].end:
+                start, inside = groups.pop()
+                command.inside += inside
+            elif word.written in ENDS_WITH:
+                groups.append((start._replace(end=ENDS_WITH[word.written]), []))
+                start = start._replace(is_piped=False)
+            elif word.written not in (*BEFORE_A_COMMAND, ")"):
+                break
+        output = self.finish(command)
+        self.folder = start.folder if goes_on or start.is_piped else self.folder
+        self.variables = start.variables if goes_on else self.variables
+        return join([*command.inside, output])
+
     def finish(self, command: Command) -> Text:
         """
         Follow one command that was read to its end. Returns what it writes.
@@ -1304,7 +1345,7 @@ class Shell:
             if assigned:
                 value = words[0]._replace(written=assigned[3])
                 before = [self.variables.get(assigned[1], Text())] if assigned[2] else []
-                self.variables[assigned[1]] = join([*before, value])
+                self.variables = {**self.variables, assigned[1]: join([*before, value])}
             elif words[0].written not in BEFORE_A_COMMAND:
                 break
             words.popleft()
@@ -1319,11 +1360,15 @@ class Shell:
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
         if name == "cd":
-            self.folder = self.locate(others[0]) if others else self.folder
+            before = Text(self.folder)
+            to = others[-1] if others else before
+            self.folder = self.locate(self.variables.get("OLDPWD", before) if to.written == "-" else to)
+            self.variables = {**self.variables, "OLDPWD": before}
             return Text()
         if name == "read":
             variable = others[-1].written if others else "REPLY"
-            self.variables[variable] = given or Text(missing=(f"${variable}",), is_from_outside=True)
+            text = given or Text(missing=(f"${variable}",), is_from_outside=True)
+            self.variables = {**self.variables, variable: text}
             return Text()
         if name == "cat":
             read = [self.read_file(word, given) for word in others]
@@ -1435,7 +1480,7 @@ class Shell:
         """
         if self.depth == SHELLS_DEEP:
             return Text(missing=("what a script in a script writes",))
-        kept, sendings = self.variables, self.sendings
+        kept, sendings = (self.folder, self.variables), self.sendings
         if arguments is not None:
             numbered = {str(number): argument for number, argument in enumerate(arguments, 1)}
             every = join(arguments, " ")
@@ -1446,7 +1491,7 @@ class Shell:
             text = "\n".join(self.around.values())
         output = self.read_apart(text, self.read_commands)
         self.depth -= 1
-        self.variables = self.variables if arguments is None else kept
+        self.folder, self.variables = (self.folder, self.variables) if arguments is None else kept
         if self.sendings > sendings:  # what was put into the script may be in what it sends
             self.send("", script._replace(written=""))
         return output
