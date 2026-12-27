@@ -1270,13 +1270,13 @@ class Shell:
             return Text("$")
         self.at = variable.end()
         if variable[4]:
-            return Text(missing=(f"${variable[4]}",))
+            return unknown(f"${variable[4]}")
         name = variable[1] or variable[2]
         if variable[3] in ("[@]", "[*]") or (name in ("@", "*") and name not in self.variables):
-            return Text(MANY_WORDS, missing=(f"${name}",))
-        if variable[3]:
-            return Text(variable[3], missing=(f"${name}",))
-        return self.variables.get(name, Text(missing=(f"${name}",)))
+            return unknown(f"${name}", MANY_WORDS)
+        if variable[3]:  # changed first, as in ${name:0:500}
+            return join([self.variables.get(name, Text()), unknown(f"${name}", variable[3])])
+        return self.variables.get(name, unknown(f"${name}"))
 
     def read_apart(self, text: str, read: Callable[[], Text]) -> Text:
         kept = self.text, self.at, self.after_heredoc
@@ -1369,7 +1369,7 @@ class Shell:
             return Text()
         if name == "read":
             variable = others[-1].written if others else "REPLY"
-            text = given or Text(missing=(f"${variable}",), is_from_outside=True)
+            text = given or unknown(f"${variable}")
             self.variables = {**self.variables, variable: text}
             return Text()
         if name == "cat":
@@ -1393,9 +1393,9 @@ class Shell:
             return self.run(join([join(words[1:], " "), given or Text()], "\n"))
         little = find_little(name, words[1:])
         who = "another command" if not name or name in AFTER_A_GROUP else name
-        unread = Text(missing=(f"what {who} writes",))
+        unread = unknown(f"what {who} writes")
         if little is not None:
-            return join([*little, unread], " ")
+            return join([*little, unread._replace(is_from_outside=False)], " ")
         words = fill_in(words, given) if given else words
         sends = name not in ONLY_READ and self.follow_sending(words, given)
         output = self.follow_script(words, given)
@@ -1403,7 +1403,7 @@ class Shell:
             return output
         if not sends:
             self.look_around(who, words, given or Text())
-        return unread._replace(is_from_outside=True)
+        return unread
 
     def look_around(self, who: str, words: list[Text], given: Text) -> None:
         """
@@ -1486,7 +1486,7 @@ class Shell:
         Follow a script. Without arguments, not even an empty list, it is a part of the shell that starts it.
         """
         if self.depth == SHELLS_DEEP:
-            return Text(missing=("what a script in a script writes",))
+            return unknown("what a script in a script writes")
         kept, sendings = (self.folder, self.variables), self.sendings
         if arguments is not None:
             numbered = {str(number): argument for number, argument in enumerate(arguments, 1)}
@@ -1520,7 +1520,7 @@ class Shell:
 
     def read_file(self, path: Text, given: Text | None = None) -> Text:
         if path.written in ("-", "/dev/stdin"):
-            return given or Text(missing=("its standard input",))
+            return given or unknown("its standard input")
         if path.missing:  # as in "$file" or, after xargs, what ls writes
             self.around.update(self.read_named([path]))
             return Text(missing=path.missing, is_from_outside=True)
@@ -1620,6 +1620,13 @@ def find_little(name: str, words: list[Text]) -> list[Text] | None:
         act = next((value.written for flag, value in pair_flags(words) if value and not flag), "")
         return plain if act in GIT_SAYS_LITTLE else None
     return plain if name in SAYS_LITTLE else None
+
+
+def unknown(what: str, written: str = "") -> Text:
+    """
+    Text that can't be known without running the command. So it may be from anywhere.
+    """
+    return Text(written, missing=(what,), is_from_outside=True)
 
 
 def join(texts: Iterable[Text], between: str = "") -> Text:

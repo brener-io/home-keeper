@@ -282,9 +282,9 @@ def test_a_file_whose_path_holds_a_name_may_be_sent(repo: Repo, names: Path) -> 
         ("glab mr update 3 --fill-title", "the commits"),
         ("git log -1 --format=%B | xargs gh issue comment 3 -b", "what git writes"),
         ("bash -c \"gh issue comment 3 -b '$(python3 write.py)'\"", "what python3 writes"),
-        ("post() { gh issue comment 3 -b \"$1\"; }; post 'Blue Heron'", "$1"),
-        ("edit() { gh issue edit 3 \"$@\"; }; edit -b 'Blue Heron'", "$@"),
-        ("args=(-b 'Blue Heron'); gh issue edit 3 \"${args[@]}\"", "$args"),
+        ("post() { gh issue comment 3 -b \"$1\"; }; post 'one'", "$1"),
+        ("edit() { gh issue edit 3 \"$@\"; }; edit -b 'one'", "$@"),
+        ("args=(-b 'one'); gh issue edit 3 \"${args[@]}\"", "$args"),
         ('gh issue comment 3 -b "${!which}"', "${!which}"),
         ("bash -c 'shift; gh issue comment 3 -b \"$1\"' _ one 'Blue Heron'", "$1"),
         ('while read -r line; do gh issue comment 3 -b "$line"; done < here.md', "$line"),
@@ -460,6 +460,25 @@ def test_a_star_outside_quotes_or_after_a_folder_stands_for_files(repo: Repo, na
         repo.write(path, "Ask Blue Heron\n")
     repo.write("clean.md", "Clean\n")
     assert "line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -F clean.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'X=$(cat notes/plan.md); gh issue comment 3 -b "${X:0:500}"',
+        'X=$(cat notes/plan.md); gh issue comment 3 -b "${X//foo/bar}"',
+        'X=$(sed 1d notes/plan.md); gh issue comment 3 -b "${X:-none}"',
+        "X='for Blue Heron'; gh issue comment 3 -b \"${X:0:500}\"",
+        'mapfile -t L < notes/plan.md; gh issue comment 3 -b "${L[*]}"',
+        "post() { gh issue comment 3 -b \"$1\"; }; post 'Blue Heron'",
+        "edit() { gh issue edit 3 \"$@\"; }; edit -b 'Blue Heron'",
+        "args=(-b 'Blue Heron'); gh issue edit 3 \"${args[@]}\"",
+        'sed 1d notes/plan.md | gh issue comment 3 -b "$NOTE_FROM_BEFORE"',
+    ],
+)
+def test_what_is_in_a_variable_counts_although_it_is_changed_or_unknown(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    why_not(ask(repo, command))
 
 
 @pytest.mark.parametrize(
