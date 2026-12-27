@@ -1092,7 +1092,6 @@ COUNTS = {  # so do these, when a flag asks for no more than that. The letters b
 }
 GIT_SAYS_LITTLE = ("add", "commit", "push", "rm", "status")
 ONLY_READ = (*COUNTS, "git", "head", "tail")  # and never send, though they may look for words like "issue create"
-RUNS_WHAT_IT_READS = re.compile(r"(python|node|perl|ruby)[\d.]*")
 AROUND_A_PATH = re.compile(r"^-[A-Za-z]|[\s\"'`=,:;@()\[\]{}<>]+")
 PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
@@ -1413,21 +1412,26 @@ class Shell:
         own = " ".join(word.written for word in words[1:] if not word.written.startswith(("/", "~")))
         for where, text in ((f"the {who} command", own), (f"the text that goes into {who}", given.written)):
             self.around[where] = f"{self.around[where]}\n{text}" if where in self.around else text
-        named = self.read_named([*words, given] if RUNS_WHAT_IT_READS.fullmatch(who) else words)
+        named = self.read_named([*words, Text(given.written)])
         self.changed.update(named if who not in ONLY_READ else ())
         self.around.update({**named, **dict(given.files)})
 
-    def read_named(self, texts: Iterable[Text]) -> dict[str, str]:
+    def read_named(self, texts: list[Text]) -> dict[str, str]:
         """
-        What is in the files that these texts name, in whatever form, and what was already read of them.
+        What is in the files that these texts name, in whatever form, and what was already read of them. A script that
+        the command writes itself may name more. A note may too, but nothing runs that.
         """
         found: dict[str, str] = {}
-        for text in texts:
+        left = deque(texts)
+        while left:
+            text = left.popleft()
             found.update(text.files)
             parts = AROUND_A_PATH.split(text.written)
             named = [text._replace(written=part) for part in dict.fromkeys((text.written, *parts))]
             for place in dict.fromkeys(place for part in named for place in self.find_files(part)):
                 read = self.read_place(place)
+                if place in self.saved and not is_note(place) and self.shorten(place) not in found:
+                    left.append(Text(read.written))
                 found.update({self.shorten(place): read.written, **dict(read.files)})
         return found
 
@@ -1440,7 +1444,7 @@ class Shell:
         place = self.locate(path)
         star = PATTERN.search(place)
         folder = posixpath.join(posixpath.dirname(place[: star.start()]) if star else place, "")
-        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, posixpath.expanduser("~")))
+        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, find_home("~")))
         try:
             if place in self.saved or Path(place).is_file():
                 return [place]
@@ -1504,7 +1508,7 @@ class Shell:
         return output
 
     def locate(self, path: Text) -> str:
-        return posixpath.normpath(posixpath.join(self.folder, posixpath.expanduser(path.written)))
+        return posixpath.normpath(posixpath.join(self.folder, find_home(path.written)))
 
     def shorten(self, place: str) -> str:
         """
@@ -1514,7 +1518,7 @@ class Shell:
 
     def save(self, path: Text, text: Text, adds: bool) -> None:
         place = self.locate(path)
-        before = [self.read_file(path)] if adds and (place in self.saved or Path(place).exists()) else []
+        before = [self.read_file(path)] if adds and self.find_files(path) else []
         self.saved[place] = join([*before, text])
         self.changed.discard(self.shorten(place))
 
@@ -1599,6 +1603,16 @@ class Shell:
         for place, part in dict.fromkeys([(where or "the command", text.written), *text.files]):
             part = unescape(part, line_end=" ") if is_json else part  # one line of JSON may hold many
             self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
+
+
+def find_home(path: str) -> str:
+    """
+    Put the home folder in place of a ~.
+    """
+    try:
+        return posixpath.expanduser(path)
+    except ValueError:  # no name that a person could have
+        return path
 
 
 def read_text(name: str, place: str) -> Text:
@@ -1770,7 +1784,10 @@ def answer_before_command(event: dict[str, Any]) -> int:
     if names is None:
         return 0
     shell = Shell(command, event.get("cwd") or ".", os.environ)
-    shell.read_commands()
+    try:
+        shell.read_commands()
+    except RecursionError:
+        shell.missing.append("a command with this many others inside each other")
     if not (shell.sent or shell.missing):
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)

@@ -481,6 +481,45 @@ def test_what_is_in_a_variable_counts_although_it_is_changed_or_unknown(repo: Re
     why_not(ask(repo, command))
 
 
+COPY = "open('old.md', 'w').write(open('notes/plan.md').read())"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\npython3 w.py && gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\nchmod +x w.py; ./w.py; gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\nuv run w.py && gh issue comment 3 -F old.md",
+        f"cat > w.py <<'EOF'\n{COPY}\nEOF\necho 'run w.py' > x.txt; tool x.txt; gh issue comment 3 -F old.md",
+        f"uv run python - <<'EOF'\n{COPY}\nEOF\ngh issue comment 3 -F old.md",
+        f"uv run python - <<'EOF' | gh issue comment 3 -F -\n{COPY}\nEOF",
+        f"/usr/bin/env python3 - <<'EOF' > new.md; gh issue comment 3 -F new.md\n{COPY}\nEOF",
+        f'timeout 5 python3 - <<< "{COPY}"; gh issue comment 3 -F old.md',
+        f'echo "{COPY}" | bun -; gh issue comment 3 -F old.md',
+    ],
+)
+def test_the_files_that_a_script_in_the_command_names_count(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("old.md", "# Old\n")
+    assert "notes/plan.md line 2" in why_not(ask(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat index.md | sort | gh issue comment 3 -F -",
+        "sort < index.md | gh issue comment 3 -F -",
+        "sort index.md | gh issue comment 3 -F -",
+        "echo 'See notes/plan.md' > new.md; prettier -w new.md; gh issue comment 3 -F new.md",
+        "echo 'See notes/plan.md' > new.md; gh issue comment 3 -F new.md",
+    ],
+)
+def test_the_files_that_a_note_names_do_not_count(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("index.md", "See notes/plan.md\n")
+    assert "permissionDecision" not in json.dumps(ask(repo, command))
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -621,6 +660,27 @@ def test_the_project_that_the_agent_works_in_counts_when_the_command_runs_elsewh
 
 def test_a_repo_without_home_keeper_hears_nothing(bare_repo: Repo) -> None:
     assert ask(bare_repo, "gh issue comment 3 -b 'Ask Blue Heron'") == {}
+
+
+LONG = "a" * 300
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *(f"echo x >> {LONG}", f"echo x > {LONG}", f"cat {LONG}", f"cd {LONG}", f"tool {LONG}/b", f"cp x {LONG}"),
+        *("echo x >> 'a\0b'", "echo x >> '~\0'", "cat '~\0'", "tool '\ud800'", "cd ~nobody/x", "tool '~\ud800'"),
+        *("tool " + "$(" * 2000, "(" * 2000, "bash -c '" + "(" * 2000 + "'"),
+    ],
+)
+def test_no_command_keeps_the_rest_from_being_checked(repo: Repo, names: Path, command: str) -> None:
+    assert "-b line 1" in why_not(ask(repo, f"gh issue comment 3 -b 'Blue Heron'; {command}"))
+    if "((" not in command and "$(" not in command:
+        assert "-b line 1" in why_not(ask(repo, f"{command}; gh issue comment 3 -b 'Blue Heron'"))
+
+
+def test_the_person_is_told_when_a_command_goes_too_deep_to_be_read(repo: Repo, names: Path) -> None:
+    assert "wasn't checked" in ask(repo, "(" * 2000 + "gh issue comment 3 -b 'Blue Heron'")["systemMessage"]
 
 
 @pytest.mark.parametrize(
