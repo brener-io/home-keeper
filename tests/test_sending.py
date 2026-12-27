@@ -300,10 +300,19 @@ def test_the_person_is_told_when_text_could_not_be_read(repo: Repo, names: Path,
         "head -5 notes/plan.md | gh issue comment 3 -F -",
         "python3 -c 'print(open(\"notes/plan.md\").read())' | gh issue comment 3 -F -",
         "python3 - <<'EOF' | gh issue comment 3 -F -\nprint(open('notes/plan.md').read())\nEOF",
+        "git diff --no-index /dev/null notes/plan.md | gh issue comment 3 -F -",
+        "cp notes/plan.md copy.md && gh issue comment 3 -F copy.md",
+        "cp notes/plan.md old.md && gh issue comment 3 -F old.md",
+        "mkdir -p out && cp notes/plan.md out/ && gh issue comment 3 -F out/plan.md",
+        "mv notes/plan.md . && gh issue comment 3 -F plan.md",
+        "cp notes/plan.md copy.md; sed -i '' 's/one/two/' copy.md; gh issue comment 3 -F copy.md",
+        "cat notes/plan.md > copy.md; sed -i '' 's/one/two/' copy.md; gh issue comment 3 -F copy.md",
+        "pandoc notes/plan.md -o copy.md && gh issue comment 3 -F copy.md",
     ],
 )
 def test_a_name_in_a_file_that_another_program_reads_waits_too(repo: Repo, names: Path, command: str) -> None:
     repo.write("notes/plan.md", "# Plan\nfor Blue Heron, who\n")
+    repo.write("old.md", "# Old\n")
     reason = why_not(ask(repo, command))
     assert "notes/plan.md line 2" in reason
     assert "can't be known before it runs" in reason
@@ -313,6 +322,15 @@ def test_a_name_in_a_file_that_another_program_reads_waits_too(repo: Repo, names
     "command",
     [
         "wc -w notes/plan.md | gh issue comment 3 -F -",
+        'gh issue comment 3 -b "$(sed 1d notes/plan.md | wc -l) lines"',
+        "gh issue comment 3 -b \"$(grep -c 'Blue Heron' notes/plan.md) times\"",
+        "gh issue comment 3 -b \"$(grep -il 'Blue Heron' notes/plan.md)\"",
+        'gh issue comment 3 -b "$(cat notes/plan.md | grep -c Heron)"',
+        'gh issue comment 3 -b "$(basename notes/plan.md) $(stat -f %z notes/plan.md) $(shasum notes/plan.md)"',
+        "gh issue comment \"$(jq -r .issue notes/plan.md)\" -b 'Clean'",
+        "N=$(sed -n 1p notes/plan.md); gh issue comment $N -b 'Clean'",
+        "gh api repos/a/b/issues/$(sed -n 1p notes/plan.md)/comments -f body='Clean'",
+        "cp notes/plan.md copy.md; gh issue comment 3 -F clean.md",
         "sed 's/x/y/' notes/plan.md > other.md; gh issue comment 3 -b 'Clean'",
         "sed 's/x/y/' notes | gh issue comment 3 -F -",
         "sed 's/x/y/' clean.md | gh issue comment 3 -F -",
@@ -383,7 +401,6 @@ def test_a_name_that_is_fine_in_this_project_may_be_sent(repo: Repo, names: Path
     assert ask(repo, command) == {}
 
 
-@pytest.mark.parametrize("settings", [{"rules": {"names": False}}, {"mode": "off", "rules": {"names": True}}])
 def test_where_the_list_is_kept_is_taken_out_and_never_made_fine(repo: Repo, names: Path) -> None:
     reason = why_not(ask(repo, f"gh issue comment 3 -b 'See {names}'"))
     assert "where the list is kept: -b line 1" in reason
@@ -391,6 +408,7 @@ def test_where_the_list_is_kept_is_taken_out_and_never_made_fine(repo: Repo, nam
     assert "fine" not in reason
 
 
+@pytest.mark.parametrize("settings", [{"rules": {"names": False}}, {"mode": "off", "rules": {"names": True}}])
 def test_the_switch_of_the_commit_check_turns_it_off(repo: Repo, names: Path, settings: dict[str, Any]) -> None:
     repo.configure(**settings)
     assert ask(repo, "gh issue comment 3 -b 'Ask Blue Heron'") == {}

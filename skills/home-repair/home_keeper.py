@@ -1011,8 +1011,14 @@ SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
 RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
 SHELLS_DEEP = 5  # a script may start itself
 FILLS_IN = ("xargs", "parallel")  # they put their standard input among the words of another command
-ONLY_READ = ("chmod", "git", "grep", "head", "ls", "rg", "tail", "test", "wc", "[", "[[")
-SAYS_LITTLE = ("chmod", "git", "ls", "test", "wc", "[", "[[")  # nothing of what is in the files they are given
+# These write numbers or the names of files, and nothing of what is in those files.
+SAYS_LITTLE = (
+    *("wc", "ls", "stat", "du", "basename", "dirname", "realpath", "readlink", "chmod", "test", "[", "[["),
+    *("cksum", "md5", "md5sum", "shasum", "sha1sum", "sha256sum"),
+)
+SEARCHES = ("grep", "rg")  # so do these with a flag that asks for no more than that, also as in -rc
+COUNTS = re.compile(r"--(count|files-with-matches|quiet)|-[a-df-zA-Z]*[clq][a-df-zA-Z]*")
+ONLY_READ = (*SAYS_LITTLE, *SEARCHES, "git", "head", "tail")
 RUNS_WHAT_IT_READS = re.compile(r"(python|node|perl|ruby)[\d.]*")
 AROUND_A_PATH = re.compile(r"[\s\"'`=,;()\[\]{}<>]+")
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
@@ -1049,7 +1055,7 @@ class Shell:
         self.folder = folder
         self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
-        self.touched: set[str] = set()  # files that it may change in a way we can't follow
+        self.touched: dict[str, Text] = {}  # files that it may change in a way we can't follow, and with which words
         self.sent: dict[str, str] = {}  # where the text is, and the text
         self.may_change: set[str] = set()  # the places among those whose text may be another by the time it is sent
         self.missing: list[str] = []
@@ -1201,7 +1207,8 @@ class Shell:
         at = self.after_heredoc or self.find("\n") + 1
         lines: list[str] = []
         while at < len(self.text):
-            line = self.text[at:].split("\n", 1)[0]
+            stop = self.text.find("\n", at)
+            line = self.text[at : stop if stop >= 0 else len(self.text)]
             at += len(line) + 1
             line = line.lstrip("\t") if is_indented else line
             if line == end:
@@ -1267,34 +1274,58 @@ class Shell:
             output = self.follow_script(words, given)
             if output:
                 return output
-            self.touched.update(self.locate(word) for word in others)
-        # The words are a hint of what it writes. A path isn't, and often holds the person's own name.
-        own = join([word for word in words[1:] if not word.written.startswith(("/", "~"))], " ")
         who = "another command" if not name or name in AFTER_A_GROUP else name
-        itself = f"the {name} command" if who == name else who
+        unread = Text(missing=(f"what {who} writes",))
         given = given or Text()
-        hints = ((f"the text that goes into {who}", given.written), (itself, own.written))
-        unread = Text(missing=(f"what {who} writes",), hints=tuple(hint for hint in hints if hint[1].strip()))
-        texts = [*words[1:], given] if RUNS_WHAT_IT_READS.fullmatch(name) else words[1:]
-        read = () if name in SAYS_LITTLE else self.find_files(texts)
-        return join([given._replace(written=""), own._replace(written=""), *read, unread])
+        read: dict[str, Text] = {}
+        if name in SAYS_LITTLE or (name in SEARCHES and any(map(COUNTS.fullmatch, flags))):
+            given, words = Text(), others[1:] if name in SEARCHES else others
+        else:
+            read = self.find_files([*words[1:], given] if RUNS_WHAT_IT_READS.fullmatch(name) else words[1:])
+            words = words[1:]
+        # The words are a hint of what it writes. A path isn't, and often holds the person's own name.
+        own = join([word for word in words if not word.written.startswith(("/", "~"))], " ")
+        hints = (
+            (f"the text that goes into {who}", given.written),
+            (f"the {name} command" if who == name else who, own.written),
+        )
+        hinted = Text(hints=tuple(hint for hint in hints if hint[1].strip()))
+        output = join([given._replace(written=""), own._replace(written=""), hinted, unread])
+        if name not in ONLY_READ:
+            self.touch(others, read, output)
+        return join([*read.values(), output])
 
-    def find_files(self, texts: Iterable[Text]) -> list[Text]:
+    def touch(self, words: list[Text], read: dict[str, Text], output: Text) -> None:
+        """
+        A file that a command names may be the one it writes to, or lie in the folder that it writes to. Then it may
+        have the words of everything that the command was given, as a copy has.
+        """
+        for place in map(self.locate, words):
+            for path in (place, *(posixpath.join(place, posixpath.basename(other)) for other in read)):
+                others = (text for other, text in read.items() if other != path)
+                self.touched[path] = join([self.touched.get(path, Text()), *others, output])
+
+    def find_files(self, texts: Iterable[Text]) -> dict[str, Text]:
         """
         What is in the files that these texts name, as far as they are there.
         """
         found: dict[str, Text] = {}
-        for path in (path for text in texts for path in (text.written, *AROUND_A_PATH.split(text.written))):
+        written = [text.written for text in texts]
+        for path in dict.fromkeys([*written, *(word for text in written for word in AROUND_A_PATH.split(text))]):
             place = self.locate(Text(path))
-            try:
-                is_there = Path(place).is_file() and Path(place).stat().st_size <= LONGEST_FILE
-            except (OSError, ValueError):  # not a path at all
-                continue
-            if path and place not in found and (place in self.saved or is_there):
+            if path and place not in found and (place in self.saved or self.is_there(place)):
                 text = self.read_file(Text(path))
                 hints = ((path, text.written), *text.hints) if text.written.strip() else text.hints
                 found[place] = Text(files=text.files, hints=hints)
-        return list(found.values())
+        return found
+
+    def is_there(self, place: str) -> bool:
+        try:
+            if place in self.touched:
+                return Path(place).parent.is_dir()  # by then, unless it was no path but a word like s/one/two/
+            return Path(place).is_file() and Path(place).stat().st_size <= LONGEST_FILE
+        except (OSError, ValueError):  # not a path at all
+            return False
 
     def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
@@ -1351,7 +1382,7 @@ class Shell:
         place = self.locate(path)
         before = [self.read_file(path)] if adds and (place in self.saved or Path(place).exists()) else []
         self.saved[place] = join([*before, text])
-        self.touched.discard(place)
+        self.touched.pop(place, None)
 
     def read_file(self, path: Text, given: Text | None = None) -> Text:
         if path.written in ("-", "/dev/stdin"):
@@ -1359,22 +1390,25 @@ class Shell:
         if path.missing:
             return Text(missing=path.missing)
         place = self.locate(path)
-        doubt = (f"{path.written}, which the same command may change",) if place in self.touched else ()
+        doubt: list[Text] = []
+        if place in self.touched:
+            doubt = [self.touched[place]._replace(missing=(f"{path.written}, which the same command may change",))]
         if place in self.saved:
-            return join([self.saved[place], Text(missing=doubt)])
+            return join([self.saved[place], *doubt])
         try:
-            return Text(files=((path.written, Path(place).read_text(encoding="utf-8")),), missing=doubt)
+            return join([Text(files=((path.written, Path(place).read_text(encoding="utf-8")),)), *doubt])
         except (OSError, UnicodeDecodeError, ValueError):
-            return Text(missing=(path.written,))
+            return join(doubt) if doubt else Text(missing=(path.written,))
 
     # What is sent
 
     def follow_sending(self, words: list[Text], given: Text | None) -> None:
         pairs = pair_flags(words)
         # Another program may start it, so it can be anywhere. A flag without a value seems to take the word after it.
-        after_flags = [value.written for _, value in pairs if value]
-        act = find_act([value.written for flag, value in pairs if value and not flag]) or find_act(after_flags)
-        if not act and "api" not in after_flags:
+        plain = [value for flag, value in pairs if value and not flag]
+        after_flags = [value for _, value in pairs if value]
+        act, number = find_act(plain) or find_act(after_flags) or ("", None)
+        if not act and "api" not in (value.written for value in after_flags):
             return
         self.sendings += 1
         if not act:
@@ -1382,6 +1416,8 @@ class Shell:
             return
         has_text = False
         for flag, value in pairs:
+            if value and value is number:  # only looked up in a file, so nothing else of that file is sent
+                value = Text(value.written)
             if flag.startswith("--fill") or flag == "-f":
                 self.missing.append("text from the commits")
                 has_text = True
@@ -1422,7 +1458,7 @@ class Shell:
         self.missing += text.missing
         self.may_change.update(place for place, _ in (text.files if text.missing else ()))
         self.may_change.update(place for place, _ in text.hints)
-        for place, part in ((where or "the command", text.written), *text.files, *text.hints):
+        for place, part in dict.fromkeys([(where or "the command", text.written), *text.files, *text.hints]):
             part = unescape(part, line_end=" ") if is_json else part  # one line of JSON may hold many
             self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
 
@@ -1431,9 +1467,9 @@ def join(texts: Iterable[Text], between: str = "") -> Text:
     texts = list(texts)
     return Text(
         written=between.join(text.written for text in texts),
-        files=tuple(file for text in texts for file in text.files),
-        missing=tuple(what for text in texts for what in text.missing),
-        hints=tuple(hint for text in texts for hint in text.hints),
+        files=tuple(dict.fromkeys(file for text in texts for file in text.files)),
+        missing=tuple(dict.fromkeys(what for text in texts for what in text.missing)),
+        hints=tuple(dict.fromkeys(hint for text in texts for hint in text.hints)),
     )
 
 
@@ -1494,16 +1530,16 @@ def split_shell_options(words: list[Text]) -> tuple[str, list[Text]]:
     return letters, list(rest)
 
 
-def find_act(words: list[str]) -> str:
+def find_act(words: list[Text]) -> tuple[str, Text | None] | None:
     """
-    What the command does to an issue or another thing it sends, such as create. Empty when it sends nothing.
+    What the command does to an issue or another thing it sends, such as create, and the word that says to which one.
     """
-    for thing, act in zip(words, words[1:]):
-        if thing in THINGS_SENT and act in SENDING:
-            return act
-        if thing == "comment" and act.isdigit():  # on the issue with this number
-            return thing
-    return ""
+    for at, (thing, act) in enumerate(zip(words, words[1:])):
+        if thing.written in THINGS_SENT and act.written in SENDING:
+            return act.written, None if act.written in ("create", "new") else next(iter(words[at + 2 :]), None)
+        if thing.written == "comment" and act.written.isdigit():
+            return thing.written, act
+    return None
 
 
 def is_word(text: Text) -> bool:
