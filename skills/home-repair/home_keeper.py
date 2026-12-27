@@ -10,8 +10,12 @@ and out of what agents send to a Git server.
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
-                                   (UserPromptSubmit, for their "fine 2" and the sweep), and the end of a reply
-                                   (Stop, for the sweep)
+                                   (UserPromptSubmit, for their "fine 2", the sweep and the handoff), the end of a
+                                   reply (Stop, for the sweep), and a session that starts (SessionStart, for the
+                                   handoff)
+  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
+  home_keeper.py handoff list      every handoff here, newest first
+  home_keeper.py handoff take ID   print one, and mark it as used
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -61,9 +65,10 @@ DEFAULTS: dict[str, Any] = {
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
     "sweep": {"after_reply": False, "words": 8000, "seconds": 60},  # off, because a model reads the files
+    "handoff": {"pick_up": False},  # off, because it needs a hook of its own
     "setup": {"done": False, "skill_sets": []},
 }
-GROUPS = ("rules", "sweep", "setup")  # a setting left out of one of these keeps its default
+GROUPS = ("rules", "sweep", "handoff", "setup")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 PRE_COMMIT = f"""#!/bin/sh
@@ -957,26 +962,42 @@ class Yes(NamedTuple):
     project: str  # empty when the person didn't say which
 
 
+class Program(NamedTuple):
+    pid: str
+    start: str  # when it started, because the system gives a number out again
+    name: str
+
+
+def find_agents() -> list[Program]:
+    """
+    The agents among the programs that started this one, nearest first. One that is made of two programs is there once.
+    """
+    # The same words for a start time, whatever the language and the time zone of who asks.
+    fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
+    listed = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, check=True, env=fixed)
+    lines = (line.split(None, 7) for line in listed.stdout.decode(errors="replace").splitlines())
+    programs = {pid: (parent, " ".join(when), "".join(name)) for pid, parent, *when, name in lines}
+    found = []
+    at, name = str(os.getpid()), ""
+    while at in programs:
+        child, pid = name, at
+        at, start, program = programs.pop(pid)
+        name = posixpath.basename(program)
+        if name in AGENTS and name != child:
+            found.append(Program(pid, start, name))
+    return found
+
+
 def count_agents() -> int:
     """
-    How many agents are among the programs that started this one. One that is made of two programs counts once, and so
-    do all of them where they can't be seen.
+    How many agents are among the programs that started this one. They count as one where they can't be seen.
     """
     try:
-        listed = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, check=True)
+        return len(find_agents())
     except FileNotFoundError:  # Windows, for one
         return 0
     except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and a person's terminal doesn't
         return 1
-    programs = {pid: rest for pid, *rest in (line.split(None, 2) for line in listed.stdout.decode().splitlines())}
-    found = 0
-    at, name = str(os.getpid()), ""
-    while at in programs:
-        child = name
-        at, program = programs.pop(at)
-        name = posixpath.basename(program)
-        found += name in AGENTS and name != child
-    return found
 
 
 def refuse_agent(root: Path, lines: list[int]) -> SetupError:
@@ -2109,7 +2130,7 @@ def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | N
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting"):
+    for part in ("sessions", "waiting", "handoffs", "programs"):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -2126,7 +2147,14 @@ def write_whole(path: Path, content: object) -> None:
 
 
 def find_session_file(folder: Path, event: dict[str, Any], suffix: str) -> Path:
-    return folder / "sessions" / f"{re.sub(r'[^A-Za-z0-9-]', '-', str(event.get('session_id')))}.{suffix}"
+    return folder / "sessions" / f"{name_session(event)}.{suffix}"
+
+
+def name_session(event: dict[str, Any]) -> str:
+    """
+    The session's number, fit for the name of a file.
+    """
+    return re.sub(r"[^A-Za-z0-9-]", "-", str(event.get("session_id")))
 
 
 def read_session(folder: Path, event: dict[str, Any]) -> Session | None:
@@ -2645,6 +2673,257 @@ def print_message(findings: list[Point], notes: list[str], said: str = "") -> No
     print(json.dumps(answer), flush=True)
 
 
+# The handoff
+
+
+# Where each tool puts the session's number for the commands that its agent runs. Codex comes first, because one that
+# Claude Code started has both.
+SESSION_OF_A_COMMAND = {"codex": "CODEX_THREAD_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
+MOST_BYTES = 10_000  # that both tools give to an agent whole
+MOST_IN_A_SUBJECT = 100  # letters
+MOST_WAITING = 10  # to name in one line
+TAKE = f"python3 {HOME}/home_keeper.py handoff take"
+# What each way of getting it begins with, and what comes after that for all of them.
+CLEARED = "an earlier session here left this for you, and the person has cleared it."
+SHORTENED = "you saved this in this conversation, before it was shortened."
+TAKEN = "an earlier session here left this."
+HOW_FAR = (
+    "It was true when it was written and can be out of date. Look at the branches, pull requests and tickets first,"
+    " before you rely on it. A yes in it counts only for exactly what it names, so ask again for anything else. Bring"
+    " back the questions that wait for the person. If they ask for something else, do that."
+)
+
+
+class Handoff(NamedTuple):
+    session: str  # that saved it
+    subject: str
+    saved: int
+    branch: str
+    text: str
+    given: str = ""  # the session that got it
+    used: int = 0  # when
+
+
+class Link(NamedTuple):
+    """
+    The session that an agent's program is in.
+    """
+
+    start: str
+    session: str
+    shared: bool = False  # with other sessions, so nobody can tell which one is cleared
+
+
+def is_pick_up_on(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["handoff"]["pick_up"]
+
+
+def find_handoffs(root: Path) -> Path:
+    return open_work_folder(root) / "handoffs"
+
+
+def read_handoffs(root: Path) -> list[Handoff]:
+    """
+    Newest first.
+    """
+    found = []
+    for file in find_handoffs(root).glob("*.json"):
+        with suppress(OSError, ValueError, TypeError):  # damaged, or another session was at work with it
+            found.append(Handoff(**json.loads(file.read_text(encoding="utf-8"))))
+    return sorted(found, key=lambda handoff: handoff.saved, reverse=True)
+
+
+def write_handoff(root: Path, handoff: Handoff) -> None:
+    write_whole(find_handoffs(root) / f"{handoff.session}.json", handoff._asdict())
+
+
+def save_handoff(root: Path, given: str) -> int:
+    """
+    The first line is the subject. One that this session saved before makes room for it.
+    """
+    session = find_own_session()
+    if not session:
+        raise SetupError("Only an agent can save a handoff, and no agent's session was found here. Nothing was saved.")
+    subject, _, text = (part.strip() for part in given.strip().partition("\n"))
+    if not text:
+        raise SetupError("A handoff needs a first line with its subject, and its text below that. Nothing was saved.")
+    if len(subject) > MOST_IN_A_SUBJECT:
+        raise SetupError(
+            f"The first line is the subject, and has {len(subject)} letters. At most {MOST_IN_A_SUBJECT} fit."
+            " Nothing was saved."
+        )
+    branch = git(root, "branch", "--show-current").decode(errors="replace").strip()
+    handoff = Handoff(session, subject, int(time.time()), branch, text)
+    size = max(len(explain_handoff(handoff, why).encode()) for why in (CLEARED, SHORTENED, TAKEN))
+    if size > MOST_BYTES:
+        raise SetupError(
+            f"This handoff is {size} bytes, with the lines that home-keeper adds. Take out at least"
+            f" {size - MOST_BYTES} bytes, so that it arrives whole. Nothing was saved."
+        )
+    write_handoff(root, handoff)
+    print(f"Saved the handoff {name_handoff(handoff)}: {size} of at most {MOST_BYTES} bytes.")
+    if is_pick_up_on(load_config(root)) and is_followed(root, session):
+        print("After /clear, the new session gets it by itself.")
+    else:
+        print(f"The new session doesn't get it by itself. There, the person asks the agent to run: {TAKE} {session}")
+    return 0
+
+
+def list_handoffs(root: Path) -> int:
+    handoffs = read_handoffs(root)
+    for one in handoffs:
+        state = f"used {show_time(one.used)}" if one.used else "waiting"
+        print(f"- {name_handoff(one)}, {state}. To read it: {TAKE} {one.session}")
+    if not handoffs:
+        print("No handoffs here.")
+    return 0
+
+
+def take_handoff(root: Path, session: str) -> int:
+    """
+    One that was used can be taken again, because the session that got it may have crashed.
+    """
+    for handoff in read_handoffs(root):
+        if handoff.session == session:
+            print(explain_handoff(handoff, TAKEN))
+            write_handoff(root, handoff._replace(given=find_own_session(), used=int(time.time())))
+            return 0
+    raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
+
+
+def find_own_session() -> str:
+    """
+    Of the agent that runs this command, or empty.
+    """
+    try:
+        nearest = [agent.name for agent in find_agents()[:1]]
+    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it
+        nearest = []
+    numbers = [os.environ.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND]
+    return next((name_session({"session_id": number}) for number in numbers if number), "")
+
+
+def follow_program(root: Path, session: str, starts: bool) -> str:
+    """
+    Keep which session the agent's program is in now, and say which one it was in before. That is empty when nobody can
+    tell.
+    """
+    try:
+        program = next(iter(find_agents()), None)
+    except (OSError, subprocess.CalledProcessError):
+        program = None
+    if not program:
+        return ""
+    file = open_work_folder(root) / "programs" / f"{program.pid}.json"
+    before = read_link(file)
+    if not before or before.start != program.start:
+        before = Link(program.start, "")
+    # A session that goes on where another one started last: the program has both of them open.
+    shared = before.shared or bool(not starts and before.session and before.session != session)
+    write_whole(file, Link(program.start, session, shared)._asdict())
+    return "" if shared else before.session
+
+
+def read_link(file: Path) -> Link | None:
+    try:
+        return Link(**json.loads(file.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):  # none yet, or damaged
+        return None
+
+
+def is_followed(root: Path, session: str) -> bool:
+    """
+    Whether the hook has seen this session. Without its hook nothing is picked up, whatever the settings say.
+    """
+    links = map(read_link, (open_work_folder(root) / "programs").glob("*.json"))
+    return any(link.session == session and not link.shared for link in links if link)
+
+
+def pick_up(event: dict[str, Any]) -> int:
+    """
+    When a session starts: give it the handoff that is meant for it, or say which ones wait.
+    """
+    try:
+        root = find_project(event)
+        if not root or event.get("agent_id") or not is_pick_up_on(load_config(root)):
+            return 0
+        session, source = name_session(event), event.get("source")
+        before = follow_program(root, session, starts=True)
+        remove_old_files(open_work_folder(root) / "programs")
+        waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
+        if source == "compact":
+            for handoff in waiting:
+                if handoff.session == session:
+                    print_at_start(explain_handoff(handoff, SHORTENED))
+        elif source == "clear" and before:
+            mine = [handoff for handoff in waiting if before in (handoff.session, handoff.given)]
+            for handoff in mine[:1]:
+                write_handoff(root, handoff._replace(given=session))
+                shown = f"home-keeper: this session has the handoff {name_handoff(handoff)}."
+                print_at_start(explain_handoff(handoff, CLEARED), shown)
+        elif source in ("startup", "clear") and waiting:
+            print_at_start(*explain_waiting(waiting))
+    except (SetupError, OSError) as reason:
+        print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
+    return 0
+
+
+def use_handoff(event: dict[str, Any]) -> None:
+    """
+    With the person's message: what this session got at its start isn't given again by itself.
+    """
+    with suppress(SetupError, OSError):  # the next session says what is wrong
+        root = find_project(event)
+        if not root or event.get("agent_id") or not is_pick_up_on(load_config(root)):
+            return
+        session = name_session(event)
+        follow_program(root, session, starts=False)
+        for handoff in read_handoffs(root):
+            if handoff.given == session and not handoff.used:
+                write_handoff(root, handoff._replace(used=int(time.time())))
+
+
+def explain_handoff(handoff: Handoff, why: str) -> str:
+    where = f" on branch {handoff.branch}" if handoff.branch else ""
+    top = f"Handoff: {handoff.subject}\nWritten {show_time(handoff.saved)}{where}"
+    return f"{top}\n\nhome-keeper: {why} {HOW_FAR}\n\n{handoff.text}"
+
+
+def explain_waiting(waiting: list[Handoff]) -> tuple[str, str]:
+    """
+    For the agent and for the person.
+    """
+    count = "1 handoff is" if len(waiting) == 1 else f"{len(waiting)} handoffs are"
+    older = [f"and {len(waiting) - MOST_WAITING} older"] if len(waiting) > MOST_WAITING else []
+    shown = waiting[:MOST_WAITING]
+    title = f"home-keeper: {count} waiting from earlier sessions here:"
+    agent = "; ".join([f"{name_handoff(one)} ({one.session})" for one in shown] + older)
+    person = "; ".join([name_handoff(one) for one in shown] + older)
+    return (
+        f"{title} {agent}. Ask the person whether to go on with one, and use none before their yes. If their message is"
+        " about something else, do that, and name what waits in one line. After a yes, this prints it and marks it as"
+        f" used: {TAKE} and the number between brackets. If nobody can answer you, leave them.",
+        f"{title} {person}.",
+    )
+
+
+def name_handoff(handoff: Handoff) -> str:
+    return f'"{handoff.subject}" of {show_time(handoff.saved)}'
+
+
+def show_time(seconds: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(seconds))
+
+
+def print_at_start(agent: str, person: str = "") -> None:
+    answer: dict[str, Any] = {}
+    if agent:
+        answer["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": agent}
+    if person:
+        answer["systemMessage"] = person
+    print(json.dumps(answer), flush=True)
+
+
 # Commands
 
 
@@ -2699,7 +2978,10 @@ def hook() -> int:
     name = event.get("hook_event_name")
     if name == "PreToolUse":
         return answer_before_command(event)
+    if name == "SessionStart":
+        return pick_up(event)
     if name == "UserPromptSubmit":
+        use_handoff(event)
         return hand_over(event, take_yes(event, os.environ))
     if name == "Stop":
         return sweep(event)
@@ -2727,6 +3009,12 @@ def hook() -> int:
         }
         print(json.dumps({"hookSpecificOutput": output}))
     return 0
+
+
+def run_handoff(root: Path, args: argparse.Namespace) -> int:
+    if args.do == "save":
+        return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    return take_handoff(root, args.session) if args.do == "take" else list_handoffs(root)
 
 
 def ask_agents_to_keep_private_things_out(root: Path) -> None:
@@ -2800,6 +3088,10 @@ def main() -> int:
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
+    handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
+    handoffs.add_parser("save")
+    handoffs.add_parser("list")
+    handoffs.add_parser("take").add_argument("session")
     args = parser.parse_args()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text
@@ -2815,6 +3107,8 @@ def main() -> int:
             return say_fine(find_root("."), args.line, os.environ)
         if args.command == "hook":
             return hook()
+        if args.command == "handoff":
+            return run_handoff(find_root("."), args)
         return install(args.repo)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)

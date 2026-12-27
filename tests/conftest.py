@@ -21,7 +21,7 @@ CONFIG = {
 
 
 # What the tools put in the environment of an agent's commands. An agent may be running these tests.
-MARKS = ("CLAUDECODE", "CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
+MARKS = ("CLAUDECODE", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
 
 # Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started
 # it, also when an agent runs these tests.
