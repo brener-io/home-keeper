@@ -246,3 +246,135 @@ def test_a_skill_that_several_need_is_named_once(shop: Repo) -> None:
     said = list_skills(shop)
     assert "the skill knead isn't here, and bake and roll need it" in said
     assert said.count("knead") == 1
+
+
+# When it speaks
+
+
+def start(repo: Repo, source: str = "startup", **more: object) -> dict[str, str]:
+    """
+    What the hook answers when a session starts.
+    """
+    return tell(repo, "SessionStart", source=source, **more)
+
+
+def say(repo: Repo, message: str, **more: object) -> dict[str, str]:
+    return tell(repo, "UserPromptSubmit", prompt=message, **more)
+
+
+def tell(repo: Repo, event: str, **more: object) -> dict[str, str]:
+    told = {"hook_event_name": event, "session_id": "a1", "cwd": str(repo.path), **more}
+    done = repo.apart("hook", stdin=json.dumps(told))
+    assert (done.returncode, done.stderr) == (0, "")
+    answer = json.loads(done.stdout) if done.stdout else {}
+    output = answer.get("hookSpecificOutput", {})
+    return {"agent": output.get("additionalContext", ""), "person": answer.get("systemMessage", "")}
+
+
+SILENT = {"agent": "", "person": ""}
+
+
+def check_commit(repo: Repo) -> subprocess.CompletedProcess[str]:
+    repo.git("add", "-A")
+    return repo.apart("check", "--staged")
+
+
+@pytest.fixture
+def lacking(shop: Repo) -> Repo:
+    """
+    A project with a skill that needs another one, which isn't there.
+    """
+    set_up(shop, "maker/bread")
+    lock(shop, bake="maker/bread")
+    add_to(shop, "bake", 'Call the Skill tool with "knead".')
+    shop.commit()
+    return shop
+
+
+def test_a_new_session_hears_of_it_once(lacking: Repo) -> None:
+    told = start(lacking)
+    for said in told.values():
+        assert "- 1: the skill knead isn't here, and bake needs it" in said
+        assert "/home-setup" in said
+        assert '"skip skills 1"' in said
+    assert start(lacking) == start(lacking, "clear") == SILENT
+
+
+def test_a_commit_says_it_and_goes_on(lacking: Repo) -> None:
+    lock(lacking, bake="maker/bread", heat="maker/ovens")
+    done = check_commit(lacking)
+    assert done.returncode == 0
+    assert "the skill set maker/ovens is here, and the settings don't have it" in done.stdout
+    assert "the skill knead isn't here" in done.stdout
+    assert '"skip skills 1 and 2"' in done.stdout
+
+
+def test_what_a_commit_said_is_not_said_at_the_next_start(lacking: Repo) -> None:
+    assert "knead" in check_commit(lacking).stdout
+    assert start(lacking) == SILENT
+    assert check_commit(lacking).stdout == ""
+
+
+def test_what_a_start_said_is_not_said_at_the_next_commit(lacking: Repo) -> None:
+    assert "knead" in start(lacking)["agent"]
+    assert check_commit(lacking).stdout == ""
+
+
+def test_something_else_is_still_said(lacking: Repo) -> None:
+    start(lacking)
+    add_to(lacking, "bake", 'Call the Skill tool twice, for "knead" and "fold".')
+    told = start(lacking)["agent"]
+    assert "- 2: the skill fold isn't here" in told
+    assert "knead" not in told
+
+
+@pytest.mark.parametrize("changes", [{"notice_skills": False}, {"done": False}])
+def test_it_is_silent_when_it_is_off_or_setup_was_not_done(lacking: Repo, changes: dict[str, bool]) -> None:
+    set_up(lacking, "maker/bread", **changes)
+    lacking.commit()
+    assert start(lacking) == SILENT
+    assert check_commit(lacking).stdout == ""
+
+
+def test_it_is_silent_when_home_keeper_is_off(lacking: Repo) -> None:
+    lacking.configure(mode="off", setup={"done": True, "skill_sets": ["maker/bread"]})
+    lacking.commit()
+    assert start(lacking) == SILENT
+    assert check_commit(lacking).stdout == ""
+
+
+@pytest.mark.parametrize("more", [{"source": "resume"}, {"source": "compact"}, {"agent_id": "helper"}])
+def test_it_waits_for_a_start_where_the_person_reads_it(lacking: Repo, more: dict[str, str]) -> None:
+    assert start(lacking, **more) == SILENT
+    assert "knead" in start(lacking)["agent"]
+
+
+def test_it_has_its_own_switch_beside_the_check_at_each_commit(lacking: Repo) -> None:
+    lacking.configure(rules={"on_commit": False}, setup={"done": True, "skill_sets": ["maker/bread"]})
+    lacking.commit()
+    assert "knead" in check_commit(lacking).stdout
+
+
+def test_switching_it_off_is_named_as_an_exception(lacking: Repo) -> None:
+    set_up(lacking, "maker/bread", notice_skills=False)
+    assert "setup.notice_skills is off" in check_commit(lacking).stdout
+
+
+def test_a_lock_file_that_cannot_be_read_stops_nothing(lacking: Repo) -> None:
+    lacking.write("skills-lock.json", "<<<<<<< ours\n")
+    assert start(lacking) == SILENT
+    done = check_commit(lacking)
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_it_is_silent_where_it_cannot_remember_that_it_spoke(lacking: Repo) -> None:
+    lacking.write(".home-keeper/work", "not a folder")
+    assert start(lacking) == SILENT
+    assert "knead" not in check_commit(lacking).stdout
+
+
+def test_a_worktree_says_nothing_that_the_main_folder_said(lacking: Repo) -> None:
+    start(lacking)
+    lacking.git("worktree", "add", "-q", "-b", "paint", "../paint")
+    lacking.path = lacking.path.parent / "paint"
+    assert start(lacking) == SILENT

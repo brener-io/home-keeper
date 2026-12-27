@@ -80,7 +80,7 @@ DEFAULTS: dict[str, Any] = {
         "old_after_days": 14,
         "delete_after_days": 30,
     },
-    "setup": {"done": False, "skill_sets": []},
+    "setup": {"done": False, "skill_sets": [], "notice_skills": True},
 }
 GROUPS = ("rules", "sweep", "handoff", "setup")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
@@ -1889,6 +1889,8 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
     if before["sweep"]["after_reply"] and not now["sweep"]["after_reply"]:
         found.append("sweep.after_reply is off")
+    if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
+        found.append("setup.notice_skills is off")
     return found
 
 
@@ -3322,6 +3324,10 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
     if skill and not is_typed_by_an_agent(environment):
         with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
+    if event.get("source") in ("startup", "clear") and not is_typed_by_an_agent(environment):
+        room = MOST_BYTES - len(f"{agent}\n\n".encode())
+        skills = notice_skills(root, config, environment, room)
+        agent, person = "\n\n".join(filter(None, (agent, skills.agent))), "\n".join(filter(None, (person, skills.person)))
     if agent or person:
         print_at_start(agent, person)
     return 0
@@ -3380,15 +3386,15 @@ def find_skill(root: Path, environment: Mapping[str, str]) -> str:
     return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
 
 
-def name_command(root: Path, in_codex: bool, environment: Mapping[str, str]) -> str:
+def name_command(root: Path, in_codex: bool, environment: Mapping[str, str], skill: str = "home-handoff") -> str:
     """
-    What the person types to start that skill. Claude Code puts the plugin's name before it.
+    What the person types to start one of home-keeper's skills. Claude Code puts the plugin's name before it.
     """
     if in_codex:
-        return "$home-handoff"
+        return f"${skill}"
     claude, _ = find_settings_folders(environment)
-    is_copied = any((folder / SKILL).is_file() for folder in (root / ".claude/skills", claude / "skills"))
-    return "/home-handoff" if is_copied or not any(claude.glob(IN_A_PLUGIN)) else "/home-keeper:home-handoff"
+    is_copied = any((folder / skill / "SKILL.md").is_file() for folder in (root / ".claude/skills", claude / "skills"))
+    return f"/{skill}" if is_copied or not any(claude.glob(IN_A_PLUGIN)) else f"/home-keeper:{skill}"
 
 
 def find_settings_folders(environment: Mapping[str, str]) -> tuple[Path, Path]:
@@ -4007,6 +4013,7 @@ def read_script(file: Path) -> str | None:
 # The skill sets
 
 SKILL_LOCK = "skills-lock.json"  # where npx skills writes down what it installed
+SAID = "skills.json"  # in the work folder
 MATT_POCOCK = "mattpocock/skills"
 HOME_KEEPER = "home-keeper"  # the last part of its own source, and its plugin. It is left out
 LEFT_BEHIND = {".specify": "spec-kit", "docs/agents/issue-tracker.md": MATT_POCOCK}  # by a skill set, in the project
@@ -4081,7 +4088,7 @@ def find_shared_plugins(root: Path) -> list[str]:
 def has_skills(plugin: str, environment: Mapping[str, str]) -> bool:
     name, _, market = map(glob.escape, plugin.partition("@"))
     folders = [own / "plugins/cache" for own in find_settings_folders(environment)]
-    return any(any(folder.glob(f"{market}/{name}/*/skills/*/SKILL.md")) for folder in folders)
+    return any(any(folder.glob(f"{market}/{name}/*/skills/**/SKILL.md")) for folder in folders)
 
 
 def find_changes(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> SkillSets:
@@ -4156,26 +4163,79 @@ def find_names(root: Path, environment: Mapping[str, str]) -> set[str]:
     return names.union(file.stem for folder in commands for file in folder.glob("**/*.md"))
 
 
+def find_notices(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> dict[str, str]:
+    """
+    What the person may want to know about the skills here. The first part of each stays the same when its words change.
+    """
+    sets = find_changes(root, config, environment) if config["setup"]["done"] else SkillSets([], [], [])
+    found = {f"new {name}": f"the skill set {name} is here, and the settings don't have it" for name in sets.new}
+    found.update({f"gone {name}": f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone})
+    for name, needed_by in find_missing(root, environment).items():
+        found[f"missing {name}"] = explain_missing(root, name, needed_by)
+    return found
+
+
+def explain_missing(root: Path, name: str, needed_by: list[str]) -> str:
+    needing = " and ".join(needed_by)
+    source = str(pick(read_lock(root).get(needed_by[0]) or {}, dict).get("source") or "")
+    came = f". {needed_by[0]} came from {source}" if SAFE_NAME.fullmatch(source) else ""
+    return f"the skill {name} isn't here, and {needing} need{'s' if len(needed_by) == 1 else ''} it{came}"
+
+
 def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     """
     home-setup runs it, so that setup and the hooks give the same answer.
     """
     config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
-    sets = find_changes(root, config, environment)
-    show("the skill sets here", [f"setup.skill_sets has to be {json.dumps(sets.now)}."])
-    if config["setup"]["done"]:
-        lines = [f"the skill set {name} is here, and the settings don't have it" for name in sets.new]
-        lines += [f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone]
-        show("changed since setup", lines)
-    show("skills that are missing", [name_missing(root, *one) for one in find_missing(root, environment).items()])
+    here = json.dumps(find_changes(root, config, environment).now)
+    show("the skill sets here", [f"setup.skill_sets has to be {here}."])
+    show("to put right", list(find_notices(root, config, environment).values()))
     return 0
 
 
-def name_missing(root: Path, name: str, needed_by: list[str]) -> str:
-    needing = " and ".join(needed_by)
-    source = str(pick(read_lock(root).get(needed_by[0]) or {}, dict).get("source"))
-    came = f". {needed_by[0]} came from {source}" if SAFE_NAME.fullmatch(source) and source != "None" else ""
-    return f"the skill {name} isn't here, and {needing} need{'s' if len(needed_by) == 1 else ''} it{came}"
+def notice_skills(root: Path, config: dict[str, Any], environment: Mapping[str, str], room: int = MOST_BYTES) -> Told:
+    """
+    What nobody said yet about the skills here. It is marked before it is said, so that it comes only once, at a start
+    or at a commit. Whatever goes wrong here stops neither, and home-setup tells it.
+    """
+    if not (is_in_use(config) and config["setup"]["done"] and config["setup"]["notice_skills"]):
+        return NOTHING
+    try:
+        found = find_notices(root, config, environment)
+        said = read_said(root)
+        new = [about for about in found if about not in said][:MOST_WAITING]
+        numbers = {about: number for number, about in enumerate(new, len(said) + 1)}
+        told = explain_notices(root, {numbers[about]: found[about] for about in new}, environment)
+        if not new or len(told.agent.encode()) > room:
+            return NOTHING
+        write_whole(open_work_folder(find_main_folder(root)) / SAID, {**said, **numbers})
+    except (SetupError, OSError, ValueError):
+        return NOTHING
+    return told
+
+
+def read_said(root: Path) -> dict[str, int]:
+    """
+    What was said about the skills here, in any worktree, and the number that it had.
+    """
+    file = find_main_folder(root) / WORK / SAID
+    return pick(json.loads(file.read_text(encoding="utf-8")), dict) if file.is_file() else {}
+
+
+def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str, str]) -> Told:
+    listed = "".join(f"\n- {number}: {line}." for number, line in lines.items())
+    try:
+        in_codex = [agent.name for agent in find_agents()[:1]] == ["codex"]
+    except (OSError, subprocess.CalledProcessError):  # only Codex's sandbox refuses it
+        in_codex = True
+    setup = name_command(root, in_codex, environment, "home-setup")
+    no = f'"skip skills {" and ".join(map(str, lines))}"'
+    return Told(
+        f"home-keeper: about the skills in this project:{listed}\nAt the end of your next reply, whatever it is about,"
+        f" tell the person this once, and leave it to them. To put it right they type {setup}, which changes nothing"
+        f" before their yes. For a no they type {no} as their whole message to you.",
+        f"home-keeper: about the skills in this project:{listed}\nType {setup} to put it right, or {no} to leave it.",
+    )
 
 
 # Commands
@@ -4193,6 +4253,8 @@ def check(root: Path, staged: bool) -> int:
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
         show_new_exceptions(root, config, hidden)
+        if count_agents() < 2 and (told := notice_skills(root, config, os.environ).agent):
+            print(hide(told, hidden))
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if hidden else 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
