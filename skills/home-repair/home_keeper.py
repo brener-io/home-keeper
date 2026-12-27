@@ -40,7 +40,7 @@ from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple, Optional, TypeVar
 from urllib.parse import unquote
 
 try:
@@ -1520,7 +1520,9 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         before = parse_config(committed, root / CONFIG)
     except SetupError:
         return  # nothing to compare with
-    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]) and not sweeps(before):
+    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]) and not is_sweep_on(
+        before
+    ):
         return
     found = find_exceptions(before, on_disk)
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
@@ -1580,6 +1582,9 @@ class NoAnswer(Exception):
         self.tokens = tokens
 
 
+Picked = TypeVar("Picked")
+
+
 class Finding(NamedTuple):
     file: str
     kind: str
@@ -1605,8 +1610,8 @@ def describe_new_files(new: Notes, project: Notes, agreed: list[str]) -> str:
     more = [f"and {len(names) - MOST_NAMES} more"] if len(names) > MOST_NAMES else []
     parts.append("<files-in-the-project>\n" + "\n".join(names[:MOST_NAMES] + more) + "\n</files-in-the-project>")
     parts.append(f"The project agreed on these files, so they are in the right place: {', '.join(agreed)}")
-    for path, passage in find_likely_copies(new, project):
-        parts.append(f'<written-already path="{path}">\n{passage}\n</written-already>')
+    for passage in find_likely_copies(new, project):
+        parts.append(f'<written-already path="{passage.path}">\n{passage.text}\n</written-already>')
     for path, text in new.items():
         tag = "text-added-to-a-file" if path in project else "new-file"
         parts.append(f'<{tag} path="{path}">\n{text}\n</{tag}>')
@@ -1626,18 +1631,24 @@ def shorten(text: str, limit: int) -> str:
     return "\n".join(kept)
 
 
-def find_likely_copies(new: Notes, project: Notes) -> list[tuple[str, str]]:
+class Passage(NamedTuple):
+    share: float  # of its long words that are in the new text too
+    path: str
+    text: str
+
+
+def find_likely_copies(new: Notes, project: Notes) -> list[Passage]:
     """
     The five passages in the project's notes that share the largest part of their words with the new text.
     """
     fresh = {word for text in new.values() for word in find_long_words(text)}
-    scored: list[tuple[float, str, str]] = []
+    passages: list[Passage] = []
     for path, text in project.items():
-        for passage in re.split(r"\n\s*\n", text) if is_note(path) else []:
-            words = find_long_words(passage)
+        for part in re.split(r"\n\s*\n", text) if is_note(path) else []:
+            words = find_long_words(part)
             if len(words) >= 5:
-                scored.append((len(words & fresh) / len(words), path, shorten(passage, MOST_WORDS)))
-    return [(path, passage) for share, path, passage in sorted(scored, reverse=True)[:5] if share > 0]
+                passages.append(Passage(len(words & fresh) / len(words), path, shorten(part, MOST_WORDS)))
+    return [passage for passage in sorted(passages, reverse=True)[:5] if passage.share > 0]
 
 
 def find_long_words(text: str) -> set[str]:
@@ -1662,7 +1673,7 @@ def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[li
     try:
         answer, tokens = read_claude(said) if tool == "claude" else read_codex(said)
         return read_findings(answer), tokens
-    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+    except ValueError:
         raise NoAnswer(f"{model} gave an answer that can't be read", tokens) from None
 
 
@@ -1700,30 +1711,49 @@ def stop_with_children(process: subprocess.Popen[bytes]) -> None:
     process.communicate()
 
 
+def pick(data: object, kind: type[Picked], *names: str) -> Picked:
+    """
+    One value from JSON that another program wrote, or a ValueError when it has another shape.
+    """
+    for name in names:
+        if not isinstance(data, dict) or name not in data:
+            raise ValueError(f"no {name}")
+        data = data[name]
+    if not isinstance(data, kind):
+        raise ValueError(f"{'.'.join(names)} is no {kind.__name__}")
+    return data
+
+
 def read_claude(said: str) -> tuple[str, Tokens]:
     answer = json.loads(said[said.index("{") :])
-    if answer["is_error"]:
-        raise NoAnswer(f"Claude Code says: {answer['result']}")
-    use = answer["usage"]
-    new = use["input_tokens"] + use["cache_creation_input_tokens"]
-    return answer["result"], Tokens(new, use["cache_read_input_tokens"], use["output_tokens"])
+    result = pick(answer, str, "result")
+    if pick(answer, bool, "is_error"):
+        raise NoAnswer(f"Claude Code says: {result}")
+    use = pick(answer, dict, "usage")
+    new = pick(use, int, "input_tokens") + pick(use, int, "cache_creation_input_tokens")
+    return result, Tokens(new, pick(use, int, "cache_read_input_tokens"), pick(use, int, "output_tokens"))
 
 
 def read_codex(said: str) -> tuple[str, Tokens]:
-    events = [json.loads(line) for line in said.splitlines() if line.startswith("{")]
-    for event in events:
-        if event["type"] == "turn.failed":
-            raise NoAnswer(f"Codex says: {event['error']['message']}")
-    items = [event["item"] for event in events if event["type"] == "item.completed"]
-    use = [event["usage"] for event in events if event["type"] == "turn.completed"][-1]
-    cached = use["cached_input_tokens"]
-    answer = [item["text"] for item in items if item["type"] == "agent_message"][-1]
-    return answer, Tokens(use["input_tokens"] - cached, cached, use["output_tokens"])
+    answer, tokens = None, None
+    for event in (json.loads(line) for line in said.splitlines() if line.startswith("{")):
+        kind = pick(event, str, "type")
+        if kind == "turn.failed":
+            raise NoAnswer(f"Codex says: {pick(event, str, 'error', 'message')}")
+        if kind == "item.completed" and pick(event, str, "item", "type") == "agent_message":
+            answer = pick(event, str, "item", "text")
+        if kind == "turn.completed":
+            use = pick(event, dict, "usage")
+            cached = pick(use, int, "cached_input_tokens")
+            tokens = Tokens(pick(use, int, "input_tokens") - cached, cached, pick(use, int, "output_tokens"))
+    if answer is None or tokens is None:
+        raise ValueError("no answer, or no word that it was the whole one")
+    return answer, tokens
 
 
 def read_findings(answer: str) -> list[Finding]:
-    found = json.loads(answer[answer.index("{") : answer.rindex("}") + 1])["findings"]
-    findings = [Finding(*(str(one[name]) for name in Finding._fields)) for one in found]
+    found = pick(json.loads(answer[answer.index("{") : answer.rindex("}") + 1]), list, "findings")
+    findings = [Finding(*(str(pick(one, object, name)) for name in Finding._fields)) for one in found]
     if any(finding.kind not in KINDS for finding in findings):
         raise ValueError("a kind of problem that nobody asked about")
     return findings
@@ -1787,14 +1817,34 @@ class Fresh(NamedTuple):
     ignored: Iterable[str]  # by Git
 
 
-def sweeps(config: dict[str, Any]) -> bool:
+class Point(NamedTuple):
+    """
+    What is kept of a finding until the next message. Private words stay in the file they were found in.
+    """
+
+    file: str
+    kind: str
+    where: str
+    why: str
+
+
+class Waiting(NamedTuple):
+    """
+    What the next message brings along.
+    """
+
+    points: list[Point]
+    notes: list[str]
+
+
+def is_sweep_on(config: dict[str, Any]) -> bool:
     return config["mode"] != "off" and config["sweep"]["after_reply"]
 
 
 def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
     root = find_project(event)
     config = load_config(root) if root else DEFAULTS
-    return (root, config) if root and sweeps(config) else None
+    return (root, config) if root and is_sweep_on(config) else None
 
 
 def open_work_folder(root: Path) -> Path:
@@ -1823,7 +1873,7 @@ def read_session(folder: Path, event: dict[str, Any]) -> Session | None:
     try:
         kept = json.loads(find_session_file(folder, event, "json").read_text(encoding="utf-8"))
         return Session(Moment(*kept[0]), *kept[1:])
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, LookupError):  # none yet, damaged, or from an older home-keeper
         return None
 
 
@@ -1915,10 +1965,10 @@ def take_ignored(root: Path, wrote: Path) -> Ignored:
     """
     if not wrote.exists():
         return {}
-    kept = [json.loads(line) for line in wrote.read_text(encoding="utf-8").splitlines()]
+    kept = wrote.read_text(encoding="utf-8", errors="replace").splitlines()
     wrote.unlink()
     written: Ignored = {}
-    for name, lines in kept:
+    for name, lines in map(read_written, kept):
         file = Path(name).parent.resolve() / Path(name).name
         if root.resolve() not in file.parents:
             continue
@@ -1929,6 +1979,16 @@ def take_ignored(root: Path, wrote: Path) -> Ignored:
         return {}
     listing = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--")
     return {path: written[path] for path in split_names(git(root, "--literal-pathspecs", *listing, *written))}
+
+
+def read_written(line: str) -> tuple[str, list[str] | None]:
+    try:
+        name, lines = json.loads(line)
+    except (ValueError, TypeError):
+        name, lines = None, None
+    if not isinstance(name, str) or not (lines is None or isinstance(lines, list)):
+        raise SetupError("the list of files that Git ignores was damaged")
+    return name, lines
 
 
 def find_committed(root: Path, before: Moment) -> set[str]:
@@ -2063,11 +2123,10 @@ def count_words(text: str) -> int:
 
 
 @contextmanager
-def take_turn(folder: Path, wait: bool) -> Generator[Path | None]:
+def take_turn(path: Path, wait: bool) -> Generator[Path | None]:
     """
-    One sweep at a time. The system gives the turn back when a sweep is killed.
+    One hook at a time. The system gives the turn back when a hook is killed.
     """
-    path = folder / "running"
     with path.open("a") as file:
         if fcntl:
             try:
@@ -2078,15 +2137,12 @@ def take_turn(folder: Path, wait: bool) -> Generator[Path | None]:
         yield path
 
 
-def take_cut_off(running: Path) -> list[str]:
+def read_cut_off(running: Path) -> list[str]:
     """
     A sweep empties this list when it is done, so what is left was never read.
     """
-    text = running.read_text(encoding="utf-8")
-    running.write_text("", encoding="utf-8")
-    if not text:
-        return []
-    return [f"A sweep was stopped before it finished, so this wasn't read: {text}."]
+    text = running.read_text(encoding="utf-8", errors="replace")
+    return [f"A sweep was stopped before it finished, so this wasn't read: {text}."] if text else []
 
 
 def name_files(paths: Iterable[str]) -> str:
@@ -2114,20 +2170,22 @@ def sweep(event: dict[str, Any]) -> int:
             return 0  # nothing to compare with
         fresh = find_fresh(root, session.before, now, ignored, config)
         if fresh.texts or fresh.unread:
-            with take_turn(folder, wait=True) as running:
+            with take_turn(folder / "running", wait=True) as running:
                 assert running
-                notes = take_cut_off(running)
+                keep_for_next_message(folder, Waiting([], read_cut_off(running)))
                 running.write_text(name_files(fresh.texts), encoding="utf-8")
-                read_fresh(root, config, "codex" if "turn_id" in event else "claude", fresh, notes)
+                read_fresh(root, config, "codex" if "turn_id" in event else "claude", fresh)
                 running.write_text("", encoding="utf-8")
-    except SetupError as reason:
+    except (SetupError, OSError) as reason:  # a file can go while it is being read
         if folder:  # without it the settings are wrong, and the next message finds that out by itself
-            keep_for_next_message(folder, [], [f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."])
+            said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
+            keep_for_next_message(folder, Waiting([], [said]))
     return 0
 
 
-def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh, notes: list[str]) -> None:
+def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh) -> None:
     findings: list[Finding] = []
+    notes: list[str] = []
     if fresh.texts:
         began = time.monotonic()
         failed, tokens = "", None
@@ -2155,8 +2213,7 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh, note
     if fresh.unread:
         limit = config["sweep"]["words"]
         notes.append(f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}.")
-    if findings or notes:
-        keep_for_next_message(root / WORK, [describe_finding(root, one) for one in findings], notes)
+    keep_for_next_message(root / WORK, Waiting([describe_finding(root, one) for one in findings], notes))
 
 
 def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[Finding]) -> list[Finding]:
@@ -2173,6 +2230,7 @@ def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[
         path = posixpath.normpath(finding.file)
         settled = (
             path not in fresh.texts
+            or not read_stamp(root / path)  # it went while the model was reading
             or (finding.kind == "task-list" and path in for_open_work)
             or (finding.kind == "wrong-place" and ("root", path) in problems)
             or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
@@ -2182,17 +2240,14 @@ def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[
     return kept
 
 
-def describe_finding(root: Path, finding: Finding) -> dict[str, str]:
-    """
-    What is kept until the next message. Private words stay in the file they were found in.
-    """
-    kept = {"file": finding.file, "kind": finding.kind, "where": "", "why": ""}
-    if finding.kind in KEPT_QUIET:
-        first = finding.words.strip().split("\n")[0]
-        lines = read_as_git_does(root / finding.file).splitlines() if first else []
-        number = next((number for number, line in enumerate(lines, 1) if first in line), None)
-        return {**kept, "where": f", line {number}," if number else ""}
-    return {**kept, "why": f' ("{shorten_line(finding.words)}"): {shorten_line(finding.why)}'}
+def describe_finding(root: Path, finding: Finding) -> Point:
+    if finding.kind not in KEPT_QUIET:
+        why = f' ("{shorten_line(finding.words)}"): {shorten_line(finding.why)}'
+        return Point(finding.file, finding.kind, "", why)
+    first = finding.words.strip().split("\n")[0]
+    lines = read_as_git_does(root / finding.file).splitlines() if first else []
+    number = next((number for number, line in enumerate(lines, 1) if first in line), None)
+    return Point(finding.file, finding.kind, f", line {number}," if number else "", "")
 
 
 def shorten_line(text: str) -> str:
@@ -2200,8 +2255,9 @@ def shorten_line(text: str) -> str:
     return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
 
 
-def keep_for_next_message(folder: Path, findings: list[dict[str, str]], notes: list[str]) -> None:
-    write_whole(folder / "waiting" / f"{time.time_ns()}.json", {"findings": findings, "notes": notes})
+def keep_for_next_message(folder: Path, waiting: Waiting) -> None:
+    if waiting.points or waiting.notes:
+        write_whole(folder / "waiting" / f"{time.time_ns()}.json", waiting)
 
 
 def hand_over(event: dict[str, Any]) -> int:
@@ -2214,53 +2270,77 @@ def hand_over(event: dict[str, Any]) -> int:
             return 0
         root, config = found
         folder = open_work_folder(root)
-        findings, notes = take_waiting(folder)
-        session = read_session(folder, event)
-        told = session.told if session else []
-        new = [
-            finding
-            for finding in findings
-            if (root / finding["file"]).is_file()
-            and (finding["kind"] in KEPT_QUIET or [finding["file"], finding["kind"]] not in told)
-        ]
-        if new[MOST_FINDINGS:]:
-            keep_for_next_message(folder, new[MOST_FINDINGS:], [])
-        new = new[:MOST_FINDINGS]
-        told = [*told, *([finding["file"], finding["kind"]] for finding in new)]
-        # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still unread.
-        before = session.before if session and session.replying else look_at(root, config)
-        write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
-        remove_old_sessions(folder)
+        with take_turn(folder / "handing-over", wait=True), take_turn(folder / "running", wait=False) as running:
+            files = sorted((folder / "waiting").glob("*.json"))
+            waiting = read_waiting(files)
+            notes = waiting.notes + (read_cut_off(running) if running else [])
+            session = read_session(folder, event)
+            told = session.told if session else []
+            points = [
+                point
+                for point in waiting.points
+                if (root / point.file).is_file() and (point.kind in KEPT_QUIET or [point.file, point.kind] not in told)
+            ]
+            now, later = points[:MOST_FINDINGS], points[MOST_FINDINGS:]
+            # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
+            # unread.
+            before = session.before if session and session.replying else look_at(root, config)
+            print_message(now, notes)
+            # Nothing that waited goes before it is said, so a step that fails loses nothing.
+            told = [*told, *([point.file, point.kind] for point in now)]
+            write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
+            keep_for_next_message(folder, Waiting(later, []))
+            for file in files:
+                file.unlink()
+            if running:
+                running.write_text("", encoding="utf-8")
+            remove_old_sessions(folder)
     except SetupError as reason:
-        new, notes = [], [f"The sweep can't run: {reason}."]
-    print_message(new, notes)
+        print_message([], [f"The sweep can't run: {reason}."])
     return 0
 
 
-def take_waiting(folder: Path) -> tuple[list[dict[str, str]], list[str]]:
-    findings: list[dict[str, str]] = []
-    notes: list[str] = []
-    for file in sorted((folder / "waiting").glob("*.json")):
-        kept = json.loads(file.read_text(encoding="utf-8"))
-        file.unlink()
-        findings += kept["findings"]
-        notes += kept["notes"]
-    with take_turn(folder, wait=False) as running:
-        if running:
-            notes += take_cut_off(running)
-    return findings, notes
+def read_waiting(files: list[Path]) -> Waiting:
+    """
+    What two sessions found in the same file is there twice, and is said once.
+    """
+    points: dict[tuple[str, str, str], Point] = {}
+    notes: dict[str, None] = {}
+    for file in files:
+        try:
+            kept = json.loads(file.read_text(encoding="utf-8"))
+            if not (isinstance(kept, list) and len(kept) == 2 and all(isinstance(part, list) for part in kept)):
+                raise ValueError("not what the sweep keeps")
+            found = [read_point(one) for one in kept[0]]
+        except ValueError:
+            notes["Something the sweep had kept for this message was damaged and couldn't be read."] = None
+            continue
+        for point in found:
+            points.setdefault((point.file, point.kind, point.where), point)
+        notes.update(dict.fromkeys(map(str, kept[1])))
+    return Waiting(list(points.values()), list(notes))
+
+
+def read_point(kept: object) -> Point:
+    if not (isinstance(kept, list) and len(kept) == len(Point._fields) and all(isinstance(part, str) for part in kept)):
+        raise ValueError("not a finding")
+    point = Point(*kept)
+    if point.kind not in KINDS:
+        raise ValueError("a kind of finding that doesn't exist")
+    return point
 
 
 def remove_old_sessions(folder: Path) -> None:
     for file in (folder / "sessions").iterdir():
-        if file.stat().st_mtime < time.time() - KEPT_DAYS * 24 * 3600:
-            file.unlink()
+        with suppress(FileNotFoundError):  # another hook was at work with it
+            if file.stat().st_mtime < time.time() - KEPT_DAYS * 24 * 3600:
+                file.unlink()
 
 
-def print_message(findings: list[dict[str, str]], notes: list[str]) -> None:
+def print_message(findings: list[Point], notes: list[str]) -> None:
     parts: list[str] = []
     if findings:
-        points = [f"- {one['file']}{one['where']} {MEANS[one['kind']]}{one['why'] or '.'}" for one in findings]
+        points = [f"- {one.file}{one.where} {MEANS[one.kind]}{one.why or '.'}" for one in findings]
         parts.append(
             "home-keeper: a second model read what was written before this message and points at the following."
             " It only points and can be wrong, so each one needs a look at the file first.\n"
@@ -2278,7 +2358,7 @@ def print_message(findings: list[dict[str, str]], notes: list[str]) -> None:
     answer: dict[str, Any] = {"hookSpecificOutput": output}
     if notes:
         answer["systemMessage"] = f"home-keeper: {' '.join(notes)}"
-    print(json.dumps(answer))
+    print(json.dumps(answer), flush=True)
 
 
 # Commands

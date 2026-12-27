@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -514,6 +515,95 @@ def test_the_same_point_is_made_once_in_a_session_unless_it_is_private(session: 
     assert "docs/plan.md, line 1, may hold something private" in told
 
 
+@pytest.mark.parametrize("kind", ["not-needed", "private"])
+def test_what_two_sessions_found_in_the_same_file_is_said_once(session: Session, kind: str) -> None:
+    other = Session(session.repo, session.models, session.tool, "s2")
+    session.models.behave(find("a.py", kind))
+    session.ask()
+    other.ask()
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    other.finish()
+    assert len(session.read()) == 2
+    assert session.ask().count("a.py") == 1
+    assert other.ask() == ""
+
+
+def test_a_file_that_goes_while_the_model_reads_takes_no_other_finding_along(session: Session) -> None:
+    gone = str(session.repo.path / "gone.md")
+    session.models.behave(
+        find("gone.md", "private"), find("a.py", "not-needed"), hook={"command": ["rm", gone], "stdin": ""}
+    )
+    session.ask()
+    session.repo.write("gone.md", "x\n")
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    told = session.ask()
+    assert "a.py" in told
+    assert "gone.md" not in told
+
+
+@pytest.mark.parametrize("kept", ["s1.json", "s1.wrote"])
+@pytest.mark.parametrize("damage", ["{", "[]\n", "[[], 1, 2]\n", '"x"\n'])
+def test_what_is_kept_of_a_session_may_be_damaged(session: Session, kept: str, damage: str) -> None:
+    session.models.behave(find("a.py", "not-needed"), find("b.py", "not-needed"))
+    session.ask()
+    session.repo.write(f".home-keeper/work/sessions/{kept}", damage)
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    session.ask()
+    session.repo.write("b.py", "x\n")
+    session.finish()
+    assert "b.py" in session.ask()
+
+
+def test_a_finding_waits_on_when_git_fails(session: Session) -> None:
+    session.models.behave(find("a.py", "not-needed"))
+    session.ask()
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    index = session.repo.path / ".git/index"
+    good = index.read_bytes()
+    index.write_bytes(b"damaged")
+    assert "The sweep can't run" in session.ask()
+    index.write_bytes(good)
+    assert "a.py" in session.ask()
+    assert session.ask() == ""
+
+
+def test_two_messages_at_once_get_a_finding_once(session: Session) -> None:
+    session.models.behave(find("a.py", "not-needed"))
+    session.ask()
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    waiting = session.repo.path / ".home-keeper/work/waiting"
+    (found,) = waiting.iterdir()
+    for number in range(500):  # enough to be still reading when the next message comes
+        shutil.copy(found, waiting / f"{number}.json")
+    event = {"hook_event_name": "UserPromptSubmit", "cwd": str(session.repo.path), "prompt_id": "t1"}
+    messages = [start_hook(session.repo, {**event, "session_id": f"m{number}"}) for number in range(6)]
+    answers = [message.communicate() for message in messages]
+    assert [message.returncode for message in messages] == [0] * 6, answers
+    assert "".join(said for said, _ in answers).count("a.py") == 1
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [b"[[", b"[]", b"\xff", b'[[["a.py"]], []]', b"[[], 3]", b'{"points": []}', b'[[["a", "b", "c", "d"]], []]'],
+)
+def test_a_damaged_finding_is_one_line_once(session: Session, damage: bytes) -> None:
+    session.models.behave(find("a.py", "not-needed"))
+    session.ask()
+    session.repo.write("a.py", "x\n")
+    session.finish()
+    for name in ("1.json", "2.json"):
+        (session.repo.path / ".home-keeper/work/waiting" / name).write_bytes(damage)
+    told = session.ask()
+    assert "a.py" in told
+    assert told.count("couldn't be read") == 1
+    assert session.ask() == ""
+
+
 def test_a_finding_about_a_file_that_is_gone_or_was_not_new_is_dropped(session: Session) -> None:
     session.models.behave(find("a.py", "not-needed"), ("path=", {**LEFTOVER, "file": "README.md"}))
     session.ask()
@@ -543,6 +633,9 @@ def test_many_findings_come_in_parts(session: Session) -> None:
         ({"does": "fail"}, "model"),
         ({"does": "sleep"}, "took longer than 1 seconds"),
         ({"says": "All is well."}, "can't be read"),
+        ({"says": "{}"}, "can't be read"),
+        ({"says": '{"findings": [3]}'}, "can't be read"),
+        ({"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'}, "can't be read"),
     ],
 )
 def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, str], words: str) -> None:
@@ -598,17 +691,26 @@ def test_the_first_reply_after_a_clean_up_is_not_read(session: Session) -> None:
 # One at a time, and never another
 
 
-def start_sweep(session: Session) -> subprocess.Popen[str]:
-    told = {"hook_event_name": "Stop", "session_id": session.name, "cwd": str(session.repo.path)}
+def start_hook(repo: Repo, event: dict[str, str]) -> subprocess.Popen[str]:
     process = subprocess.Popen(
         [sys.executable, str(SCRIPT), "hook"],
-        cwd=session.repo.path,
-        env=session.repo.env,
+        cwd=repo.path,
+        env=repo.env,
         stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
     )
     assert process.stdin
-    process.stdin.write(json.dumps(told))
+    process.stdin.write(json.dumps(event))
+    process.stdin.flush()
+    return process
+
+
+def start_sweep(session: Session) -> subprocess.Popen[str]:
+    event = {"hook_event_name": "Stop", "session_id": session.name, "cwd": str(session.repo.path)}
+    process = start_hook(session.repo, event)
+    assert process.stdin
     process.stdin.close()
     return process
 
@@ -627,7 +729,9 @@ def test_a_hook_inside_the_model_does_nothing(session: Session) -> None:
     session.models.behave(hook={"command": [sys.executable, str(SCRIPT), "hook"], "stdin": json.dumps(message)})
     session.finish()
     assert len(session.read()) == 1
-    assert not (session.repo.path / ".home-keeper/work/sessions/s2.json").exists()
+    session.repo.write("more.py", "import re\n")
+    Session(session.repo, session.models, session.tool, "s2").finish()
+    assert len(session.read()) == 1  # nobody sent a message in that session, so nothing is new in it
 
 
 def test_a_second_sweep_waits_for_the_first(session: Session) -> None:
