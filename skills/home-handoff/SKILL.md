@@ -22,18 +22,21 @@ find -L .claude/skills .agents/skills ~/.claude/skills ~/.agents/skills ~/.codex
 ```
 
 His has the description "Compact the current conversation into a handoff document for another agent to pick up", sits in a
-folder `mattpocock-skills`, or is listed under `mattpocock/skills` in `skills-lock.json`. Follow it for the text, except for
-two things that the script does: where the handoff is saved, and the lines at the top with the date, the time and the
-warning that things may have changed.
+folder `mattpocock-skills`, or is listed under `mattpocock/skills` in `skills-lock.json`. Follow it for the text, with two
+changes, because the script does these:
+
+- Don't save the text where his skill says.
+- Leave out the date, the time and the warning that things may have changed.
 
 **If his isn't there**, tell the person so in one line, and write only the parts below.
 
 These parts are always in it, each under its own heading:
 
 - **What is being worked on**, and how far it is
-- **Yes and no**: each answer of the person that still counts, in their own words, with exactly what it was about and how far
-  it goes. What they refused is as important as what they agreed to, with their reason. Only what they said themselves is an
-  answer. Your own plan, or what a helper reported, isn't one.
+- **Yes and no**: each answer of the person that still counts, quoted, with exactly what it was about and how far it goes.
+  What they refused is as important as what they agreed to, with their reason. Only what they said themselves is an answer.
+  Your own plan, or what a helper reported, isn't one. If you can't tell which question a yes was for, that question still
+  waits.
 - **Waiting questions**: every question that you asked and they didn't answer. Go through the whole conversation for them,
   because they easily get lost under later messages. If there are none, say so.
 - **Next step**: the first thing to do
