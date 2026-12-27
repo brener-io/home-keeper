@@ -949,8 +949,11 @@ def make_fine(root: Path, numbers: list[int]) -> str:
 # The person's yes
 
 
-YES = re.compile(r"fine((?:[ ,]+\d+)+)(?:[ ,]+in +(.+))?", re.IGNORECASE)  # the person's whole message
-AROUND_A_YES = " \t\r\n.\"'`“”‘’"
+QUOTES = " \t\r\n\"'`“”‘’"
+AROUND_A_YES = f"{QUOTES}.!"
+YES = re.compile(  # the person's whole message
+    rf"[{AROUND_A_YES}]*fine((?:[ ,]+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
+)
 AGENTS = ("claude", "codex")
 # What those two put in the environment: of every command that they run, and of such a command but not of a hook.
 RUN_BY_AN_AGENT = ("CLAUDECODE", "CODEX_THREAD_ID")
@@ -959,7 +962,7 @@ RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 
 class Yes(NamedTuple):
     lines: list[int]  # of the list of private names
-    project: str  # empty when the person didn't say which
+    project: str  # as it was typed, or empty when the person didn't say which
 
 
 class Program(NamedTuple):
@@ -975,8 +978,9 @@ def find_agents() -> list[Program]:
     # The same words for a start time, whatever the language and the time zone of who asks.
     fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
     listed = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, check=True, env=fixed)
-    lines = (line.split(None, 7) for line in listed.stdout.decode(errors="replace").splitlines())
-    programs = {pid: (parent, " ".join(when), name) for pid, parent, *when, name in lines}
+    line = r"^ *(\d+) +(\d+) +(\S+ +\S+ +\S+ +\S+ +\S+) +(.*)$"
+    lines = re.findall(line, listed.stdout.decode(errors="replace"), re.MULTILINE)
+    programs = {pid: (parent, " ".join(when.split()), name) for pid, parent, when, name in lines}
     found = []
     at, name = str(os.getpid()), ""
     while at in programs:
@@ -1000,13 +1004,9 @@ def count_agents() -> int:
         return 1
 
 
-def refuse_agent(root: Path, lines: list[int]) -> SetupError:
-    return SetupError(f"Only the person can say this. {explain_yes(lines, find_main_folder(root).name)}")
-
-
 def say_fine(root: Path, lines: list[int], environment: Mapping[str, str]) -> int:
     if any(mark in environment for mark in RUN_BY_AN_AGENT) or count_agents():
-        raise refuse_agent(root, lines)
+        raise SetupError(f"Only the person can say this. {explain_yes(lines, find_main_folder(root).name)}")
     print(make_fine(root, lines))
     return 0
 
@@ -1016,10 +1016,8 @@ def read_yes(message: str) -> Yes | None:
     What the person's whole message says, as in "fine 2" or "fine 2 in shed". What comes from a helper or another
     session has more words around it.
     """
-    said = YES.fullmatch(message.strip(AROUND_A_YES))
-    if not said:
-        return None
-    return Yes([int(line) for line in re.findall(r"\d+", said[1])], (said[2] or "").strip(AROUND_A_YES))
+    said = YES.fullmatch(message)
+    return Yes([int(line) for line in re.findall(r"\d+", said[1])], said[2] or "") if said else None
 
 
 def take_yes(event: dict[str, Any], environment: Mapping[str, str]) -> str:
@@ -1043,12 +1041,14 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     """
     if not is_on(load_config(root), "names"):
         return ""
+    here = find_main_folder(root).name
     # An agent typed it to another one, started that one from a command, or fed this hook itself.
     if count_agents() > 1 or any(mark in environment for mark in RUN_AS_A_COMMAND):
-        raise refuse_agent(root, yes.lines)
-    here = find_main_folder(root).name
-    if yes.project and yes.project.casefold() != here.casefold():
-        raise SetupError(f"this project is {here}, not {yes.project}. So {explain_command(yes.lines, yes.project)}")
+        raise SetupError(f"Only the person can say this, so {explain_command(yes.lines, here)}")
+    before, found, after = tidy(yes.project).casefold().partition(tidy(here).casefold())
+    if yes.project and (not found or before.strip(QUOTES) or after.strip(AROUND_A_YES)):
+        typed = yes.project.strip(QUOTES)
+        raise SetupError(f"this project is {here}, not {typed}. So {explain_command(yes.lines, typed)}")
     return make_fine(root, yes.lines)
 
 
@@ -1092,7 +1092,11 @@ BEFORE_A_COMMAND = (
     *("if", "then", "elif", "else", "while", "until", "do", "!", "{", "time"),
     *("export", "local", "declare", "readonly"),
 )
-AFTER_A_GROUP = ("}", ")", "done", "fi", "esac")
+ENDS_WITH = {  # what starts commands that count as one, and what ends them. Brackets are read apart
+    **{"{": "}", "if": "fi", "case": "esac"},
+    **dict.fromkeys(("for", "select", "until", "while"), "done"),
+}
+AFTER_A_GROUP = (")", *ENDS_WITH.values())
 ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
 SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
 RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
@@ -1109,8 +1113,8 @@ COUNTS = {  # so do these, when a flag asks for no more than that. The letters b
 }
 GIT_SAYS_LITTLE = ("add", "commit", "push", "rm", "status")
 ONLY_READ = (*COUNTS, "git", "head", "tail")  # and never send, though they may look for words like "issue create"
-RUNS_WHAT_IT_READS = re.compile(r"(python|node|perl|ruby)[\d.]*")
 AROUND_A_PATH = re.compile(r"^-[A-Za-z]|[\s\"'`=,:;@()\[\]{}<>]+")
+PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 MOST_FILES = 200  # that are read of one folder
 
@@ -1124,12 +1128,26 @@ class Text(NamedTuple):
     files: tuple[tuple[str, str], ...] = ()  # the path and the text of each file it reads
     missing: tuple[str, ...] = ()  # what can't be known without running the command
     is_from_outside: bool = False  # from a file or a program, so it isn't all written in the command
+    is_pattern: bool = False  # a part outside quotes can stand for more than one file, as in *.md
+
+
+class Group(NamedTuple):
+    """
+    Commands that count as one, such as those between { and }.
+    """
+
+    end: str  # the word that ends it
+    folder: str  # where it starts
+    variables: dict[str, Text]  # when it starts
+    is_piped: bool = False
 
 
 class Command:
-    def __init__(self, given: Text | None = None) -> None:
+    def __init__(self, given: Text | None = None, is_piped: bool = False) -> None:
         self.words: list[Text] = []
         self.given = given  # its standard input
+        self.is_piped = is_piped  # from another command
+        self.inside: list[Text] = []  # what the commands write in the group that it ends
         self.saved_in: Text | None = None  # the file that it writes to
         self.adds = False  # to that file
 
@@ -1147,7 +1165,8 @@ class Shell:
         self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
         self.start = folder
-        self.around: dict[str, str] = {}  # what its programs are given, and the files it names: where, and the text
+        self.given: dict[str, str] = {}  # what its programs are given in the command itself: where, and the text
+        self.around: dict[str, str] = {}  # the files it names: where, and the text
         self.changed: set[str] = set()  # the files that those programs may change
         self.sent: dict[str, str] = {}  # where the text is, and the text
         self.sends_from_outside = False
@@ -1161,9 +1180,8 @@ class Shell:
         """
         Read to the end, or to the closing bracket when nested. Returns what the commands write.
         """
-        outputs: list[Text] = []
+        groups = [(Group("", self.folder, self.variables), list[Text]())]
         command = Command()
-        depth = 0
         while self.at < len(self.text):
             if self.text[self.at] == "#":
                 self.at = self.find("\n")
@@ -1172,27 +1190,32 @@ class Shell:
                 self.read_redirect(command, *redirect.groups())
             elif end := END_OF_COMMAND.match(self.text, self.at):
                 self.at = end.end()
-                closes = bool(command.words) and command.words[0].written in AFTER_A_GROUP
-                output = self.finish(command)
-                output = join([*outputs, output]) if closes else output
-                if end[0] in ("|", "|&"):
-                    command = Command(given=output)
-                    continue
-                outputs.append(output)
-                command = Command()
-                depth += end[0] == "("
-                if end[0] == ")":
-                    if nested and not depth:
-                        return join(outputs)
-                    depth -= 1
+                goes_on = end[0] in ("|", "|&")
+                output = self.end_command(command, groups, goes_on)
+                command = Command(output, is_piped=True) if goes_on else Command()
+                if end[0] == "(":
+                    command.inside = [output, self.read_inner()]
                     command.words.append(Text(")"))
+                elif not goes_on:
+                    groups[-1][1].append(output)
+                if end[0] == ")" and nested and groups[-1][0].end != "esac":  # in a case, it ends a pattern
+                    break
                 if end[0] == "\n" and self.after_heredoc:
                     self.at, self.after_heredoc = self.after_heredoc, 0
             elif space := SPACE.match(self.text, self.at):
                 self.at = space.end()
             else:
                 command.words.append(self.read_word())
-        return join([*outputs, self.finish(command)])
+        return join([*(output for _, outputs in groups for output in outputs), self.end_command(command, groups)])
+
+    def read_inner(self) -> Text:
+        """
+        Read a shell of its own, to its closing bracket. Its folder and variables stay in there.
+        """
+        kept = self.folder, self.variables
+        output = self.read_commands(nested=True)
+        self.folder, self.variables = kept
+        return output
 
     def find(self, end: str) -> int:
         at = self.text.find(end, self.at)
@@ -1221,9 +1244,9 @@ class Shell:
             elif self.text.startswith(("<(", ">("), self.at):
                 self.at += 2
                 parts.append(Text(f"/dev/fd/{self.at}"))
-                self.saved[parts[-1].written] = self.read_commands(nested=True)
+                self.saved[parts[-1].written] = self.read_inner()
             elif plain := PLAIN.match(self.text, self.at):
-                parts.append(Text(plain[0]))
+                parts.append(Text(plain[0], is_pattern=bool(PATTERN.search(plain[0]))))
                 self.at = plain.end()
             else:
                 break
@@ -1255,26 +1278,26 @@ class Shell:
         """
         if self.text.startswith("$(", self.at):
             self.at += 2
-            return self.read_commands(nested=True)
+            return self.read_inner()
         if self.text[self.at] == "`":
             self.at += 1
             end = self.find("`")
             inner = self.text[self.at : end]
             self.at = end + 1
-            return self.read_apart(inner, self.read_commands)
+            return self.read_apart(inner, self.read_inner)
         variable = VARIABLE.match(self.text, self.at)
         if not variable:
             self.at += 1
             return Text("$")
         self.at = variable.end()
         if variable[4]:
-            return Text(missing=(f"${variable[4]}",))
+            return unknown(f"${variable[4]}")
         name = variable[1] or variable[2]
         if variable[3] in ("[@]", "[*]") or (name in ("@", "*") and name not in self.variables):
-            return Text(MANY_WORDS, missing=(f"${name}",))
-        if variable[3]:
-            return Text(variable[3], missing=(f"${name}",))
-        return self.variables.get(name, Text(missing=(f"${name}",)))
+            return unknown(f"${name}", MANY_WORDS)
+        if variable[3]:  # changed first, as in ${name:0:500}
+            return join([self.variables.get(name, Text()), unknown(f"${name}", variable[3])])
+        return self.variables.get(name, unknown(f"${name}"))
 
     def read_apart(self, text: str, read: Callable[[], Text]) -> Text:
         kept = self.text, self.at, self.after_heredoc
@@ -1315,6 +1338,26 @@ class Shell:
 
     # Following what the commands do
 
+    def end_command(self, command: Command, groups: list[tuple[Group, list[Text]]], goes_on: bool = False) -> Text:
+        """
+        Follow a command that was read to its end, and the groups that its first words start or end. Returns what it
+        writes. In a pipe it runs in a shell of its own, but zsh keeps the variables of the last part.
+        """
+        start = Group("", self.folder, self.variables, command.is_piped)
+        for word in command.words:
+            if len(groups) > 1 and word.written == groups[-1][0].end:
+                start, inside = groups.pop()
+                command.inside += inside
+            elif word.written in ENDS_WITH:
+                groups.append((start._replace(end=ENDS_WITH[word.written]), []))
+                start = start._replace(is_piped=False)
+            elif word.written not in (*BEFORE_A_COMMAND, ")"):
+                break
+        output = self.finish(command)
+        self.folder = start.folder if goes_on or start.is_piped else self.folder
+        self.variables = start.variables if goes_on else self.variables
+        return join([*command.inside, output])
+
     def finish(self, command: Command) -> Text:
         """
         Follow one command that was read to its end. Returns what it writes.
@@ -1325,7 +1368,7 @@ class Shell:
             if assigned:
                 value = words[0]._replace(written=assigned[3])
                 before = [self.variables.get(assigned[1], Text())] if assigned[2] else []
-                self.variables[assigned[1]] = join([*before, value])
+                self.variables = {**self.variables, assigned[1]: join([*before, value])}
             elif words[0].written not in BEFORE_A_COMMAND:
                 break
             words.popleft()
@@ -1340,11 +1383,15 @@ class Shell:
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
         if name == "cd":
-            self.folder = self.locate(others[0]) if others else self.folder
+            before = Text(self.folder)
+            to = others[-1] if others else before
+            self.folder = self.locate(self.variables.get("OLDPWD", before) if to.written == "-" else to)
+            self.variables = {**self.variables, "OLDPWD": before}
             return Text()
         if name == "read":
             variable = others[-1].written if others else "REPLY"
-            self.variables[variable] = given or Text(missing=(f"${variable}",), is_from_outside=True)
+            text = given or unknown(f"${variable}")
+            self.variables = {**self.variables, variable: text}
             return Text()
         if name == "cat":
             read = [self.read_file(word, given) for word in others]
@@ -1367,9 +1414,9 @@ class Shell:
             return self.run(join([join(words[1:], " "), given or Text()], "\n"))
         little = find_little(name, words[1:])
         who = "another command" if not name or name in AFTER_A_GROUP else name
-        unread = Text(missing=(f"what {who} writes",))
+        unread = unknown(f"what {who} writes")
         if little is not None:
-            return join([*little, unread], " ")
+            return join([*little, unread._replace(is_from_outside=False)], " ")
         words = fill_in(words, given) if given else words
         sends = name not in ONLY_READ and self.follow_sending(words, given)
         output = self.follow_script(words, given)
@@ -1377,7 +1424,7 @@ class Shell:
             return output
         if not sends:
             self.look_around(who, words, given or Text())
-        return unread._replace(is_from_outside=True)
+        return unread
 
     def look_around(self, who: str, words: list[Text], given: Text) -> None:
         """
@@ -1386,37 +1433,47 @@ class Shell:
         # A whole path is no text, and often holds the person's own name.
         own = " ".join(word.written for word in words[1:] if not word.written.startswith(("/", "~")))
         for where, text in ((f"the {who} command", own), (f"the text that goes into {who}", given.written)):
-            self.around[where] = f"{self.around[where]}\n{text}" if where in self.around else text
-        named = self.read_named([*words, given] if RUNS_WHAT_IT_READS.fullmatch(who) else words)
+            self.given[where] = f"{self.given[where]}\n{text}" if where in self.given else text
+        named = self.read_named([*words, Text(given.written)])
         self.changed.update(named if who not in ONLY_READ else ())
         self.around.update({**named, **dict(given.files)})
 
-    def read_named(self, texts: Iterable[Text]) -> dict[str, str]:
+    def read_named(self, texts: list[Text]) -> dict[str, str]:
         """
-        What is in the files that these texts name, in whatever form, and what was already read of them.
+        What is in the files that these texts name, in whatever form, and what was already read of them. A script that
+        the command writes itself may name more. A note may too, but nothing runs that.
         """
         found: dict[str, str] = {}
-        for text in texts:
+        left = deque(texts)
+        while left:
+            text = left.popleft()
             found.update(text.files)
             parts = AROUND_A_PATH.split(text.written)
-            for path in dict.fromkeys(path for part in (text.written, *parts) for path in self.find_files(part)):
-                read = self.read_file(Text(path))
-                found.update({self.shorten(path): read.written, **dict(read.files)})
+            named = [text._replace(written=part) for part in dict.fromkeys((text.written, *parts))]
+            for place in dict.fromkeys(place for part in named for place in self.find_files(part)):
+                read = self.read_place(place)
+                if place in self.saved and not is_note(place) and self.shorten(place) not in found:
+                    left.append(Text(read.written))
+                found.update({self.shorten(place): read.written, **dict(read.files)})
         return found
 
-    def find_files(self, path: str) -> list[str]:
+    def find_files(self, path: Text) -> list[str]:
         """
-        The files that a path stands for: one, all in a folder, or those that fit a *. Not the folder that the command
-        runs in, nor one around it, because nearly every program is given that.
+        The files that a path stands for: one, all in a folder, or those that fit a *. In quotes a * only counts after
+        a folder, or every sum would name files. Not the folder that the command runs in, one around it or the home
+        folder, because many programs are given those.
         """
-        place = self.locate(Text(path))
-        if not path or posixpath.join(self.folder, "").startswith(posixpath.join(place, "")):
-            return []
+        place = self.locate(path)
+        star = PATTERN.search(place)
+        folder = posixpath.join(posixpath.dirname(place[: star.start()]) if star else place, "")
+        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, find_home("~")))
         try:
             if place in self.saved or Path(place).is_file():
                 return [place]
+            if not path.written or (is_around and not (star and path.is_pattern)):
+                return []
             pattern = f"{glob.escape(place)}/**" if Path(place).is_dir() else place
-            if "*" not in pattern:
+            if not PATTERN.search(pattern):
                 return []
             found = [file for file in islice(glob.iglob(pattern, recursive=True), MOST_FILES) if Path(file).is_file()]
             return [*found, *(file for file in self.saved if file not in found and fnmatchcase(file, pattern))]
@@ -1455,8 +1512,8 @@ class Shell:
         Follow a script. Without arguments, not even an empty list, it is a part of the shell that starts it.
         """
         if self.depth == SHELLS_DEEP:
-            return Text(missing=("what a script in a script writes",))
-        kept, sendings = self.variables, self.sendings
+            return unknown("what a script in a script writes")
+        kept, sendings = (self.folder, self.variables), self.sendings
         if arguments is not None:
             numbered = {str(number): argument for number, argument in enumerate(arguments, 1)}
             every = join(arguments, " ")
@@ -1464,16 +1521,16 @@ class Shell:
         self.depth += 1
         text = script.written.strip() or "\n".join(text for _, text in script.files)
         if script.is_from_outside and not text:  # out of a program, so what went in is the best we have
-            text = "\n".join(self.around.values())
+            text = "\n".join(self.given.values())
         output = self.read_apart(text, self.read_commands)
         self.depth -= 1
-        self.variables = self.variables if arguments is None else kept
+        self.folder, self.variables = (self.folder, self.variables) if arguments is None else kept
         if self.sendings > sendings:  # what was put into the script may be in what it sends
             self.send("", script._replace(written=""))
         return output
 
     def locate(self, path: Text) -> str:
-        return posixpath.normpath(posixpath.join(self.folder, posixpath.expanduser(path.written)))
+        return posixpath.normpath(posixpath.join(self.folder, find_home(path.written)))
 
     def shorten(self, place: str) -> str:
         """
@@ -1483,23 +1540,26 @@ class Shell:
 
     def save(self, path: Text, text: Text, adds: bool) -> None:
         place = self.locate(path)
-        before = [self.read_file(path)] if adds and (place in self.saved or Path(place).exists()) else []
+        before = [self.read_file(path)] if adds and self.find_files(path) else []
         self.saved[place] = join([*before, text])
         self.changed.discard(self.shorten(place))
 
     def read_file(self, path: Text, given: Text | None = None) -> Text:
         if path.written in ("-", "/dev/stdin"):
-            return given or Text(missing=("its standard input",))
+            return given or unknown("its standard input")
         if path.missing:  # as in "$file" or, after xargs, what ls writes
-            self.around.update(self.read_named([Text(path.written)]))
+            self.around.update(self.read_named([path]))
             return Text(missing=path.missing, is_from_outside=True)
-        places = self.find_files(path.written)
-        read = [self.saved[place] if place in self.saved else read_text(self.shorten(place), place) for place in places]
+        places = self.find_files(path)
+        read = [self.read_place(place) for place in places]
         if not places:
             read = [Text(missing=(path.written,))]
         elif any(self.shorten(place) in self.changed for place in places):
             read.append(Text(missing=(f"{path.written}, which the same command may change",)))
         return join(read)._replace(is_from_outside=True)
+
+    def read_place(self, place: str) -> Text:
+        return self.saved[place] if place in self.saved else read_text(self.shorten(place), place)
 
     # What is sent
 
@@ -1567,6 +1627,16 @@ class Shell:
             self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
 
 
+def find_home(path: str) -> str:
+    """
+    Put the home folder in place of a ~.
+    """
+    try:
+        return posixpath.expanduser(path)
+    except ValueError:  # no name that a person could have
+        return path
+
+
 def read_text(name: str, place: str) -> Text:
     try:
         text = Path(place).read_text(encoding="utf-8") if Path(place).stat().st_size <= LONGEST_FILE else None
@@ -1588,6 +1658,13 @@ def find_little(name: str, words: list[Text]) -> list[Text] | None:
     return plain if name in SAYS_LITTLE else None
 
 
+def unknown(what: str, written: str = "") -> Text:
+    """
+    Text that can't be known without running the command. So it may be from anywhere.
+    """
+    return Text(written, missing=(what,), is_from_outside=True)
+
+
 def join(texts: Iterable[Text], between: str = "") -> Text:
     texts = list(texts)
     return Text(
@@ -1595,6 +1672,7 @@ def join(texts: Iterable[Text], between: str = "") -> Text:
         files=tuple(dict.fromkeys(file for text in texts for file in text.files)),
         missing=tuple(dict.fromkeys(what for text in texts for what in text.missing)),
         is_from_outside=any(text.is_from_outside for text in texts),
+        is_pattern=any(text.is_pattern for text in texts),
     )
 
 
@@ -1728,12 +1806,15 @@ def answer_before_command(event: dict[str, Any]) -> int:
     if names is None:
         return 0
     shell = Shell(command, event.get("cwd") or ".", os.environ)
-    shell.read_commands()
+    try:
+        shell.read_commands()
+    except RecursionError:
+        shell.missing.append("a command with this many others inside each other")
     if not (shell.sent or shell.missing):
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
     told = problem or (f"home-keeper: this wasn't checked for private names: {unread}." if unread else "")
-    around = shell.around if shell.sends_from_outside else {}
+    around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
     now = {**around, **shell.sent}
     added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
     if added:
