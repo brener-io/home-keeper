@@ -500,9 +500,13 @@ def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, 
 
 
 def test_nothing_else_in_a_sent_text_stops_it(shop: Repo, models: StandIn) -> None:
-    models.behave(find(kind="not-needed"))
-    assert send(shop, f"gh pr comment 3 --body '{ADDRESS}'") == {}
+    text = shop.path.parent / "comment.txt"
+    text.write_text(ADDRESS, encoding="utf-8")
+    models.behave(find(kind="not-needed", file=str(text)))
+    assert send(shop, f"gh pr comment 3 --body-file {text}") == {}
     assert len(models.calls()) == 1
+    # It is no file of the project, so there is nothing to put right either.
+    assert "leftover" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
 
 
 def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) -> None:

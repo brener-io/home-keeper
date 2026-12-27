@@ -2680,6 +2680,8 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
             findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"])
             named = [name_the_file(finding, fresh.texts) for finding in findings]
             findings = drop_known(root, config, fresh, named, is_on_disk=step == "sweep")
+            if step == "send":  # what is sent is no file here, so only what may be private counts
+                findings = [one for one in findings if one.kind in PRIVATE]
             keep_what_was_read(root, fresh.texts, named, findings, is_sent=step == "send")
             points = [
                 find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings if one.kind not in PRIVATE
