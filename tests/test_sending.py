@@ -290,6 +290,46 @@ def test_the_person_is_told_when_text_could_not_be_read(repo: Repo, names: Path,
         assert what in told
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed 's/for .*, who/for a client, who/' notes/plan.md | gh issue comment 3 -F -",
+        "sed 's/x/y/' notes/plan.md > clean.md && gh issue comment 3 -F clean.md",
+        "tool --from=notes/plan.md | gh issue comment 3 -F -",
+        "head -5 notes/plan.md | gh issue comment 3 -F -",
+        "python3 -c 'print(open(\"notes/plan.md\").read())' | gh issue comment 3 -F -",
+        "python3 - <<'EOF' | gh issue comment 3 -F -\nprint(open('notes/plan.md').read())\nEOF",
+    ],
+)
+def test_a_name_in_a_file_that_another_program_reads_waits_too(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nfor Blue Heron, who\n")
+    reason = why_not(ask(repo, command))
+    assert "notes/plan.md line 2" in reason
+    assert "can't be known before it runs" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "wc -w notes/plan.md | gh issue comment 3 -F -",
+        "sed 's/x/y/' notes/plan.md > other.md; gh issue comment 3 -b 'Clean'",
+        "sed 's/x/y/' notes | gh issue comment 3 -F -",
+        "sed 's/x/y/' clean.md | gh issue comment 3 -F -",
+    ],
+)
+def test_a_file_that_is_not_in_what_is_sent_stops_nothing(repo: Repo, names: Path, command: str) -> None:
+    repo.write("notes/plan.md", "# Plan\nfor Blue Heron, who\n")
+    repo.write("clean.md", "# Clean\n")
+    assert "permissionDecision" not in json.dumps(ask(repo, command))
+
+
+def test_a_file_too_long_to_be_sent_is_not_read_but_the_person_is_told(repo: Repo, names: Path) -> None:
+    repo.write("long.txt", "Blue Heron\n" * 100_000)
+    answer = ask(repo, "sed -n 1p long.txt | gh issue comment 3 -F -")
+    assert "permissionDecision" not in answer["hookSpecificOutput"]
+    assert "wasn't checked for private names" in answer["systemMessage"]
+
+
 CLEAN = "sed 's/Blue Heron/the client/g' notes/plan.md"
 TWO_STEPS = "save the clean text in a file with one command, and send that file with the next"
 

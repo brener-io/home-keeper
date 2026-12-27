@@ -388,13 +388,15 @@ flowchart TD
 
 - **An edit that keeps an old name waits too.** It can't see what the server has already.
 - **A command that takes the name out and sends the text in one go waits too.** What the text will be can't be known before it
-  runs. The agent is told what works: save the clean text with one command, and send it with the next.
+  runs. So it waits when there is a name in the command itself, or in a file that the command names. The agent is told what
+  works: save the clean text with one command, and send it with the next.
 
 **What it can't check:**
 
 - **What you type on the server's own website.** That never passes through your computer's commands.
 - **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
-  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked.
+  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only a file that the
+  command itself names is looked at first.
 
 Nothing tells you about these:
 

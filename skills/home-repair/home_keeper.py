@@ -808,8 +808,9 @@ def explain_names(
         )
     if answered:
         messages.append(
-            f"  The list doesn't say yet that line {', '.join(map(str, answered))} is fine here. Run the fine command"
-            " by itself first, and send with the next."
+            f"  The list doesn't say yet that line {', '.join(map(str, answered))} is fine here. If the person"
+            " said yes, run the fine command by itself first, and send with the next. If they want the name out, leave"
+            " their list as it is."
         )
     messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
     return "\n".join(messages)
@@ -1017,6 +1018,10 @@ RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
 SHELLS_DEEP = 5  # a script may start itself
 FILLS_IN = ("xargs", "parallel")  # they put their standard input among the words of another command
 ONLY_READ = ("chmod", "git", "grep", "head", "ls", "rg", "tail", "test", "wc", "[", "[[")
+SAYS_LITTLE = ("chmod", "git", "ls", "test", "wc", "[", "[[")  # nothing of what is in the files they are given
+RUNS_WHAT_IT_READS = re.compile(r"(python|node|perl|ruby)[\d.]*")
+AROUND_A_PATH = re.compile(r"[\s\"'`=,;()\[\]{}<>]+")
+LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 
 
 class Text(NamedTuple):
@@ -1278,7 +1283,26 @@ class Shell:
         given = given or Text()
         hints = ((f"the text that goes into {who}", given.written), (itself, own.written))
         unread = Text(missing=(f"what {who} writes",), hints=tuple(hint for hint in hints if hint[1].strip()))
-        return join([given._replace(written=""), own._replace(written=""), unread])
+        texts = [*words[1:], given] if RUNS_WHAT_IT_READS.fullmatch(name) else words[1:]
+        read = () if name in SAYS_LITTLE else self.find_files(texts)
+        return join([given._replace(written=""), own._replace(written=""), *read, unread])
+
+    def find_files(self, texts: Iterable[Text]) -> list[Text]:
+        """
+        What is in the files that these texts name, as far as they are there.
+        """
+        found: dict[str, Text] = {}
+        for path in (path for text in texts for path in (text.written, *AROUND_A_PATH.split(text.written))):
+            place = self.locate(Text(path))
+            try:
+                is_there = Path(place).is_file() and Path(place).stat().st_size <= LONGEST_FILE
+            except (OSError, ValueError):  # not a path at all
+                continue
+            if path and place not in found and (place in self.saved or is_there):
+                text = self.read_file(Text(path))
+                hints = ((path, text.written), *text.hints) if text.written.strip() else text.hints
+                found[place] = Text(files=text.files, hints=hints)
+        return list(found.values())
 
     def follow_fine(self, words: list[Text]) -> None:
         written = [posixpath.basename(word.written) for word in words]
