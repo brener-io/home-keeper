@@ -20,6 +20,9 @@ CONFIG = {
 }
 
 
+# What the tools put in the environment of an agent's commands. An agent may be running these tests.
+MARKS = ("CLAUDECODE", "CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
+
 # Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started
 # it, also when an agent runs these tests.
 APART = """
@@ -43,7 +46,7 @@ def start_apart(
         done = subprocess.run(
             [sys.executable, "-c", APART, str(code), *args],
             cwd=folder,
-            env={name: value for name, value in env.items() if name not in ("CLAUDECODE", "CODEX_THREAD_ID")},
+            env={name: value for name, value in env.items() if name not in MARKS},
             input=stdin,
             text=True,
             capture_output=True,  # which also waits until the command has ended

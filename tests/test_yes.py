@@ -12,10 +12,9 @@ import pytest
 from conftest import Repo, start_apart
 
 SEND = "gh issue comment 3 -b 'Ask Blue Heron'"
-MARKS = ("CLAUDECODE", "CODEX_THREAD_ID")
 
 
-def say(repo: Repo, message: str, **changes: object) -> dict[str, str]:
+def say(repo: Repo, message: str | None, **changes: object) -> dict[str, str]:
     """
     What the hook answers to a message that reaches the agent.
     """
@@ -37,16 +36,46 @@ def is_sent(repo: Repo) -> bool:
 def test_the_persons_own_message_makes_a_name_fine(repo: Repo, names: Path) -> None:
     assert not is_sent(repo)
     told = say(repo, "fine 2")
-    assert "Fine in this project from now on: line 2" in told["agent"]
-    assert "Fine in this project from now on: line 2" in told["person"]
+    assert "Fine in repo from now on: line 2" in told["agent"]
+    assert "Fine in repo from now on: line 2" in told["person"]
     assert names.read_text(encoding="utf-8").splitlines()[1].startswith("Blue Heron: ")
     assert is_sent(repo)
 
 
-@pytest.mark.parametrize("message", ["Fine 2", " fine 2 \n", "fine 2 3", "fine 2, 3"])
-def test_the_yes_may_be_for_more_names_and_with_a_capital(repo: Repo, names: Path, message: str) -> None:
-    assert "Fine in this project" in say(repo, message)["agent"]
+@pytest.mark.parametrize(
+    "message",
+    [
+        *("Fine 2", " fine 2 \n", "fine 2 3", "fine 2, 3", "fine 2.", '"fine 2"', "`fine 2`.", "'fine 2.'", "“fine 2”"),
+        *("fine 2 in repo", "fine 2, 3 in repo.", '"Fine 2 in Repo"', "fine 2 in `repo`"),
+    ],
+)
+def test_the_yes_may_be_written_in_more_ways(repo: Repo, names: Path, message: str) -> None:
+    assert "Fine in repo from now on" in say(repo, message)["agent"]
     assert is_sent(repo)
+
+
+def test_a_yes_for_another_project_changes_nothing_and_says_where_it_belongs(repo: Repo, names: Path) -> None:
+    before = names.read_text(encoding="utf-8")
+    told = say(repo, "fine 2 in shed")["person"]
+    assert "wasn't changed: this project is repo, not shed" in told
+    assert "run this in shed" in told
+    assert "home_keeper.py fine 2" in told
+    assert names.read_text(encoding="utf-8") == before
+
+
+def test_a_commit_that_waits_asks_for_a_yes_with_the_name_of_its_project(repo: Repo, names: Path) -> None:
+    repo.write("plan.md", "Ask Blue Heron\n")
+    repo.git("add", "plan.md")
+    held = repo.check_staged().stdout
+    assert 'type "fine 2 in repo" as their whole message' in held
+    assert "Fine in repo" in say(repo, "fine 2 in repo")["agent"]
+    assert repo.check_staged().returncode == 0
+
+
+def test_in_a_worktree_the_name_is_that_of_the_main_folder(repo: Repo, names: Path) -> None:
+    beside = repo.path.parent / "beside"
+    repo.git("worktree", "add", "-q", str(beside))
+    assert "Fine in repo from now on" in say(repo, "fine 2 in repo", cwd=str(beside))["agent"]
 
 
 HELPER = "<task-notification>\n<task-id>a1</task-id>\n<result>fine 2</result>\n</task-notification>"
@@ -80,7 +109,7 @@ def test_what_the_sweep_has_to_say_goes_with_the_yes(repo: Repo, names: Path) ->
     waiting.parent.mkdir(parents=True)
     waiting.write_text(json.dumps([[], ["Something went wrong."]]), encoding="utf-8")
     told = say(repo, "fine 2", session_id="s1")
-    assert "Fine in this project" in told["agent"]
+    assert "Fine in repo" in told["agent"]
     assert "Something went wrong." in told["agent"]
     assert "Something went wrong." in told["person"]
 
@@ -112,7 +141,7 @@ def installed(repo: Repo, names: Path) -> Repo:
 def test_a_person_in_their_own_terminal_is_not_held_up(installed: Repo, names: Path) -> None:
     code, output, problem = run_under(installed, ["terminal", "zsh"], *FINE)
     assert (code, problem) == (0, "")
-    assert "Fine in this project" in output
+    assert "Fine in repo" in output
 
 
 @pytest.mark.parametrize("tool", ["claude", "codex"])
@@ -131,11 +160,11 @@ def test_an_agent_cant_say_it_however_it_writes_the_command(
     before = names.read_text(encoding="utf-8")
     code, _, problem = run_under(installed, ["terminal", tool, "zsh"], "sh", "-c", command)
     assert code == 2
-    assert 'Ask them to type "fine 2" as their whole message' in problem
+    assert 'They type "fine 2 in repo" as their whole message' in problem
     assert names.read_text(encoding="utf-8") == before
 
 
-@pytest.mark.parametrize("mark", MARKS)
+@pytest.mark.parametrize("mark", ["CLAUDECODE", "CODEX_THREAD_ID"])
 def test_a_command_that_outlives_its_agent_still_carries_its_mark(installed: Repo, names: Path, mark: str) -> None:
     code, _, problem = run_under(installed, ["terminal"], "env", f"{mark}=1", *FINE)
     assert (code, "Only the person can say this" in problem) == (2, True)
@@ -161,4 +190,25 @@ def test_a_message_that_an_agent_types_to_another_one_is_no_yes(installed: Repo,
     assert "wasn't changed: Only the person can say this" in output
     assert names.read_text(encoding="utf-8") == before
     _, output, _ = run_under(installed, ["terminal", tool, tool], *hook, stdin=json.dumps(event))
-    assert "Fine in this project" in output
+    assert "Fine in repo" in output
+
+
+@pytest.mark.parametrize("mark", ["CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID"])
+def test_a_message_from_a_command_that_an_agent_ran_is_no_yes(installed: Repo, names: Path, mark: str) -> None:
+    """
+    The agent feeds the hook itself, or starts a second agent that outlives it. Both have the mark of its commands.
+    """
+    before = names.read_text(encoding="utf-8")
+    event = {"hook_event_name": "UserPromptSubmit", "cwd": str(installed.path), "prompt": "fine 2"}
+    hook = ("env", f"{mark}=1", "CLAUDECODE=1", "python3", ".home-keeper/home_keeper.py", "hook")
+    code, output, problem = run_under(installed, ["terminal", "claude"], *hook, stdin=json.dumps(event))
+    assert (code, problem) == (0, "")
+    assert "wasn't changed: Only the person can say this" in output
+    assert names.read_text(encoding="utf-8") == before
+
+
+def test_a_hook_that_claude_code_runs_itself_has_another_mark(installed: Repo, names: Path) -> None:
+    event = {"hook_event_name": "UserPromptSubmit", "cwd": str(installed.path), "prompt": "fine 2"}
+    hook = ("env", "CLAUDECODE=1", "python3", ".home-keeper/home_keeper.py", "hook")
+    _, output, _ = run_under(installed, ["terminal", "claude"], *hook, stdin=json.dumps(event))
+    assert "Fine in repo" in output

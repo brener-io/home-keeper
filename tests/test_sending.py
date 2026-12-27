@@ -42,7 +42,9 @@ def why_not(answer: dict[str, Any]) -> str:
 def test_a_new_issue_with_a_name_in_it_is_not_sent(repo: Repo, names: Path) -> None:
     reason = why_not(ask(repo, "gh issue create --title 'A plan' --body 'First\nAsk Blue Heron'"))
     assert "the name on line 2 of the list: --body line 2" in reason
-    assert 'typing "fine 2" as their whole message' in reason
+    assert 'type "fine 2" as their whole message' in reason
+    assert "you are told when it worked" in reason
+    assert "in a new terminal window that no agent started" in reason
     assert "home_keeper.py fine 2" in reason
     assert "Agents: keep the list closed" in reason
 
@@ -86,7 +88,7 @@ def test_every_kind_of_text_is_checked(repo: Repo, names: Path, command: str, pl
     [
         ("gh issue create -t x -F notes/plan.md", "notes/plan.md line 2"),
         ("gh pr edit 3 --body-file=notes/plan.md", "notes/plan.md line 2"),
-        ("cd notes && gh pr comment 3 -F plan.md", "plan.md line 2"),
+        ("cd notes && gh pr comment 3 -F plan.md", "notes/plan.md line 2"),
         ("gh issue comment 3 -F - < notes/plan.md", "notes/plan.md line 2"),
         ("cat notes/plan.md | gh issue comment 3 --body-file -", "notes/plan.md line 2"),
         ('gh issue comment 3 --body "$(cat notes/plan.md)"', "notes/plan.md line 2"),
@@ -131,6 +133,7 @@ def test_text_from_a_file_is_checked(repo: Repo, names: Path, command: str, plac
         ("(cd /tmp; GH_TOKEN=x gh issue comment 3 -b 'Blue Heron')", "-b line 1"),
         ("jq -n --arg b 'Blue Heron' '{body: $b}' | gh api repos/a/b/issues --input -", "the jq command line 1"),
         ("echo '-fix Blue Heron' | gh issue comment 3 -F -", "-F line 1"),
+        ("{ echo 'Ask Blue Heron'; echo two; } | gh issue comment 3 -F -", "-F line 1"),
         ("bash -lc \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
         (
             'a=$(mktemp); b=$(mktemp)\necho "Blue Heron" > "$a"; echo two > "$b"\ngh issue comment 3 -F "$a"',
@@ -152,7 +155,7 @@ def test_text_that_the_command_writes_itself_is_checked(repo: Repo, names: Path,
         ("gh issue comment 3 -b \\\n \\\n 'Blue Heron'", "-b line 1"),
         ("gh is\\\nsue comment 3 -b 'Blue Heron'", "-b line 1"),
         ("gh issue comment 3 -F - < \\\n notes/plan.md", "notes/plan.md line 2"),
-        ("cd notes \ngh issue comment 3 -F plan.md", "plan.md line 2"),
+        ("cd notes \ngh issue comment 3 -F plan.md", "notes/plan.md line 2"),
         ('x="$(\\\ncat notes/plan.md)"; gh issue comment 3 -b "$x"', "notes/plan.md line 2"),
     ],
 )
@@ -247,6 +250,11 @@ def test_there_is_nothing_to_say_when_no_name_is_sent(repo: Repo, names: Path, c
     assert ask(repo, command) == {}
 
 
+def test_a_file_that_was_only_read_is_not_said_to_have_changed(repo: Repo, names: Path) -> None:
+    repo.write("clean.md", "# Clean\n")
+    assert ask(repo, "head -3 clean.md; cat clean.md; gh issue comment 3 -F clean.md") == {}
+
+
 def test_a_file_whose_path_holds_a_name_may_be_sent(repo: Repo, names: Path) -> None:
     repo.write("blue-heron/plan.md", "# Plan\n")
     assert ask(repo, f"gh issue create -t x -F {repo.path}/blue-heron/plan.md") == {}
@@ -308,11 +316,34 @@ def test_the_person_is_told_when_text_could_not_be_read(repo: Repo, names: Path,
         "cp notes/plan.md copy.md; sed -i '' 's/one/two/' copy.md; gh issue comment 3 -F copy.md",
         "cat notes/plan.md > copy.md; sed -i '' 's/one/two/' copy.md; gh issue comment 3 -F copy.md",
         "pandoc notes/plan.md -o copy.md && gh issue comment 3 -F copy.md",
+        "pandoc notes/plan.md --output=old.md && gh issue comment 3 -F old.md",
+        "git mv -f notes/plan.md old.md && gh issue comment 3 -F old.md",
+        "dd if=notes/plan.md of=old.md && gh issue comment 3 -F old.md",
+        'python3 -c \'open("old.md", "w").write(open("notes/plan.md").read())\'; gh issue comment 3 -F old.md',
+        "cp notes/plan.md --target-directory=out && gh issue comment 3 -F out/plan.md",
+        "cp notes/*.md out/ && gh issue comment 3 -F out/plan.md",
+        "cp -R notes/. out/ && gh issue comment 3 -F out/plan.md",
+        "cp -r notes other && gh issue comment 3 -F other/plan.md",
+        "cat notes/*.md | gh issue comment 3 -F -",
+        "ls notes/*.md | xargs -I{} gh issue create -t x -F {}",
+        'for file in notes/*.md; do gh issue create -t x -F "$file"; done',
+        'while read -r line; do gh issue comment 3 -b "$line"; done < notes/plan.md',
+        "{ echo Intro; cat notes/plan.md; } | gh issue comment 3 -F -",
+        "git show HEAD:notes/plan.md | gh issue comment 3 -F -",
+        "rg -thtml for notes/plan.md | gh issue comment 3 -F -",
+        "rg -rl for notes/plan.md | gh issue comment 3 -F -",
+        "echo Clean > new.md; tool new.md notes/plan.md; gh issue comment 3 -F new.md",
+        'tea comment 3 "Note: $(sed s/x/y/ notes/plan.md)"',
+        # what a program does with a file isn't followed, so these wait although the text is clean
+        "diff notes/plan.md old.md; gh issue comment 3 -F old.md",
+        "cat notes/plan.md; gh issue comment 3 -F old.md",
+        'gh issue comment 3 -b "$(git log -1 --format=%h -- notes/plan.md)"',
     ],
 )
-def test_a_name_in_a_file_that_another_program_reads_waits_too(repo: Repo, names: Path, command: str) -> None:
+def test_a_command_that_also_names_a_file_with_a_name_in_it_waits(repo: Repo, names: Path, command: str) -> None:
     repo.write("notes/plan.md", "# Plan\nfor Blue Heron, who\n")
     repo.write("old.md", "# Old\n")
+    repo.write("out/plan.md", "# Old\n")
     reason = why_not(ask(repo, command))
     assert "notes/plan.md line 2" in reason
     assert "can't be known before it runs" in reason
@@ -330,15 +361,19 @@ def test_a_name_in_a_file_that_another_program_reads_waits_too(repo: Repo, names
         "gh issue comment \"$(jq -r .issue notes/plan.md)\" -b 'Clean'",
         "N=$(sed -n 1p notes/plan.md); gh issue comment $N -b 'Clean'",
         "gh api repos/a/b/issues/$(sed -n 1p notes/plan.md)/comments -f body='Clean'",
-        "cp notes/plan.md copy.md; gh issue comment 3 -F clean.md",
         "sed 's/x/y/' notes/plan.md > other.md; gh issue comment 3 -b 'Clean'",
-        "sed 's/x/y/' notes | gh issue comment 3 -F -",
         "sed 's/x/y/' clean.md | gh issue comment 3 -F -",
+        "git add notes/plan.md && git commit -qm 'Plan' && git push && gh pr create -t x -F clean.md",
+        "grep -rL Heron notes; wc -w notes/*.md; ls -l notes; gh issue comment 3 -F clean.md",
+        "ruff check . && gh issue comment 3 -F clean.md",
+        "mkdir -p blue-heron && rm notes/plan.md && gh issue comment 3 -F clean.md",
+        "jq . clean.json | gh api repos/a/b/issues --input -",
     ],
 )
-def test_a_file_that_is_not_in_what_is_sent_stops_nothing(repo: Repo, names: Path, command: str) -> None:
+def test_ordinary_work_with_a_file_that_has_a_name_in_it_stops_nothing(repo: Repo, names: Path, command: str) -> None:
     repo.write("notes/plan.md", "# Plan\nfor Blue Heron, who\n")
     repo.write("clean.md", "# Clean\n")
+    repo.write("clean.json", '{"title": "Clean"}\n')
     assert "permissionDecision" not in json.dumps(ask(repo, command))
 
 
@@ -365,6 +400,7 @@ TWO_STEPS = "save the clean text in a file with one command, and send that file 
         ("echo 'Blue Heron' | sed 's/x/y/' | gh issue comment 3 -F -", "the text that goes into sed line 1"),
         ("sed -i '' 's/x/y/' notes/plan.md && gh issue create -t Shelf -F notes/plan.md", "notes/plan.md line 2"),
         ("python3 - <<'EOF' | gh issue comment 3 -F -\nx = 1\nprint('Blue Heron')\nEOF", "goes into python3 line 2"),
+        ("sed -i '' 's/client/Blue Heron/' old.md && gh issue comment 3 -F old.md", "the sed command line 1"),
     ],
 )
 def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
