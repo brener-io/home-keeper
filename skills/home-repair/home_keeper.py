@@ -10,9 +10,10 @@ and out of what agents send to a Git server.
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
-                                   (UserPromptSubmit, for their "fine 2", the sweep, the handoff and the reminder to
-                                   make one), the end of a reply (Stop, for the sweep and the handoff), and a
-                                   session that starts (SessionStart, for the handoff and the offer to make one)
+                                   (UserPromptSubmit, for their "fine 2" or "skip skills 1", the sweep, the handoff
+                                   and the reminder to make one), the end of a reply (Stop, for the sweep and the
+                                   handoff), and a session that starts (SessionStart, for the handoff, the offer to
+                                   make one, and what changed about the skills)
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
@@ -21,6 +22,8 @@ and out of what agents send to a Git server.
                                    hooks seem to be about a handoff (only where they are, never what they hold)
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
+  home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
+  home_keeper.py skills skip NUMBER...     leave alone what it said about these (never for an agent)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -3327,7 +3330,10 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
     if event.get("source") in ("startup", "clear") and not is_typed_by_an_agent(environment):
         room = MOST_BYTES - len(f"{agent}\n\n".encode())
         skills = notice_skills(root, config, environment, room)
-        agent, person = "\n\n".join(filter(None, (agent, skills.agent))), "\n".join(filter(None, (person, skills.person)))
+        agent, person = (
+            "\n\n".join(filter(None, (agent, skills.agent))),
+            "\n".join(filter(None, (person, skills.person))),
+        )
     if agent or person:
         print_at_start(agent, person)
     return 0
@@ -4014,20 +4020,29 @@ def read_script(file: Path) -> str | None:
 
 SKILL_LOCK = "skills-lock.json"  # where npx skills writes down what it installed
 SAID = "skills.json"  # in the work folder
+SKIPPED = "home-keeper.skip-skills"  # in Git's own settings: what the person said no to. Others on the project may not
+SKIP = re.compile(  # the person's whole message, such as "skip skills 1 and 2"
+    rf"[{AROUND_A_YES}]*(?:please )?skip ((?:the |all |both )*)skills?((?:(?:[ ,]|and)+\d+)*)"
+    rf"(?:,? please)?[{AROUND_A_YES}]*",
+    re.IGNORECASE,
+)
+KINDS_OF_NOTICE = {"new": "the skill set", "gone": "the skill set", "missing": "the skill"}
 MATT_POCOCK = "mattpocock/skills"
 HOME_KEEPER = "home-keeper"  # the last part of its own source, and its plugin. It is left out
 LEFT_BEHIND = {".specify": "spec-kit", "docs/agents/issue-tracker.md": MATT_POCOCK}  # by a skill set, in the project
 AS_A_PLUGIN = {"mattpocock-skills": MATT_POCOCK}  # the ones with another name when npx skills installs them
 # An agent reads it. A path is private, and so can an address be that has a password in it.
 SAFE_NAME = re.compile(r"(?![./]|.*//[^/]*@)[\w.@/:+-]{1,100}")
-# How a skill's text says that it needs another one, with a name that has no plugin before it. Only this wording is sure.
+# How a skill says that it needs another one, by a name without a plugin before it. No other wording is sure.
 CALLS_A_SKILL = re.compile(
     r"\b(?:call|use|invoke|calling|using|invoking)s? the Skill tool(?: once| twice)?,? (?:with|for)"
     r"((?:(?:,| and|, and)? (?:\"[\w-]+\"|`[\w-]+`|\*\*[\w-]+\*\*)(?![\w:]))+)",
     re.IGNORECASE,
 )
 # With one of these in the sentence, the skill can do without the other one, or the words are about something else.
-NOT_SURE = re.compile(r"\b(?:if|unless|optional(?:ly)?|never|not|without|instead|or|may|might|can|could|example)\b|n't", re.I)
+NOT_SURE = re.compile(
+    r"\b(?:if|unless|optional(?:ly)?|never|not|without|instead|or|may|might|can|could|example)\b|n't", re.I
+)
 SENTENCE_END = re.compile(r"(?<=[.!?:;])\s+|\n\s*\n|\n\s*(?:[-*]|\d+\.)\s")
 IN_A_FENCE = re.compile(r"^\s*(```|~~~).*?^\s*\1", re.MULTILINE | re.DOTALL)
 IN_BACKTICKS = re.compile(r"`[^`\n]*`")
@@ -4052,10 +4067,7 @@ def find_signs(root: Path, environment: Mapping[str, str]) -> dict[str, bool]:
     shows only on a computer where it is installed.
     """
     signs = {name: True for sign, name in LEFT_BEHIND.items() if (root / sign).exists()}
-    for skill in read_lock(root).values():
-        source = str(pick(skill, dict).get("source"))
-        if SAFE_NAME.fullmatch(source) and posixpath.basename(source) != HOME_KEEPER:
-            signs[source] = True
+    signs.update({source: True for source in read_sources(root).values() if posixpath.basename(source) != HOME_KEEPER})
     for plugin in find_shared_plugins(root):
         name = AS_A_PLUGIN.get(plugin.partition("@")[0], plugin)
         if SAFE_NAME.fullmatch(plugin) and plugin.partition("@")[0] != HOME_KEEPER:
@@ -4063,15 +4075,17 @@ def find_signs(root: Path, environment: Mapping[str, str]) -> dict[str, bool]:
     return signs
 
 
-def read_lock(root: Path) -> dict[str, Any]:
+def read_sources(root: Path) -> dict[str, str]:
     """
-    Every skill that npx skills installed in the project.
+    Where each skill came from that npx skills installed in the project, as far as that can be shown.
     """
     file = root / SKILL_LOCK
     try:
-        return pick(json.loads(file.read_text(encoding="utf-8")), dict, "skills") if file.is_file() else {}
+        skills = pick(json.loads(file.read_text(encoding="utf-8")), dict, "skills") if file.is_file() else {}
+        sources = {name: str(pick(skill, dict).get("source")) for name, skill in skills.items()}
     except (OSError, ValueError):
         raise SetupError(f"{SKILL_LOCK} can't be read") from None
+    return {name: source for name, source in sources.items() if SAFE_NAME.fullmatch(source)}
 
 
 def find_shared_plugins(root: Path) -> list[str]:
@@ -4093,13 +4107,16 @@ def has_skills(plugin: str, environment: Mapping[str, str]) -> bool:
 
 def find_changes(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> SkillSets:
     """
-    What is installed beside what the settings say. A name that no sign can stand for is never called gone.
+    What is installed beside what the settings say. A name that no sign can stand for is never called gone. What the
+    person said no to stays as it is in the settings.
     """
+    skipped = read_skipped(root)
     known = [str(name) for name in config["setup"]["skill_sets"]]
     signs = find_signs(root, environment)
-    here = [name for name, is_sure in signs.items() if is_sure]
+    here = [name for name, is_sure in signs.items() if is_sure and f"new {name}" not in skipped]
     around = {**signs, **find_signs(find_main_folder(root), environment)}
-    gone = [name for name in known if name not in around and (name in LEFT_BEHIND.values() or re.search("[/@]", name))]
+    lost = [name for name in known if name not in around and f"gone {name}" not in skipped]
+    gone = [name for name in lost if name in LEFT_BEHIND.values() or re.search("[/@]", name)]
     return SkillSets(
         now=sorted({*here, *known} - set(gone)),
         new=sorted(set(here) - set(known)),
@@ -4116,7 +4133,7 @@ def find_missing(root: Path, environment: Mapping[str, str]) -> dict[str, list[s
     needed: dict[str, set[str]] = defaultdict(set)
     for file in [file for folder in folders for file in folder.glob("*/SKILL.md")]:
         for name in find_needs(file.read_text(encoding="utf-8", errors="replace")):
-            needed[name].add(file.parent.name)
+            needed[name].add(re.sub(r"[^\w.-]", "-", file.parent.name))  # an agent reads it, so it is no sentence
     missing = needed.keys() - set(BUILT_IN)
     missing -= find_names(root, environment) if missing else set()
     caches = [own / "plugins/cache" for own in find_settings_folders(environment)]
@@ -4139,8 +4156,7 @@ def find_needs(text: str) -> set[str]:
         for sentence in sentences
         if not NOT_SURE.search(sentence)
         for names in CALLS_A_SKILL.findall(sentence)
-        for name in re.findall(r"[\w-]{2,}", names)
-        if name != "and"
+        for name in re.findall(r"[\"`*]([\w-]{1,64})[\"`*]", names)
     }
 
 
@@ -4169,17 +4185,23 @@ def find_notices(root: Path, config: dict[str, Any], environment: Mapping[str, s
     """
     sets = find_changes(root, config, environment) if config["setup"]["done"] else SkillSets([], [], [])
     found = {f"new {name}": f"the skill set {name} is here, and the settings don't have it" for name in sets.new}
-    found.update({f"gone {name}": f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone})
+    found.update(
+        {f"gone {name}": f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone}
+    )
     for name, needed_by in find_missing(root, environment).items():
         found[f"missing {name}"] = explain_missing(root, name, needed_by)
-    return found
+    skipped = read_skipped(root)
+    return {about: line for about, line in found.items() if about not in skipped}
 
 
 def explain_missing(root: Path, name: str, needed_by: list[str]) -> str:
-    needing = " and ".join(needed_by)
-    source = str(pick(read_lock(root).get(needed_by[0]) or {}, dict).get("source") or "")
-    came = f". {needed_by[0]} came from {source}" if SAFE_NAME.fullmatch(source) else ""
-    return f"the skill {name} isn't here, and {needing} need{'s' if len(needed_by) == 1 else ''} it{came}"
+    first, *others = needed_by
+    if len(others) > 1:
+        others = [f"{others[0]} and {len(others) - 1} more"]
+    needing = ", ".join(needed_by[:1] + others) if len(needed_by) > 2 else " and ".join(needed_by)
+    source = read_sources(root).get(first)
+    came = f". {first} came from {source}" if source else ""
+    return f"the skill {name} isn't here, and {needing} need{'' if others else 's'} it{came}"
 
 
 def show_skills(root: Path, environment: Mapping[str, str]) -> int:
@@ -4188,15 +4210,20 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     """
     config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
     here = json.dumps(find_changes(root, config, environment).now)
+    found, numbers = find_notices(root, config, environment), {}
+    with suppress(OSError):  # a folder that can't be written in, so there are no numbers to say no to
+        numbers = keep_said(root, found)
     show("the skill sets here", [f"setup.skill_sets has to be {here}."])
-    show("to put right", list(find_notices(root, config, environment).values()))
+    show("to put right", [f"{numbers[about]}: {line}" if numbers else line for about, line in found.items()])
+    show("to leave alone", [f"the person said no to: {name_notices(read_skipped(root))}"] if read_skipped(root) else [])
     return 0
 
 
 def notice_skills(root: Path, config: dict[str, Any], environment: Mapping[str, str], room: int = MOST_BYTES) -> Told:
     """
     What nobody said yet about the skills here. It is marked before it is said, so that it comes only once, at a start
-    or at a commit. Whatever goes wrong here stops neither, and home-setup tells it.
+    or at a commit. Where an agent started this one, nobody can answer, so it waits. Whatever goes wrong here stops
+    neither, and home-setup tells it.
     """
     if not (is_in_use(config) and config["setup"]["done"] and config["setup"]["notice_skills"]):
         return NOTHING
@@ -4204,12 +4231,13 @@ def notice_skills(root: Path, config: dict[str, Any], environment: Mapping[str, 
         found = find_notices(root, config, environment)
         said = read_said(root)
         new = [about for about in found if about not in said][:MOST_WAITING]
-        numbers = {about: number for number, about in enumerate(new, len(said) + 1)}
-        told = explain_notices(root, {numbers[about]: found[about] for about in new}, environment)
-        if not new or len(told.agent.encode()) > room:
+        if not new or count_agents() > 1:
             return NOTHING
-        write_whole(open_work_folder(find_main_folder(root)) / SAID, {**said, **numbers})
-    except (SetupError, OSError, ValueError):
+        told = explain_notices(root, dict(enumerate(map(found.__getitem__, new), len(said) + 1)), environment)
+        if len(told.agent.encode()) > room:
+            return NOTHING
+        keep_said(root, new)
+    except (SetupError, OSError):
         return NOTHING
     return told
 
@@ -4218,16 +4246,95 @@ def read_said(root: Path) -> dict[str, int]:
     """
     What was said about the skills here, in any worktree, and the number that it had.
     """
-    file = find_main_folder(root) / WORK / SAID
-    return pick(json.loads(file.read_text(encoding="utf-8")), dict) if file.is_file() else {}
+    try:
+        said = pick(json.loads((find_main_folder(root) / WORK / SAID).read_text(encoding="utf-8")), dict)
+    except (OSError, ValueError):  # none yet, or damaged
+        return {}
+    return said if all(type(number) is int for number in said.values()) else {}
+
+
+def keep_said(root: Path, found: Iterable[str]) -> dict[str, int]:
+    said = read_said(root)
+    new = [about for about in found if about not in said]
+    said.update({about: number for number, about in enumerate(new, len(said) + 1)})
+    write_whole(open_work_folder(find_main_folder(root)) / SAID, said)
+    return said
+
+
+def read_skipped(root: Path) -> list[str]:
+    return read_setting(root, "--get-all", SKIPPED).splitlines()
+
+
+def name_notices(notices: Iterable[str]) -> str:
+    """
+    From "missing tdd" to "the skill tdd".
+    """
+    return ", ".join(
+        f"{KINDS_OF_NOTICE.get(kind, '')} {name}" for kind, _, name in (one.partition(" ") for one in notices)
+    )
+
+
+def take_skip(event: dict[str, Any], environment: Mapping[str, str]) -> str:
+    """
+    Leave alone from now on what the person's message names. Returns what to tell them.
+    """
+    said = SKIP.fullmatch(str(event.get("prompt")))
+    if not said:
+        return ""
+    try:
+        project = find_switched_on(event, is_in_use)
+        waiting = find_waiting(project, environment) if project else {}
+        if not project or not waiting:
+            return ""  # a message like any other
+        if is_typed_by_an_agent(environment):
+            raise SetupError(
+                "only the person can say this. They run this in the project, in a new terminal window that no agent"
+                f" started: python3 {HOME}/home_keeper.py skills skip {min(waiting)}"
+            )
+        numbers = [int(number) for number in re.findall(r"\d+", said[2])]
+        if not numbers and (len(waiting) == 1 or re.search("all|both", said[1], re.IGNORECASE)):
+            numbers = list(waiting)
+        return f"home-keeper: {skip(project.root, numbers, waiting)}"
+    except (SetupError, OSError) as problem:
+        return f"home-keeper: nothing was changed: {problem}"
+
+
+def find_waiting(project: Project, environment: Mapping[str, str]) -> dict[int, str]:
+    """
+    What was said and is still so, by its number.
+    """
+    found = find_notices(project.root, project.config, environment)
+    return {number: about for about, number in read_said(project.root).items() if about in found}
+
+
+def skip(root: Path, numbers: list[int], waiting: dict[int, str]) -> str:
+    """
+    Kept in Git's settings on this computer: what is missing here can be there on another one.
+    """
+    if not numbers or set(numbers) - set(waiting):
+        raise SetupError(f"say it with the numbers: {', '.join(map(str, sorted(waiting))) or 'none is waiting'}")
+    chosen = [waiting[number] for number in dict.fromkeys(numbers)]
+    for about in chosen:
+        git(root, "config", "--local", "--add", SKIPPED, about)
+    return f"left alone from now on, as the person said: {name_notices(chosen)}."
+
+
+def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, str]) -> int:
+    if is_run_by_an_agent(environment):
+        raise SetupError(
+            f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you, or run'
+            " this command in a new terminal window that no agent started."
+        )
+    print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
+    return 0
 
 
 def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str, str]) -> Told:
     listed = "".join(f"\n- {number}: {line}." for number, line in lines.items())
     try:
         in_codex = [agent.name for agent in find_agents()[:1]] == ["codex"]
-    except (OSError, subprocess.CalledProcessError):  # only Codex's sandbox refuses it
-        in_codex = True
+    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and Windows has no such list
+        in_codex = "CODEX_THREAD_ID" in environment
     setup = name_command(root, in_codex, environment, "home-setup")
     no = f'"skip skills {" and ".join(map(str, lines))}"'
     return Told(
@@ -4253,8 +4360,8 @@ def check(root: Path, staged: bool) -> int:
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
         show_new_exceptions(root, config, hidden)
-        if count_agents() < 2 and (told := notice_skills(root, config, os.environ).agent):
-            print(hide(told, hidden))
+        told = notice_skills(root, config, os.environ).agent
+        print(hide(f"{told}\n" if told else "", hidden), end="")
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if hidden else 0
     notes = notes_staged(root) if staged else notes_on_disk(root)
@@ -4300,7 +4407,7 @@ def hook() -> int:
         return start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
-        said = take_yes(event, os.environ) or take_answer(event, os.environ)
+        said = take_yes(event, os.environ) or take_answer(event, os.environ) or take_skip(event, os.environ)
         return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":
         return sweep(event)
@@ -4411,7 +4518,9 @@ def main() -> int:
     moment.add_argument("--staged", action="store_true")
     moment.add_argument("--message", type=Path)
     commands.add_parser("list")
-    commands.add_parser("skills")
+    skills = commands.add_parser("skills").add_subparsers(dest="do")
+    skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
+    skipped.add_argument("number", type=int, nargs="+")
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
@@ -4436,7 +4545,8 @@ def main() -> int:
         if args.command == "list":
             return list_notes(find_root("."))
         if args.command == "skills":
-            return show_skills(find_root("."), os.environ)
+            root = find_root(".")
+            return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
         if args.command == "fine":
             return say_fine(find_root("."), args.line, os.environ)
         if args.command == "hook":
