@@ -24,6 +24,9 @@
   "working_files": [
     "TASKS.md"
   ],
+  "rules": {
+    "names": true
+  },
   "setup": {
     "done": true,
     "skill_sets": [
