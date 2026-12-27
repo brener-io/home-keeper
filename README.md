@@ -857,7 +857,7 @@ doesn't come in a conversation that is over the 75% at its first answer already.
 | `home-handoff` itself | Yes | Yes |
 | The handoff arrives after `/clear` | At once | With your first message |
 | The reminder, and the offer | Yes | Yes |
-| Before any of it runs | Nothing to do, once you trust the folder | Trust the project, type `/hooks` and trust each one. Do that again whenever they change. Until then, Codex skips them. |
+| Before any of it runs | Nothing to do, once you trust the folder | Trust the project, type `/hooks` and trust each one. Do that again whenever they change. Until then, Codex skips them. Then close Codex and start it again: the session in which you set it up runs without them. |
 
 In any other agent, you can type `home-handoff`, and nothing runs by itself.
 

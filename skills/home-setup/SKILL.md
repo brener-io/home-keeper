@@ -232,6 +232,7 @@ Then say in a few lines:
 - what is set up, and that `.home-keeper/config.json` holds the switches
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
   to clear", then type `/clear`
+- in Codex, with any hook added: trust the hooks, then start Codex again, in the words of [HOOKS.md](HOOKS.md)
 - that anyone else who works on the project installs these skills and runs `home-setup` once on their own computer. With a hook
   manager, they don't need to.
 - if notes break a rule, that `home-repair` cleans them up, with the number from this check

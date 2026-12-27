@@ -52,6 +52,7 @@ command at all on a branch without home-keeper.
 ```
 
 In Codex, tell the person: "Codex skips these hooks without a word until you trust them. Trust the project, type `/hooks`
-and trust each one. Do that again whenever they change."
+and trust each one. Do that again whenever they change. Then close Codex and start it again: a session that was already open
+when the hooks were added runs without them."
 
 **Done when** the file is valid JSON and holds each hook you came for once.
