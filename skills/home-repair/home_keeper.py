@@ -3210,21 +3210,44 @@ def read_ahead(event: dict[str, Any]) -> None:
         began = time.monotonic()
         note = open_work_folder(root) / "ahead"
         note.unlink(missing_ok=True)
-        texts = {**find_commit_texts(root, config), **find_texts_named_in(root, config, command)}
+        texts = {
+            **find_commit_texts(root, config),
+            **find_texts_named_in(root, config, command, event.get("cwd") or "."),
+        }
         unread = find_unread(root, texts, everywhere=True)
         reading = read_in_time(root, config, "codex", "commit", unread) if unread else Reading([], "")
         note.write_text(reading.failed, encoding="utf-8")
         keep_wait(root, "before a commit", began, reading, [])
 
 
-def find_texts_named_in(root: Path, config: dict[str, Any], command: str) -> Notes:
+def find_written_texts(root: Path, command: str, folder: str) -> Notes:
     """
-    What is new in the changed files that a command names, or in all of them when it adds everything.
+    What the files of the project will hold that a command writes with the shell itself. What a script of its own
+    writes can't be known.
     """
+    shell = Shell(command, os.path.realpath(folder), os.environ)
+    with suppress(RecursionError):
+        shell.read_commands()
+    inside = f"{os.path.realpath(root)}/"
+    return {
+        place[len(inside) :]: "\n".join([*(text for _, text in saved.files), saved.written])
+        for place, saved in shell.saved.items()
+        if place.startswith(inside)
+    }
+
+
+def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder: str) -> Notes:
+    """
+    What is new in the changed files that a command names, or in all of them when it adds everything. Agents often
+    write a file in the command that commits it, so what it is about to write counts too.
+    """
+    written = find_written_texts(root, command, folder)
     without_folders = re.sub(r"\bcd\s+[^\s;&|]+", "", command)  # it goes there, and adds nothing yet
     words = {posixpath.normpath(word) for word in re.split(r"[\s;&|()'\"]+", without_folders) if word}
     status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
     changed = {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
+    old = read_blobs(root, [*{**changed, **written}], "HEAD:") if has_a_commit(root) else {}
+    changed.update({path: " M" if path in old else "??" for path in written})
     all_known = any(re.fullmatch(r"-[a-zA-Z]*[au][a-zA-Z]*|--update", word) for word in words)
     named = [
         path
@@ -3233,13 +3256,13 @@ def find_texts_named_in(root: Path, config: dict[str, Any], command: str) -> Not
         or (all_known and state != "??")
         or any(is_named_by(word, path) for word in words)
     ]
-    old = read_blobs(root, list(changed), "HEAD:") if has_a_commit(root) else {}
     now = {
         path: read_as_git_does(root / path)
         for path in changed
         if read_stamp(root / path) and is_swept(path, config) and not is_no_text(root / path)
     }
-    added = find_added_text(Change(before=old, now=now, hunks={}, came=set(), origins={}), config)
+    change = Change(before=old, now={**now, **written}, hunks={}, came=set(), origins={})
+    added = find_added_text(change, config)
     return {path: added[path] for path in named if path in added}
 
 
@@ -3256,8 +3279,8 @@ def find_reason_in_sandbox(root: Path) -> str:
         reason = note.read_text(encoding="utf-8")
         note.unlink()
     except (OSError, ValueError):
-        reason = ""
-    return reason or "no hook read it before the command, and Codex's sandbox lets the commit reach no model"
+        return "no hook read it before the command, and Codex's sandbox lets the commit reach no model"
+    return reason or "some of it wasn't there yet when the hook read it, right before the command"
 
 
 def keep_wait(root: Path, step: str, began: float, reading: Reading, held: list[Held]) -> None:

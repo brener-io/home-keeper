@@ -463,6 +463,28 @@ def test_codex_has_it_read_before_the_command(shop: Repo, models: StandIn, comma
         assert "Not for this commit" not in call["asked"]
 
 
+def test_codex_has_it_read_when_the_same_command_writes_it(shop: Repo, models: StandIn) -> None:
+    command = (
+        f"cat > hours.md <<'END'\n# Hours\n\n{ADDRESS}\nEND\n"
+        "printf '\\n- [Hours](hours.md)\\n' >> README.md\n"
+        "git add README.md hours.md && git commit -q -m x"
+    )
+    code, said = commit_in_a_sandbox(shop, command)
+    assert code == 1
+    assert "finding 1: hours.md, line 3, may hold something private" in said
+    assert "wasn't checked" not in said
+    (call,) = models.calls()
+    assert "[Hours](hours.md)" in call["asked"]
+
+
+def test_codex_says_so_when_a_script_writes_a_part_in_the_same_command(shop: Repo, models: StandIn) -> None:
+    models.behave()
+    command = 'python3 -c \'open("hours.md", "w").write(chr(65) * 9)\'; git add -A && git commit -q -m x'
+    code, said = commit_in_a_sandbox(shop, command)
+    assert (code, said.count("wasn't checked")) == (0, 1)
+    assert "wasn't checked for private things: some of it wasn't there yet when the hook read it" in said
+
+
 def test_codex_says_why_nobody_read_it(shop: Repo, models: StandIn) -> None:
     models.behave(does="fail")
     shop.write("docs/club.md", f"{ADDRESS}\n")
