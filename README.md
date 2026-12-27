@@ -841,6 +841,7 @@ skills/home-best/          # the skill that decides what you can't judge
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
+trials/                    # made-up files that score the small AI models
 .home-keeper/              # this repo's own settings
 ```
 
@@ -849,6 +850,11 @@ The script lives inside the skill because the skills installer copies only a ski
 This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, not a copy, so the
 version being worked on is the one that checks every save and commit. After cloning, run `python3 home_keeper.py install .`
 once to add the git hook.
+
+The sweep will rely on a small AI model, so there is a trial that shows what each model misses:
+`python3 -m trials.small_models`. It gives 28 made-up examples, good and bad, to Haiku in Claude Code and to GPT Luna in
+Codex, and lists what they missed, their false alarms, the time and the tokens. It asks real models, so it uses some of
+your plan. Run it when a model is chosen or changed, or when the question to it changes.
 
 ### How a change is made
 
