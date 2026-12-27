@@ -7,10 +7,8 @@ Do the next unticked item. Finished entries come out when the file is full; git 
 The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ashbrener/home-keeper/issues/13), and the
 design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
 
-- [ ] Ticket 30, private names: built, and switched on here on 2026-12-27. The owner still has to agree to close it.
-- [ ] Ticket 16, `home-best`: built and tried on made-up projects. The owner still has to agree to push and close it.
-- [ ] Ticket 14, the hooks: tried in both tools, and the findings are written. The owner still has to agree to post them,
-      and to decide on three lines of the spec.
+- [ ] The owner decides on the three lines of the spec that
+      [the trials of ticket 14](https://github.com/ashbrener/home-keeper/issues/14) question
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 31, 17, 19, 20, 21, 22, 23, 24, 25, 27,
       28, 29
 - [ ] Used here for a few days, then a fresh `code-review`
