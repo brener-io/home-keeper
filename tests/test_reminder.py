@@ -583,3 +583,57 @@ def test_it_comes_once_when_the_agent_goes_to_a_worktree(on: Repo, talk: Talk) -
     assert is_reminder(talk.say())
     talk.window.place = add_worktree(on)
     assert talk.say() == NOTHING
+
+
+# The offer: one line that the agent gets at the start, so that it asks the person at the right moment
+
+
+def is_offer(told: Told) -> bool:
+    return told.person == "" and "\n" not in told.agent and "handoff" in told.agent and "only on a yes" in told.agent
+
+
+@pytest.mark.parametrize("source", ["startup", "clear", "compact"])
+def test_the_agent_hears_at_the_start_that_it_may_offer_a_handoff(talk: Talk, source: str) -> None:
+    assert is_offer(talk.window.start("s1", source))
+
+
+def test_a_session_that_goes_on_has_heard_it_already(talk: Talk) -> None:
+    assert talk.window.start("s1", "resume") == NOTHING
+
+
+@pytest.mark.parametrize("settings", [{}, {"remind": False}, {"pick_up": True}])
+def test_without_the_switch_nothing_is_offered(on: Repo, talk: Talk, settings: dict[str, bool]) -> None:
+    on.configure(handoff=settings)
+    assert talk.window.start("s1") == NOTHING
+
+
+def test_a_helper_and_an_agent_without_a_person_offer_nothing(on: Repo, talk: Talk) -> None:
+    assert talk.window.tell("SessionStart", source="startup", agent_id="h1") == NOTHING
+    event = {"hook_event_name": "SessionStart", "session_id": "s1", "cwd": str(on.path), "source": "startup"}
+    command = f"CLAUDE_CODE_EXECPATH=/bin/claude '{sys.executable}' '{SCRIPT}' hook"
+    assert talk.window.run(command, json.dumps(event)).stdout == ""
+
+
+def test_the_offer_comes_below_a_handoff(on: Repo, talk: Talk) -> None:
+    on.configure(handoff={"remind": True, "pick_up": True})
+    talk.window.start("s1")
+    talk.window.save("The shed", "Next: paint the door.")
+    told = talk.window.clear("s2")
+    handoff, offer = told.agent.rsplit("\n\n", 1)
+    assert handoff.endswith("Next: paint the door.")
+    assert is_offer(Told(offer, ""))
+    assert "The shed" in told.person
+
+
+def test_a_handoff_that_fills_the_room_arrives_whole(on: Repo, talk: Talk) -> None:
+    """
+    Both tools cut off what is over 10,000 bytes.
+    """
+    on.configure(handoff={"remind": True, "pick_up": True})
+    talk.window.start("s1")
+    refused = talk.window.handoff("save", stdin="The shed\n\n" + "x" * 10_000)
+    text = "x" * (10_000 - int(refused.stderr.split("at least ")[1].split()[0]))
+    talk.window.save("The shed", text)
+    told = talk.window.clear("s2").agent
+    assert told.endswith(text)
+    assert len(told.encode()) <= 10_000

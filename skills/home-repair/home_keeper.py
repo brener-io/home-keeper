@@ -2799,6 +2799,14 @@ HOW_FAR = (
 )
 
 
+# The agent reads this in every session, so each word costs.
+OFFER = (
+    "home-keeper: when the person's work is finished and nothing of it is open, end that reply with one line that"
+    " offers a handoff, so that they can clear this session. Offer once for that work, and only on a yes follow the"
+    " skill home-handoff (skills/home-handoff/SKILL.md)."
+)
+
+
 # The person's whole message, such as "keep handoff 1" or "let go of handoffs 1 and 2, keep handoff 3".
 WHICH = r"(?:(?:the|old|all|both) )*handoffs?(?:(?:[ ,]|and|handoffs?)+\d+)*"
 ANSWERS = re.compile(rf"\b(?:(?:keep|let go of|delete|drop) {WHICH}|let {WHICH} go)\b", re.IGNORECASE)
@@ -3196,37 +3204,52 @@ def is_followed(root: Path, session: str) -> bool:
     return any(link.session == session and not link.shared for link in links if link)
 
 
-def pick_up(event: dict[str, Any]) -> int:
+def start(event: dict[str, Any]) -> int:
     """
-    When a session starts: give it the handoff that is meant for it, or say which ones wait.
+    When a session starts: what waits for it, and that the agent may offer a handoff of its own.
     """
     try:
         root = find_project(event)
         config = load_config(root) if root else DEFAULTS
-        if not root or event.get("agent_id") or not is_pick_up_on(config):
+        if not root or event.get("agent_id"):
             return 0
-        open_work_folder(find_main_folder(root))
-        session, source = name_session(event), event.get("source")
-        before = follow_program(root, session, starts=True)
-        remove_old_files(find_programs(root))
-        clear_up(root, config, mine=(session, before))
-        waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
-        if source == "compact":
-            for handoff in waiting:
-                if handoff.session == session:
-                    print_at_start(explain_handoff(handoff, SHORTENED, find_where(root, handoff)))
-        elif source == "clear" and before:
-            mine = [handoff for handoff in waiting if before in (handoff.session, handoff.given)]
-            for handoff in mine[:1]:
-                write_handoff(root, handoff._replace(given=session))
-                shown = f"home-keeper: this session has the handoff {name_handoff(handoff)}."
-                print_at_start(explain_handoff(handoff, CLEARED, find_where(root, handoff)), shown)
-        elif source in ("startup", "clear") and waiting:
-            told = zip(explain_waiting(waiting, config), ask_about_old(root, config))
-            print_at_start(*(" ".join(filter(None, parts)) for parts in told))
+        agent, person = pick_up(root, config, event) if is_pick_up_on(config) else ("", "")
     except (SetupError, OSError) as reason:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
+        return 0
+    # A session that goes on from an earlier one has it already, and in one that an agent started nobody can answer.
+    if is_reminder_on(config) and event.get("source") != "resume" and not is_typed_by_an_agent(os.environ):
+        with_offer = "\n\n".join(filter(None, (agent, OFFER)))
+        agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
+    if agent or person:
+        print_at_start(agent, person)
     return 0
+
+
+def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> tuple[str, str]:
+    """
+    The handoff that is meant for this session, or which ones wait: for the agent and for the person.
+    """
+    open_work_folder(find_main_folder(root))
+    session, source = name_session(event), event.get("source")
+    before = follow_program(root, session, starts=True)
+    remove_old_files(find_programs(root))
+    clear_up(root, config, mine=(session, before))
+    waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
+    if source == "compact":
+        for handoff in waiting:
+            if handoff.session == session:
+                return explain_handoff(handoff, SHORTENED, find_where(root, handoff)), ""
+    elif source == "clear" and before:
+        for handoff in waiting:
+            if before in (handoff.session, handoff.given):
+                write_handoff(root, handoff._replace(given=session))
+                shown = f"home-keeper: this session has the handoff {name_handoff(handoff)}."
+                return explain_handoff(handoff, CLEARED, find_where(root, handoff)), shown
+    elif source in ("startup", "clear") and waiting:
+        (agent, person), asked = explain_waiting(waiting, config), ask_about_old(root, config)
+        return " ".join(filter(None, (agent, asked[0]))), " ".join(filter(None, (person, asked[1])))
+    return "", ""
 
 
 def use_handoff(event: dict[str, Any]) -> None:
@@ -3584,7 +3607,7 @@ def hook() -> int:
     if name == "PreToolUse":
         return answer_before_command(event)
     if name == "SessionStart":
-        return pick_up(event)
+        return start(event)
     if name == "UserPromptSubmit":
         use_handoff(event)
         said = take_yes(event, os.environ) or take_answer(event, os.environ)
