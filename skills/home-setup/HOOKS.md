@@ -63,7 +63,7 @@ python3 -c 'import json, sys; [print(event, json.dumps(hooks)) for event, hooks 
 ```
 
 For the pick-up and the reminder, also run `python3 .home-keeper/home_keeper.py handoff hooks`. It names each hook that is
-missing, and ends with an error.
+missing or runs another command than the one above, and then ends with an error.
 
-**Done when** the first printed each hook you came for, once, and the second names none as missing. Until then the switch does
-nothing, whatever the settings say.
+**Done when** the first printed each hook you came for, once, and the second ended without an error. Until then the switch does
+nothing, whatever the settings say, and a hook with a command of your own making can stop every message of the person.

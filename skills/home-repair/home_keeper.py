@@ -3769,6 +3769,8 @@ ABOUT_A_HANDOFF = re.compile(
     re.IGNORECASE,
 )
 IN_A_COMMAND = re.compile(r"""[^\s"'`;|&()<>=]+""")
+# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook
+AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\s+hook(?![\w-])""")
 OF_THE_COMPUTER = ("/bin/", "/usr/", "/sbin/", "/dev/")  # programs and devices that say nothing about a hook
 MOST_OF_A_SCRIPT = 1_000_000  # bytes to read
 TOML_HEADER = re.compile(r"""^\s*\[\[?\s*([\w."'@/ -]+?)\s*\]\]?\s*(?:#.*)?$""", re.MULTILINE)
@@ -3785,6 +3787,9 @@ class Hook(NamedTuple):
 
     def is_ours(self) -> bool:
         return "home_keeper.py" in self.text
+
+    def is_right(self) -> bool:
+        return bool(AS_A_HOOK.search(self.text))
 
 
 class HookFile(NamedTuple):
@@ -3803,14 +3808,20 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
         raise SetupError("only an agent can run this, because it looks at the hooks of the tool that runs it.")
     hooks, closed = find_hooks(root, tool, environment)
     needs, is_well = explain_needs(hooks, config, tool)
+    wrong = [
+        f"Runs a command that home-keeper doesn't have for hooks: {name_hook(hook)}. It does nothing, and can stop"
+        " every message of the person. Its command has to be the one in HOOKS.md, of home-setup."
+        for hook in hooks
+        if hook.is_ours() and not hook.is_right()
+    ]
     others = [hook for hook in hooks if hook.event in AROUND_A_SESSION and not hook.is_ours()]
     about = {hook: is_about_a_handoff(hook, root, environment) for hook in others}
     lines = [f"Seems to be about a handoff too: {name_hook(hook)}." for hook in others if about[hook]]
     lines += [f"Nobody can tell what this one does: {name_hook(hook)}." for hook in others if about[hook] is None]
     lines += [f"Couldn't look in {file}." for file in closed]
     others_say = list(dict.fromkeys(lines)) or ["No other hook seems to be about a handoff."]
-    show(f"the hooks of {TOOLS[tool]} here", [*needs, *others_say, explain_clearing_up(config)])
-    return 0 if is_well else 1
+    show(f"the hooks of {TOOLS[tool]} here", [*needs, *wrong, *others_say, explain_clearing_up(config)])
+    return 0 if is_well and not wrong else 1
 
 
 def explain_clearing_up(config: dict[str, Any]) -> str:
@@ -3833,7 +3844,9 @@ def explain_needs(hooks: list[Hook], config: dict[str, Any], tool: str) -> tuple
     if not is_in_use(config):
         return [f'home-keeper itself is switched off, with "mode" in {CONFIG}, so nothing of the handoff works.'], False
     there = {
-        hook.event for hook in hooks if hook.is_ours() and (hook.event != "SessionStart" or is_for_each_start(hook))
+        hook.event
+        for hook in hooks
+        if hook.is_ours() and hook.is_right() and (hook.event != "SessionStart" or is_for_each_start(hook))
     }
     lines, is_well = [], True
     for switch, (name, events) in SWITCHES.items():

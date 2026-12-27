@@ -16,10 +16,14 @@ from windows import Window
 # Made up. Nothing that a settings file holds may be printed, so none of these may ever show up.
 KEY = "sk-made-up-0451"
 OURS = 'python3 "$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py" hook'
+OURS_IN_CODEX = (
+    'keeper="$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py"; '
+    '[ ! -f "$keeper" ] || python3 "$keeper" hook'
+)
 PICK_UP = ("SessionStart", "UserPromptSubmit", "Stop")
 
 
-def name_hooks(*events: str, command: str = OURS, **more: object) -> dict[str, object]:
+def name_hooks(*events: str, command: str = OURS, **more: object) -> dict[str, list[object]]:
     return {event: [{**more, "hooks": [{"type": "command", "command": command}]}] for event in events}
 
 
@@ -91,6 +95,34 @@ def test_a_hook_that_runs_something_else_is_not_ours(claude: Person) -> None:
     done = claude.look()
     assert done.returncode == 1
     assert "Missing here: SessionStart." in done.stdout
+
+
+@pytest.mark.parametrize("wrong", ["handoff pick-up", "handoff stop", "hooks", ""])
+@pytest.mark.parametrize("ours", [OURS, OURS_IN_CODEX])
+def test_a_made_up_command_is_named(claude: Person, ours: str, wrong: str) -> None:
+    """
+    The script refuses a command it doesn't know, and a hook that fails like that can stop the person's message.
+    """
+    claude.repo.configure(handoff={"pick_up": True})
+    file = claude.repo.path / ".claude/settings.json"
+    hooks = name_hooks(*PICK_UP, command=ours)
+    claude.add(file, hooks)
+    assert claude.look().returncode == 0
+    made_up = name_hooks("UserPromptSubmit", command=ours.removesuffix("hook") + wrong)["UserPromptSubmit"]
+    claude.add(file, {**hooks, "UserPromptSubmit": [*hooks["UserPromptSubmit"], *made_up]})
+    done = claude.look()
+    assert done.returncode == 1
+    assert f"Runs a command that home-keeper doesn't have for hooks: {file}, on UserPromptSubmit." in done.stdout
+    claude.add(file, {**hooks, "UserPromptSubmit": made_up})
+    assert "Missing here: UserPromptSubmit." in claude.look().stdout
+
+
+def test_a_made_up_command_is_named_with_both_switches_off(claude: Person) -> None:
+    file = claude.repo.path / ".claude/settings.json"
+    claude.add(file, name_hooks("UserPromptSubmit", command=OURS.removesuffix("hook") + "handoff pick-up"))
+    done = claude.look()
+    assert done.returncode == 1
+    assert f"{file}, on UserPromptSubmit" in done.stdout
 
 
 @pytest.mark.parametrize(("matcher", "code"), [("startup", 1), ("startup|resume", 1), ("", 0), ("*", 0), ("[", 1)])
