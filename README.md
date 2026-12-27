@@ -1050,7 +1050,7 @@ skills/home-repair/        # the skill, and home_keeper.py, the whole check
 skills/home-setup/         # the skill that sets up a project
 skills/home-architecture/  # the skill that writes the architecture down
 skills/home-best/          # the skill that decides what you can't judge
-skills/home-handoff/       # the skill that saves a handoff for the next session
+skills/home-handoff/       # the skill that makes it safe to clear, and saves a handoff for the next session
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
