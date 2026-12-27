@@ -499,6 +499,26 @@ def test_a_copy_is_told_with_the_file_that_it_looks_like(session: Session) -> No
     assert "Lantern" not in told
 
 
+@pytest.mark.parametrize(
+    ("why", "elsewhere"),
+    [
+        ("docs/plan.md has the same words as the rest.", "is written elsewhere"),
+        ("Same as in the README.mdx.", "is written elsewhere"),
+        ("It repeats ./README.md.", "README.md says"),
+        ("docs/plan.md repeats `README.md`", "README.md says"),
+    ],
+)
+def test_another_file_is_only_named_when_its_whole_path_is_there(session: Session, why: str, elsewhere: str) -> None:
+    session.repo.write("README.md", "Fire on Tuesdays, not on Mondays.\n")
+    session.repo.write("plan.md", "Fire on Tuesdays, not on Mondays.\n")
+    session.repo.commit()
+    session.models.behave(find("docs/plan.md", "copy", "Fire on Tuesdays", why))
+    session.ask()
+    session.repo.write("docs/plan.md", "# Plan\n\nFire on Tuesdays.\n")
+    session.finish()
+    assert f"docs/plan.md, line 3, may say again what {elsewhere}." in session.ask()
+
+
 def test_words_that_an_older_version_kept_are_not_repeated(session: Session) -> None:
     session.repo.write("docs/plan.md", "Ask Lantern.\n")
     session.ask()

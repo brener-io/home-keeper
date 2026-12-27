@@ -2391,6 +2391,13 @@ def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[
     return kept
 
 
+def match_path(path: str) -> re.Pattern[str]:
+    """
+    Finds it as a whole path, and not as a part of another one.
+    """
+    return re.compile(rf"(?<![\w./-])(?:\./)?{re.escape(path)}(?![\w/-]|\.\w)")
+
+
 def find_point(root: Path, finding: Finding, paths: Iterable[str]) -> Point:
     line, elsewhere = 0, ""
     if finding.kind in ON_A_LINE and finding.words.strip():
@@ -2398,8 +2405,8 @@ def find_point(root: Path, finding: Finding, paths: Iterable[str]) -> Point:
         lines = read_as_git_does(root / finding.file).splitlines()
         line = next((number for number, line in enumerate(lines, 1) if first in line), 0)
     if finding.kind == "copy":
-        named = [path for path in paths if path in finding.why and path != finding.file]
-        elsewhere = max(named, key=len, default="")
+        why = match_path(finding.file).sub(" ", finding.why)  # its own path may have that of another file in it
+        elsewhere = max((path for path in paths if match_path(path).search(why)), key=len, default="")
     return Point(finding.file, finding.kind, line, elsewhere)
 
 
