@@ -807,6 +807,11 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 - **Codex often didn't pass it on.** With the older message it told the person in 6 of 12 tries, and in none of the 4 where a
   script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
 - **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
+- **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
+  sent, and the person saw who would read the text and what to type. On the ten made-up examples, Haiku and GPT 6 Luna each
+  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. In 3 of 5 first replies, Luna said that the yes was only
+  for the trial. It is for the sweep too, and the line that you get after your yes says so. The yes itself, and what comes after
+  it, only ran in the script's own tests.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
