@@ -2803,9 +2803,9 @@ SKILL = "home-handoff/SKILL.md"
 IN_A_PLUGIN = f"plugins/cache/*/home-keeper/*/skills/{SKILL}"  # below the folder of Claude Code or Codex
 # The agent reads this in every session, so each word costs. It can't start a skill that only the person may start.
 OFFER = (
-    "home-keeper: when a change that the person asked for is finished, with no step or question left, end that reply"
-    " with one line that offers a handoff, so that they can clear this session without losing anything. Offer once for"
-    " that work. After a yes, read and follow {skill}."
+    "home-keeper: when the person's work is finished and nothing of it is open or still to come, end that reply with"
+    " one line that offers a handoff, so that they can clear this session without losing anything. An answer to a"
+    " question isn't such work. Offer once for the same work. After a yes, read and follow {skill}."
 )
 
 

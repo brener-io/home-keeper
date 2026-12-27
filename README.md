@@ -909,7 +909,7 @@ on, you see one line about it in time, with your next message. After the session
 you see it, not the agent. It doesn't come in a session that is over the 75% at its first answer already.
 
 The agent also reads one short line when a session starts: when a change you asked for is finished, it may offer a handoff,
-once. It makes one only after your yes. That line is about 70 tokens in each session.
+once. It makes one only after your yes. That line is about 80 tokens in each session.
 
 home-keeper finds the point in the settings of Claude Code and Codex. **It says nothing when it can't know it.** Then set
 `handoff.shortened_at` yourself. You need that:
