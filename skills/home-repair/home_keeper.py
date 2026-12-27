@@ -913,6 +913,10 @@ FIELD_FLAGS = ("-f", "--raw-field", "-F", "--field", "--form")  # of the api com
 PLACE_FLAGS = ("-R", "--repo", "-H", "--head", "-B", "--base", "-s", "--source-branch", "--target-branch", "--hostname")
 TYPED_FLAGS = ("-e", "--editor", "-w", "--web", "-T", "--template", "--recover")
 TYPED = "text from an editor or a web page"
+TWO_STEPS = (
+    "  If this command takes the name out on the way, that can't be known before it runs. What works: save the clean"
+    " text in a file with one command, and send that file with the next."
+)
 FLAG = re.compile(r"(--[\w-]+)(?:=(.*))?|(-[A-Za-z])=?(.*)", re.DOTALL)
 WEB_ADDRESS = re.compile(r"https?://\S+")
 
@@ -949,6 +953,7 @@ class Text(NamedTuple):
     written: str = ""  # in the command itself
     files: tuple[tuple[str, str], ...] = ()  # the path and the text of each file it reads
     missing: tuple[str, ...] = ()  # what can't be known without running the command
+    hints: tuple[tuple[str, str], ...] = ()  # where words are that may end up in it, and those words
 
 
 class Command:
@@ -973,6 +978,7 @@ class Shell:
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
         self.touched: set[str] = set()  # files that it may change in a way we can't follow
         self.sent: dict[str, str] = {}  # where the text is, and the text
+        self.may_change: set[str] = set()  # the places among those whose text may be another by the time it is sent
         self.missing: list[str] = []
         self.sendings = 0  # how many of its commands send something
         self.depth = 0  # how many shells inside each other
@@ -1190,9 +1196,13 @@ class Shell:
                 return output
             self.touched.update(self.locate(word) for word in others)
         # The words are a hint of what it writes. A path isn't, and often holds the person's own name.
-        hints = join([word for word in words[1:] if not word.written.startswith(("/", "~"))], " ")
-        who = "another command" if name in AFTER_A_GROUP else name
-        return join([given or Text(), hints, Text(missing=(f"what {who} writes",))])
+        own = join([word for word in words[1:] if not word.written.startswith(("/", "~"))], " ")
+        who = "another command" if not name or name in AFTER_A_GROUP else name
+        itself = f"the {name} command" if who == name else who
+        given = given or Text()
+        hints = ((f"the text that goes into {who}", given.written), (itself, own.written))
+        unread = Text(missing=(f"what {who} writes",), hints=tuple(hint for hint in hints if hint[1].strip()))
+        return join([given._replace(written=""), own._replace(written=""), unread])
 
     def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
@@ -1233,7 +1243,8 @@ class Shell:
             every = join(arguments, " ")
             self.variables = {**self.variables, **numbered, "@": every, "*": every}
         self.depth += 1
-        text = script.written if script.written.strip() else "\n".join(text for _, text in script.files)
+        written = [script.written, *(words for _, words in script.hints)]
+        text = "\n".join(filter(str.strip, written)) or "\n".join(text for _, text in script.files)
         output = self.read_apart(text, self.read_commands)
         self.depth -= 1
         self.variables = self.variables if arguments is None else kept
@@ -1294,7 +1305,7 @@ class Shell:
                 self.missing.append(TYPED)
                 has_text = True
             elif flag in TEXT_FLAGS or not (WEB_ADDRESS.fullmatch(value.written) or (not flag and is_word(value))):
-                if not flag and value.written.strip():  # often a number that another command looks up
+                if not flag and (value.written.strip() or value.hints):  # often a number that another command looks up
                     has_text = has_text or not value.missing
                     value = value._replace(missing=())
                 self.send(flag, value)
@@ -1317,7 +1328,9 @@ class Shell:
 
     def send(self, where: str, text: Text, is_json: bool = False) -> None:
         self.missing += text.missing
-        for place, part in ((where or "the command", text.written), *text.files):
+        self.may_change.update(place for place, _ in (text.files if text.missing else ()))
+        self.may_change.update(place for place, _ in text.hints)
+        for place, part in ((where or "the command", text.written), *text.files, *text.hints):
             part = unescape(part, line_end=" ") if is_json else part  # one line of JSON may hold many
             self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
 
@@ -1328,6 +1341,7 @@ def join(texts: Iterable[Text], between: str = "") -> Text:
         written=between.join(text.written for text in texts),
         files=tuple(file for text in texts for file in text.files),
         missing=tuple(what for text in texts for what in text.missing),
+        hints=tuple(hint for text in texts for hint in text.hints),
     )
 
 
@@ -1404,7 +1418,7 @@ def is_word(text: Text) -> bool:
     """
     A number or a branch, and no sentence.
     """
-    return not text.files and len(text.written.split()) < 2 and text.written != MANY_WORDS
+    return not text.files and not text.hints and len(text.written.split()) < 2 and text.written != MANY_WORDS
 
 
 def pair_flags(words: list[Text]) -> list[tuple[str, Text | None]]:
@@ -1470,7 +1484,8 @@ def answer_before_command(event: dict[str, Any]) -> int:
         told = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
     if added:
         title = "this wasn't sent, because it has private names in it"
-        refused = "\n".join(filter(None, [explain_names(title, names, added), told]))
+        may_change = any(place.path in shell.may_change for places in added.values() for place in places)
+        refused = "\n".join(filter(None, [explain_names(title, names, added), TWO_STEPS if may_change else "", told]))
         output = {"permissionDecision": "deny", "permissionDecisionReason": refused}
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}))
     elif told:

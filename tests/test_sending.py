@@ -128,7 +128,7 @@ def test_text_from_a_file_is_checked(repo: Repo, names: Path, command: str, plac
         ('url=$(gh issue comment 3 -b "Ask Blue Heron") && echo "$url"', "-b line 1"),
         ("if true; then # it's fine\n  gh issue comment 3 -b 'Blue Heron' 2>&1 | tail -1; fi", "-b line 1"),
         ("(cd /tmp; GH_TOKEN=x gh issue comment 3 -b 'Blue Heron')", "-b line 1"),
-        ("jq -n --arg b 'Blue Heron' '{body: $b}' | gh api repos/a/b/issues --input -", "--input line 1"),
+        ("jq -n --arg b 'Blue Heron' '{body: $b}' | gh api repos/a/b/issues --input -", "the jq command line 1"),
         ("echo '-fix Blue Heron' | gh issue comment 3 -F -", "-F line 1"),
         ("bash -lc \"gh issue comment 3 -b 'Blue Heron'\"", "-b line 1"),
         (
@@ -288,6 +288,45 @@ def test_the_person_is_told_when_text_could_not_be_read(repo: Repo, names: Path,
     for told in (answer["systemMessage"], answer["hookSpecificOutput"]["additionalContext"]):
         assert "wasn't checked for private names" in told
         assert what in told
+
+
+CLEAN = "sed 's/Blue Heron/the client/g' notes/plan.md"
+TWO_STEPS = "save the clean text in a file with one command, and send that file with the next"
+
+
+@pytest.mark.parametrize(
+    ("command", "place"),
+    [
+        (f"{CLEAN} | gh issue create -t Shelf --body-file -", "the sed command line 1"),
+        (f"{CLEAN} > clean.md && gh issue create -t Shelf --body-file clean.md", "the sed command line 1"),
+        (f'gh issue create -t Shelf --body "$({CLEAN})"', "the sed command line 1"),
+        (f'gh api repos/a/b/issues -f body="$({CLEAN})"', "the sed command line 1"),
+        (f'tea comment 3 "$({CLEAN})"', "the sed command line 1"),
+        ("cat notes/plan.md | sed 's/x/y/' | gh issue comment 3 -F -", "notes/plan.md line 2"),
+        ("echo 'Blue Heron' | sed 's/x/y/' | gh issue comment 3 -F -", "the text that goes into sed line 1"),
+        ("sed -i '' 's/x/y/' notes/plan.md && gh issue create -t Shelf -F notes/plan.md", "notes/plan.md line 2"),
+        ("python3 - <<'EOF' | gh issue comment 3 -F -\nx = 1\nprint('Blue Heron')\nEOF", "goes into python3 line 2"),
+    ],
+)
+def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
+    repo: Repo, names: Path, command: str, place: str
+) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    reason = why_not(ask(repo, command))
+    assert place in reason
+    assert "--body" not in reason
+    assert TWO_STEPS in reason
+
+
+def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:
+    repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    assert ask(repo, f"{CLEAN} > clean.md") == {}
+    assert repo.run("sh", "-c", f"{CLEAN} > clean.md").returncode == 0
+    assert ask(repo, "gh issue create -t Shelf --body-file clean.md") == {}
+
+
+def test_two_steps_are_not_advised_when_the_name_is_simply_there(repo: Repo, names: Path) -> None:
+    assert TWO_STEPS not in why_not(ask(repo, "gh issue create -t 'Blue Heron' -b \"$(date)\""))
 
 
 def test_both_are_said_when_a_name_was_found_and_the_rest_could_not_be_read(repo: Repo, names: Path) -> None:
