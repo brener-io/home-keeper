@@ -8,10 +8,12 @@ session came before.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -21,6 +23,16 @@ from conftest import MARKS, SCRIPT, Repo
 ON = {"pick_up": True}
 SESSION_OF_A_COMMAND = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
 # Runs one file after another, all from the same program.
+# Starts a program that no agent started, also when an agent runs these tests.
+APART = """
+import os, sys, time
+parent = os.getpid()
+if os.fork():
+    os._exit(0)
+while os.getppid() == parent:
+    time.sleep(0.01)
+os.execv(sys.argv[1], sys.argv[1:])
+"""
 WINDOW = 'while read -r file; do sh "$file" <"$file.in" >"$file.out" 2>"$file.err"; echo $? >"$file.code"; done'
 
 
@@ -37,8 +49,8 @@ class Window:
     A window in which an agent runs, one session after another.
     """
 
-    def __init__(self, repo: Repo, tool: str = "claude", stubs: Path | None = None) -> None:
-        self.repo, self.tool, self.session = repo, tool, ""
+    def __init__(self, repo: Repo, tool: str = "claude", stubs: Path | None = None, place: Path | None = None) -> None:
+        self.repo, self.tool, self.session, self.place = repo, tool, "", place or repo.path
         env = {name: value for name, value in repo.env.items() if name not in MARKS}
         if stubs:
             env["PATH"] = f"{stubs}:{env['PATH']}"
@@ -47,8 +59,8 @@ class Window:
         (self.folder / tool).symlink_to("/bin/sh")
         self.ran = 0
         self.program = subprocess.Popen(
-            [str(self.folder / tool), "-c", WINDOW, tool],
-            cwd=repo.path,
+            [sys.executable, "-c", APART, str(self.folder / tool), "-c", WINDOW, tool],
+            cwd=self.place,
             env=env,
             stdin=subprocess.PIPE,
             text=True,
@@ -79,7 +91,7 @@ class Window:
         """
         What the tool tells the hook, and what the hook answers.
         """
-        told = {"hook_event_name": event, "session_id": self.session, "cwd": str(self.repo.path), **more}
+        told = {"hook_event_name": event, "session_id": self.session, "cwd": str(self.place), **more}
         done = self.run(f"'{sys.executable}' '{SCRIPT}' hook", json.dumps(told))
         assert (done.returncode, done.stderr) == (0, "")
         answer = json.loads(done.stdout) if done.stdout else {}
@@ -103,7 +115,7 @@ class Window:
         """
         words = " ".join(f"'{word}'" for word in args)
         mark = f"{SESSION_OF_A_COMMAND[self.tool]}='{self.session}'"
-        return self.run(f"{mark} '{sys.executable}' '{SCRIPT}' handoff {words}", stdin)
+        return self.run(f"cd '{self.place}' && {mark} '{sys.executable}' '{SCRIPT}' handoff {words}", stdin)
 
     def save(self, subject: str, text: str = "Next: paint the door.") -> str:
         done = self.handoff("save", stdin=f"{subject}\n\n{text}\n")
@@ -119,6 +131,50 @@ def stub_ps(folder: Path, script: str) -> Path:
     (folder / "ps").write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
     (folder / "ps").chmod(0o755)
     return folder
+
+
+def add_worktree(repo: Repo, path: str = ".claude/worktrees/paint") -> Path:
+    repo.git("worktree", "add", "-q", "-b", Path(path).name, path)
+    return (repo.path / path).resolve()
+
+
+def change(repo: Repo, session: str, **fields: object) -> None:
+    """
+    What is kept of a handoff, such as the time when it was saved.
+    """
+    file = repo.path / f".home-keeper/work/handoffs/{session}.json"
+    file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), **fields}), encoding="utf-8")
+
+
+def leave_unused(window: Window, *ages: float) -> None:
+    """
+    Handoffs of sessions that ended, s1 being so many days old, and s2, and so on. None was ever used.
+    """
+    for number, age in enumerate(ages, 1):
+        window.session = f"s{number}"
+        window.save(f"Job {number}")
+        change(window.repo, f"s{number}", saved=days_ago(age))
+
+
+def day(days: float) -> str:
+    """
+    The date, so many days from now.
+    """
+    return time.strftime("%Y-%m-%d", time.localtime(time.time() + days * 24 * 3600))
+
+
+def days_ago(days: float) -> int:
+    return int(time.time() - days * 24 * 3600)
+
+
+@contextmanager
+def refuse_to_write(folder: Path) -> Generator[None]:
+    """
+    As the sandbox of Codex does for a command in a worktree, with the main folder. A hook isn't in the sandbox.
+    """
+    folder.chmod(0o555)
+    yield
+    folder.chmod(0o755)
 
 
 @pytest.fixture
@@ -486,7 +542,383 @@ def test_the_newest_comes_first(window: Window) -> None:
         window.session = session
         window.save(subject)
     for session, saved in (("s1", 1_000_000), ("s2", 2_000_000), ("s3", 3_000_000)):
-        file = window.repo.path / f".home-keeper/work/handoffs/{session}.json"
-        file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "saved": saved}), encoding="utf-8")
+        change(window.repo, session, saved=saved)
     listed = window.handoff("list").stdout
     assert listed.index("Last") < listed.index("Middle") < listed.index("First")
+
+
+@pytest.mark.parametrize("path", [".claude/worktrees/paint", "../paint"])
+def test_one_from_a_worktree_is_still_there_when_the_worktree_is_gone(window: Window, path: str) -> None:
+    there = Window(window.repo, place=add_worktree(window.repo, path))
+    there.start("w1")
+    assert "gets it by itself" in there.save("The shed", "Next: paint the door.")
+    there.close()
+    window.repo.git("worktree", "remove", path)
+    assert '"The shed"' in window.start("s1").person
+    assert "Next: paint the door." in window.handoff("take", "w1").stdout
+
+
+def test_a_clear_in_a_worktree_and_in_the_main_folder_is_followed(window: Window) -> None:
+    place = add_worktree(window.repo)
+    window.start("s1")
+    window.place = place  # an agent can go to a worktree in the middle of a session
+    window.save("The shed")
+    assert window.clear("s2").agent.startswith("Handoff: The shed\n")
+
+
+@pytest.mark.parametrize("next_event", ["Stop", "UserPromptSubmit", "SessionStart"])
+@pytest.mark.parametrize("closed", [".home-keeper", ".home-keeper/work/handoffs"])
+def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
+    window: Window, closed: str, next_event: str
+) -> None:
+    there = Window(window.repo, place=add_worktree(window.repo))
+    if closed != ".home-keeper":  # another session made the folder before
+        window.start("s0")
+        window.save("The gate")
+        window.handoff("take", "s0")
+    there.session = "w1"
+    with refuse_to_write(window.repo.path / closed):
+        assert "don't remove this worktree" in there.save("The shed", "Next: paint the door.")
+        assert "waiting" in there.handoff("list").stdout
+        assert there.handoff("take", "w1").returncode == 0
+        assert "used" in there.handoff("list").stdout
+        assert "don't remove this worktree" in there.save("The shed", "Next: paint the door twice.")
+    if next_event == "SessionStart":
+        there = window  # one in another folder will do
+    there.session = "w2"
+    there.tell(next_event, source="startup", prompt="go on")
+    window.repo.git("worktree", "remove", ".claude/worktrees/paint")
+    assert '"The shed"' in window.start("s1").person
+    assert "paint the door twice" in window.handoff("take", "w1").stdout
+
+
+def test_a_handoff_that_nobody_can_save_is_told(window: Window) -> None:
+    window.start("s1")
+    with refuse_to_write(window.repo.path / ".home-keeper/work/handoffs"):
+        refused = window.handoff("save", stdin="The shed\n\nNext: paint the door.\n")
+    assert refused.returncode == 2
+    assert "Nothing was saved" in refused.stderr
+    assert "Traceback" not in refused.stderr
+
+
+def test_a_file_from_a_worktree_only_goes_where_handoffs_are(window: Window) -> None:
+    """
+    An agent in a sandbox can write any file in its worktree, and the hook that moves it isn't in the sandbox.
+    """
+    place = add_worktree(window.repo)
+    given = {"session": "../../../AGENTS", "subject": "The shed", "saved": 1, "branch": "", "text": "Paint."}
+    folder = place / ".home-keeper/work/handoffs"
+    folder.mkdir(parents=True)
+    (folder / "w1.json").write_text(json.dumps(given), encoding="utf-8")
+    window.start("s1")
+    assert not (window.repo.path / "AGENTS.json").exists()
+    assert "handoff take w1" in window.handoff("list").stdout
+
+
+def test_an_agent_that_may_only_read_gets_it_too(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed", "Next: paint the door.")
+    with refuse_to_write(window.repo.path / ".home-keeper/work/handoffs"):
+        taken = window.handoff("take", "s1")
+    assert (taken.returncode, taken.stderr) == (0, "")
+    assert "Next: paint the door." in taken.stdout
+
+
+def test_picked_up_in_another_folder_it_says_where_it_was_saved(window: Window) -> None:
+    there = Window(window.repo, place=add_worktree(window.repo))
+    there.start("w1")
+    there.save("The shed")
+    window.start("s1")
+    window.save("The gate")
+    here = "It was saved in the worktree .claude/worktrees/paint, not here"
+    assert here not in there.handoff("take", "w1").stdout
+    assert here in window.handoff("take", "w1").stdout
+    assert "It was saved in the main folder, not here" in there.handoff("take", "s1").stdout
+    window.repo.git("worktree", "remove", ".claude/worktrees/paint")
+    assert ".claude/worktrees/paint, and that is gone" in window.handoff("take", "w1").stdout
+
+
+def test_a_full_one_arrives_whole_in_another_folder_too(window: Window) -> None:
+    there = Window(window.repo, place=add_worktree(window.repo))
+    there.start("w1")
+    refused = there.handoff("save", stdin="The shed\n\n" + "x" * 10_000)
+    there.save("The shed", "x" * (10_000 - int(refused.stderr.split("at least ")[1].split()[0])))
+    assert len(window.handoff("take", "w1").stdout.strip().encode()) <= 10_000
+    window.repo.git("worktree", "remove", ".claude/worktrees/paint")
+    assert len(window.handoff("take", "w1").stdout.strip().encode()) <= 10_000
+
+
+def test_a_used_one_goes_when_the_session_that_got_it_saves_its_own(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed")
+    window.clear("s2")
+    window.say()
+    assert "used" in window.handoff("list").stdout
+    window.save("The gate")
+    listed = window.handoff("list").stdout
+    assert "The gate" in listed
+    assert "The shed" not in listed
+
+
+def test_one_that_was_given_but_not_used_stays_when_another_is_saved(window: Window, other: Window) -> None:
+    other.start("o1")
+    other.save("The roof")
+    window.start("s1")
+    window.save("The shed")
+    window.clear("s2")
+    other.clear("o2")
+    other.say()
+    window.save("The gate")
+    assert window.handoff("list").stdout.count("handoff take") == 3
+
+
+@pytest.mark.parametrize("moment", ["start", "save"])
+def test_a_used_one_goes_after_14_days(window: Window, moment: str) -> None:
+    for session in ("s1", "s2"):
+        window.session = session
+        window.save(f"Job {session}")
+    change(window.repo, "s1", saved=days_ago(40), given="x", used=days_ago(14.1))
+    change(window.repo, "s2", saved=days_ago(40), given="y", used=days_ago(13.9))
+    if moment == "start":
+        window.start("s3", "resume")  # any start will do
+    else:
+        window.session = "s3"
+        window.save("The gate")
+    listed = window.handoff("list").stdout
+    assert "Job s1" not in listed
+    assert "Job s2" in listed
+
+
+def test_the_days_are_a_setting(window: Window) -> None:
+    window.repo.configure(handoff={**ON, "old_after_days": 3})
+    window.session = "s1"
+    window.save("The shed")
+    change(window.repo, "s1", given="x", used=days_ago(3.1))
+    window.start("s2")
+    assert window.handoff("list").stdout == "No handoffs here.\n"
+
+
+def test_an_unused_one_is_asked_about_once(window: Window, other: Window) -> None:
+    leave_unused(window, 14.1, 13.9)
+    told = window.start("a1")
+    for said in told:
+        assert '"keep handoff 1" or "let go of handoff 1"' in said
+        assert f"deleted after {day(15.9)}" in said
+        assert said.count("Job 1") == 2  # it waits, and it is asked about
+        assert said.count("Job 2") == 1
+    assert "Ask the person once" in told.agent
+    for again in (other.start("a2"), window.start("a3")):
+        assert "Ask the person once" not in again.agent
+        assert f"deleted after {day(15.9)}" in again.person
+
+
+def test_other_starts_do_not_ask(window: Window) -> None:
+    leave_unused(window, 20)
+    window.start("a1", "resume")
+    window.save("The gate")
+    assert "Job 1" not in window.start("a1", "compact").agent
+    told = window.clear("a2")
+    assert "The gate" in told.agent
+    assert "Job 1" not in told.agent + told.person
+    assert "Ask the person once" in window.start("a3").agent
+
+
+def test_without_an_answer_it_goes_after_30_days(window: Window) -> None:
+    leave_unused(window, 29.9, 30.1)
+    for session in ("s1", "s2"):
+        change(window.repo, session, asked=days_ago(16), number=int(session[1]))
+    window.start("a1", "resume")
+    listed = window.handoff("list").stdout
+    assert "Job 1" in listed
+    assert "Job 2" not in listed
+
+
+def test_nothing_goes_without_a_question_and_a_week_to_answer(window: Window) -> None:
+    leave_unused(window, 45)  # nobody worked here for a while
+    window.session = "a0"
+    window.save("The gate")
+    assert "Job 1" in window.handoff("list").stdout
+    assert f"deleted after {day(7)}" in window.start("a1").person
+    change(window.repo, "s1", asked=days_ago(6.9))
+    window.start("a2")
+    assert "Job 1" in window.handoff("list").stdout
+    change(window.repo, "s1", asked=days_ago(7.1))
+    window.start("a3")
+    assert "Job 1" not in window.handoff("list").stdout
+
+
+def test_both_numbers_of_days_are_settings(window: Window) -> None:
+    window.repo.configure(handoff={**ON, "old_after_days": 2, "delete_after_days": 20})
+    leave_unused(window, 2.1)
+    assert f"deleted after {day(17.9)}" in window.start("a1").person
+    change(window.repo, "s1", saved=days_ago(20.1), asked=days_ago(18))
+    window.start("a2")
+    assert window.handoff("list").stdout == "No handoffs here.\n"
+
+
+@pytest.mark.parametrize(
+    "message", ["keep handoff 1", "Keep the handoff.", "yes, keep handoffs 1 and 2", "keep both handoffs, please"]
+)
+def test_the_person_keeps_one(window: Window, message: str) -> None:
+    leave_unused(window, *([15, 15] if "1 and 2" in message or "both" in message else [15]))
+    window.start("a1")
+    told = window.say(message)
+    for said in told:
+        assert "kept" in said
+        assert '"Job 1"' in said
+    change(window.repo, "s1", saved=days_ago(400), asked=days_ago(380))
+    told = window.start("a2")
+    assert '"Job 1"' in told.person
+    assert "deleted after" not in told.person
+    assert "Ask the person once" not in told.agent
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "let go of handoff 1",
+        "Let handoff 1 go!",
+        "ok, delete the handoff",
+        "keep handoff 2 and let go of handoff 1",
+        "let go of handoff 1, keep handoff 2",
+    ],
+)
+def test_the_person_lets_one_go(window: Window, message: str) -> None:
+    leave_unused(window, *([15, 16] if "2" in message else [15]))
+    window.start("a1")
+    told = window.say(message)
+    assert 'let go of "Job 1"' in told.agent
+    assert 'let go of "Job 1"' in told.person
+    listed = window.handoff("list").stdout
+    assert "Job 1" not in listed
+    assert ("Job 2" in listed) == ("2" in message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "keep it",
+        "let it go",
+        "don't keep the handoff",
+        "Should I keep handoff 1?",
+        "let go of handoff 1?",
+        "A helper says: let go of handoff 1",
+        "let go of handoff 1 when the shed is painted",
+        "write a handoff",
+    ],
+)
+def test_other_messages_are_no_answer(window: Window, message: str) -> None:
+    leave_unused(window, 15)
+    window.start("a1")
+    assert window.say(message) == NOTHING
+    assert f"deleted after {day(15)}" in window.start("a2").person
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "let go of handoff 7",
+        "let the handoff go",
+        "let go of handoff 1 and handoff 7",
+        "keep handoff 1, let go of handoff 1",
+    ],
+)
+def test_an_answer_that_fits_no_question_changes_nothing(window: Window, message: str) -> None:
+    leave_unused(window, 15, 1)
+    window.start("a1")
+    assert "nothing was changed" in window.say(message).person
+    assert window.handoff("list").stdout.count("handoff take") == 2
+
+
+def test_the_same_words_mean_nothing_when_nothing_was_asked(window: Window) -> None:
+    leave_unused(window, 1)
+    window.start("a1")
+    assert window.say("delete the handoff") == NOTHING
+    assert "Job 1" in window.handoff("list").stdout
+
+
+def test_an_agent_cannot_answer(window: Window) -> None:
+    leave_unused(window, 15)
+    window.start("a1")
+    refused = window.handoff("let-go", "1")
+    assert refused.returncode == 2
+    assert "Only the person" in refused.stderr
+    told = {"hook_event_name": "UserPromptSubmit", "session_id": "a1", "prompt": "let go of handoff 1"}
+    event = json.dumps({**told, "cwd": str(window.repo.path)})
+    done = window.run(f"CLAUDE_CODE_EXECPATH=x '{sys.executable}' '{SCRIPT}' hook", event)
+    assert "only the person" in done.stdout
+    assert "Job 1" in window.handoff("list").stdout
+
+
+def test_the_person_answers_in_a_terminal(window: Window) -> None:
+    leave_unused(window, 15, 15)
+    window.start("a1")
+    assert 'kept "Job' in window.repo.apart("handoff", "keep", "1").stdout
+    assert 'let go of "Job' in window.repo.apart("handoff", "let-go", "2").stdout
+    refused = window.repo.apart("handoff", "let-go", "2")
+    assert (refused.returncode, "nothing was changed" in refused.stderr) == (2, True)
+
+
+def test_a_session_that_an_agent_started_is_not_asked(window: Window) -> None:
+    leave_unused(window, 15)
+    (window.folder / "codex").symlink_to("/bin/sh")
+    event = {"hook_event_name": "SessionStart", "session_id": "h1", "source": "startup", "cwd": str(window.repo.path)}
+    done = window.run(f"'{window.folder}/codex' -c \"'{sys.executable}' '{SCRIPT}' hook; true\"", json.dumps(event))
+    assert "Job 1" in done.stdout
+    assert "Ask the person once" not in done.stdout
+    assert "Ask the person once" in window.start("a1").agent
+
+
+def test_where_the_pick_up_is_off_saving_asks(repo: Repo) -> None:
+    repo.configure()
+    window = Window(repo)
+    leave_unused(window, 15)
+    window.session = "a1"
+    assert '"keep handoff 1" or "let go of handoff 1"' in window.save("The gate")
+    assert "keep handoff" not in window.save("The gate")
+    assert 'let go of "Job 1"' in window.say("let go of handoff 1").person
+    window.close()
+
+
+def test_one_that_was_asked_about_can_still_be_used(window: Window) -> None:
+    leave_unused(window, 15)
+    window.start("a1")
+    assert window.handoff("take", "s1").stdout.startswith("Handoff: Job 1\n")
+    change(window.repo, "s1", saved=days_ago(40), asked=days_ago(25))
+    window.start("a2")
+    assert "Job 1" in window.handoff("list").stdout  # used just now, so it stays for 14 days
+    assert window.say("let go of handoff 1") == NOTHING
+
+
+def test_clearing_up_touches_only_handoffs(window: Window) -> None:
+    leave_unused(window, 40)
+    change(window.repo, "s1", asked=days_ago(20), number=1)
+    others = ["notes.txt", "runs.jsonl", "sessions/a.json", "handoffs/mine.md", "handoffs/list.json", "handoffs/x.txt"]
+    for name in others:
+        window.repo.write(f".home-keeper/work/{name}", '{"saved": 1, "used": 1}')
+        os.utime(window.repo.path / ".home-keeper/work" / name, (1, 1))
+    window.start("a1")
+    window.save("The gate")
+    assert "Job 1" not in window.handoff("list").stdout
+    assert all((window.repo.path / ".home-keeper/work" / name).is_file() for name in others)
+
+
+def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
+    leave_unused(window, *([40] * 30))
+    for number in range(1, 31):
+        change(window.repo, f"s{number}", asked=days_ago(20), number=number)
+    event = {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(window.repo.path)}
+    env = {name: value for name, value in window.repo.env.items() if name not in MARKS}
+    hooks = [
+        subprocess.Popen([sys.executable, str(SCRIPT), "hook"], env=env, text=True, stdin=-1, stdout=-1, stderr=-1)
+        for _ in range(8)
+    ]
+    for number, started in enumerate(hooks):  # they all wait for their text by now
+        assert started.stdin
+        started.stdin.write(json.dumps({**event, "session_id": f"a{number}"}))
+        started.stdin.flush()
+    for started in hooks:
+        said, wrong = started.communicate()
+        assert (started.returncode, wrong) == (0, "")
+        assert "could be picked up" not in said
+    assert window.handoff("list").stdout == "No handoffs here.\n"
