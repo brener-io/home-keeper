@@ -13,7 +13,7 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
       review running. Then the owner's yes for `main`, for the findings on tickets 19 and 31, for new words in issues 13 and
       31 about how the person says yes, and for closing 19.
 - [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
-      branch `home-handoff`. 38 is done. 39 is being built, then 40 and 41, 42, 43, a review, and the owner's yes for `main`.
+      branch `home-handoff`. 38 and 39 are done. 40 is being built, then 41, 42, 43, a review, and the owner's yes for `main`.
       After that the owner types `/home-setup` again.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. Codex can't be woken, which the spec now says.
