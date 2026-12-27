@@ -57,13 +57,35 @@ class Session:
         """
         The agent writes a file with its own tool.
         """
+        file = self.repo.path / path
+        before = file.read_text(encoding="utf-8") if file.exists() else None
         self.repo.write(path, text)
         if self.tool == "claude":
-            given = {"file_path": str(self.repo.path / path), "content": text}
-            self.tell("PostToolUse", tool_name="Write", tool_input=given)
+            given = {"file_path": str(file), "content": text}
+            answer = {"type": "create" if before is None else "update", "filePath": str(file), "originalFile": before}
+            self.tell("PostToolUse", tool_name="Write", tool_input=given, tool_response=answer)
         else:
-            patch = f"*** Begin Patch\n*** Add File: {path}\n+{text}\n*** End Patch"
-            self.tell("PostToolUse", tool_name="apply_patch", tool_input={"command": patch})
+            added = "".join(f"+{line}\n" for line in text.splitlines())
+            self.patch(f"*** Add File: {path}\n{added}")
+
+    def edit(self, path: str, old: str, new: str) -> None:
+        """
+        The agent changes one line of a file with its own tool.
+        """
+        file = self.repo.path / path
+        before = file.read_text(encoding="utf-8")
+        self.repo.write(path, before.replace(old, new))
+        if self.tool == "claude":
+            given = {"file_path": str(file), "old_string": old, "new_string": new}
+            answer = {"filePath": str(file), "oldString": old, "newString": new, "originalFile": before}
+            self.tell("PostToolUse", tool_name="Edit", tool_input=given, tool_response=answer)
+        else:
+            line = next(line for line in before.splitlines() if old in line)
+            self.patch(f"*** Update File: {path}\n@@\n-{line}\n+{line.replace(old, new)}\n")
+
+    def patch(self, changes: str) -> None:
+        command = f"*** Begin Patch\n{changes}*** End Patch"
+        self.tell("PostToolUse", tool_name="apply_patch", tool_input={"command": command}, tool_response="Exit code: 0")
 
     def read(self) -> list[str]:
         """
@@ -164,6 +186,83 @@ def test_what_was_there_before_the_reply_is_not_read(session: Session) -> None:
     assert "MINE" not in asked
 
 
+@pytest.mark.parametrize("is_in_git", [True, False])
+def test_what_the_person_added_before_their_message_is_not_read(session: Session, is_in_git: bool) -> None:
+    if is_in_git:
+        session.repo.write("mine.md", "Committed.\n")
+        session.repo.write("kiln/app.json", "{\n}\n")
+        session.repo.commit()
+    session.repo.write("mine.md", "Committed.\nMINE\n")
+    session.repo.write("kiln/app.json", '{\n"MINE": 1\n}\n')
+    session.ask()
+    session.repo.write("mine.md", "Committed.\nMINE\nFrom the agent.\n")
+    session.repo.write("kiln/app.json", '{\n"agent": 2,\n"MINE": 1\n}\n')
+    session.repo.commit()
+    session.finish()
+    (asked,) = session.read()
+    assert '<text-added-to-a-file path="mine.md">\nFrom the agent.\n</text' in asked
+    assert '<text-added-to-a-file path="kiln/app.json">\n"agent": 2,\n</text' in asked
+    assert "MINE" not in asked
+
+
+@pytest.mark.parametrize("is_in_git", [True, False])
+def test_moving_a_file_does_not_make_its_text_new(session: Session, is_in_git: bool) -> None:
+    for path in ("draft.md", "tool.py"):
+        session.repo.write(path, "MINE = 1\n\nMINE = 2\n")
+    if is_in_git:
+        session.repo.commit()
+    session.ask()
+    (session.repo.path / "docs").mkdir()
+    (session.repo.path / "draft.md").rename(session.repo.path / "docs/plan.md")
+    (session.repo.path / "tool.py").rename(session.repo.path / "docs/tool.py")
+    session.finish()
+    assert session.read() == []
+
+
+@pytest.mark.parametrize("is_in_git", [True, False])
+def test_only_what_changed_in_a_moved_file_is_read(session: Session, is_in_git: bool) -> None:
+    session.repo.write("draft.md", "MINE\n\nMINE TOO\n")
+    if is_in_git:
+        session.repo.commit()
+    session.ask()
+    (session.repo.path / "draft.md").unlink()
+    session.repo.write("docs/plan.md", "MINE\n\nMINE TOO\nFrom the agent.\n")
+    session.finish()
+    (asked,) = session.read()
+    assert "From the agent." in asked
+    assert "MINE" not in asked
+
+
+def test_moving_a_part_to_another_file_does_not_make_it_new(session: Session) -> None:
+    session.repo.write("mine.md", "MINE\nMINE TOO\n")
+    session.ask()
+    session.repo.write("mine.md", "MINE\n")
+    session.repo.write("README.md", "# Kiln Club\n\nMembers book a wheel here.\nMINE TOO\nFrom the agent.\n")
+    session.finish()
+    (asked,) = session.read()
+    assert "\nFrom the agent.\n</text-added-to-a-file>" in asked
+    assert "MINE" not in asked
+
+
+def test_an_older_file_brought_in_from_elsewhere_is_not_read(session: Session) -> None:
+    session.ask()
+    session.repo.write("docs/letter.md", "MINE\n")
+    os.utime(session.repo.path / "docs/letter.md", (1_000_000_000, 1_000_000_000))
+    session.finish()
+    assert session.read() == []
+
+
+def test_a_note_too_long_to_remember_is_left_alone(session: Session) -> None:
+    switch_on(session.repo, words=20)
+    session.repo.commit()
+    session.repo.write("mine.md", "MINE\n" * 200)
+    session.ask()
+    session.repo.write("mine.md", "MINE\n" * 200 + "From the agent.\n")
+    session.finish()
+    assert session.read() == []
+    assert session.ask() == ""
+
+
 def test_a_file_committed_in_the_same_reply_is_read(session: Session) -> None:
     session.ask()
     session.repo.write("kiln/shelves.py", "FIRST = 1\n")
@@ -201,14 +300,64 @@ def test_a_file_git_ignores_is_read_only_when_the_agent_wrote_it_directly(sessio
     assert "private, such as" not in told  # a password belongs in a file that Git ignores
 
 
+def test_only_what_the_agent_changed_in_a_file_git_ignores_is_read(session: Session) -> None:
+    session.repo.write(".gitignore", "local/\n.env\n")
+    session.repo.commit()
+    session.repo.write("local/plan.md", "MINE\nThe port is 1.\nMINE TOO\n")
+    session.repo.write(".env", "MINE=1\nPORT=1\n")
+    session.repo.write("local/tool.py", "MINE = 1\n")
+    session.ask()
+    session.edit("local/plan.md", "is 1", "is 2")
+    session.edit(".env", "PORT=1", "PORT=2")
+    session.edit("local/tool.py", "1", "2")
+    session.finish()
+    (asked,) = session.read()
+    assert '<text-added-to-a-file path="local/plan.md">\nThe port is 2.\n</text' in asked
+    assert '<text-added-to-a-file path=".env">\nPORT=2\n</text' in asked
+    assert "MINE" not in asked
+    session.ask()
+    session.finish()
+    assert len(session.read()) == 1
+
+
+@pytest.mark.parametrize(("new", "read"), [("The port is 2.\n", 1), ("", 0)])
+def test_an_edit_is_read_when_the_tool_does_not_tell_what_was_there(session: Session, new: str, read: int) -> None:
+    session.repo.write(".gitignore", "local/\n")
+    session.repo.commit()
+    old = "The port is 1.\n"
+    session.repo.write("local/plan.md", f"MINE\n{old}MINE TOO\n")
+    session.ask()
+    session.repo.write("local/plan.md", f"MINE\n{new}MINE TOO\n")
+    given = {"file_path": str(session.repo.path / "local/plan.md"), "old_string": old, "new_string": new}
+    session.tell("PostToolUse", tool_name="Edit", tool_input=given, tool_response="Done")
+    session.finish()
+    asked = session.read()
+    assert len(asked) == read
+    assert "MINE" not in "".join(asked)
+
+
+def test_a_file_git_ignores_that_the_agent_made_and_then_edited_is_read_in_full(session: Session) -> None:
+    session.repo.write(".gitignore", "local/\n")
+    session.repo.commit()
+    session.ask()
+    session.write("local/plan.md", "First line.\nThe port is 1.\n")
+    session.edit("local/plan.md", "is 1", "is 2")
+    session.finish()
+    (asked,) = session.read()
+    assert '<new-file path="local/plan.md">\nFirst line.\nThe port is 2.\n' in asked
+
+
 def test_ignored_paths_lock_files_and_pictures_are_not_read(session: Session) -> None:
     session.ask()
     session.repo.write("vendor/tool.py", "import re\n")
     session.repo.write("uv.lock", "import re\n")
     session.repo.write("web/package-lock.json", "{}\n")
     session.repo.write("kiln.png", "\0\1\2")
+    session.repo.write("photo.png", "\0\1\2" * 1_000_000)
+    session.repo.write("folder.pdf", "%PDF-1.7\n" + "x y " * 500_000)
     session.finish()
     assert session.read() == []
+    assert session.ask() == ""
 
 
 def test_a_reply_that_was_broken_off_is_read_after_the_next_one(session: Session) -> None:
@@ -245,12 +394,16 @@ def test_over_the_limit_it_says_what_it_did_not_read(session: Session) -> None:
     session.repo.write("docs/short.md", "A few words.\n")
     session.repo.write("docs/long.md", "word " * 21)
     session.repo.write("data.csv", "x" * 5000)
+    for number in range(8):
+        session.repo.write(f"more{number}.csv", "x" * 6000)
     session.finish()
     (asked,) = session.read()
     assert "A few words." in asked
     assert "word word" not in asked
     told = session.ask()
-    assert "More than 20 words are new, so this wasn't read: docs/long.md, data.csv." in told
+    assert "More than 20 words are new, so this wasn't read: docs/long.md, data.csv" in told
+    for number in range(8):
+        assert f"more{number}.csv" in told
     assert "docs/long.md" in session.answer["systemMessage"]
 
 
@@ -310,30 +463,30 @@ def test_private_words_are_never_repeated(session: Session, kind: str) -> None:
 
 
 def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> None:
-    allowed = ["README.md", "TASKS.md"]
     session.repo.configure(
-        mode="warn", root_allow=allowed, working_files=["docs/status.md"], sweep={"after_reply": True}
+        mode="warn",
+        root_allow=["README.md", "TASKS.md", "CONTRIBUTING.md"],
+        working_files=["docs/status.md"],
+        limits={"docs/ideas.md": 400, "README.md": 900, "docs/plan*.md": 300},
+        sweep={"after_reply": True},
     )
+    agreed = ["docs/status.md", "docs/ideas.md"]
+    stray = ["TASKS.md", "CONTRIBUTING.md", "docs/plan-b.md", "README.md"]
     session.models.behave(
-        find("TASKS.md", "task-list"),
-        find("docs/status.md", "task-list"),
-        find("docs/ideas.md", "task-list"),
-        find("README.md", "task-list"),
-        find("TASKS.md", "private"),
+        *(find(file, "task-list") for file in agreed + stray),
+        find("docs/ideas.md", "private"),
         find("docs/status.md", "other-project"),
     )
     session.ask()
-    session.repo.write("TASKS.md", "- [ ] x\n")
-    session.repo.write("docs/status.md", "- [ ] x\n")
-    session.repo.write("docs/ideas.md", "- [ ] x\n")
-    session.repo.write("README.md", "- [ ] x\n")
+    for file in agreed + stray:
+        session.repo.write(file, "- [ ] x\n")
     session.finish()
     told = session.ask()
-    assert "TASKS.md reads like" not in told
-    assert "docs/status.md reads like" not in told
-    assert "docs/ideas.md reads like a list of open work" in told
-    assert "README.md reads like a list of open work" in told
-    assert "TASKS.md, line 1, may hold something private" in told
+    for file in agreed:
+        assert f"{file} reads like" not in told
+    for file in stray:
+        assert f"{file} reads like a list of open work" in told
+    assert "docs/ideas.md, line 1, may hold something private" in told
     assert "docs/status.md, line 1, may tell about another project" in told
 
 
