@@ -14,7 +14,6 @@ Use the column of the agent you are:
 | --- | --- | --- |
 | Model | Claude Sonnet | GPT 6.2 Sol |
 | Who sees the text | Anthropic | OpenAI |
-| Hooks go in | `.claude/settings.json` | `.codex/hooks.json` |
 
 Show this row under the table of step 2, with "off until you say yes" beside it:
 
@@ -22,10 +21,19 @@ Show this row under the table of step 2, with "off until you say yes" beside it:
 | --- | --- | --- | --- |
 | The sweep: does something I just wrote not belong, such as a leftover script, a stray list or a private detail? | After each reply that wrote something new, in the background | Some of your plan: a few thousand tokens each time, read by the model above | `sweep.after_reply` |
 
-Then ask, with the company's name in it:
+Then ask, with the company's name in it, and with the whole list, because the yes covers only what it names:
 
-**"Shall a second model read what I write after each reply? (Company) then sees those files in full, the names of your other
-files and the start of your README. It stays off if you say no."**
+**"Shall a second model read what I write after each reply? (Company) then sees:**
+
+- **every new file in full, and what I add to your notes and settings**
+- **the names of your other files**
+- **the start of your README, AGENTS.md and CLAUDE.md**
+- **up to five passages from your other notes that look like the new text**
+
+**It stays off if you say no."**
+
+If they ask about files that Git ignores, such as `.env`: the model reads what the agent itself wrote in those too.
+Something private in one is not reported, because such a file never reaches Git and often holds private settings on purpose.
 
 ## Switch it on
 
@@ -33,43 +41,7 @@ Only after that yes:
 
 1. In `.home-keeper/config.json`, set `sweep.after_reply` to `true`. If the settings have no `sweep`, or an older copy of the
    script is in the project, run `python3 <the script> install .` first: the older script stops at a setting it doesn't know.
-2. Merge these three hooks into the file from the table, next to any hooks already there:
-
-   | Event | `matcher` | `async` |
-   | --- | --- | --- |
-   | `Stop` | none | `true` |
-   | `UserPromptSubmit` | none | leave out |
-   | `PostToolUse` | `Write\|Edit` | leave out |
-
-   Each one has this shape:
-
-   ```json
-   {
-     "hooks": {
-       "Stop": [
-         {
-           "hooks": [
-             {
-               "type": "command",
-               "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook",
-               "async": true
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
-   In Codex the `command` is:
-
-   ```json
-   "command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
-   ```
-
-   One `PostToolUse` hook with `home_keeper.py` in it is enough. If the check on save put it there, keep that one.
-3. In Codex, tell the person: "Codex skips these hooks without a word until you trust them. Trust the project, type
-   `/hooks` and trust each one. Do that again whenever they change."
+2. Add the three hooks for the sweep, the way [HOOKS.md](HOOKS.md) says.
 
 **Done when** the switch is `true`, the file holds all three hooks once, and `python3 .home-keeper/home_keeper.py check`
 says nothing about the settings. It starts with the person's next message, so say that you haven't seen it work yet.

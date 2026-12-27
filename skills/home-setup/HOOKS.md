@@ -1,0 +1,50 @@
+# The hooks
+
+A hook makes the agent run home-keeper by itself. Add only the ones for what the person said yes to:
+
+| For | Event | `matcher` | `async` | Works in |
+| --- | --- | --- | --- | --- |
+| The check on save | `PostToolUse` | `Write\|Edit` | leave out | Claude Code |
+| The check before sending | `PreToolUse` | `Bash` | leave out | Claude Code, Codex |
+| The sweep, all three | `Stop` | none | `true` | Claude Code, Codex |
+| | `UserPromptSubmit` | none | leave out | |
+| | `PostToolUse` | `Write\|Edit` | leave out | |
+
+Merge them into the settings file of the agent you are, next to any hooks already there. One `PostToolUse` hook with
+`home_keeper.py` in it is enough for both the check on save and the sweep.
+
+The command is the same for every hook. It first looks if the script is there, because without it the agent could run no
+command at all on a branch without home-keeper.
+
+**Claude Code**, in `.claude/settings.json`. This one is for the check before sending:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`async` goes beside `command`, and `matcher` stays out where the table says none.
+
+**Codex**, in `.codex/hooks.json`, has the same shape with this command:
+
+```json
+"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+```
+
+In Codex, tell the person: "Codex skips these hooks without a word until you trust them. Trust the project, type `/hooks`
+and trust each one. Do that again whenever they change."
+
+**Done when** the file is valid JSON and holds each hook you came for once.

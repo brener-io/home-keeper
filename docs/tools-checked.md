@@ -67,7 +67,7 @@ of them decides for somebody who can't judge the question and explains it in pla
 
 - **promptfoo** (`promptfoo/promptfoo`, MIT) runs examples against models, several times if asked, and can start a program
   such as `claude` or `codex`. It needs Node.js, and we would still write the examples, the start of each tool and the
-  scoring of misses and false alarms. So `trials/models.py` is our own, in about 190 lines.
+  scoring of misses and false alarms. So `trials/models.py` is our own, in about 270 lines.
 
 **For the sweep**, one web search on 2026-12-27, results only. None of them asks whether a new file belongs in the project:
 

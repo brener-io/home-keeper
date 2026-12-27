@@ -186,30 +186,11 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
    - `rules`: `false` for a check they turned down
    - `working_files`: the working files you showed, by their path, unless they turned that row down
-   - `limits`: 700 for each working file that has no limit, and 400 for a new `docs/ideas.md`, also if they turned that
-     row down. Put them first, because the first pattern that matches counts.
+   - `limits`: a line for each working file, also if they turned that row down. Name its exact path, because that is how the
+     sweep knows that open work belongs there. The number is the limit it has already, from a pattern for example, or else
+     700, and 400 for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
    - `setup`: `{"done": true, "skill_sets": [...]}`, with the names from step 1
-4. If the check on save was in the table they agreed to, merge this into `.claude/settings.json`, next to any hooks already
-   there:
-
-   ```json
-   {
-     "hooks": {
-       "PostToolUse": [
-         {
-           "matcher": "Write|Edit",
-           "hooks": [
-             {
-               "type": "command",
-               "command": "python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
+4. If the check on save was in the table they agreed to, add its hook, the way [HOOKS.md](HOOKS.md) says.
 5. Without a tracker, add this line to the rules for agents, with the list you showed in it. Closed rules: keep the line for
    the person.
 

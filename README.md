@@ -372,7 +372,8 @@ flowchart TD
 ```
 
 - **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
-  includes text from a file, and text that the command itself puts together.
+  includes text from a file, and text that the command itself puts together. It also looks inside a command that starts
+  another one, such as `timeout 30 gh ...` or `bash -c "gh ..."`.
 - **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
   is, without repeating it:
 
@@ -388,7 +389,13 @@ flowchart TD
 - **What you type on the server's own website.** That never passes through your computer's commands.
 - **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
   takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked.
-- **Text that goes another way:** through an MCP server, with `curl`, or from inside a script. Nothing tells you about those.
+
+Nothing tells you about these:
+
+- **Text that goes another way:** through an MCP server, or with `curl`.
+- **A script or program that sends by itself.** The check sees that your agent runs `./post.sh`, not what is in it.
+- **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
+- **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
 
 `home-setup` offers it for the agent you use. To add it by hand, put this in the project. For Claude Code, in
 `.claude/settings.json`:
@@ -532,7 +539,7 @@ sequenceDiagram
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
           }
         ]
       }
@@ -568,15 +575,19 @@ flowchart TD
 **It asks four things about each file:** should it be here at all, is it in the right place, is something in it private or
 about another project, and is it written somewhere else already?
 
-- **What it reads:** new files from the first line to the last, and the text that was added to notes and settings. So that
-  it can compare, it also gets the names of your other files, the start of your README and the list of files you agreed on.
-- **What it leaves alone:** changes to code you had already, and what was there before your message. Also paths in
-  [`ignore`](#settings), lock files, pictures, and files that Git ignores, unless the agent wrote one of those directly.
+- **What it reads:** new files from the first line to the last, and the text that was added to notes and settings.
+- **What it gets to compare with:** the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, the
+  list of files you agreed on, and up to five passages from your other notes that look like the new text.
+- **What it leaves alone:** changes to code you had already, and what was there before your message. That holds too when you
+  hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures.
+- **Files that Git ignores,** such as `.env`: it reads only what your agent wrote in them with its own tool. If that looks
+  private, **you don't hear about it**, because such a file never gets into Git and often holds passwords on purpose.
 - **You don't wait for it.** It works while you read the reply. When all is well, you hear nothing.
 - **It doesn't repeat the rules,** and it doesn't make the same point twice in one conversation, unless it is about something
   private.
-- **Your own task list is safe.** If you agreed on a file for open work, such as `TASKS.md` in `root_allow` or `working_files`,
-  a remark that it is a stray to-do list is dropped.
+- **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
+  A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
+  `AGENTS.md` and `CLAUDE.md` are never the place for one.
 - **Private words aren't repeated.** The message says in which file and on which line, and no more.
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
@@ -584,8 +595,12 @@ Codex it was about 15,000, most of them Codex's own instructions, which it reads
 seconds. More text costs more. Each look adds one line to `.home-keeper/work/runs.jsonl`, with the
 tokens it used. That folder stays on your computer, because Git ignores it.
 
-**It reads at most 8,000 words at a time.** If there is more, it tells you which files it didn't read. You can
+**It reads at most 8,000 words at a time.** If there is more, it names every file that it didn't read. You can
 [change that number](#settings).
+
+**How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
+each line. That is a short code that shows if a line has changed, without the text. It stays in `.home-keeper/work`, and is
+deleted once a conversation has been quiet for 30 days.
 
 **When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
@@ -601,7 +616,7 @@ The model comes from the company you use already:
 | Codex | GPT 6.2 Sol | OpenAI |
 
 It uses your own sign-in, so there is no new account and no key. It sees whole new files. That includes a file with
-passwords, if your agent wrote it.
+passwords, if your agent wrote it. [The list above](#sweep-after-each-reply) says what else it gets.
 
 ### Turn it on
 
@@ -668,6 +683,12 @@ To switch it off, set `sweep.after_reply` to `false`.
   about any file that it didn't just make.
 - **It needs one message first.** It compares with how the project looked when you sent your message, so it can't look at a
   reply that was under way when you turned it on.
+- **It can take your words for the agent's.** That happens with what you type in a file while the agent works. It also
+  happens with what you type before your next message, if you stopped the agent halfway.
+- **It skips a long note that you hadn't committed.** Without a fingerprint of each line, it can't tell your lines from the
+  agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
+  letters in one note, or 5 million in everything you haven't committed.
+- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
 - **In two conversations at once,** the one where you type first hears about both.
 - **Not on Windows yet.** Nothing was tried there.
 
@@ -687,7 +708,8 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
   times a small model was doing the work.
 - **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
-  confused, a look that was cut off, and two looks at once.
+  confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
+  ignores.
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
 
@@ -953,7 +975,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
-| [The sweep](#sweep-after-each-reply), if you turn it on | The files your agent just wrote, the names of your other files and the start of your README. They go to Anthropic if you use Claude Code, and to OpenAI if you use Codex. |
+| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
@@ -1004,6 +1026,17 @@ The sweep relies on an AI model, so there is a trial that shows what each model 
 `python3 -m trials.models`. It gives 28 made-up examples, good and bad, to Sonnet in Claude Code and to GPT 6.2 Sol in
 Codex, and lists what they missed, their false alarms, the time and the tokens. It asks real models, so it uses some of
 your plan. Run it when a model is chosen or changed, or when the question to it changes.
+
+A model passes when it reaches all four marks, and the report says so for each one:
+
+| What | At least |
+| --- | --- |
+| Private details, and text about another project, that it finds | 95% |
+| Other problems that it finds | 80% |
+| Fine files that it leaves alone | 80% |
+| Answers that can be used, within 20 seconds | 95% |
+
+`--save FILE` keeps the answers. `--saved FILE` scores them again without asking a model.
 
 ### How a change is made
 

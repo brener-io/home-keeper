@@ -54,55 +54,11 @@ back in its place, only the last check below is left to do.
 
    Then run `python3 .home-keeper/home_keeper.py fine` with that number. The script writes the project's name in the list
    in the form that it needs, so leave that to it.
-5. If they agreed to the check before sending, merge its hook into the settings file of the agent you are, next to any hooks
-   already there. The command first looks if the script is there, because without it the agent could run no command at all on
-   a branch without home-keeper.
+5. If they agreed to the check before sending, add its hook, the way [HOOKS.md](HOOKS.md) says.
 
-   Claude Code, in `.claude/settings.json`:
-
-   ```json
-   {
-     "hooks": {
-       "PreToolUse": [
-         {
-           "matcher": "Bash",
-           "hooks": [
-             {
-               "type": "command",
-               "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
-   Codex, in `.codex/hooks.json`:
-
-   ```json
-   {
-     "hooks": {
-       "PreToolUse": [
-         {
-           "matcher": "Bash",
-           "hooks": [
-             {
-               "type": "command",
-               "command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
-   In Codex, tell the person that this does nothing yet, and gives no warning about it: they have to trust the project, then
-   type `/hooks` and trust this hook, and again whenever it changes.
-
-   Tell them what this check doesn't see: what they type on the server's own website, and text sent through an MCP server,
-   with `curl` or by a script.
+   Then tell them what this check doesn't see, and gives no warning about: what they type on the server's own website, and
+   text sent through an MCP server, with `curl`, by a script or program that sends by itself, or in anything other than an
+   issue, a pull or merge request or a comment, such as a release.
 
 **Done when** `python3 .home-keeper/home_keeper.py check --staged` doesn't say that names weren't checked, and nothing in
 the project holds a private name or the place of the list.
