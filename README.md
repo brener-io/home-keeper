@@ -824,15 +824,18 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
 
 - **The reminder's switch turns on a second thing:** when a piece of work is finished, the agent may offer a handoff, once.
   It makes one only after your yes.
-- **An old handoff doesn't stay for ever.** A used one is deleted after 14 days. About one that was never used, you are asked
-  after 14 days. Type `keep handoff 1` or `let go of handoff 1` as your whole message to the agent, with the number that it
-  names. If you don't answer, it is deleted after 30 days, and never less than a week after the question.
+- **An old handoff doesn't stay for ever,** also with both switches off, because `home-handoff` clears up each time it saves
+  one, and names what it deleted. A used one goes after 14 days, or sooner: when the conversation that got it saves its own.
+  About one that was never used, you are asked after 14 days, when you save one or start a conversation. Type `keep handoff 1`
+  or `let go of handoff 1` as your whole message to the agent, with the number that it names. If you don't answer, it is deleted
+  after 30 days, and never less than a week after the question.
 - **A full Git clean-up deletes waiting handoffs.** Git ignores the folder they are in, and `git clean -fdx` deletes everything
   that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
 - **They stay on your computer,** in `.home-keeper/work/`, and are never committed. The switches are in the project's settings, so
   you share those with everyone on the project.
 - **You have a handoff hook of your own already?** Then a new conversation can get two handoffs. `home-setup` tells you when it
-  sees such a hook, and leaves it as it is. Keep the one you like best.
+  sees such a hook, and leaves it as it is. Keep the one you like best. It looks with a command that says only in which file
+  a hook is, because such a file can hold passwords.
 
 ### When the reminder comes
 
@@ -861,8 +864,17 @@ doesn't come in a conversation that is over the 75% at its first answer already.
 
 In any other agent, you can type `home-handoff`, and nothing runs by itself.
 
+- **Tried in a terminal only.** A desktop app or an editor that runs several conversations in one program can give one the
+  handoff of another. So read its subject before you go on.
+- **The offer can come too early.** A small model sometimes offers a handoff while a question is still open. The offer does
+  nothing without your yes.
+- **Claude Code and Codex share the handoffs of a project.** Save one in the first and open the second, and that hears its
+  subject. After your yes it gets the text, and then the company behind that tool sees it too.
+
 **Nothing comes after `/clear`?** Type `/home-setup` again (`$home-setup` in Codex). It looks at what is really there, tells you
-what is missing, and offers to put it back. An agent can say that all is switched on when it isn't, so do this once after setup too.
+what is missing, and offers to put it back. To look yourself, ask your agent to run
+`python3 .home-keeper/home_keeper.py handoff hooks`, and read what it prints: an agent can say that all is switched on when it
+isn't.
 
 **One thing goes wrong in Codex.** If you open an old conversation with `/resume`, or start one with `/new`, and then type
 `/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
@@ -965,8 +977,10 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
-| `handoff save`, `handoff take ID` | Saves one, or prints one and marks it as used | Your agent |
+| `handoff save` | Saves one, and says which old ones it deleted | Your agent |
+| `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
+| `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
 | `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, or your `fine 2` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
@@ -974,7 +988,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, or a private name in any mode but `off`. `hook` puts its no in what it prints instead. |
+| 1 | Refused: a new problem in block mode, or a private name in any mode but `off`. For `handoff hooks`: something that is switched on doesn't work. `hook` puts its no in what it prints instead. |
 | 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
 
 ## Settings
@@ -996,7 +1010,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.seconds` | How long it waits for the model | 60 |
 | `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
 | `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
-| `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a session is shortened | 75 |
+| `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
 | `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
@@ -1150,7 +1164,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
-| `home-handoff` | Your agent goes through the conversation, your notes and your tickets, so the company behind its model sees those, and later the handoff. The reminder sends nothing. |
+| `home-handoff` | Your agent goes through the conversation, your notes and your tickets, so the company behind its model sees those, and later the handoff. If you go on in the other tool, the company behind that one sees the handoff too. The reminder sends nothing. |
 | `home-best` | Your agent reads the code and notes that the question is about, so the company behind its model sees those. It may look things up on the web. |
 
 ## Planned, not built
