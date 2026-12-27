@@ -46,8 +46,9 @@ it can't tell you that there is none:
   home-keeper, but tell the person that it goes there.
 
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to this one:
-`<this skill's folder>/../home-repair/home_keeper.py`. If it isn't there, say that `home-repair` has to be installed too,
-the same way as this skill, and stop.
+`<this skill's folder>/../home-repair/home_keeper.py`. That one is `<the script>` everywhere below, also when the project has
+a copy in `.home-keeper`: a copy can be older, and can't renew itself. If it isn't there, say that `home-repair` has to be
+installed too, the same way as this skill, and stop.
 
 **The skill sets.** A skill set is a group of skills from one maker. Look only inside the project: its settings are shared
 with everyone who works on it, and your own skills aren't. Look at `skills-lock.json`, the skill folders such as

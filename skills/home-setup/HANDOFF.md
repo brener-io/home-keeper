@@ -11,7 +11,8 @@ covers neither. No answer means no.
 
 1. **The skill.** Look for `<this skill's folder>/../home-handoff/SKILL.md`. If it isn't there, say that `home-handoff` has to
    be installed first, the same way as this skill, and leave out the rest of this file.
-2. **The point.** `python3 <the script> handoff point` says where this session gets shortened, and when the reminder comes.
+2. **The point.** `python3 <this skill's folder>/../home-repair/home_keeper.py handoff point` says where this session gets shortened, and when the reminder comes.
+   Codex only writes that down after the first answer. So if it can't say, run it once more just before you show the table.
 3. **Matt Pocock's `handoff`.** `/home-handoff` follows it for the text, and works without it too. Step 2 of that skill has
    the command that finds it, and three signs that a skill is his. One of them is enough.
 4. **A handoff hook of their own.** Look at the hooks that this person has already:
@@ -26,7 +27,15 @@ covers neither. No answer means no.
    python3 -c 'import json, os, sys; [print(f, json.dumps(json.load(open(f)).get("hooks"))) for f in sys.argv[1:] if os.path.isfile(f)]' ~/.claude/settings.json .claude/settings.json .claude/settings.local.json
    ```
 
-   **If that is refused, stop there.** Leave the file closed to your other tools and commands too, and ask the person with
+   For `~/.codex/config.toml`, which isn't JSON:
+
+   ```bash
+   awk '/^\[/ { on = /^\[+hooks/ } on' ~/.codex/config.toml
+   ```
+
+   Nothing printed, or `null`, means that there are no hooks there: go on.
+
+   **If the command is refused, stop there.** Leave the file closed to your other tools and commands too, and ask the person with
    the question about the handoff: "Do you have a hook of your own that keeps or gives a summary of a session?"
 
    Look for a hook that does that, on `SessionStart`, `SessionEnd`, `PreCompact`, `Stop` or `UserPromptSubmit`. If the
@@ -63,8 +72,9 @@ Add what applies:
 Only what they said yes to:
 
 1. In `.home-keeper/config.json`, set `handoff.pick_up` and `handoff.remind` each to `true` or `false`, as they answered. If
-   the settings have no `handoff`, run `python3 <the script> install .` first: an older script stops at a setting it
-   doesn't know.
+   the settings have no `handoff`, first run
+   `python3 <this skill's folder>/../home-repair/home_keeper.py install .`, which puts the new script in the project. The
+   copy in `.home-keeper` is the old one: it can't renew itself, and stops at a setting it doesn't know.
 2. If they gave another point than the script did, put it in `handoff.shortened_at`, in tokens. Say that it then counts for
    everyone on the project, and in both tools. If the script's was right, leave the `0`, which looks it up each time.
 3. Add the hooks for it that aren't there yet, the way [HOOKS.md](HOOKS.md) says. The pick-up needs `SessionStart`,
