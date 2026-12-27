@@ -17,8 +17,8 @@ and out of what agents send to a Git server.
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
-  home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about, and "let-go" deletes it (never for
-                                   an agent)
+  home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
+  home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
 Every rule compares with the last commit: a problem that was already there is
@@ -2669,7 +2669,7 @@ def keep_for_next_message(folder: Path, waiting: Waiting) -> None:
         write_whole(folder / "waiting" / f"{time.time_ns()}.json", waiting)
 
 
-def hand_over(event: dict[str, Any], said: str, reminder: str) -> int:
+def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
     """
     With the person's message: give the agent what waited for it, and see what the project looks like before the reply.
     What the person said about a private name goes with it, and so does a reminder for them.
@@ -2955,19 +2955,22 @@ def bring_home(event: dict[str, Any]) -> None:
     """
     Move what couldn't be kept with the main folder, before its worktree is removed. A hook isn't in the sandbox.
     """
-    with suppress(SetupError, OSError):  # it stays where it is, and the next hook tries again
-        root = find_project(event)
-        if not root:
-            return
+    root = find_project(event)
+    if not root:
+        return
+    try:
         main = find_main_folder(root)
-        for place in find_worktrees(root) if event.get("hook_event_name") == "SessionStart" else [root.resolve()]:
-            for file in find_handoff_files(place) if place != main else []:
-                handoff = read_handoff(file)
-                if not handoff:
-                    continue
-                if is_newer(handoff, read_handoff(name_handoff_file(main, handoff.session))):
-                    keep_handoff(main, handoff)
-                file.unlink(missing_ok=True)
+        places = find_worktrees(root) if event.get("hook_event_name") == "SessionStart" else [root.resolve()]
+    except SetupError:  # Git can't say. An error here would stop the person's message.
+        return
+    for place in places:
+        for file in find_handoff_files(place) if place != main else []:
+            handoff = read_handoff(file)
+            if handoff:
+                with suppress(OSError):  # it stays where it is, and the next hook tries again
+                    if is_newer(handoff, read_handoff(name_handoff_file(main, handoff.session))):
+                        keep_handoff(main, handoff)
+                    file.unlink(missing_ok=True)
 
 
 def find_worktrees(root: Path) -> list[Path]:
@@ -2975,11 +2978,11 @@ def find_worktrees(root: Path) -> list[Path]:
     return [Path(line[len("worktree ") :]).resolve() for line in listed.splitlines() if line.startswith("worktree ")]
 
 
-def save_handoff(root: Path, given: str) -> int:
+def save_handoff(root: Path, given: str, environment: Mapping[str, str]) -> int:
     """
     The first line is the subject. One that this session saved before makes room for it.
     """
-    session = find_own_session()
+    session = find_own_session(environment)
     if not session:
         raise SetupError("Only an agent can save a handoff, and no agent's session was found here. Nothing was saved.")
     subject, _, text = (part.strip() for part in given.strip().partition("\n"))
@@ -3005,7 +3008,9 @@ def save_handoff(root: Path, given: str) -> int:
         raise SetupError(f"Nothing was saved: {reason}") from None
     print(f"Saved the handoff {name_handoff(handoff)}: {size} of at most {MOST_BYTES} bytes.")
     config = load_config(root)
-    clear_up(root, config)
+    gone = "; ".join(map(name_handoff, clear_up(root, config)))
+    if gone:
+        print(f"Deleted, because they were used or nobody answered about them: {gone}.")
     if is_pick_up_on(config) and is_followed(root, session):
         print("After /clear, the new session gets it by itself.")
     else:
@@ -3022,12 +3027,14 @@ def save_handoff(root: Path, given: str) -> int:
     return 0
 
 
-def clear_up(root: Path, config: dict[str, Any], mine: Iterable[str] = ()) -> None:
+def clear_up(root: Path, config: dict[str, Any], mine: Iterable[str] = ()) -> list[Handoff]:
     """
     A used one goes once the session that got it has saved its own, because that one takes over what still counts.
-    One that was never used goes only after a question. Those of the sessions in `mine` are needed now.
+    One that was never used goes only after a question. Those of the sessions in `mine` are needed now. Returns the ones
+    that are gone.
     """
     handoffs, now = read_handoffs(root), time.time()
+    gone = []
     for one in handoffs:
         others = [other for other in handoffs if other is not one]
         is_replaced = any(other.session == one.given and other.saved >= one.used for other in others)
@@ -3037,6 +3044,8 @@ def clear_up(root: Path, config: dict[str, Any], mine: Iterable[str] = ()) -> No
         if not is_mine and ((is_old or is_replaced) if one.used else is_unanswered):
             with suppress(OSError):  # one that a sandbox keeps here goes the next time
                 drop_handoff(root, one)
+                gone.append(one)
+    return gone
 
 
 def find_last_moment(handoff: Handoff, config: dict[str, Any]) -> float:
@@ -3113,23 +3122,44 @@ def explain_answer_command(number: int) -> str:
     )
 
 
+class Project(NamedTuple):
+    """
+    The project that a hook is about.
+    """
+
+    root: Path
+    config: dict[str, Any]
+
+
+def find_switched_on(event: dict[str, Any], is_switched_on: Callable[[dict[str, Any]], bool]) -> Project | None:
+    """
+    Nothing for a helper that the agent started, because the person talks with the agent itself.
+    """
+    root = None if event.get("agent_id") else find_project(event)
+    config = load_config(root) if root else DEFAULTS
+    return Project(root, config) if root and is_switched_on(config) else None
+
+
+def is_in_use(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off"
+
+
 def take_answer(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
     Keep or delete the handoffs that the person's message names. Returns what to tell them.
     """
     message = str(event.get("prompt"))
-    if event.get("agent_id") or not ANSWER.fullmatch(message):
+    if not ANSWER.fullmatch(message):
         return ""
     try:
-        root = find_project(event)
-        if not root or load_config(root)["mode"] == "off":
-            return ""
-        asked = find_asked(root)
-        if not asked:
+        project = find_switched_on(event, is_in_use)
+        asked = find_asked(project.root) if project else {}
+        if not project or not asked:
             return ""  # a message like any other
         if is_typed_by_an_agent(environment):
             raise SetupError(f"only the person can say this, so {explain_answer_command(min(asked))}")
-        return f"home-keeper: done, as the person said: {answer(root, read_answer(message, root, asked))}"
+        done = carry_out(project.root, read_answer(message, project.root, asked))
+        return f"home-keeper: done, as the person said: {done}"
     except (SetupError, OSError) as problem:
         return f"home-keeper: nothing was changed: {problem}"
 
@@ -3155,7 +3185,7 @@ def read_answer(message: str, root: Path, asked: dict[int, Handoff]) -> dict[int
     return answers
 
 
-def answer(root: Path, answers: dict[int, bool]) -> str:
+def carry_out(root: Path, answers: dict[int, bool]) -> str:
     asked = find_asked(root)
     check_numbers(answers, asked)
     for number, keep in answers.items():
@@ -3182,7 +3212,7 @@ def answer_in_terminal(root: Path, numbers: list[int], keep: bool, environment: 
             " whole message to you, or run this command in a new terminal window that no agent started."
         )
     try:
-        print(answer(root, dict.fromkeys(numbers, keep)))
+        print(carry_out(root, dict.fromkeys(numbers, keep)))
     except (SetupError, OSError) as problem:
         raise SetupError(f"nothing was changed: {problem}") from None
     return 0
@@ -3200,12 +3230,12 @@ def list_handoffs(root: Path) -> int:
     return 0
 
 
-def take_handoff(root: Path, session: str) -> int:
+def take_handoff(root: Path, session: str, environment: Mapping[str, str]) -> int:
     """
     One that was used can be taken again, because the session that got it may have crashed. For the person, and for the
     session that saved it, this only reads it.
     """
-    reader = find_own_session()
+    reader = find_own_session(environment)
     for handoff in read_handoffs(root):
         if handoff.session == session:
             print(explain_handoff(handoff, TAKEN, find_where(root, handoff)))
@@ -3216,14 +3246,14 @@ def take_handoff(root: Path, session: str) -> int:
     raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
 
 
-def find_own_session() -> str:
+def find_own_session(environment: Mapping[str, str]) -> str:
     """
     Of the agent that runs this command, or empty.
     """
-    return find_own_tool()[1]
+    return find_own_tool(environment)[1]
 
 
-def find_own_tool() -> tuple[str, str]:
+def find_own_tool(environment: Mapping[str, str]) -> tuple[str, str]:
     """
     The agent that runs this command, and its session. Both are empty when nobody can tell.
     """
@@ -3231,7 +3261,7 @@ def find_own_tool() -> tuple[str, str]:
         nearest = [agent.name for agent in find_agents()[:1]]
     except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it
         nearest = []
-    numbers = {tool: os.environ.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND}
+    numbers = {tool: environment.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND}
     return next(((tool, name_session({"session_id": number})) for tool, number in numbers.items() if number), ("", ""))
 
 
@@ -3272,22 +3302,22 @@ def is_followed(root: Path, session: str) -> bool:
     return any(link.session == session and link.started and not link.shared for link in links if link)
 
 
-def start(event: dict[str, Any]) -> int:
+def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
     """
     When a session starts: what waits for it, and that the agent may offer a handoff of its own.
     """
     try:
-        root = find_project(event)
-        config = load_config(root) if root else DEFAULTS
-        if not root or event.get("agent_id"):
+        project = find_switched_on(event, is_in_use)
+        if not project:
             return 0
+        root, config = project
         agent, person = pick_up(root, config, event) if is_pick_up_on(config) else NOTHING
     except (SetupError, OSError) as reason:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
         return 0
     # A session that goes on from an earlier one has it already, and in one that an agent started nobody can answer.
-    skill = find_skill(root, os.environ) if is_reminder_on(config) and event.get("source") != "resume" else ""
-    if skill and not is_typed_by_an_agent(os.environ):
+    skill = find_skill(root, environment) if is_reminder_on(config) and event.get("source") != "resume" else ""
+    if skill and not is_typed_by_an_agent(environment):
         with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
     if agent or person:
@@ -3371,12 +3401,15 @@ def use_handoff(event: dict[str, Any]) -> None:
     """
     With the person's message: what this session got at its start isn't given again by itself.
     """
-    with suppress(SetupError, OSError):  # the next session says what is wrong
-        root = find_project(event)
-        if not root or event.get("agent_id") or not is_pick_up_on(load_config(root)):
-            return
+    try:
+        project = find_switched_on(event, is_pick_up_on)
+    except SetupError:  # wrong settings, which the start of a session tells
+        return
+    if not project:
+        return
+    root, session = project.root, name_session(event)
+    with suppress(SetupError, OSError):  # Git can't say, or the folder can't be written in. A start tells that too
         open_work_folder(find_main_folder(root))
-        session = name_session(event)
         follow_program(root, session, starts=False)
         for handoff in read_handoffs(root):
             if handoff.given == session and not handoff.used:
@@ -3435,12 +3468,12 @@ def show_time(seconds: int) -> str:
 
 
 def print_at_start(agent: str, person: str = "") -> None:
-    answer: dict[str, Any] = {}
+    output: dict[str, Any] = {}
     if agent:
-        answer["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": agent}
+        output["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": agent}
     if person:
-        answer["systemMessage"] = person
-    print(json.dumps(answer), flush=True)
+        output["systemMessage"] = person
+    print(json.dumps(output), flush=True)
 
 
 # The reminder
@@ -3465,7 +3498,7 @@ CODEX_LIMIT = re.compile(r"^\s*(model_(?:auto|post_turn)_compact_\w+)\s*=\s*([^#
 IN_A_RECORD = re.compile('"(?:assistant|compact_boundary|compacted|token_count)"')  # the lines that count
 
 
-class Answer(NamedTuple):
+class Reply(NamedTuple):
     tokens: int  # in the session, once this was said
     model: str = ""  # these two only from Claude Code
     version: str = ""
@@ -3478,8 +3511,8 @@ class Record(NamedTuple):
     """
 
     shortened: int  # how often
-    first: Answer | None
-    last: Answer | None
+    first: Reply | None
+    last: Reply | None
 
 
 def is_reminder_on(config: dict[str, Any]) -> bool:
@@ -3491,35 +3524,37 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     With the person's message: say once that the session gets shortened soon, and once more each time after it was.
     Nothing is said where that can't be known.
     """
-    with suppress(SetupError, OSError, ValueError):
-        root = find_project(event)
-        config = load_config(root) if root else DEFAULTS
-        if not root or event.get("agent_id") or not is_reminder_on(config):
+    try:
+        project = find_switched_on(event, is_reminder_on)
+    except SetupError:  # wrong settings, which the start of a session tells
+        return ""
+    if not project:
+        return ""
+    root, config = project
+    in_codex = "turn_id" in event
+    record = read_record(Path(str(event.get("transcript_path"))))
+    if not record.first or not record.last:
+        return ""
+    point = config["handoff"]["shortened_at"] or find_shortening_point(root, record.last, in_codex, environment)
+    if not point:
+        return ""
+    first, now = (100 * reply.tokens // point for reply in (record.first, record.last))
+    # One that is past the point is shortened somewhere else.
+    if not first < config["handoff"]["remind_at_percent"] <= now < 100 or is_typed_by_an_agent(environment):
+        return ""
+    try:
+        file = find_session_file(open_work_folder(find_main_folder(root)), event, "reminded")
+        if not mark_as_reminded(file, record.shortened):
             return ""
-        in_codex = "turn_id" in event
-        record = read_record(Path(str(event.get("transcript_path"))))
-        if not record.first or not record.last:
-            return ""
-        point = config["handoff"]["shortened_at"] or find_shortening_point(root, record.last, in_codex, environment)
-        if not point:
-            return ""
-        first, now = (100 * answer.tokens // point for answer in (record.first, record.last))
-        # One that is past the point is shortened somewhere else.
-        if not first < config["handoff"]["remind_at_percent"] <= now < 100:
-            return ""
-        folder = open_work_folder(find_main_folder(root))
-        if is_typed_by_an_agent(environment) or is_reminded(
-            find_session_file(folder, event, "reminded"), record.shortened
-        ):
-            return ""
-        if "home-handoff" in str(event.get("prompt")):
-            return ""  # the person does it already
-        return (
-            f"home-keeper: this session is {now}% of the way to where it gets shortened."
-            f" To go on in a new one without losing anything, type"
-            f" {name_command(root, in_codex, environment)}"
-        )
-    return ""
+    except (SetupError, OSError):  # without the mark, it would come back with every message
+        return ""
+    if "home-handoff" in str(event.get("prompt")):
+        return ""  # the person does it already
+    return (
+        f"home-keeper: this session is {now}% of the way to where it gets shortened."
+        f" To go on in a new one without losing anything, type"
+        f" {name_command(root, in_codex, environment)}"
+    )
 
 
 def show_point(root: Path, environment: Mapping[str, str]) -> int:
@@ -3529,12 +3564,10 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     """
     config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
     given, percent = config["handoff"]["shortened_at"], config["handoff"]["remind_at_percent"]
-    tool, session = find_own_tool()
-    point = given
-    with suppress(OSError, ValueError):
-        last = read_record(find_record(tool, session, environment)).last
-        if last and not given:
-            point = find_shortening_point(root, last, tool == "codex", environment)
+    tool, session = find_own_tool(environment)
+    record = find_record(tool, session, environment)
+    last = read_record(record).last if record else None
+    point = given or (find_shortening_point(root, last, tool == "codex", environment) if last else 0)
     if not point:
         print(
             "home-keeper: nobody can say where this session gets shortened, or it never is. The reminder stays away"
@@ -3547,39 +3580,43 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     return 0
 
 
-def find_record(tool: str, session: str, environment: Mapping[str, str]) -> Path:
+def find_record(tool: str, session: str, environment: Mapping[str, str]) -> Path | None:
     """
     Where the tool writes down this session. A hook is told, and a command has to look.
     """
     claude, codex = find_settings_folders(environment)
     in_codex = codex.glob(f"sessions/*/*/*/rollout-*-{session}.jsonl")
-    found = next(in_codex if tool == "codex" else claude.glob(f"projects/*/{session}.jsonl"), None)
-    if not found:
-        raise FileNotFoundError(f"no record of session {session}")
-    return found
+    return next(in_codex if tool == "codex" else claude.glob(f"projects/*/{session}.jsonl"), None)
 
 
-def find_shortening_point(root: Path, answer: Answer, in_codex: bool, environment: Mapping[str, str]) -> int:
-    return (find_codex_point if in_codex else find_claude_point)(root, answer, environment)
-
-
-def is_reminded(file: Path, shortened: int) -> bool:
+def find_shortening_point(root: Path, reply: Reply, in_codex: bool, environment: Mapping[str, str]) -> int:
     """
-    Whether it was said since the session was last shortened. From now on it was.
+    In tokens, or 0 when nobody can say.
+    """
+    try:
+        return (find_codex_point if in_codex else find_claude_point)(root, reply, environment)
+    except (OSError, ValueError):  # the tool's own settings can't be read, or have a form that isn't known here
+        return 0
+
+
+def mark_as_reminded(file: Path, shortened: int) -> bool:
+    """
+    Returns whether it wasn't marked yet since the session was last shortened.
     """
     if file.is_file() and file.read_text(encoding="utf-8") == str(shortened):
-        return True
+        return False
     write_whole(file, shortened)
     remove_old_files(file.parent)
-    return False
+    return True
 
 
 def read_record(file: Path) -> Record:
     """
-    What Claude Code or Codex wrote down of the session, one thing on each line.
+    What Claude Code or Codex wrote down of the session, one thing on each line. It holds nothing when the file can't be
+    read.
     """
     shortened, first, last = 0, None, None
-    with file.open(encoding="utf-8", errors="replace") as lines:
+    with suppress(OSError), file.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             if not IN_A_RECORD.search(line):
                 continue  # a record can be very long, and most of it is something else
@@ -3589,29 +3626,29 @@ def read_record(file: Path) -> Record:
                 if kind == "compacted" or (kind == "system" and entry.get("subtype") == "compact_boundary"):
                     shortened, first, last = shortened + 1, None, None
                 elif kind == "assistant" and not entry.get("isSidechain"):
-                    last = read_claude_answer(entry) or last
+                    last = read_claude_reply(entry) or last
                 elif kind == "event_msg" and pick(entry, str, "payload", "type") == "token_count":
-                    last = read_codex_answer(entry) or last
+                    last = read_codex_reply(entry) or last
                 first = first or last
     return Record(shortened, first, last)
 
 
-def read_claude_answer(entry: dict[str, Any]) -> Answer | None:
+def read_claude_reply(entry: dict[str, Any]) -> Reply | None:
     use = pick(entry, dict, "message", "usage")
     parts = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
     tokens = sum(pick(use, int, part) for part in parts)
     # An error that Claude Code wrote down as an answer has none.
-    return Answer(tokens, pick(entry, str, "message", "model"), str(entry.get("version"))) if tokens else None
+    return Reply(tokens, pick(entry, str, "message", "model"), str(entry.get("version"))) if tokens else None
 
 
-def read_codex_answer(entry: dict[str, Any]) -> Answer | None:
+def read_codex_reply(entry: dict[str, Any]) -> Reply | None:
     use = pick(entry, dict, "payload", "info", "last_token_usage")
     window = pick(entry, int, "payload", "info", "model_context_window")
     # Without input it is Codex's own guess, right after it shortened the session.
-    return Answer(pick(use, int, "total_tokens"), window=window) if pick(use, int, "input_tokens") else None
+    return Reply(pick(use, int, "total_tokens"), window=window) if pick(use, int, "input_tokens") else None
 
 
-def find_claude_point(root: Path, answer: Answer, environment: Mapping[str, str]) -> int:
+def find_claude_point(root: Path, reply: Reply, environment: Mapping[str, str]) -> int:
     """
     How many tokens a session of Claude Code has when it gets shortened, or 0 when nobody can say. What was given on its
     command line, or by a company, isn't seen.
@@ -3624,16 +3661,16 @@ def find_claude_point(root: Path, answer: Answer, environment: Mapping[str, str]
     enabled = next((one["autoCompactEnabled"] for one in settings if "autoCompactEnabled" in one), True)
     if not enabled or any(map(is_set, NO_POINT)):
         return 0
-    model = name_model(answer.model)
+    model = name_model(reply.model)
     window = read_size(environment.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip())
     if not window:
         window = next((given for one in settings if (given := find_window(one, model)) is not None), 0)
-    if not model or model[1:] < LARGE_SINCE.get(model[0], (sys.maxsize,)):
+    if not model or model.version < LARGE_SINCE.get(model.family, (sys.maxsize, 0)):
         # Some of these have a large window too, but only in some sessions.
         return window - BUFFER if 0 < window <= SMALL_WINDOW else 0
     if is_set("CLAUDE_CODE_DISABLE_1M_CONTEXT"):
         return min(window or SMALL_WINDOW, SMALL_WINDOW) - BUFFER
-    is_new = tuple(map(int, answer.version.split("."))) >= USUAL_SINCE
+    is_new = tuple(map(int, reply.version.split("."))) >= USUAL_SINCE
     return min(window or (USUAL_WINDOW if is_new else LARGE_WINDOW), LARGE_WINDOW) - BUFFER
 
 
@@ -3647,12 +3684,17 @@ def read_claude_settings(root: Path, environment: Mapping[str, str]) -> list[dic
     return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
 
 
-def name_model(model: str) -> tuple[str, int, int] | None:
+class Model(NamedTuple):
+    family: str
+    version: tuple[int, int]
+
+
+def name_model(model: str) -> Model | None:
     """
-    The same for each way to write it: "claude-haiku-4-5-20251001" is ("haiku", 4, 5).
+    The same for each way to write it: "claude-haiku-4-5-20251001" is haiku, 4.5.
     """
     found = MODEL.search(model)
-    return (found[1], int(found[2]), int(found[3] or 0)) if found else None
+    return Model(found[1], (int(found[2]), int(found[3] or 0))) if found else None
 
 
 def read_size(given: str) -> int:
@@ -3667,7 +3709,7 @@ def read_size(given: str) -> int:
     return max(int(found[1]) * {"": 1, "k": 1000, "m": 1_000_000}[found[2]], SMALLEST_WINDOW)
 
 
-def find_window(settings: dict[str, Any], model: tuple[str, int, int] | None) -> int | None:
+def find_window(settings: dict[str, Any], model: Model | None) -> int | None:
     """
     The one for this model goes first. It is 0 for "auto", the usual one, and None when these settings don't say.
     """
@@ -3682,7 +3724,7 @@ def find_window(settings: dict[str, Any], model: tuple[str, int, int] | None) ->
     return None
 
 
-def find_codex_point(root: Path, answer: Answer, environment: Mapping[str, str]) -> int:
+def find_codex_point(root: Path, reply: Reply, environment: Mapping[str, str]) -> int:
     """
     The same for Codex: 90% of the whole window, or the limit that was set when that is lower. A profile, and what was
     given on its command line, aren't seen.
@@ -3699,7 +3741,7 @@ def find_codex_point(root: Path, answer: Answer, environment: Mapping[str, str])
         int(settings.get(name, "0"))
         for name in ("model_auto_compact_token_limit", "model_post_turn_compact_threshold_percent")
     )
-    points = (answer.window * 90 // 95, limit, answer.window * percent // 100)
+    points = (reply.window * 90 // 95, limit, reply.window * percent // 100)
     return min(point for point in points if point > 0)
 
 
@@ -3760,11 +3802,11 @@ def hook() -> int:
     if name == "PreToolUse":
         return answer_before_command(event)
     if name == "SessionStart":
-        return start(event)
+        return start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
         said = take_yes(event, os.environ) or take_answer(event, os.environ)
-        return hand_over(event, said, remind(event, os.environ))
+        return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":
         return sweep(event)
     keep_what_was_written(event)
@@ -3795,12 +3837,12 @@ def hook() -> int:
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+        return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"), os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
     if args.do in ("keep", "let-go"):
         return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
-    return take_handoff(root, args.session) if args.do == "take" else list_handoffs(root)
+    return take_handoff(root, args.session, os.environ) if args.do == "take" else list_handoffs(root)
 
 
 def ask_agents_to_keep_private_things_out(root: Path) -> None:
@@ -3876,12 +3918,13 @@ def main() -> int:
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
-    handoffs.add_parser("save")
-    handoffs.add_parser("list")
-    handoffs.add_parser("take").add_argument("session")
-    handoffs.add_parser("point")
-    handoffs.add_parser("keep").add_argument("number", type=int, nargs="+")
-    handoffs.add_parser("let-go").add_argument("number", type=int, nargs="+")
+    handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    handoffs.add_parser("list", help="every handoff here, newest first")
+    handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
+    handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
+    for name, does in (("keep", "keep"), ("let-go", "delete")):
+        asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
+        asked.add_argument("number", type=int, nargs="+")
     args = parser.parse_args()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text

@@ -583,6 +583,16 @@ def test_a_used_one_goes_when_the_session_that_got_it_saves_its_own(window: Wind
     assert "The shed" not in listed
 
 
+def test_saving_says_which_ones_it_deleted(window: Window) -> None:
+    window.start("s1")
+    window.save("The shed")
+    window.clear("s2")
+    window.say()
+    said = window.save("The roof").splitlines()
+    assert [line for line in said if "The shed" in line and line.startswith("Deleted")]
+    assert "Deleted" not in window.save("The roof")
+
+
 def test_one_that_was_given_but_not_used_stays_when_another_is_saved(window: Window, other: Window) -> None:
     other.start("o1")
     other.save("The roof")
@@ -930,3 +940,10 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
         assert (started.returncode, wrong) == (0, "")
         assert "could be picked up" not in said
     assert window.handoff("list").stdout == "No handoffs here.\n"
+
+
+@pytest.mark.parametrize("name", ["save", "list", "take", "point", "keep", "let-go"])
+def test_the_help_explains_each_command(repo: Repo, name: str) -> None:
+    listed = repo.keeper("handoff", "--help").stdout.splitlines()
+    assert [line for line in listed if line.split()[:1] == [name] and len(line.split()) > 3]
+    assert f"handoff {name}" in repo.keeper("--help").stdout
