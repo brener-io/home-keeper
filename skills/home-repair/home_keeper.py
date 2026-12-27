@@ -35,7 +35,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Generator, Iterable, Mapping
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping
 from contextlib import contextmanager, suppress
 from fnmatch import fnmatchcase
 from functools import cache
@@ -784,9 +784,12 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
-def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
+def explain_names(
+    title: str, names: list[PrivateName], added: dict[int, list[Place]], answered: Collection[int] = ()
+) -> str:
     """
-    Where each name was found, without repeating it, and what to do about it.
+    Where each name was found, without repeating it, and what to do about it. The person may have said yes to the
+    answered ones, but the list doesn't say so yet.
     """
     messages = [f"home-keeper: {title}"]
     for line, places in added.items():
@@ -795,12 +798,17 @@ def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Pl
             shown.append(f"and {len(places) - MOST_PLACES} more")
         what = f"the name on line {line} of the list" if line else "where the list is kept"
         messages.append(f"  - {what}: {', '.join(shown)}")
-    lines = " ".join(str(line) for line in added if line)
+    lines = " ".join(str(line) for line in added if line and line not in answered)
     if lines:
         messages.append(
             "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
             f" python3 {HOME}/home_keeper.py fine {lines}\n"
             "  Agents: what the person asked for so far is not that yes. Ask them in your reply, and end it there."
+        )
+    if answered:
+        messages.append(
+            f"  The list doesn't say yet that line {', '.join(map(str, answered))} is fine here. Run the fine command"
+            " by itself first, and send with the next."
         )
     messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
     return "\n".join(messages)
@@ -952,23 +960,20 @@ def note_stopped(root: Path, lines: Iterable[int], session: str = "") -> None:
         write_whole(open_yes_folder(root) / "stopped" / f"{time.time_ns()}.json", [session, *lines])
 
 
-def find_too_early(folder: Path, turns: list[Turn], session: str) -> set[int]:
+def find_stopped(folder: Path, session: str, since: int, until: float = float("inf")) -> set[int]:
     """
-    The lines of the names that something was stopped for in this turn, and not in the one before. The person can't
-    have said yes to those yet.
+    The lines of the names that something was stopped for between those two moments.
     """
-    now: set[int] = set()
-    before: set[int] = set()
-    for file in (folder / "stopped").glob("*.json") if turns else ():
+    found: set[int] = set()
+    for file in (folder / "stopped").glob("*.json"):
         try:
+            moment = int(file.stem)
             who, *lines = json.loads(file.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):  # gone or damaged
             continue
-        if who in ("", session):
-            moment = int(file.stem)
-            now.update(lines if moment >= turns[-1].since else ())
-            before.update(lines if turns[0].since <= moment < turns[-1].since else ())
-    return now - before
+        if who in ("", session) and since <= moment < until:
+            found.update(lines)
+    return found
 
 
 # Text on its way to a Git server
@@ -1554,10 +1559,15 @@ def answer_before_command(event: dict[str, Any]) -> int:
         if not is_on(load_config(root), "names"):
             return 0
     session = str(event.get("session_id"))
-    too_early: set[int] = set()
+    too_early: set[int] = set()  # the person can't have said yes to these yet
+    answered: set[int] = set()  # and maybe to these
     with suppress(OSError, SetupError):  # work goes on when nothing can be kept
         folder = open_yes_folder(root)
-        too_early = find_too_early(folder, note_turn(folder, event), session)
+        turns = note_turn(folder, event)
+        if turns:
+            before, now = turns[0].since, turns[-1].since
+            too_early = find_stopped(folder, session, now) - find_stopped(folder, session, before, now)
+            answered = find_stopped(folder, session, 0, now)
     command = event.get("tool_input", {}).get("command") or ""
     joined = command.replace(LINE_GOES_ON, "")
     if not (MAY_SEND.search(joined) or (too_early and SAYS_FINE.search(joined))):
@@ -1582,10 +1592,12 @@ def answer_before_command(event: dict[str, Any]) -> int:
     except SetupError as reason:
         told = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
     if added:
-        note_stopped(root, added, session)
+        answered &= {int(line) for line in shell.fine if line.isdigit()} & {line for line in added if line}
+        if added.keys() - answered:
+            note_stopped(root, added.keys() - answered, session)
         title = "this wasn't sent, because it has private names in it"
         may_change = any(place.path in shell.may_change for places in added.values() for place in places)
-        reasons = [explain_names(title, names, added), TWO_STEPS if may_change else "", told]
+        reasons = [explain_names(title, names, added, sorted(answered)), TWO_STEPS if may_change else "", told]
         return turn_back("\n".join(filter(None, reasons)))
     if told:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}

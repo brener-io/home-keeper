@@ -138,6 +138,30 @@ def test_an_older_stop_is_no_yes_for_a_new_one(agent: Agent) -> None:
     assert "hasn't said yes" in agent.tries(FINE)
 
 
+@pytest.mark.parametrize("messages", [1, 2])
+def test_a_yes_and_the_text_in_one_command_have_to_go_one_by_one(agent: Agent, messages: int) -> None:
+    assert agent.tries(SEND)
+    for _ in range(messages):
+        agent.hears_from_the_person()
+    reason = agent.tries(f"{FINE} && {SEND}")
+    assert "Run the fine command by itself first" in reason
+    assert "ask the person" not in reason
+    assert agent.tries(FINE) == ""
+
+
+def test_a_yes_for_one_name_does_not_hide_that_another_waits(agent: Agent) -> None:
+    assert agent.tries(SEND)
+    agent.hears_from_the_person()
+    reason = agent.tries(f"{FINE} && gh issue comment 3 -b 'Ask Blue Heron and Ana'")
+    assert "fine 3" in reason
+    assert "hasn't said yes" in agent.tries("python3 .home-keeper/home_keeper.py fine 3")
+
+
+def test_a_first_try_with_the_yes_in_it_counts_as_a_stop(agent: Agent) -> None:
+    assert "ask the person" in agent.tries(f"{FINE} && {SEND}")
+    assert "hasn't said yes" in agent.tries(FINE)
+
+
 def test_a_name_that_stopped_nothing_can_be_fine_at_once(agent: Agent) -> None:
     assert agent.tries("gh issue comment 3 -b 'Ask Ana'")
     assert agent.tries(FINE) == ""
