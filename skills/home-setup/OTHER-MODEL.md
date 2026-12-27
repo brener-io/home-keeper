@@ -19,16 +19,19 @@ name nobody yourself.
 ## Try it
 
 1. In the project's folder, run `python3 <this skill's folder>/try_model.py claude haiku`, with the tool and the model that
-   they chose. In Codex, ask for permission to run it outside the sandbox, because it starts a model and that needs the network.
-   Without a yes it sends nothing, and prints who would see the text and what the person has to type.
-2. Tell the person both, in your own reply, and end the reply there. The yes is their whole message, such as `use model 1`.
-   home-keeper reads it before you do, and tells you that it worked. Any other yes doesn't count, and you can't type it for them.
+   they chose. Without a yes it sends nothing, and prints who would see the text and what the person has to type. The number in
+   it exists only once the command has printed it.
+2. Tell the person both in your own reply, with what the yes covers, and end the reply there: **"(Company) then sees ten made-up
+   examples now. If you choose this model after that, it also sees what the sweep reads here, without another yes to
+   (company)."** The yes is their whole message, such as `use model 1`. home-keeper reads it before you do, and tells you that
+   it worked. Any other yes doesn't count, and you can't type it for them.
 3. Run the same command again. It now asks the model ten times about made-up files, which takes about a minute and some of the
-   plan of that tool. Nothing of the project goes there.
+   plan of that tool. Nothing of the project goes there. If you are Codex, ask for permission to run it outside the sandbox this
+   time, because the model needs the network.
 4. Give the person the figures: how many problems it missed, how many false alarms it gave, and how many answers didn't come.
    Say beside them that ten examples say little, and pass on a warning if there is one. A warning is no refusal.
-5. Ask: **"Shall this model do the sweep in this project from now on?"** After a yes, set `sweep.model` to the tool and the model,
-   such as `"claude haiku"`. To go back to the usual one, set it to `""`.
+5. Ask: **"Shall this model do the sweep in this project from now on? (Company) then sees what the sweep reads here."** After a
+   yes, set `sweep.model` to the tool and the model, such as `"claude haiku"`. To go back to the usual one, set it to `""`.
 
 If the model gives no answer at all, the command says why, such as a tool that isn't installed or signed in, or a name that
 doesn't exist. Tell the person, and leave the settings as they are. Installing and signing in is theirs to do.

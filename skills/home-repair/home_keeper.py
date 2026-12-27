@@ -2334,8 +2334,9 @@ def keep_model(root: Path, number: int) -> str:
     if wanted not in read_setting(root, "--local", "--get-all", YES_TO_A_MODEL).splitlines():
         git(root, "config", "--local", "--add", YES_TO_A_MODEL, wanted)
     return (
-        f"from now on this model may be used in this project, on this computer: {wanted}. To take that back: git config"
-        f" --local --unset-all {YES_TO_A_MODEL}"
+        f"from now on this model may be used in this project, on this computer: {wanted}. That is for made-up examples,"
+        " and for what the sweep reads here once the settings name it. To take that back: git config --local"
+        f" --unset-all {YES_TO_A_MODEL}"
     )
 
 

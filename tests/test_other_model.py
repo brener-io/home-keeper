@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -77,6 +78,7 @@ def test_the_persons_own_message_lets_the_model_read(talk: Talk) -> None:
     talk.write("one.py")
     told = talk.say("use model 1")
     assert "claude haiku, read by Anthropic" in told
+    assert "for made-up examples, and for what the sweep reads here once the settings name it" in told
     assert told == talk.answer["systemMessage"]
     assert "fix_dates.py may be a leftover" in talk.write("fix_dates.py")
     [call] = talk.models.calls()
@@ -305,3 +307,13 @@ def test_an_address_for_the_whole_computer_makes_codex_unknown(talk: Talk, tmp_p
     assert talk.repo.run(sys.executable, "-c", code, str(tmp_path)).stdout == "OpenAI\n"
     (tmp_path / "config.toml").write_text('openai_base_url = "https://models.example.com"\n', encoding="utf-8")
     assert talk.repo.run(sys.executable, "-c", code, str(tmp_path)).stdout == "nobody knows\n"
+
+
+def test_the_trial_leaves_no_files_among_the_skills(talk: Talk) -> None:
+    skills = talk.repo.path / ".claude" / "skills"
+    for name in ("home-setup", "home-repair"):
+        left_out = shutil.ignore_patterns("__pycache__")
+        shutil.copytree(TRY.parent.parent / name, skills / name, ignore=left_out)
+    done = talk.repo.run(sys.executable, str(skills / "home-setup" / "try_model.py"), "claude", "haiku")
+    assert '"use model 1"' in done.stderr
+    assert list(skills.rglob("__pycache__")) == []
