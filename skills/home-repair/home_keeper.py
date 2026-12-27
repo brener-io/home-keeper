@@ -4004,6 +4004,98 @@ def read_script(file: Path) -> str | None:
     return None if b"\0" in content else content.decode(errors="replace")
 
 
+# The skill sets
+
+SKILL_LOCK = "skills-lock.json"  # where npx skills writes down what it installed
+MATT_POCOCK = "mattpocock/skills"
+HOME_KEEPER = "home-keeper"  # the last part of its own source, and its plugin. It is left out
+LEFT_BEHIND = {".specify": "spec-kit", "docs/agents/issue-tracker.md": MATT_POCOCK}  # by a skill set, in the project
+AS_A_PLUGIN = {"mattpocock-skills": MATT_POCOCK}  # the ones with another name when npx skills installs them
+# An agent reads it. A path is private, and so can an address be that has a password in it.
+SAFE_NAME = re.compile(r"(?![./]|.*//[^/]*@)[\w.@/:+-]{1,100}")
+
+
+class SkillSets(NamedTuple):
+    now: list[str]  # what the settings have to say
+    new: list[str]
+    gone: list[str]
+
+
+def find_signs(root: Path, environment: Mapping[str, str]) -> dict[str, bool]:
+    """
+    Each skill set that left a sign in the project, and whether it surely has skills. A plugin can have none, and that
+    shows only on a computer where it is installed.
+    """
+    signs = {name: True for sign, name in LEFT_BEHIND.items() if (root / sign).exists()}
+    for skill in read_lock(root).values():
+        source = str(pick(skill, dict).get("source"))
+        if SAFE_NAME.fullmatch(source) and posixpath.basename(source) != HOME_KEEPER:
+            signs[source] = True
+    for plugin in find_shared_plugins(root):
+        name = AS_A_PLUGIN.get(plugin.partition("@")[0], plugin)
+        if SAFE_NAME.fullmatch(plugin) and plugin.partition("@")[0] != HOME_KEEPER:
+            signs[name] = signs.get(name, False) or has_skills(plugin, environment)
+    return signs
+
+
+def read_lock(root: Path) -> dict[str, Any]:
+    """
+    Every skill that npx skills installed in the project.
+    """
+    file = root / SKILL_LOCK
+    try:
+        return pick(json.loads(file.read_text(encoding="utf-8")), dict, "skills") if file.is_file() else {}
+    except (OSError, ValueError):
+        raise SetupError(f"{SKILL_LOCK} can't be read") from None
+
+
+def find_shared_plugins(root: Path) -> list[str]:
+    """
+    The ones that the project switches on for everybody.
+    """
+    plugins: dict[str, bool] = {}
+    for file in (root / ".claude/settings.json", root / ".codex/config.toml"):
+        with suppress(OSError, ValueError):  # not there, or for its own tool to complain about
+            plugins.update(read_hook_file(file).plugins)
+    return [name for name, is_switched_on in plugins.items() if is_switched_on]
+
+
+def has_skills(plugin: str, environment: Mapping[str, str]) -> bool:
+    name, _, market = map(glob.escape, plugin.partition("@"))
+    folders = [own / "plugins/cache" for own in find_settings_folders(environment)]
+    return any(any(folder.glob(f"{market}/{name}/*/skills/*/SKILL.md")) for folder in folders)
+
+
+def find_changes(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> SkillSets:
+    """
+    What is installed beside what the settings say. A name that no sign can stand for is never called gone.
+    """
+    known = [str(name) for name in config["setup"]["skill_sets"]]
+    signs = find_signs(root, environment)
+    here = [name for name, is_sure in signs.items() if is_sure]
+    around = {**signs, **find_signs(find_main_folder(root), environment)}
+    gone = [name for name in known if name not in around and (name in LEFT_BEHIND.values() or re.search("[/@]", name))]
+    return SkillSets(
+        now=sorted({*here, *known} - set(gone)),
+        new=sorted(set(here) - set(known)),
+        gone=[name for name in gone if SAFE_NAME.fullmatch(name)],
+    )
+
+
+def show_skills(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    home-setup runs it, so that setup and the hooks give the same answer.
+    """
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    sets = find_changes(root, config, environment)
+    show("the skill sets here", [f"setup.skill_sets has to be {json.dumps(sets.now)}."])
+    if config["setup"]["done"]:
+        lines = [f"the skill set {name} is here, and the settings don't have it" for name in sets.new]
+        lines += [f"the skill set {name} is in the settings, and isn't here any more" for name in sets.gone]
+        show("changed since setup", lines)
+    return 0
+
+
 # Commands
 
 
@@ -4175,6 +4267,7 @@ def main() -> int:
     moment.add_argument("--staged", action="store_true")
     moment.add_argument("--message", type=Path)
     commands.add_parser("list")
+    commands.add_parser("skills")
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("install").add_argument("repo")
@@ -4198,6 +4291,8 @@ def main() -> int:
             return check(find_root("."), args.staged)
         if args.command == "list":
             return list_notes(find_root("."))
+        if args.command == "skills":
+            return show_skills(find_root("."), os.environ)
         if args.command == "fine":
             return say_fine(find_root("."), args.line, os.environ)
         if args.command == "hook":
