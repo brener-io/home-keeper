@@ -59,6 +59,12 @@ of them decides for somebody who can't judge the question and explains it in pla
   and decision logs such as Packmind's, write down what people have decided already.
 - **Salesforce's `/decide`** asks the person more questions, which doesn't help somebody who can't answer them.
 
+**For the trial of the small models**, looked at on 2026-12-27. Only its manual was read:
+
+- **promptfoo** (`promptfoo/promptfoo`, MIT) runs examples against models, several times if asked, and can start a program
+  such as `claude` or `codex`. It needs Node.js, and we would still write the examples, the start of each tool and the
+  scoring of misses and false alarms. So `trials/small_models.py` is our own, in about 190 lines.
+
 ## The architecture layout
 
 The owner shaped it on 2026-12-24. The `home-architecture` skill describes it. The reasons behind it:

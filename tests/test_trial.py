@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,14 @@ def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviou
     assert done.stdout.count("No answer: 1 of 1") == 2
     assert done.stdout.count(words) >= 2
     assert "Traceback" not in done.stderr
+
+
+def test_a_slow_model_is_stopped_for_good(models: StandIn) -> None:
+    models.behave(does="sleep")  # its second program works for 30 seconds
+    began = time.monotonic()
+    try_models("--example", "fine-code", "--tool", "codex", "--runs", "1", "--seconds", "2", path=str(models.folder))
+    assert time.monotonic() - began < 15
+    assert not models.worker_is_running()
 
 
 def test_a_tool_that_is_not_installed_is_said(tmp_path: Path) -> None:

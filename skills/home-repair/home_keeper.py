@@ -30,6 +30,7 @@ import sys
 import tempfile
 import unicodedata
 from collections import Counter, defaultdict, deque
+from contextlib import suppress
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
@@ -1082,7 +1083,8 @@ def stop_with_children(process: subprocess.Popen[bytes]) -> None:
     Both tools are started by a small program, and the one that does the work would go on without it.
     """
     if hasattr(os, "killpg"):
-        os.killpg(process.pid, signal.SIGKILL)
+        with suppress(OSError):  # it finished at the last moment
+            os.killpg(process.pid, signal.SIGKILL)
     else:
         process.kill()
     process.communicate()

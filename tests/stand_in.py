@@ -7,12 +7,13 @@ What they print was copied from real runs of Claude Code 2.1.354 and codex-cli 0
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 PROGRAM = """#!{python}
-import json, os, sys, time
+import json, os, subprocess, sys, time
 from pathlib import Path
 
 tool = Path(sys.argv[0]).name
@@ -20,8 +21,10 @@ asked = sys.stdin.read()
 settings = json.loads((Path(sys.argv[0]).parent / "stand-in.json").read_text())
 with (Path(sys.argv[0]).parent / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps({{"tool": tool, "args": sys.argv[1:], "folder": os.listdir("."), "asked": asked}}) + "\\n")
-if settings["does"] == "sleep":
-    time.sleep(30)
+if settings["does"] == "sleep":  # as the real ones do, leave the work to a second program
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid))
+    worker.wait()
 if settings["does"] == "fail":
     if tool == "claude":
         print(json.dumps({{"is_error": True, "result": "There's an issue with the selected model.", "usage": {{}}}}))
@@ -57,6 +60,10 @@ class StandIn:
         """
         settings = {"findings": findings, "does": does, "says": says}
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    def worker_is_running(self) -> bool:
+        worker = (self.folder / "worker").read_text(encoding="utf-8")
+        return subprocess.run(["ps", "-p", worker], capture_output=True, check=False).returncode == 0
 
     def calls(self) -> list[dict[str, Any]]:
         path = self.folder / "calls.jsonl"
