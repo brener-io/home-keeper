@@ -811,6 +811,51 @@ def test_where_the_pick_up_is_off_saving_asks(repo: Repo) -> None:
     window.close()
 
 
+def test_a_question_from_a_worktree_can_be_answered_everywhere(repo: Repo) -> None:
+    repo.configure()
+    repo.commit()
+    window = Window(repo)
+    leave_unused(window, 20)
+    there = Window(repo, place=add_worktree(repo))
+    there.session = "w1"
+    with refuse_to_write(repo.path / ".home-keeper/work/handoffs"):
+        assert "ask the person this once" in there.save("The roof")
+    there.tell("Stop")
+    window.session = "a1"
+    assert "ask the person this once" not in window.save("The gate")
+    assert 'kept "Job 1"' in window.say("keep handoff 1").person
+    there.close()
+    window.close()
+
+
+def test_a_question_never_undoes_what_another_session_saved_meanwhile(on: Repo) -> None:
+    # Each time that the script looks which programs run, another session saves the handoff anew.
+    kept, count = on.path / ".home-keeper/work/handoffs/s1.json", on.path.parent / "count"
+    save_again = on.path.parent / "save_again.py"
+    save_again.write_text(
+        f"""
+import json, os
+from pathlib import Path
+kept, count = Path({str(kept)!r}), Path({str(count)!r})
+number = int(count.read_text()) + 1 if count.exists() else 1
+count.write_text(str(number))
+if kept.exists():
+    part = kept.with_suffix(".again")
+    part.write_text(json.dumps({{**json.loads(kept.read_text()), "subject": f"Look {{number}}"}}))
+    part.replace(kept)
+""",
+        encoding="utf-8",
+    )
+    ps = stub_ps(on.path.parent / "stubs", f"'{sys.executable}' '{save_again}'\nexec /bin/ps \"$@\"")
+    window = Window(on, stubs=ps)
+    leave_unused(window, 20)
+    window.start("s2")
+    looked = count.read_text(encoding="utf-8")
+    assert int(looked) > 1
+    assert f'"Look {looked}"' in window.handoff("list").stdout
+    window.close()
+
+
 def test_one_that_was_asked_about_can_still_be_used(window: Window) -> None:
     leave_unused(window, 15)
     window.start("a1")

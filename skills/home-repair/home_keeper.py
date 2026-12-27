@@ -2864,13 +2864,23 @@ def read_handoffs(root: Path) -> list[Handoff]:
     """
     Newest first. One that waits in a worktree for the way to the main folder counts already.
     """
-    found: dict[str, Handoff] = {}
-    for place in (find_main_folder(root), root):
-        for file in find_handoff_files(place):
-            handoff = read_handoff(file)
-            if handoff and is_newer(handoff, found.get(handoff.session)):
-                found[handoff.session] = handoff
-    return sorted(found.values(), key=lambda handoff: handoff.saved, reverse=True)
+    places = (find_main_folder(root), root)
+    sessions = {file.stem for place in places for file in find_handoff_files(place)}
+    found = [handoff for session in sessions if (handoff := find_newest(places, session))]
+    return sorted(found, key=lambda handoff: (handoff.saved, handoff.session), reverse=True)
+
+
+def find_newest(places: Iterable[Path], session: str) -> Handoff | None:
+    newest = None
+    for place in places:
+        handoff = read_handoff(name_handoff_file(place, session))
+        if handoff and is_newer(handoff, newest):
+            newest = handoff
+    return newest
+
+
+def name_handoff_file(folder: Path, session: str) -> Path:
+    return folder / WORK / "handoffs" / f"{session}.json"
 
 
 def find_handoff_files(folder: Path) -> list[Path]:
@@ -2889,22 +2899,44 @@ def read_handoff(file: Path) -> Handoff | None:
 
 
 def is_newer(handoff: Handoff, other: Handoff | None) -> bool:
-    return not other or (handoff.saved, handoff.used) > (other.saved, other.used)
+    """
+    What happened to the same one later counts too: it was asked about, kept or used.
+    """
+
+    def when(one: Handoff) -> tuple[int, int, int, bool]:
+        return one.saved, one.used, one.asked, one.kept
+
+    return not other or when(handoff) > when(other)
 
 
 def write_handoff(root: Path, handoff: Handoff) -> bool:
     """
     With the main folder, or else in this worktree until a hook brings it there. Returns whether it is there now.
     """
-    main, name = find_main_folder(root), f"{handoff.session}.json"
+    main = find_main_folder(root)
     try:
-        write_whole(open_work_folder(main) / "handoffs" / name, handoff._asdict())
+        keep_handoff(main, handoff)
         return True
     except OSError:  # a sandbox lets an agent write in the worktree that it works in, and not in the main folder
         if main == root.resolve():
             raise
-    write_whole(open_work_folder(root) / "handoffs" / name, handoff._asdict())
+    keep_handoff(root, handoff)
     return False
+
+
+def keep_handoff(folder: Path, handoff: Handoff) -> None:
+    open_work_folder(folder)
+    write_whole(name_handoff_file(folder, handoff.session), handoff._asdict())
+
+
+def change_handoff(root: Path, before: Handoff, now: Handoff) -> bool:
+    """
+    Unless another session changed it a moment ago, or saved a new one. Returns whether it was changed.
+    """
+    is_same = find_newest((find_main_folder(root), root), before.session) == before
+    if is_same:
+        write_handoff(root, now)
+    return is_same
 
 
 def bring_home(event: dict[str, Any]) -> None:
@@ -2921,8 +2953,8 @@ def bring_home(event: dict[str, Any]) -> None:
                 handoff = read_handoff(file)
                 if not handoff:
                     continue
-                if is_newer(handoff, read_handoff(main / WORK / "handoffs" / file.name)):
-                    write_whole(open_work_folder(main) / "handoffs" / file.name, handoff._asdict())
+                if is_newer(handoff, read_handoff(name_handoff_file(main, handoff.session))):
+                    keep_handoff(main, handoff)
                 file.unlink(missing_ok=True)
 
 
@@ -3006,7 +3038,7 @@ def drop_handoff(root: Path, handoff: Handoff) -> None:
     Unless another session changed it a moment ago.
     """
     for place in (find_main_folder(root), root):
-        file = place / WORK / "handoffs" / f"{handoff.session}.json"
+        file = name_handoff_file(place, handoff.session)
         if read_handoff(file) == handoff:
             file.unlink(missing_ok=True)
 
@@ -3016,14 +3048,15 @@ def ask_about_old(root: Path, config: dict[str, Any]) -> tuple[str, str]:
     For the agent and for the person: which ones were never used. Each one only once, and not where nobody can answer.
     """
     handoffs, now = read_handoffs(root), int(time.time())
-    before = now - config["handoff"]["old_after_days"] * DAY
-    old = [one for one in handoffs if not one.used and not one.asked and one.saved < before][:MOST_WAITING]
+    long_ago = now - config["handoff"]["old_after_days"] * DAY
+    old = [one for one in handoffs if not one.used and not one.asked and one.saved < long_ago][:MOST_WAITING]
     if not old or count_agents() > 1:
         return "", ""
     first = max(one.number for one in handoffs) + 1
-    asked = [one._replace(asked=now, number=number) for number, one in enumerate(old, first)]
-    for one in asked:
-        write_handoff(root, one)
+    planned = [(one, one._replace(asked=now, number=number)) for number, one in enumerate(old, first)]
+    asked = [after for before, after in planned if change_handoff(root, before, after)]
+    if not asked:
+        return "", ""
     which = "; ".join(f"handoff {one.number}, {name_handoff(one)}, {say_last_day(one, config)}" for one in asked)
     title = f"home-keeper: never used, and saved more than {config['handoff']['old_after_days']} days ago: {which}."
     return (
@@ -3108,7 +3141,7 @@ def answer(root: Path, answers: dict[int, bool]) -> str:
     check_numbers(answers, asked)
     for number, keep in answers.items():
         if keep:
-            write_handoff(root, asked[number]._replace(kept=True))
+            change_handoff(root, asked[number], asked[number]._replace(kept=True))
         else:
             drop_handoff(root, asked[number])
     kept = [f"kept {name_handoff(asked[number])}" for number, keep in answers.items() if keep]
@@ -3159,7 +3192,7 @@ def take_handoff(root: Path, session: str) -> int:
             print(explain_handoff(handoff, TAKEN, find_where(root, handoff)))
             if reader not in ("", session):
                 with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
-                    write_handoff(root, handoff._replace(given=reader, used=int(time.time())))
+                    change_handoff(root, handoff, handoff._replace(given=reader, used=int(time.time())))
             return 0
     raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
 
@@ -3260,7 +3293,7 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> tuple[
     elif source == "clear" and before:
         for handoff in waiting:
             if before in (handoff.session, handoff.given):
-                write_handoff(root, handoff._replace(given=session))
+                change_handoff(root, handoff, handoff._replace(given=session))
                 shown = f"home-keeper: this session has the handoff {name_handoff(handoff)}."
                 return explain_handoff(handoff, CLEARED, find_where(root, handoff)), shown
     elif source in ("startup", "clear") and waiting:
@@ -3317,7 +3350,7 @@ def use_handoff(event: dict[str, Any]) -> None:
         follow_program(root, session, starts=False)
         for handoff in read_handoffs(root):
             if handoff.given == session and not handoff.used:
-                write_handoff(root, handoff._replace(used=int(time.time())))
+                change_handoff(root, handoff, handoff._replace(used=int(time.time())))
 
 
 def explain_handoff(handoff: Handoff, why: str, where: str) -> str:
