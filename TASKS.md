@@ -8,10 +8,13 @@ The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ash
 design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
 
 - [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
-- [ ] The owner types `/home-setup` to switch the sweep and the check before sending on here. That finishes ticket 19. Both
-      were fixed after a review, and that version hasn't been seen in a real session yet. Then a pause to use it.
-- [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), agreed on 2026-12-27: tickets 38 to 43
-      with `/implement-spec 32`. 38 comes first, and may need the owner to type a real `/clear`.
+- [x] The sweep and the check before sending are switched on here, since 2026-12-27
+- [ ] Real sessions and reviews found faults in both. The fixes are on the branch `home-check-fixes`, checked, with a last
+      review running. Then the owner's yes for `main`, for the findings on tickets 19 and 31, for new words in issues 13 and
+      31 about how the person says yes, and for closing 19.
+- [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
+      branch `home-handoff`. 38 is done. 39 is being built, then 40 and 41, 42, 43, a review, and the owner's yes for `main`.
+      After that the owner types `/home-setup` again.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. Codex can't be woken, which the spec now says.
 - [ ] Used here for a few days, then a fresh `code-review`
