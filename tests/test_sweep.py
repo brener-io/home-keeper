@@ -114,8 +114,7 @@ def test_a_finding_waits_for_the_next_message(session: Session) -> None:
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
     told = session.ask()
-    assert "fix_dates.py" in told
-    assert "It ran once and is done." in told
+    assert "fix_dates.py may be a leftover" in told
     assert session.ask() == ""
 
 
@@ -445,13 +444,36 @@ def test_the_agent_hears_what_it_may_do_itself(session: Session) -> None:
     session.finish()
     told = session.ask()
     assert "can be wrong" in told
-    assert "a file you made in this conversation is yours to put right" in told
+    assert "a file you made in this conversation is yours to put right, unless the person wanted it there" in told
     assert "after a look that it really worked" in told
     assert "any other file, is for the person to decide" in told
 
 
-@pytest.mark.parametrize("kind", ["private", "other-project"])
-def test_private_words_are_never_repeated(session: Session, kind: str) -> None:
+def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Session) -> None:
+    session.models.behave(("import re", LEFTOVER))
+    session.ask()
+    session.repo.write("fix_dates.py", "import re\n")
+    session.finish()
+    _, after = session.ask().split("- fix_dates.py may be a leftover that nobody needs.\n")
+    assert "The person can't see this" in after
+    assert "End your reply with one line for each point" in after
+    assert "whatever they asked for, also when that is a short answer" in after
+    assert "If you don't agree, or the person wanted it that way, say so in that line" in after
+    assert "without the private words" in after
+
+
+@pytest.mark.parametrize(
+    ("kind", "where"),
+    [
+        ("private", "kiln/mail.py, line 2, may hold something private"),
+        ("other-project", "kiln/mail.py, line 2, may tell about another project"),
+        ("copy", "kiln/mail.py, line 2, may say again"),
+        ("task-list", "kiln/mail.py reads like"),
+        ("not-needed", "kiln/mail.py may be a leftover"),
+        ("wrong-place", "kiln/mail.py may be in the wrong folder"),
+    ],
+)
+def test_no_word_of_a_file_or_of_the_model_is_repeated(session: Session, kind: str, where: str) -> None:
     session.models.behave(find("kiln/mail.py", kind, "copper-Lantern-3391", "The password copper-Lantern-3391."))
     session.ask()
     session.repo.write("kiln/mail.py", "PORT = 587\nKEY = 'copper-Lantern-3391'\n")
@@ -459,8 +481,32 @@ def test_private_words_are_never_repeated(session: Session, kind: str) -> None:
     work = session.repo.path / ".home-keeper/work"
     kept = "".join(file.read_text(encoding="utf-8") for file in work.rglob("*") if file.is_file())
     told = session.ask()
-    assert "kiln/mail.py, line 2, may" in told
+    assert where in told
     assert "Lantern" not in kept + told
+    assert "password copper" not in kept + told
+
+
+def test_a_copy_is_told_with_the_file_that_it_looks_like(session: Session) -> None:
+    session.repo.write("docs/README.md", "Fire on Tuesdays, not on Mondays.\n")
+    session.repo.commit()
+    why = "It repeats docs/README.md, which says Lantern."
+    session.models.behave(find("docs/plan.md", "copy", "Fire on Tuesdays", why))
+    session.ask()
+    session.repo.write("docs/plan.md", "# Plan\n\nFire on Tuesdays, says Lantern.\n")
+    session.finish()
+    told = session.ask()
+    assert "docs/plan.md, line 3, may say again what docs/README.md says." in told
+    assert "Lantern" not in told
+
+
+def test_words_that_an_older_version_kept_are_not_repeated(session: Session) -> None:
+    session.repo.write("docs/plan.md", "Ask Lantern.\n")
+    session.ask()
+    kept = [[["docs/plan.md", "copy", "", ' ("Ask Lantern"): It repeats Lantern.']], []]
+    (session.repo.path / ".home-keeper/work/waiting/1.json").write_text(json.dumps(kept), encoding="utf-8")
+    told = session.ask()
+    assert "docs/plan.md may say again" in told
+    assert "Lantern" not in told
 
 
 def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> None:
@@ -589,7 +635,16 @@ def test_two_messages_at_once_get_a_finding_once(session: Session) -> None:
 
 @pytest.mark.parametrize(
     "damage",
-    [b"[[", b"[]", b"\xff", b'[[["a.py"]], []]', b"[[], 3]", b'{"points": []}', b'[[["a", "b", "c", "d"]], []]'],
+    [
+        b"[[",
+        b"[]",
+        b"\xff",
+        b'[[["a.py"]], []]',
+        b"[[], 3]",
+        b'{"points": []}',
+        b'[[["a", "b", "c", "d"]], []]',
+        b'[[["a", ["b"], 1, ""]], []]',
+    ],
 )
 def test_a_damaged_finding_is_one_line_once(session: Session, damage: bytes) -> None:
     session.models.behave(find("a.py", "not-needed"))

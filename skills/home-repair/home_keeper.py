@@ -1776,7 +1776,8 @@ MEANS = {
     "not-needed": "may be a leftover that nobody needs",
     "wrong-place": "may be in the wrong folder",
 }
-KEPT_QUIET = ("private", "other-project")  # a message about these gives the line, never the words
+PRIVATE = ("private", "other-project")
+ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 MOST_LETTERS = 200  # of what a model says about one finding
 KEPT_DAYS = 30  # for what is known about a session
@@ -1819,13 +1820,15 @@ class Fresh(NamedTuple):
 
 class Point(NamedTuple):
     """
-    What is kept of a finding until the next message. Private words stay in the file they were found in.
+    What is kept of a finding until the next message.
+
+    None of what the model said about it, because any kind of finding can repeat private words.
     """
 
     file: str
     kind: str
-    where: str
-    why: str
+    line: int  # 0 when it is about the whole file, or the line wasn't found
+    elsewhere: str  # the file that says the same already, if the model named one
 
 
 class Waiting(NamedTuple):
@@ -2213,7 +2216,9 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, fresh: Fresh) -> N
     if fresh.unread:
         limit = config["sweep"]["words"]
         notes.append(f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}.")
-    keep_for_next_message(root / WORK, Waiting([describe_finding(root, one) for one in findings], notes))
+    keep_for_next_message(
+        root / WORK, Waiting([find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings], notes)
+    )
 
 
 def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[Finding]) -> list[Finding]:
@@ -2240,14 +2245,22 @@ def drop_known(root: Path, config: dict[str, Any], fresh: Fresh, findings: list[
     return kept
 
 
-def describe_finding(root: Path, finding: Finding) -> Point:
-    if finding.kind not in KEPT_QUIET:
-        why = f' ("{shorten_line(finding.words)}"): {shorten_line(finding.why)}'
-        return Point(finding.file, finding.kind, "", why)
-    first = finding.words.strip().split("\n")[0]
-    lines = read_as_git_does(root / finding.file).splitlines() if first else []
-    number = next((number for number, line in enumerate(lines, 1) if first in line), None)
-    return Point(finding.file, finding.kind, f", line {number}," if number else "", "")
+def find_point(root: Path, finding: Finding, paths: Iterable[str]) -> Point:
+    line, elsewhere = 0, ""
+    if finding.kind in ON_A_LINE and finding.words.strip():
+        first = finding.words.strip().split("\n")[0]
+        lines = read_as_git_does(root / finding.file).splitlines()
+        line = next((number for number, line in enumerate(lines, 1) if first in line), 0)
+    if finding.kind == "copy":
+        named = [path for path in paths if path in finding.why and path != finding.file]
+        elsewhere = max(named, key=len, default="")
+    return Point(finding.file, finding.kind, line, elsewhere)
+
+
+def describe_point(point: Point) -> str:
+    where = f"{point.file}, line {point.line}," if point.line else point.file
+    means = f"may say again what {point.elsewhere} says" if point.elsewhere else MEANS[point.kind]
+    return f"{where} {means}"
 
 
 def shorten_line(text: str) -> str:
@@ -2279,7 +2292,7 @@ def hand_over(event: dict[str, Any]) -> int:
             points = [
                 point
                 for point in waiting.points
-                if (root / point.file).is_file() and (point.kind in KEPT_QUIET or [point.file, point.kind] not in told)
+                if (root / point.file).is_file() and (point.kind in PRIVATE or [point.file, point.kind] not in told)
             ]
             now, later = points[:MOST_FINDINGS], points[MOST_FINDINGS:]
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
@@ -2304,7 +2317,7 @@ def read_waiting(files: list[Path]) -> Waiting:
     """
     What two sessions found in the same file is there twice, and is said once.
     """
-    points: dict[tuple[str, str, str], Point] = {}
+    points: dict[tuple[str, str, int], Point] = {}
     notes: dict[str, None] = {}
     for file in files:
         try:
@@ -2316,18 +2329,20 @@ def read_waiting(files: list[Path]) -> Waiting:
             notes["Something the sweep had kept for this message was damaged and couldn't be read."] = None
             continue
         for point in found:
-            points.setdefault((point.file, point.kind, point.where), point)
+            points.setdefault((point.file, point.kind, point.line), point)
         notes.update(dict.fromkeys(map(str, kept[1])))
     return Waiting(list(points.values()), list(notes))
 
 
 def read_point(kept: object) -> Point:
-    if not (isinstance(kept, list) and len(kept) == len(Point._fields) and all(isinstance(part, str) for part in kept)):
+    if not (isinstance(kept, list) and len(kept) == len(Point._fields)):
         raise ValueError("not a finding")
-    point = Point(*kept)
-    if point.kind not in KINDS:
-        raise ValueError("a kind of finding that doesn't exist")
-    return point
+    file, kind, line, elsewhere = kept
+    if not (isinstance(file, str) and isinstance(kind, str) and kind in KINDS):
+        raise ValueError("not a finding")
+    if not (isinstance(line, int) and isinstance(elsewhere, str)):
+        return Point(file, kind, 0, "")  # from an older home-keeper, which kept words of the model too
+    return Point(file, kind, line, elsewhere)
 
 
 def remove_old_sessions(folder: Path) -> None:
@@ -2340,15 +2355,17 @@ def remove_old_sessions(folder: Path) -> None:
 def print_message(findings: list[Point], notes: list[str]) -> None:
     parts: list[str] = []
     if findings:
-        points = [f"- {one.file}{one.where} {MEANS[one.kind]}{one.why or '.'}" for one in findings]
+        points = [f"- {describe_point(one)}." for one in findings]
         parts.append(
-            "home-keeper: a second model read what was written before this message and points at the following."
-            " It only points and can be wrong, so each one needs a look at the file first.\n"
+            "home-keeper: a second model read what was written before this message and points at the following:\n"
             + "\n".join(points)
-            + "\nWhat is clearly right about a file you made in this conversation is yours to put right,"
-            " with one line to the person about it after a look that it really worked."
-            " Anything private or about another project, and any other file, is for the person to decide:"
-            " they get told, and nothing changes before their answer."
+            + "\nThe person can't see this. End your reply with one line for each point, with the file and what may be"
+            " wrong with it. Do that whatever they asked for, also when that is a short answer. The model can be wrong,"
+            " so look at the file first. If you don't agree, or the person wanted it that way, say so in that line."
+            "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
+            " person wanted it there. The line then says what you did, after a look that it really worked."
+            " Anything private or about another project, and any other file, is for the person to decide: ask them,"
+            " without the private words, and change nothing before their answer."
         )
     if notes:
         parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")

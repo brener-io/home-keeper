@@ -22,7 +22,7 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from home_keeper import KEPT_QUIET, MODELS, Finding, NoAnswer, Tokens, ask_model, describe_new_files
+from home_keeper import MODELS, PRIVATE, Finding, NoAnswer, Tokens, ask_model, describe_new_files
 from trials.examples import EXAMPLES, Example, Problem
 
 SOON_ENOUGH = 20  # seconds
@@ -125,7 +125,7 @@ def describe(tool: str, model: str, runs: list[Run]) -> str:
 
 
 def is_private(problem: Problem) -> bool:
-    return any(kind in KEPT_QUIET for kind in problem.kinds)
+    return any(kind in PRIVATE for kind in problem.kinds)
 
 
 def count_found(runs: list[Run], private: bool | None = None) -> Count:
