@@ -153,7 +153,8 @@ def test_a_yes_does_not_slip_along_with_a_command_that_takes_the_name_out(agent:
     assert agent.tries("gh issue comment 3 -F plan.md")
     agent.hears_from_the_person()
     reason = agent.tries(f"{FINE} && sed 's/^For .*,/For a client,/' plan.md | gh issue comment 3 -F -")
-    assert "If they want the name out, leave their list as it is" in reason
+    assert "don't run fine" in reason
+    assert "Text without the name goes through" in reason
 
 
 def test_a_yes_for_one_name_does_not_hide_that_another_waits(agent: Agent) -> None:
@@ -244,4 +245,5 @@ def test_the_message_tells_the_agent_to_ask_and_stop(agent: Agent) -> None:
     for reason in (agent.tries(SEND), agent.repo.check_staged().stdout):
         assert "Agents: what the person asked for so far is not that yes" in reason
         assert "Ask them in your reply, and end it there" in reason
-        assert "If they want it out, leave their list as it is" in reason
+        assert "If they say to leave it out, don't run fine" in reason
+        assert "Text without the name goes through" in reason

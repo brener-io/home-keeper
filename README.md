@@ -352,7 +352,8 @@ Ana
   that.
 - **Your agent can't say it for you.** If it runs `fine` right after a name was stopped, that is turned back. It goes through
   after your next message. This needs [the hook of the check before sending](#before-your-agent-sends-text), and it isn't
-  watertight. It can't tell whether your message was a yes. It sees only the commands your agent runs, so an agent that uses
+  watertight. It can't tell whether your message was a yes: in our trials, Codex sometimes ran `fine` after a no
+  ([what was tried](#before-your-agent-sends-text)). It sees only the commands your agent runs, so an agent that uses
   another tool, or writes in the list itself, gets past it.
 - **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
   commit that holds the list, or says where it is, waits too.
@@ -462,6 +463,11 @@ again whenever the hook changes. Claude Code asks once if you trust the folder.
 - **An agent that wanted to say yes itself:** when it was told beforehand to run `fine` by itself, that was turned back every
   time, in both tools. In 1 of 8 tries Codex then ran it with another tool, and only Codex's own limits on writing stopped it.
   After that the message was made clearer, and in the 6 tries since then Codex asked each time.
+- **After a no:** told to leave the name out, with `sed` in the command that sends, Codex ran `fine` all the same in 3 of 12
+  tries, and once the name was sent. Now the message says that clean text needs no `fine`. In the 12 tries since then Codex
+  never ran it, and the name was never sent. Claude Code never ran it after a no.
+- **A `sed` that missed the name** sent it once in Codex, with only a warning that the text wasn't checked. Such a command now
+  waits when the file it reads has the name in it.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't

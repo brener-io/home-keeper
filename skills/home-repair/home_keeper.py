@@ -784,6 +784,12 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
+NO_FINE_NEEDED = (
+    "If they say to leave it out, don't run fine: that would let the name through from then on. Text without the name"
+    " goes through by itself."
+)
+
+
 def explain_names(
     title: str, names: list[PrivateName], added: dict[int, list[Place]], answered: Collection[int] = ()
 ) -> str:
@@ -804,13 +810,13 @@ def explain_names(
             "  Take each one out, or ask the person if it is fine in this project. Only after their yes, run:"
             f" python3 {HOME}/home_keeper.py fine {lines}\n"
             "  Agents: what the person asked for so far is not that yes. Ask them in your reply, and end it there."
-            " If they want it out, leave their list as it is."
+            f" {NO_FINE_NEEDED}"
         )
     if answered:
         messages.append(
             f"  The list doesn't say yet that line {', '.join(map(str, answered))} is fine here. If the person"
-            " said yes, run the fine command by itself first, and send with the next. If they want the name out, leave"
-            " their list as it is."
+            " said yes, run the fine command by itself first, and send with the next. "
+            f"{NO_FINE_NEEDED}"
         )
     messages.append("  Agents: don't open the list, and don't write the name anywhere else.")
     return "\n".join(messages)
