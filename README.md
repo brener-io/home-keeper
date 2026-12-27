@@ -23,8 +23,8 @@ then spend your time finding out why.
 ## How home-keeper helps
 
 It does for your notes what you would do yourself if you had the time: stop the mess growing, clean up what is there, and
-write down how the system really works. And when your agent asks something you can't judge, it can decide for you and
-explain why.
+write down how the system really works. When a conversation gets long, it helps you start a new one without losing what
+matters. And when your agent asks something you can't judge, it can decide for you and explain why.
 
 ```mermaid
 flowchart LR
@@ -37,6 +37,8 @@ flowchart LR
     system["Your code and<br/>running system"] --> arch["home-architecture<br/>when it has changed"]
     arch --> page["A map of how<br/>it all fits"]
     page --> tidy
+    long["A long<br/>conversation"] --> handoff["home-handoff<br/>before you clear it"]
+    handoff --> fresh["A new one that knows<br/>where you were"]
     question["A question you<br/>can't judge"] --> best["home-best<br/>when you ask for it"]
     best --> decision["A decision, explained<br/>and written down"]
     decision --> tidy
@@ -89,7 +91,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 [The four rules](#the-four-rules) and [Sweep after each reply](#sweep-after-each-reply) have the detail.
 
-### home-setup: switches it on, with three questions
+### home-setup: switches it on, with four questions
 
 - **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
   whether it will get in the way of the tools you already use.
@@ -97,8 +99,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
   table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
-  them. It asks if this is right, which names must stay out, and whether you want the sweep. Only text
-  that looks private gets a question of its own. Nothing is written or moved before your yes.
+  them. It asks if this is right, which names must stay out, whether you want the sweep, and whether you want the
+  handoff. Only text that looks private gets a question of its own. Nothing is written or moved before your yes.
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
@@ -141,6 +143,19 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 [Let the agent decide](#let-the-agent-decide) has the detail.
 
+### home-handoff: lets you start fresh
+
+- **The problem:** a conversation with your agent gets long. Sooner or later the tool shortens it to a summary, and details that
+  you agreed on are gone. If you start a new one instead, that one knows nothing.
+- **Why it matters:** an agent that lost a decision makes its own. It asks again what you answered yesterday, or builds what
+  you turned down.
+- **What it does:** you type its name when you want to start fresh. It lists what was never written down, puts that in the right
+  place after your yes, and saves a short note, the handoff. The next conversation can get that by itself. It can also remind
+  you before the old one gets too long.
+- **How it helps you write better code:** the agent goes on with your decisions, and not with its guesses.
+
+[Go on in a new conversation](#go-on-in-a-new-conversation) has the detail.
+
 ## Find your way
 
 - [The problem](#the-problem)
@@ -152,6 +167,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
 - [Sweep after each reply](#sweep-after-each-reply)
+- [Go on in a new conversation](#go-on-in-a-new-conversation)
 - [Repair a messy repo](#repair-a-messy-repo)
 - [Write the architecture down](#write-the-architecture-down)
 - [Let the agent decide](#let-the-agent-decide)
@@ -228,7 +244,7 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer three questions.
+[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer four questions.
 
 ```mermaid
 flowchart TD
@@ -236,7 +252,7 @@ flowchart TD
     big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
     big -- "yes" --> plan["Plan how to<br/>shorten them"]
     plan --> show
-    show --> right{"Is this right?<br/>Which names must stay out?<br/>Do you want the sweep?"}
+    show --> right{"Is this right?<br/>Which names must stay out?<br/>Do you want the sweep?<br/>And the handoff?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
@@ -255,11 +271,13 @@ flowchart TD
   agents ask you before they add any other kind of note.
 - **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
   isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
+- **In a project from before the [handoff](#go-on-in-a-new-conversation),** type it again too, and it offers that.
 
 It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
 [check on save](#warn-on-save), the [check before your agent sends text](#before-your-agent-sends-text), a list for ideas,
 and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. The [sweep](#sweep-after-each-reply) is offered
-too, with the name of the company that would see the text. It stays off without a yes of its own.
+too, with the name of the company that would see the text. So are the two parts of the
+[handoff](#go-on-in-a-new-conversation) that run by themselves. Each of these stays off without a yes of its own.
 You see all of it before you say yes.
 
 ### Keep working files short
@@ -504,7 +522,8 @@ again whenever they change. Claude Code asks once if you trust the folder.
 
 It looks at three moments: when an agent saves a note, when you commit, and when an agent
 [sends text to your Git server](#before-your-agent-sends-text). With [the sweep](#sweep-after-each-reply) on, there is a fourth:
-when the agent has finished a reply. These are the first two:
+when the agent has finished a reply. The [handoff](#go-on-in-a-new-conversation) adds the start of a conversation, and each
+message you send. These are the first two:
 
 ```mermaid
 flowchart LR
@@ -544,8 +563,8 @@ The line goes in once, the first time, so updating won't bring it back if you ta
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
 The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
-[handoffs](skills/home-handoff/SKILL.md) are in there too, always in the project's main folder, so they are still there when
-a worktree is gone. You can delete the folder when no handoff in it waits for a new session.
+[handoffs](#go-on-in-a-new-conversation) are in there too, always in the project's main folder, so they are still there when
+a worktree is gone. You can delete the folder when no handoff in it waits for a new conversation.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -763,6 +782,93 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
 
+## Go on in a new conversation
+
+A conversation with your agent costs more as it grows, because the agent reads all of it again each time. When it is nearly full,
+Claude Code and Codex shorten it by themselves: they replace it with a summary, and you don't choose what gets lost. A new
+conversation is small again, but it knows nothing of the old one.
+
+So you say when, and you see first what would be lost:
+
+1. **Type `/home-handoff`.** In Codex that is `$home-handoff`, and with the Claude Code plugin `/home-keeper:home-handoff`.
+2. **Read the short list.** It names what you decided that isn't written down anywhere, and where the agent would put it. Say yes,
+   or change it. The agent saves a short note for the next conversation: the **handoff**.
+3. **When it says "Safe to clear", type `/clear`,** and go on. With the pick-up on, the new conversation has the handoff.
+
+```mermaid
+flowchart TD
+    long["A long conversation"] --> typed["You type home-handoff"]
+    typed --> list["The handoff is saved, and you see<br/>what was never written down"]
+    list --> yes{"Shall I write<br/>that down?"}
+    yes -- "yes" --> notes["It goes in your notes<br/>and tickets"]
+    notes --> clear["You type /clear"]
+    yes -- "no, or no answer" --> clear
+    clear --> fresh["The new conversation gets it,<br/>and goes on where you were"]
+```
+
+**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, type
+`/resume` and choose it from the list. Claude Code deletes old ones only after a number of days, which is
+`cleanupPeriodDays` in its settings.
+
+### What can run by itself
+
+You can type `home-handoff` in any project with home-keeper. Two things can go with it. Both are off until you say yes to them
+in [`home-setup`](#set-up-a-project), and you can have one without the other:
+
+| | The pick-up | The reminder |
+| --- | --- | --- |
+| **What you get** | The new conversation gets the handoff by itself. Without it, the agent tells you what to ask for after `/clear`. | One line in time: "this session is 76% of the way to where it gets shortened" |
+| **When** | After `/clear`. In a new window it says that one is waiting, and asks if you want it. | With your message, once. Again only after it was shortened. |
+| **What it costs** | No AI. The agent reads the handoff, at most about 2,500 tokens. | No AI. The agent reads one line at the start, about 80 tokens. |
+| **Switch** | `handoff.pick_up` | `handoff.remind` |
+
+- **The reminder's switch turns on a second thing:** when a piece of work is finished, the agent may offer a handoff, once.
+  It makes one only after your yes.
+- **An old handoff doesn't stay for ever.** A used one is deleted after 14 days. About one that was never used, you are asked
+  after 14 days. Type `keep handoff 1` or `let go of handoff 1` as your whole message to the agent, with the number that it
+  names. If you don't answer, it is deleted after 30 days, and never less than a week after the question.
+- **A full Git clean-up deletes waiting handoffs.** Git ignores the folder they are in, and `git clean -fdx` deletes everything
+  that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
+- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. The switches are in the project's settings, so
+  you share those with everyone on the project.
+- **You have a handoff hook of your own already?** Then a new conversation can get two handoffs. `home-setup` tells you when it
+  sees such a hook, and leaves it as it is. Keep the one you like best.
+
+### When the reminder comes
+
+It comes at 75% of the way to the point where your tool shortens a conversation. home-keeper finds that point in the settings of
+Claude Code and Codex, and `home-setup` asks you if it is right. To see it later, ask your agent to run
+`python3 .home-keeper/home_keeper.py handoff point`.
+
+**It says nothing when it can't know the point.** Then set [`handoff.shortened_at`](#settings) yourself. You need that:
+
+- in Claude Code with an older model, such as Opus 4.6, unless you set a window of at most 200,000 tokens
+- when `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is set, or `body_after_prefix` in Codex
+- when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
+  company sets for its computers
+
+You can miss it in two cases. It comes with a message of yours, so one very long job can go past the point without it. And it
+doesn't come in a conversation that is over the 75% at its first answer already.
+
+### What works where
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| `home-handoff` itself | Yes | Yes |
+| The handoff arrives after `/clear` | At once | With your first message |
+| The reminder, and the offer | Yes | Yes |
+| Before any of it runs | Nothing to do, once you trust the folder | Trust the project, type `/hooks` and trust each one. Do that again whenever they change. Until then, Codex skips them. |
+
+In any other agent, you can type `home-handoff`, and nothing runs by itself.
+
+**One thing goes wrong in Codex.** If you open an old conversation with `/resume`, or start one with `/new`, and then type
+`/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
+for the list.
+
+To add the hooks by hand, use the same shape and the same `command` as for [the sweep](#turn-it-on). The pick-up needs
+`SessionStart`, `UserPromptSubmit` and `Stop`, with `"async": true` for `Stop`. The reminder needs `SessionStart` and
+`UserPromptSubmit`. One hook for each of these moments is enough, whatever else uses it.
+
 ## Repair a messy repo
 
 The check stops things getting worse. [`/home-repair`](skills/home-repair/SKILL.md) deals with what is already there.
@@ -855,7 +961,11 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, or your `fine 2` | Claude Code. Codex for all but the first. |
+| `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
+| `handoff save`, `handoff take ID` | Saves one, or prints one and marks it as used | Your agent |
+| `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
+| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
+| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, or your `fine 2` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
@@ -881,7 +991,8 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
-| `handoff.remind` | `true` or `false`: [remind you once](#a-reminder-before-a-session-is-shortened) that a session is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
+| `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
+| `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
 | `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a session is shortened | 75 |
 | `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
@@ -901,23 +1012,6 @@ A name with a dot sits inside a group. This switches off the look at each commit
 ```
 
 `mode` set to `off` stops everything. You can still run `check` yourself when only the switches are off.
-
-### A reminder before a session is shortened
-
-When a session gets too long, Claude Code and Codex replace it with a summary, and details get lost. With `handoff.remind`
-on, you see one line about it in time, with your next message. After the session was shortened, it can come once more. Only
-you see it, not the agent. It doesn't come in a session that is over the 75% at its first answer already.
-
-The agent also reads one short line when a session starts: when a change you asked for is finished, it may offer a handoff,
-once. It makes one only after your yes. That line is about 80 tokens in each session.
-
-home-keeper finds the point in the settings of Claude Code and Codex. **It says nothing when it can't know it.** Then set
-`handoff.shortened_at` yourself. You need that:
-
-- in Claude Code with an older model, such as Opus 4.6, unless you set a window of at most 200,000 tokens
-- when `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is set, or `body_after_prefix` in Codex
-- when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
-  company sets for its computers
 
 ### When an agent changes these settings
 
@@ -1016,8 +1110,10 @@ Your settings are kept.
 - **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
-- **Pause it:** set `mode` to `off`, which stops the sweep too. To stop only one part, use [`rules` or `sweep`](#settings).
-- **Remove it:** delete `.home-keeper/`, its blocks in `.claude/settings.json` and `.codex/hooks.json`, and the files
+- **Pause it:** set `mode` to `off`, which stops the sweep and the handoff too. To stop only one part, use
+  [`rules`, `sweep` or `handoff`](#settings).
+- **Remove it:** delete `.home-keeper/` and the handoffs in it, its blocks in `.claude/settings.json` and
+  `.codex/hooks.json`, and the files
   `pre-commit` and `commit-msg` in `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of
   `AGENTS.md` if you don't want it. Your list of private names is yours to keep or delete.
   `git config --global --unset home-keeper.names` forgets its place.
@@ -1051,6 +1147,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
+| `home-handoff` | Your agent goes through the conversation, your notes and your tickets, so the company behind its model sees those, and later the handoff. The reminder sends nothing. |
 | `home-best` | Your agent reads the code and notes that the question is about, so the company behind its model sees those. It may look things up on the web. |
 
 ## Planned, not built
@@ -1065,8 +1162,6 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 
 Later, each with a design of its own:
 
-- **A better handover between conversations,** so you can start a fresh one without losing anything
-  ([issue 32](https://github.com/ashbrener/home-keeper/issues/32)).
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
   ([issue 34](https://github.com/ashbrener/home-keeper/issues/34)).
 
