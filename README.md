@@ -881,6 +881,9 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
+| `handoff.remind` | `true` or `false`: [remind you once](#a-reminder-before-a-session-is-shortened) that a session is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
+| `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a session is shortened | 75 |
+| `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
@@ -898,6 +901,23 @@ A name with a dot sits inside a group. This switches off the look at each commit
 ```
 
 `mode` set to `off` stops everything. You can still run `check` yourself when only the switches are off.
+
+### A reminder before a session is shortened
+
+When a session gets too long, Claude Code and Codex replace it with a summary, and details get lost. With `handoff.remind`
+on, you see one line about it in time, with your next message. After the session was shortened, it can come once more. Only
+you see it, not the agent. It doesn't come in a session that is over the 75% at its first answer already.
+
+The agent also reads one short line when a session starts: when a change you asked for is finished, it may offer a handoff,
+once. It makes one only after your yes. That line is about 70 tokens in each session.
+
+home-keeper finds the point in the settings of Claude Code and Codex. **It says nothing when it can't know it.** Then set
+`handoff.shortened_at` yourself. You need that:
+
+- in Claude Code with an older model, such as Opus 4.6, unless you set a window of at most 200,000 tokens
+- when `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is set, or `body_after_prefix` in Codex
+- when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
+  company sets for its computers
 
 ### When an agent changes these settings
 

@@ -10,9 +10,9 @@ and out of what agents send to a Git server.
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
-                                   (UserPromptSubmit, for their "fine 2", the sweep and the handoff), the end of a
-                                   reply (Stop, for the sweep and the handoff), and a session that starts
-                                   (SessionStart, for the handoff)
+                                   (UserPromptSubmit, for their "fine 2", the sweep, the handoff and the reminder to
+                                   make one), the end of a reply (Stop, for the sweep and the handoff), and a
+                                   session that starts (SessionStart, for the handoff and the offer to make one)
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one, and mark it as used
