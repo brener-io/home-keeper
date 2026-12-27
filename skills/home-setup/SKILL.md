@@ -6,9 +6,9 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers three questions: "Is this right?", which names must stay out, and whether they want the sweep. Two things can
-add to them: a clean-up, for private text and for new issues, and names that are fine here, which they confirm by typing `fine`
-with the numbers.
+The person answers four questions: "Is this right?", which names must stay out, whether they want the sweep, and whether they
+want the handoff. Two things can add to them: a clean-up, for private text and for new issues, and names that are fine here,
+which they confirm by typing `fine` with the numbers.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project stays exactly as it is until
 the yes.
 
@@ -93,6 +93,10 @@ are another agent, a check that doesn't work in you is not for you: leave out it
 **The sweep.** After each reply, a second model reads what the agent just wrote. It is off until the person says yes to it by
 itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch it on. Read it now.
 
+**The handoff.** A session can save a short note for the next one. Two things about it run by themselves, the pick-up and the
+reminder, and each is off until the person says yes to it. [HANDOFF.md](HANDOFF.md) says what to look up, how to offer them
+and how to switch them on. Read it now, and look up what it asks for.
+
 **Done when** you can fill in every line of step 2 from something you saw.
 
 ## 2. Show it and ask
@@ -118,7 +122,8 @@ your-project/
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
 - **`docs/`:** if it isn't there, mark it `new`. With nothing to put in it yet, add `made when first needed`.
-- **`.claude/settings.json`:** in Codex it is `.codex/hooks.json`, for the check before sending and the sweep.
+- **`.claude/settings.json`:** in Codex it is `.codex/hooks.json`, for the check before sending, the sweep and the
+  handoff.
 - **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
   project keeps already, wherever it is. With no list either, `docs/ideas.md` is new.
 
@@ -135,7 +140,8 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 The last row needs one of the first two, because that is how the agent hears about it. The check before sending goes with
 the row above it: both need names to keep out.
 
-Under the table comes the row about the sweep from [SWEEP.md](SWEEP.md), off until they say yes.
+Under the table come the row about the sweep from [SWEEP.md](SWEEP.md) and the two about the handoff from
+[HANDOFF.md](HANDOFF.md), each off until they say yes to it.
 
 Then a line for each of these that applies:
 
@@ -155,18 +161,19 @@ Then a line for each of these that applies:
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
   - `.claude/settings.json` gets the check on save and the check before sending. In Codex, `.codex/hooks.json` gets the
-    second one. A yes to the sweep adds its hooks to the same file. If the file isn't there yet, it goes in the tree as
-    `new` instead.
+    second one. A yes to the sweep or the handoff adds its hooks to the same file. If the file isn't there yet, it goes in
+    the tree as `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
 
-End with three questions, and wait:
+End with four questions, and wait:
 
 1. **"Is this right?"**
 2. **"Which names must stay out of this project?"**, with what [PRIVATE-NAMES.md](PRIVATE-NAMES.md) adds to it
 3. **The question about the sweep** from [SWEEP.md](SWEEP.md), which names the company that sees the text
+4. **The question about the handoff** from [HANDOFF.md](HANDOFF.md), with the point where a session gets shortened
 
-A yes to the first covers the new files you marked, and not the sweep. If they want something different, change
+A yes to the first covers the new files you marked, and not the sweep or the handoff. If they want something different, change
 it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays off. Anything else
 they turn down is left out.
 
@@ -179,7 +186,8 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
 2. Run `python3 <the script> install .` and read what it prints.
    - For somebody else's hook, add the line it prints to that hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
-   - Points 4, 6 and 7 take care of what it says about saving a file, about sending text and about a second model.
+   - Points 4, 6, 7 and 8 take care of what it says about saving a file, about sending text, about a second model and about
+     the handoff.
    - If they turned down the commit check, leave somebody else's hooks as they were. Delete the hooks that this just made,
      unless private names are on, which need both.
 3. Change `.home-keeper/config.json`, and leave every other setting as it is:
@@ -202,6 +210,7 @@ Do only what was shown. With a clean-up, that comes first, the way [CLEAN-UP.md]
    Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
 6. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 7. Only with a yes to the sweep, switch it on the way [SWEEP.md](SWEEP.md) says.
+8. Only with a yes to the pick-up or the reminder, switch that one on the way [HANDOFF.md](HANDOFF.md) says.
 
 ## 4. Check it
 
@@ -210,7 +219,7 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
-- `sweep.after_reply` is `true` only if they said yes to the sweep
+- `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
 - `git status` shows only what you showed the person
 
 Then say in a few lines what is set up, that `.home-keeper/config.json` holds the switches, and that anyone else who works
@@ -226,7 +235,8 @@ only the rows that really run here: `mode` isn't `off`, the switch is on, and th
 look in the hook files from step 1. For the check on save, which is only for Claude Code, look for `PostToolUse` in
 `.claude/settings.json`. Private names need both hook files, and the list on this computer. The check before sending needs
 the list too, and both `PreToolUse` and `UserPromptSubmit` in `.claude/settings.json`, or in `.codex/hooks.json` if you are
-Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md).
+Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md), and for the handoff the same part of
+[HANDOFF.md](HANDOFF.md).
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
@@ -235,10 +245,10 @@ when the project has some and `working_files` is empty. If the person asks for i
 and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
 `working_files` and `limits` as in point 3.
 
-Private names are the one check to offer when it is off, because the names have to come from the person. Read
-[PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or when it is on and the list is missing
-or not made yet. With names to keep out, do what that file says to set up. If the switch was off, do point 2 of step 3
-first.
+Two things to offer: the handoff, when it is new in this project, and private names when they are off, because the names
+have to come from the person. Read [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or
+when it is on and the list is missing or not made yet. With names to keep out, do what that file says to set up. If the
+switch was off, do point 2 of step 3 first.
 
 Run `python3 <the script> list` too. If a note is over its limit, follow [CLEAN-UP.md](CLEAN-UP.md): show its plan in the
 same message, and ask "Is this right?" about it. After the yes, do its points 1 and 4, without step 4 of setup. A switch
@@ -251,8 +261,7 @@ question:
 
 - **The commit check** is missing on every new computer without a hook manager, because Git doesn't copy it.
   - Yes: run `python3 .home-keeper/home_keeper.py install .`, which keeps the settings. If somebody else's hook is there, add
-    the line it prints to that hook file. What it says about saving a file, about sending text and about a second model is
-    covered here.
+    the line it prints to that hook file. The rest of what it says is covered here.
   - No: change nothing. The switch is shared with everyone on the project, and this no is about one computer.
 - **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
   a no switches it off in the settings, so that nobody is asked again.

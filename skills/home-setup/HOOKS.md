@@ -10,10 +10,15 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | The sweep, all three | `Stop` | none | `true` | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 | | `PostToolUse` | `Write\|Edit` | leave out | |
+| The pick-up of a handoff, all three | `SessionStart` | none | leave out | Claude Code, Codex |
+| | `UserPromptSubmit` | none | leave out | |
+| | `Stop`, for a handoff that Codex could only save in a worktree | none | `true` | |
+| The reminder, both | `SessionStart` | none | leave out | Claude Code, Codex |
+| | `UserPromptSubmit` | none | leave out | |
 
 Merge them into the settings file of the agent you are, next to any hooks already there. One hook with `home_keeper.py`
-in it is enough for each event, whatever it is for: the check on save and the sweep share `PostToolUse`, and the check
-before sending and the sweep share `UserPromptSubmit`.
+in it is enough for each event, whatever it is for. The check on save and the sweep share `PostToolUse`, for example, and
+everything but the check on save shares `UserPromptSubmit`.
 
 The command is the same for every hook. It first looks if the script is there, because without it the agent could run no
 command at all on a branch without home-keeper.
