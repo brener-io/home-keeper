@@ -490,6 +490,9 @@ again whenever they change. Claude Code asks once if you trust the folder.
     second agent with it.
 - **Text without a name was stopped in 4 of 15 tries.** Each time, the person had asked for one command that also changed a file
   with a name in it. In the last two, with the message as it is now, the agent used two commands and didn't have to ask.
+- **After the last changes to the check,** two more sessions of each tool: a stopped comment was sent after `fine 2`, and four
+  comments without a name went out in one command with a `sed` in it. Both in Codex had a `cd` too. Claude Code itself turned
+  that `cd` down, so there it wasn't tried.
 - Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
 - A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
 - In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
