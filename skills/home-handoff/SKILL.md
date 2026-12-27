@@ -32,13 +32,19 @@ Two things stay off the list, and go only in the handoff:
 Then look at the project as it is now, whatever was said about it before:
 
 ```bash
-git status --short                                  # not committed
+git status --short -uall                            # not committed
+git worktree list                                   # the project's other worktrees
 git log --oneline --branches --not --remotes        # not on the Git server
 lsof -a -u "$(id -un)" -d cwd +c0 2>/dev/null | grep -F "$(pwd -P)"    # programs at work in this project
 ```
 
 - **Not committed:** each file goes on the list too, with "commit" as its place. If the person said not to commit it, say
   that in the line.
+- **A line that ends in `/`**, such as `?? .claude/worktrees/paint/`, is the folder of another worktree and not a file. Read
+  on as if it weren't there: it stays off the list, and isn't in the way of clearing.
+- **Other worktrees:** run `git -C FOLDER status --short -uall` for each one except the one you are in. Files that aren't
+  committed there stay off the list, because they are for whoever works there to commit. They go in the handoff, and the
+  person hears of them at the end.
 - **Programs:** only those that do work for the person count, such as a server, a test or a download. Agents, their
   connectors (often `node`) and shells don't. One that you started here and that isn't shown has ended.
 - **Helpers** (subagents) aren't shown there, so look at yours with the tool that lists them. If you can't look, say so, and
@@ -72,6 +78,8 @@ These parts are always in it, each under its own heading:
   about and how far it goes. End each line with where it is written, or "nowhere".
 - **Never written down**: the list with its places, and that the person hasn't answered it yet. Each "nowhere" is on it.
 - **Still running**: each program and helper, with what it is for
+- **Other worktrees**, only those with files that aren't committed: the folder, which files, and what they are for if you
+  know
 - **Next step**: the first thing to do
 
 If this session began with a handoff itself, take over whatever in it still counts and is written nowhere else: the
@@ -97,6 +105,7 @@ END_OF_HANDOFF
   question.
 - **The script isn't there, or doesn't know `handoff`:** show the handoff in your reply, say that it wasn't saved, and that
   `home-setup` sets the project up or updates it.
+- **It says to keep this worktree for now, or asks about an old handoff:** pass that on to the person at the end.
 - **Anything else goes wrong:** say what, and that nothing was saved.
 
 ## 3. Show the list, and ask once
@@ -111,8 +120,8 @@ Tell the person, in this order and in as few lines as you can:
 
 ## 4. After their answer
 
-Do what they said yes to, each thing in the place that its line named and nowhere else, and commit that. The yes is about
-the list, so a question that waits still waits.
+Do what they said yes to, each thing in the place that its line named and nowhere else, and commit that. Name each file to
+`git add`, because `git add -A` takes in worktrees too. The yes is about the list, so a question that waits still waits.
 
 Then run the commands of step 1 again, and save the handoff again. It replaces the first one, so take that text and change
 only what their answer changed:
@@ -126,17 +135,18 @@ End with whether it is safe to clear.
 
 ## Safe to clear
 
-Run `git status --short` once more. Say **"Safe to clear"**, with what to type as the script said it, when all three are so:
+Run `git status --short -uall` once more. Say **"Safe to clear"**, with what to type as the script said it, when all three
+are so:
 
 - the script said "Saved"
-- `git status --short` prints nothing
+- it prints no files: nothing at all, or only lines that end in `/`
 - none of your helpers is busy
 
 Otherwise say **"Not safe to clear yet"**, and which of the three it is. Nothing else is in the way: a list without an answer
 and a question that waits are in the handoff.
 
-Below that, name the commits that aren't on the Git server and the programs that still run. Send nothing to the server unless
-the person asks for it.
+Below that, name the commits that aren't on the Git server, the programs that still run, and the other worktrees with files
+that aren't committed. Send nothing to the server unless the person asks for it.
 
 If you do more work after this, save the handoff again.
 

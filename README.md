@@ -543,8 +543,9 @@ your-repo/
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
-The sweep keeps its own files in `.home-keeper/work/`. Git ignores that folder. You can delete it when no
-[handoff](skills/home-handoff/SKILL.md) in it waits for a new session.
+The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
+[handoffs](skills/home-handoff/SKILL.md) are in there too, always in the project's main folder, so they are still there when
+a worktree is gone. You can delete the folder when no handoff in it waits for a new session.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -880,6 +881,8 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
+| `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
+| `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 

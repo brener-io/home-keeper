@@ -3005,21 +3005,31 @@ def ask_about_old(root: Path, config: dict[str, Any]) -> tuple[str, str]:
     which = "; ".join(f"handoff {one.number}, {name_handoff(one)}, {say_last_day(one, config)}" for one in asked)
     title = f"home-keeper: never used, and saved more than {config['handoff']['old_after_days']} days ago: {which}."
     return (
-        f"{title} Ask the person once, at the end of your reply, whether to keep it or let it go. That is for them to"
-        f" say, and not for you. {explain_answer(first)}",
-        f'{title} Type "keep handoff {first}" or "let go of handoff {first}".',
+        f"{title} Always end your reply with this question to the person, about each of them: keep it, or let it go?"
+        f" That is for them to say, and not for you. {explain_answer(asked)}",
+        f"{title} Type {name_answer(asked)}.",
     )
+
+
+def name_question(handoff: Handoff, config: dict[str, Any]) -> str:
+    return f"handoff {handoff.number}, {say_last_day(handoff, config)}"
 
 
 def say_last_day(handoff: Handoff, config: dict[str, Any]) -> str:
     return f"deleted after {time.strftime('%Y-%m-%d', time.localtime(find_last_moment(handoff, config)))}"
 
 
-def explain_answer(number: int) -> str:
+def explain_answer(asked: list[Handoff]) -> str:
     return (
-        f'They type "keep handoff {number}" or "let go of handoff {number}" as their whole message to you, and you are'
-        f" told when it worked. If you aren't told, {explain_answer_command(number)}"
+        f"They type {name_answer(asked)} as their whole message to you, and you are told when it worked. If you aren't"
+        f" told, {explain_answer_command(asked[0].number)}"
     )
+
+
+def name_answer(asked: list[Handoff]) -> str:
+    first, *others = [one.number for one in asked]
+    both = f', or "keep handoff {first} and let go of handoff {others[0]}"' if others else ""
+    return f'"keep handoff {first}" or "let go of handoff {first}"{both}'
 
 
 def explain_answer_command(number: int) -> str:
@@ -3088,7 +3098,10 @@ def answer(root: Path, answers: dict[int, bool]) -> str:
 
 def answer_in_terminal(root: Path, numbers: list[int], keep: bool, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
-        raise SetupError(f"Only the person can say this. {explain_answer(numbers[0])}")
+        raise SetupError(
+            f'Only the person can say this. They type "{"keep" if keep else "let go of"} handoff {numbers[0]}" as their'
+            " whole message to you, or run this command in a new terminal window that no agent started."
+        )
     try:
         print(answer(root, dict.fromkeys(numbers, keep)))
     except (SetupError, OSError) as problem:
@@ -3097,9 +3110,11 @@ def answer_in_terminal(root: Path, numbers: list[int], keep: bool, environment: 
 
 
 def list_handoffs(root: Path) -> int:
-    handoffs = read_handoffs(root)
+    handoffs, config = read_handoffs(root), load_config(root)
     for one in handoffs:
         state = f"used {show_time(one.used)}" if one.used else "kept" if one.kept else "waiting"
+        if one.asked and not one.used and not one.kept:
+            state += f", {name_question(one, config)}"
         print(f"- {name_handoff(one)}, {state}. To read it: {TAKE} {one.session}")
     if not handoffs:
         print("No handoffs here.")
@@ -3249,12 +3264,10 @@ def explain_waiting(waiting: list[Handoff], config: dict[str, Any]) -> tuple[str
     older = [f"and {len(waiting) - MOST_WAITING} older"] if len(waiting) > MOST_WAITING else []
     shown = waiting[:MOST_WAITING]
     title = f"home-keeper: {count} waiting from earlier sessions here:"
-    unanswered = {
-        one: f", handoff {one.number}, {say_last_day(one, config)}" for one in shown if one.asked and not one.kept
-    }
+    unanswered = {one: f", {name_question(one, config)}" for one in shown if one.asked and not one.kept}
     agent = "; ".join([f"{name_handoff(one)} ({one.session}){unanswered.get(one, '')}" for one in shown] + older)
     person = "; ".join([f"{name_handoff(one)}{unanswered.get(one, '')}" for one in shown] + older)
-    how = explain_answer(min(one.number for one in unanswered)) if unanswered else ""
+    how = explain_answer(list(unanswered)) if unanswered else ""
     return (
         f"{title} {agent}. Ask the person whether to go on with one, and use none before their yes. If their message is"
         " about something else, do that, and name what waits in one line. After a yes, this prints it and marks it as"
