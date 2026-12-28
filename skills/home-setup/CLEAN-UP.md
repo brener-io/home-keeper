@@ -37,7 +37,8 @@ issue you would create, needs an answer of its own. Without one, that text stays
 1. Do its step 5 for these notes, all on one branch.
 2. Then do step 3 of setup on that same branch. Rules for agents that were closed because of their length are open now if
    the lines fit.
-3. Commit the setup after the clean-up. The yes covered it, so there is nothing left to offer to commit.
+3. Commit the setup after the clean-up. The yes covered it. What an extra changes later is offered at the end
+   of setup.
 4. Do step 4 of setup, and `home-repair`'s step 6. Give its fresh agent the new notes first, and ask what is being worked
    on, what is next and what waits for the person. Only then give it the old ones. If it couldn't say, put that right.
    What it finds goes in one more commit. With no pull request, the `lost` lines go in the message of the commit that
