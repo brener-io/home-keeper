@@ -22,6 +22,8 @@ import pytest
 
 WINDOWS = os.name == "nt"
 ROOT_USER = not WINDOWS and os.geteuid() == 0
+LIMIT = 120  # seconds. Far more than any command of a test takes, also on a busy computer
+LONGEST = 1200  # seconds. The same for a window, which stays open for a whole test
 
 
 def can_link() -> bool:
@@ -48,18 +50,53 @@ NEEDS_ANY_NAME = pytest.mark.skipif(WINDOWS, reason="No folder can have this nam
 
 # Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started
 # it, also when an agent runs these tests. The first program ends at once, and the second one waits until it has.
+# Nobody else would stop the command, so the second one does, with all it started: when the tests stop waiting and
+# remove the folder, when they are stopped themselves, which can't be seen on Windows, and after LONGEST.
 
 APART = """
 import subprocess, sys
 given = {"stdin": sys.stdin, "stdout": sys.stdout, "stderr": sys.stderr}
-subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], **given)
+subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], start_new_session=True, **given)
 """
 ALONE = """
-import os, subprocess, sys, time
-folder = sys.argv[1]
+import os, signal, subprocess, sys, threading, time
+folder, tests, longest = sys.argv[1], int(sys.argv[2]), time.monotonic() + float(sys.argv[3])
+ended = threading.Event()
+
+def is_waited_for():
+    try:
+        os.name == "nt" or os.kill(tests, 0)  # which only asks if it is there, but on Windows would end it
+    except ProcessLookupError:
+        return False
+    return os.path.isdir(folder) and time.monotonic() < longest
+
+def watch():
+    while is_waited_for():
+        if ended.wait(0.5):
+            return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(os.getpid())], capture_output=True)
+    real = {"PATH": "/usr/bin:/bin"}  # a test may have put a ps of its own in the PATH
+    listed = subprocess.run(["ps", "-axo", "pid=,ppid="], env=real, capture_output=True, encoding="utf-8").stdout
+    started = [os.getpid()]
+    pairs = [line.split() for line in listed.splitlines()]
+    for parent in started:  # which grows meanwhile
+        started += [int(number) for number, by in pairs if int(by) == parent]
+    for number in started[1:]:
+        try:
+            os.kill(number, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    os.killpg(0, signal.SIGKILL)  # what is left of this session, and this program too
+
 while not os.path.exists(os.path.join(folder, "go")):
+    if not is_waited_for():
+        sys.exit(1)
     time.sleep(0.005)
-code = subprocess.call(sys.argv[2:])
+program = subprocess.Popen(sys.argv[4:])
+threading.Thread(target=watch, daemon=True).start()
+code = program.wait()
+ended.set()
 with open(os.path.join(folder, "code"), "w", encoding="utf-8") as file:
     file.write(f"{code}\\n")
 """
@@ -72,7 +109,7 @@ def open_apart(
     The command's exit code comes in the file "code" in the folder that is kept for it.
     """
     program = subprocess.Popen(
-        [sys.executable, "-c", APART, ALONE, str(kept), *args],
+        [sys.executable, "-c", APART, ALONE, str(kept), str(os.getpid()), str(LONGEST), *args],
         cwd=folder,
         env=env,
         stdin=subprocess.PIPE,
@@ -97,11 +134,11 @@ def read_code(file: Path) -> int:
 
 
 def run_apart(
-    args: list[str], folder: Path, env: Mapping[str, str], stdin: str = ""
+    args: list[str], folder: Path, env: Mapping[str, str], stdin: str = "", limit: float = LIMIT
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as kept:
         program = open_apart(args, folder, env, Path(kept), subprocess.PIPE)
-        said, wrong = program.communicate(stdin)  # which also waits until the command has ended
+        said, wrong = program.communicate(stdin, limit)  # which also waits until the command has ended
         return subprocess.CompletedProcess(args, read_code(Path(kept) / "code"), said, wrong)
 
 

@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from programs import find_sh, run_apart
+from programs import LIMIT, find_sh, run_apart
 from stand_in import StandIn
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +84,7 @@ class Repo:
             encoding="utf-8",
             capture_output=True,
             check=False,
+            timeout=LIMIT,
         )
 
     def run_line(self, line: str) -> subprocess.CompletedProcess[str]:
