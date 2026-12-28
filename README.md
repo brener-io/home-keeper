@@ -201,9 +201,9 @@ skill twice:
 
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
-| Claude Code | `/plugin install home-keeper --marketplace ashbrener/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add ashbrener/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | `codex plugin marketplace upgrade home-keeper` |
-| Any other, or to keep the files in your project | `npx skills add ashbrener/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
+| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
+| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | `codex plugin marketplace upgrade home-keeper` |
+| Any other, or to keep the files in your project | `npx skills add brener-io/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
 
 **2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
 if that is right. After your yes, home-check is on. **It only warns you,** except about
@@ -223,7 +223,7 @@ installing needs access to it.
 You can also add home-check by hand. Download this repo, then point it at your project's folder:
 
 ```sh
-git clone https://github.com/ashbrener/home-keeper
+git clone https://github.com/brener-io/home-keeper
 cd home-keeper
 python3 home_keeper.py install ~/path/to/your-project
 ```
@@ -1618,7 +1618,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 **None of this works yet.** Each gets a design of its own first:
 
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
-  ([issue 34](https://github.com/ashbrener/home-keeper/issues/34)).
+  ([issue 34](https://github.com/brener-io/home-keeper/issues/34)).
 
 Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
 

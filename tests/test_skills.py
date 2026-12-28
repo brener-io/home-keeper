@@ -56,7 +56,7 @@ def list_skills(repo: Repo) -> str:
 
 
 def test_it_names_the_skill_sets_that_are_here(shop: Repo) -> None:
-    lock(shop, bake="maker/bread", knead="maker/bread", home_setup="ashbrener/home-keeper")
+    lock(shop, bake="maker/bread", knead="maker/bread", home_setup="brener-io/home-keeper")
     shop.write(".specify/memory/constitution.md", "x\n")
     assert 'setup.skill_sets has to be ["maker/bread", "spec-kit"]' in list_skills(shop)
 
