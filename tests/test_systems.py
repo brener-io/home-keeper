@@ -10,6 +10,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -578,14 +580,39 @@ def test_a_push_from_powershell_waits_for_the_review(repo: Repo, command: str) -
 
 HERE = Path(__file__).parent.parent
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
-SHOWN_IN = ("README.md", "skills/home-setup/HOOKS.md", ".claude/settings.json")
+EVERY_SWITCH = {
+    "rules": {"names": True, "on_save": True},
+    "sweep": {"after_reply": True, "at_commit": True},
+    "handoff": {"pick_up": True, "remind": True},
+    "review": {"before_push": True},
+    "setup": {"done": True},
+}
+
+
+@cache
+def write_hooks(tool: str) -> str:
+    """
+    What the script puts in the settings of this tool when everything is switched on.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder)
+        subprocess.run(["git", "init", "-q", folder], check=True)
+        (project / ".home-keeper").mkdir()
+        (project / ".home-keeper/config.json").write_text(json.dumps(EVERY_SWITCH), encoding="utf-8")
+        script = HERE / "skills/home-repair/home_keeper.py"
+        subprocess.run(
+            [sys.executable, str(script), "hooks", tool, "--write"], cwd=folder, capture_output=True, check=True
+        )
+        file = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}[tool]
+        return (project / file).read_text(encoding="utf-8")
 
 
 def find_shown(field: str) -> list[str]:
     """
-    Each value that this field has in the settings we show, and in our own.
+    Each value that this field has in the settings that the script writes, and in our own.
     """
-    return [found for file in SHOWN_IN for found in find_values((HERE / file).read_text(encoding="utf-8"), field)]
+    texts = [write_hooks("claude"), write_hooks("codex"), (HERE / ".claude/settings.json").read_text(encoding="utf-8")]
+    return [found for text in texts for found in find_values(text, field)]
 
 
 def find_values(text: str, field: str) -> list[str]:
@@ -627,7 +654,7 @@ def bare_computer(repo: Repo, names: Path) -> Computer:
     return Computer(repo)
 
 
-def test_the_same_command_is_shown_everywhere() -> None:
+def test_every_hook_runs_the_same_command() -> None:
     plain, *others = sorted(find_commands("claude"), key=len)
     assert others == [plain.replace(" hook;", " hook --wake;")]
     assert len(find_commands("codex")) == 1
@@ -678,10 +705,8 @@ def test_a_hook_says_nothing_on_a_branch_without_home_keeper(bare_computer: Comp
 
 
 def test_each_command_for_codex_has_one_for_windows_beside_it() -> None:
-    for file in SHOWN_IN[:2]:
-        text = (HERE / file).read_text(encoding="utf-8")
-        for_codex = [command for command in find_values(text, "command") if "git rev-parse" in command]
-        assert len(find_values(text, "commandWindows")) == len(for_codex) > 0
+    text = write_hooks("codex")
+    assert len(find_values(text, "commandWindows")) == len(find_values(text, "command")) > 0
 
 
 @pytest.mark.skipif(not POWERSHELL, reason="this computer has no PowerShell")

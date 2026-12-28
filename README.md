@@ -95,16 +95,17 @@ lesson is the same in a small project: write down little, keep it true, and put 
 [The four rules](#the-four-rules), [Sweep after each reply](#sweep-after-each-reply) and
 [Review before a push](#review-before-a-push) have the detail.
 
-### home-setup: switches it on, with five questions
+### home-setup: switches it on, with two questions
 
 - **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
   whether it will get in the way of the tools you already use.
 - **Why it matters:** if you aren't sure what a tool does, you switch it off, or never switch it on. And a check that
   complains about another tool's files is soon ignored.
 - **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
-  table of what will run by itself, when, and what it costs. If some notes are too big, it also shows a plan to shorten
-  them. It asks if this is right, which names must stay out, and whether you want the sweep, the handoff and the review.
-  Only text that looks private gets a question of its own. Nothing is written or moved before your yes.
+  table of what will run by itself. If some notes are too big, it also shows a plan to shorten them. It asks if this is right,
+  and which names must stay out. Nothing is written or moved before your yes.
+- **The extras come after that, one at a time:** a note for the next conversation, a second model that reads along, and a code
+  review before a push. You hear what each one costs, and it stays off without a yes of its own. "No extras" skips them all.
 - **It also notices what changes later:** when a set of skills was added or taken away, or when a skill needs another one that
   isn't there, you hear it once. It installs nothing by itself, and [a no is remembered](#when-your-skills-change).
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
@@ -253,7 +254,8 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can, so that you answer five questions.
+[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can. You answer two questions, and one for
+each extra that you want to hear about.
 
 ```mermaid
 flowchart TD
@@ -261,12 +263,15 @@ flowchart TD
     big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
     big -- "yes" --> plan["Plan how to<br/>shorten them"]
     plan --> show
-    show --> right{"Is this right?<br/>Which names must stay out?<br/>Do you want the sweep?<br/>The handoff?<br/>And the review?"}
+    show --> right{"Is this right?<br/>Which names must stay out?"}
     right -- "change something" --> show
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
-    clean --> write["Add home-check<br/>and its settings"]
-    write --> prove["Run it once<br/>to see that it works"]
+    clean --> write["Add home-check, its settings<br/>and its hooks, and run it once"]
+    write --> extras{"Three extras, one at a time:<br/>do you want this one?"}
+    extras -- "yes" --> on["Switch that one on"] --> extras
+    extras -- "no" --> extras
+    extras -- "no extras, or all asked" --> done["Done"]
 ```
 
 - **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
@@ -280,15 +285,15 @@ flowchart TD
   agents ask you before they add any other kind of note.
 - **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
   isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
-- **In a project from before the [handoff](#go-on-in-a-new-conversation),** type it again too, and it offers that.
+- **In a project that was set up earlier,** type it again too. It adds what is missing, and offers the extras that are new
+  since then.
 
-It runs `install`, which adds [these files](#how-it-works). Where your project needs them, it also adds the
-[check on save](#warn-on-save), the [check before your agent sends text](#before-your-agent-sends-text), a list for ideas,
-and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. The [sweep](#sweep-after-each-reply) is offered
-too, with the name of the company that would see the text. So are the two parts of the
-[handoff](#go-on-in-a-new-conversation) that run by themselves, and [the review](#review-before-a-push), which costs the
-most. Each of these stays off without a yes of its own.
-You see all of it before you say yes.
+It runs `install`, which adds [these files](#how-it-works), and then `hooks`, which adds the hooks for
+[what you switched on](#switch-a-part-on-yourself). Where your project needs them, it also adds a list for ideas and a one-line
+`CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. You see all of it before you say yes.
+
+The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
+that would see the text, and [the review](#review-before-a-push), which costs the most.
 
 ### When your skills change
 
@@ -480,55 +485,9 @@ Nothing tells you about these:
   from Git, such as `HEAD~3:plan.md`, is looked at as the file is now.
 - **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
 
-`home-setup` offers it for the agent you use. It takes two hooks: `PreToolUse` looks at each command, and `UserPromptSubmit`
-sees your `fine 2`. To add them by hand, put this in the project. For Claude Code, in `.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-The command looks for a Python that works, so that one settings file does for a Mac, Linux and Windows. When there is none, it
-says that nothing was checked. **On Windows,** Claude Code runs it in Git Bash, which comes with Git for Windows. Without Git
-Bash, Claude Code can stop every command of your agent, and says why. The commands for Windows weren't tried on a Windows
-computer yet.
-
-For Codex, in `.codex/hooks.json`, it has the same shape, with these in both. The second is for Windows, and needs the `py` that
-comes with Python:
-
-```json
-"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook",
-"commandWindows": "$ErrorActionPreference = 'Stop'; $keeper = \"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; if (Test-Path $keeper) { py -3 $keeper hook; exit $LASTEXITCODE }"
-```
-
-**Set it up before, with only the first hook?** Run [`home-setup`](#set-up-a-project) again, and it adds the second. Until then
-you say `fine` in your own terminal, in a new window.
-
-**Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust both. Do that
-again whenever they change. Claude Code asks once if you trust the folder.
+`home-setup` offers it for the agent you use. It goes with `rules.names`, and you can also
+[switch it on yourself](#switch-a-part-on-yourself). It takes two hooks: `PreToolUse` looks at each command, and
+`UserPromptSubmit` sees your `fine 2`. Without the second one, you say `fine` in your own terminal, in a new window.
 
 **What was tried,** in real sessions of Claude Code and Codex, on made-up text:
 
@@ -644,25 +603,7 @@ sequenceDiagram
     end
 ```
 
-`home-setup` offers it. To add it by hand, put this in the repo's `.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+`home-setup` offers it, and you can also [switch it on yourself](#switch-a-part-on-yourself).
 
 It never blocks a save, even in block mode.
 
@@ -909,77 +850,15 @@ To take back every yes in a project: `git config --local --unset-all home-keeper
 
 ### Turn it on
 
-[`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. To do it by hand, set `sweep.after_reply`,
-`sweep.at_commit` or both to `true` in [the settings](#settings), and add these hooks. `Stop` looks after each reply and
-tells you about something private, `UserPromptSubmit` hands over the rest and hears your `fine finding 1`, `PostToolUse`
-remembers which files the agent wrote, and `PreToolUse` looks at what the agent sends. The last one is for `sweep.at_commit`,
-which also needs the Git hook that [`install`](#how-it-works) adds. For Claude Code, in `.claude/settings.json`:
+[`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. You can also set `sweep.after_reply`,
+`sweep.at_commit` or both to `true` and [add the hooks yourself](#switch-a-part-on-yourself).
 
-```json
-{
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook --wake; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1",
-            "asyncRewake": true
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+What the hooks do: `Stop` looks after each reply and tells you about something private, `UserPromptSubmit` hands over the rest
+and hears your `fine finding 1`, `PostToolUse` remembers which files the agent wrote, and `PreToolUse` looks at what the agent
+sends. The last one is for `sweep.at_commit`, which also needs the Git hook that [`install`](#how-it-works) adds.
 
-One hook for each of these moments is enough. If you have [the check on save](#warn-on-save), its `PostToolUse` hook is there
-already, and [the check before sending](#before-your-agent-sends-text) has the same `PreToolUse` and `UserPromptSubmit` hooks.
-
-**Set it up before, with `"async": true` for `Stop`?** That still works, but something private then waits for your next message.
-Run [`home-setup`](#set-up-a-project) again for the newer hook.
-
-For Codex, put the same four in `.codex/hooks.json`. `Stop` has `"async": true` there, and each has these two:
-
-```json
-"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook",
-"commandWindows": "$ErrorActionPreference = 'Stop'; $keeper = \"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; if (Test-Path $keeper) { py -3 $keeper hook; exit $LASTEXITCODE }"
-```
-
-**Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust each one. Do that
-again whenever they change.
+**Set it up before, with `"async": true` for `Stop` in Claude Code?** That still works, but something private then waits for your
+next message. The same command puts the newer hook in its place.
 
 To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
 
@@ -1127,11 +1006,9 @@ Only code counts. These start no review: notes, settings files such as JSON and 
 
 ### Turn the review on
 
-[`home-setup`](#set-up-a-project) offers it, and says which review skill it found. To do it by hand:
-
-1. Set `review.before_push` to `true`, and run `install` again. That adds a `pre-push` hook, for when you push by hand.
-2. Add the hooks `PreToolUse`, `UserPromptSubmit` and `SessionStart`, in the same shape and with the same `command` as for
-   [the sweep](#turn-it-on). `PreToolUse` gets the `matcher` `Bash|PowerShell|Skill`, and the others none.
+[`home-setup`](#set-up-a-project) offers it, and says which review skill it found. You can also set `review.before_push` to
+`true` and [add the hooks yourself](#switch-a-part-on-yourself). Then run `install` again as well: that adds a `pre-push` hook,
+for when you push by hand.
 
 `python3 .home-keeper/home_keeper.py review status` shows if it is on, which skill it would use and what waits.
 
@@ -1273,7 +1150,7 @@ doesn't come in a conversation that is over the 75% at its first answer already.
 | `home-handoff` itself | Yes | Yes |
 | The handoff arrives after `/clear` | At once | With your first message |
 | The reminder, and the offer | Yes | Yes |
-| Before any of it runs | Nothing to do, once you trust the folder | Trust the project, type `/hooks` and trust each one. Do that again whenever they change. Until then, Codex skips them. Then close Codex and start it again: the session in which you set it up runs without them. |
+| Before any of it runs | Nothing to do, once you trust the folder | [Trust the hooks and start Codex again](#switch-a-part-on-yourself) |
 
 In any other agent, you can type `home-handoff`, and nothing runs by itself.
 
@@ -1293,10 +1170,7 @@ isn't.
 `/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
 for the list.
 
-To add the hooks by hand, use the same shape and the same `command` as for [the sweep](#turn-it-on), without `--wake`. The
-pick-up needs `SessionStart`, `UserPromptSubmit` and `Stop`, with `"async": true` for `Stop`. The reminder needs
-`SessionStart` and `UserPromptSubmit`. One hook for each of these moments is enough, whatever else uses it: a `Stop` that the
-sweep has already does for the pick-up too.
+You can also [switch both on yourself](#switch-a-part-on-yourself), with `handoff.pick_up` and `handoff.remind`.
 
 ## Repair a messy repo
 
@@ -1385,7 +1259,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 
 | Command | What it reads | Who runs it |
 | --- | --- | --- |
-| `check` | Every note on disk. Lists old problems as well as new ones. | You |
+| `check` | Every note on disk. Lists old problems as well as new ones, and names a switch that is on without its hook. | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
@@ -1406,6 +1280,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
 | `skills` | Which sets of skills the project has, and which skill is missing that another one needs. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
 | `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). An agent can't run it. | You, in a new window that no agent started |
+| `hooks`, `hooks --write` | The settings, and the project's own `.claude/settings.json` or `.codex/hooks.json`. Shows which hooks are missing for what is on, and [adds them](#switch-a-part-on-yourself). In a terminal, say which: `hooks claude` or `hooks codex`. | `home-setup`, or you |
 | `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff or a change in your skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
@@ -1434,7 +1309,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
 | `sweep.commit_seconds` | How long a commit, or text that is sent, waits for it at most | 20 |
-| `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: the small model of the tool you use |
+| `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: [the usual one](#which-company-sees-the-text) of the tool you use |
 | `sweep.ask_again_at_percent` | After how much of a [file that you called fine](#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days [a cleaned-up file](#get-a-cleaned-up-file-back) that Git has no copy of can come back | 30 |
 | `fine_files` | The files that you called fine. It is filled in when you type `fine file`. | none |
@@ -1463,6 +1338,35 @@ A name with a dot sits inside a group. This switches off the look at each commit
 ```
 
 `mode` set to `off` stops everything. You can still run `check` yourself when only the switches are off.
+
+### Switch a part on yourself
+
+`home-setup` does this for you. To do it without a skill:
+
+1. **Set the switch** in `.home-keeper/config.json` to `true`, such as `sweep.after_reply`.
+2. **See which hooks it needs.** A hook is a line in your agent's settings that makes it run home-keeper by itself. For Codex,
+   type `codex` in the place of `claude`:
+
+   ```sh
+   python3 .home-keeper/home_keeper.py hooks claude
+   ```
+
+3. **Add them:** the same command with `--write` at the end.
+
+It writes only in the project's own file: `.claude/settings.json`, or `.codex/hooks.json` for Codex. Every other hook and setting
+there stays, and your own settings are never opened. Run it again whenever you switch something on. It also brings
+home-keeper's older hooks up to date.
+
+It never takes a hook away. One for something that you switched off does nothing, and you can delete it yourself.
+
+**Codex skips new hooks without a word until you trust them.** Trust the project, type `/hooks` and trust each one. Do that again
+whenever they change. Then close Codex and start it again, because a session that was open already runs without them. Claude Code
+asks once if you trust the folder.
+
+**On Windows,** Claude Code runs the hooks in Git Bash, which comes with Git for Windows. Without it, Claude Code can stop every
+command of your agent, and says why. Codex needs the `py` that comes with Python. The hooks weren't tried on a Windows computer yet.
+
+**Is a switch on without its hook?** Then it does nothing. `check` says so, with the command that adds the hook.
 
 ### When an agent changes these settings
 

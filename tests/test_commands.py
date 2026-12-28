@@ -166,7 +166,7 @@ def test_every_part_of_the_readme_that_install_names_is_there(bare_repo: Repo) -
     named = re.findall(r"see '([^']+)'", bare_repo.keeper("install", ".").stdout)
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "Go on in a new conversation" in named
+    assert "Switch a part on yourself" in named
     assert [name for name in named if not re.search(rf"^#+ {name}$", readme, re.MULTILINE)] == []
 
 
