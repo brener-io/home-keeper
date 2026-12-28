@@ -4758,8 +4758,8 @@ def clean_up(root: Path, given: list[str], removes: bool) -> int:
 
 
 ASK_IF_IT_MAY_GO = (
-    "Agents: ask the person whether it may go for good, say why you ask, and end your reply there. An earlier request to"
-    " clean it up is no yes, because they didn't know this. Once they say yes, do it without this command."
+    "Agents: ask the person whether it may go for good, say why you ask, and end your reply there. An earlier request"
+    " to clean it up is no yes, because they didn't know this. Once they say yes, do it without this command."
 )
 
 
