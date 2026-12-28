@@ -3957,8 +3957,39 @@ def keep_what_was_read(root: Path, fresh: Fresh, said: list[Finding], kept: list
                     new = Private(number, finding.kind, finding.file, name_folder(root), marks, text, is_sent)
                     clues = make_clues(texts[finding.file], finding.words, partial(mark_word, read_secret(root)))
                     write_private(shared, new._replace(session=fresh.session, clues=clues))
-        for name in ("private", "read"):
-            remove_old_files(shared / name)
+        with suppress(SetupError, OSError):  # better one that is kept too long than one that is lost
+            remove_old_findings(root)
+    remove_old_files(shared / "read")
+
+
+def remove_old_findings(root: Path) -> None:
+    """
+    One whose text is still there stays, with or without an answer. It is looked at again after as many days.
+    """
+    folder = find_shared_folder(root) / "private"
+    old = [file for file in folder.iterdir() if file.stat().st_mtime < time.time() - KEPT_DAYS * DAY]
+    if not old:
+        return
+    names = {file.name for file in old}
+    # Without their answers, because one that is settled is looked for too
+    known = [one._replace(fine=False) for one in read_privates(folder.parent) if f"{one.number}.json" in names]
+    there = {f"{one.private.number}.json" for one in find_among(root, known, New(find_uncommitted(root, known), {}))}
+    for file in old:
+        if file.name in there:
+            os.utime(file)
+        else:
+            file.unlink()
+
+
+def find_uncommitted(root: Path, known: list[Private]) -> Notes:
+    """
+    The files that these findings were in, and every file with something that a commit can still take in, in all
+    worktrees.
+    """
+    files = {find_main_folder(root) / one.folder / one.file for one in known}
+    for folder in filter(Path.is_dir, find_worktrees(root)):
+        files.update(folder / path for path in find_changed_files(folder))
+    return {str(file): read_as_git_does(file) for file in sorted(files) if read_stamp(file) and not is_no_text(file)}
 
 
 def find_marks(text: str, words: str) -> list[str]:
@@ -4026,7 +4057,10 @@ def find_held(root: Path, new: New) -> list[Held]:
     The findings without an answer that are in these texts, also when their file has another name by now, or their
     words changed a little.
     """
-    known = read_privates(find_shared_folder(root))
+    return find_among(root, read_privates(find_shared_folder(root)), new)
+
+
+def find_among(root: Path, known: list[Private], new: New) -> list[Held]:
     waiting = [one for one in known if not one.fine]
     if not waiting:
         return []
@@ -4368,8 +4402,7 @@ def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder
     without_folders = re.sub(r"\bcd\s+[^\s;&|]+", "", command)  # it goes there, and adds nothing yet
     without_folders = without_folders.replace("\\", "/") if is_powershell else without_folders
     words = {posixpath.normpath(word) for word in re.split(r"[\s;&|()'\"]+", without_folders) if word}
-    status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
-    changed = {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
+    changed = find_changed_files(root)
     old = read_blobs(root, [*{**changed, **written}], "HEAD:") if has_a_commit(root) else {}
     changed.update({path: " M" if path in old else "??" for path in written})
     all_known = any(re.fullmatch(r"-[a-zA-Z]*[au][a-zA-Z]*|--update", word) for word in words)
@@ -4388,6 +4421,14 @@ def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder
     change = Change(before=old, now={**now, **written}, hunks={}, came=set(), origins={})
     added = find_added_text(root, change, config)
     return {path: added[path] for path in named if path in added}
+
+
+def find_changed_files(root: Path) -> dict[str, str]:
+    """
+    Every file that isn't as in the last commit, with Git's two letters for what happened to it.
+    """
+    status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    return {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
 
 
 def is_named_by(word: str, path: str) -> bool:

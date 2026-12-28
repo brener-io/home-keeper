@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
 
 import pytest
 from conftest import Repo
@@ -189,3 +191,62 @@ def test_with_the_sweep_off_since_an_earlier_commit_nothing_waits_and_no_model_i
     held.git("commit", "-qm", "The sweep is off", ".home-keeper/config.json")
     assert not is_held(held)
     assert len(models.calls()) == before
+
+
+# However old it is
+
+
+def grow_old(repo: Repo) -> None:
+    """
+    Everything that is known is from more than thirty days ago, and then a model reads another file.
+    """
+    long_ago = time.time() - 31 * 24 * 60 * 60
+    for file in (repo.path / ".home-keeper/work").glob("*/*.json"):
+        os.utime(file, (long_ago, long_ago))
+    repo.write("docs/hours.md", "Open on Tuesdays.\n")
+    repo.git("add", "docs/hours.md")
+    repo.git("commit", "-qm", "Hours", "docs/hours.md")
+
+
+def list_known(repo: Repo) -> list[str]:
+    return sorted(file.name for file in (repo.path / ".home-keeper/work/private").iterdir())
+
+
+@pytest.mark.parametrize("path", ["docs/club.md", "docs/people.md", "kiln.py"])
+def test_an_old_finding_waits_as_long_as_its_text_is_there(held: Repo, models: StandIn, path: str) -> None:
+    models.behave()
+    held.git("reset", "-q")
+    (held.path / "docs/club.md").unlink()
+    held.write(path, f"# The club\n\n{ADDRESS}\n")
+    grow_old(held)
+    assert len(models.calls()) == 2
+    assert f"finding 1: {path}, line 3," in held.try_commit().stderr
+
+
+def test_it_waits_too_when_its_text_is_only_in_another_worktree(held: Repo, models: StandIn) -> None:
+    models.behave()
+    beside = held.path.parent / "beside"
+    held.git("worktree", "add", "-q", str(beside))
+    held.git("reset", "-q")
+    (held.path / "docs/club.md").rename(beside / "club.md")
+    grow_old(held)
+    held.path = beside
+    assert "finding 1: club.md, line 3," in held.try_commit().stderr
+
+
+def test_an_old_yes_counts_as_long_as_its_text_is_there(held: Repo, models: StandIn) -> None:
+    models.behave()
+    say(held, "fine finding 1")
+    held.git("reset", "-q")
+    grow_old(held)
+    models.behave(find())
+    assert not is_held(held)
+
+
+def test_nothing_is_kept_of_an_old_finding_whose_text_is_gone(held: Repo, models: StandIn) -> None:
+    models.behave()
+    held.git("reset", "-q")
+    held.write("docs/club.md", "# The club\n")
+    (held.path / ".home-keeper/work/private/7.json").write_text("{", encoding="utf-8")
+    grow_old(held)
+    assert list_known(held) == []
