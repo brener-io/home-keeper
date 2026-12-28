@@ -3558,9 +3558,7 @@ def drop_known(
             or (finding.kind == "task-list" and path in for_open_work)
             or (finding.kind not in PRIVATE and is_from_a_skill_set(root, path))
             or (finding.kind == "wrong-place" and ("root", path) in problems)
-            or (
-                finding.kind == "private" and path in fresh.ignored
-            )  # where a password belongs, as long as it stays there
+            or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, while it stays there
             or (finding.kind not in PRIVATE and fine.get(path))
         )
         if not settled:
@@ -3799,17 +3797,18 @@ def simplify_word(word: str) -> str:
     return re.sub(r"[ .()/-]", "", word).casefold()
 
 
-def find_spots(text: str, marked: Callable[[str], str], wanted: Container[str]) -> dict[str, list[Spot]]:
+def find_spots(text: str, mark: Callable[[str], str], wanted: Container[str]) -> dict[str, list[Spot]]:
     """
     Where the wanted words are in a text.
     """
     spots: dict[str, list[Spot]] = defaultdict(list)
-    marks: dict[str, str] = {}
-    for word, spot in split_words(text):
-        if word not in marks:
-            marks[word] = marked(simplify_word(word))
-        if marks[word] in wanted:
-            spots[marks[word]].append(spot)
+    at = 0
+    for line, words in enumerate(tidy(text).splitlines()):
+        for word in WORD.findall(words):
+            at += 1
+            marked = mark(word)
+            if marked in wanted:
+                spots[marked].append(Spot(at, line))
     return spots
 
 
@@ -3846,7 +3845,7 @@ def find_lines_about(text: str, words: str) -> list[int]:
         first = text.splitlines().index(line)
         return [*range(first, first + len(words.strip().splitlines()))]
     wanted = [simplify_word(word) for word, _ in split_words(words)]
-    return find_stretch(Clue(wanted, [], len(wanted)), find_spots(text, str, wanted)) if wanted else []
+    return find_stretch(Clue(wanted, [], len(wanted)), find_spots(text, simplify_word, wanted)) if wanted else []
 
 
 def make_clues(text: str, words: str, mark: Callable[[str], str]) -> list[Clue]:
@@ -3889,6 +3888,7 @@ def read_secret(root: Path) -> bytes:
 
 
 def mark_word(secret: bytes, word: str) -> str:
+    word = simplify_word(word)
     return hashlib.blake2b(word.encode(errors="surrogatepass"), key=secret, digest_size=5).hexdigest()
 
 
@@ -4065,18 +4065,17 @@ class New(NamedTuple):
     gone: Notes
 
 
-def find_held(root: Path, new: New) -> list[Held]:
+def find_held(root: Path, find_new: Callable[[], New]) -> list[Held]:
     """
     The findings without an answer that are in these texts, also when their file has another name by now, or their
     words changed a little.
     """
-    return find_among(root, read_privates(find_shared_folder(root)), new)
+    known = read_privates(find_shared_folder(root))
+    return [] if all(one.fine for one in known) else find_among(root, known, find_new())
 
 
 def find_among(root: Path, known: list[Private], new: New) -> list[Held]:
     waiting = [one for one in known if not one.fine]
-    if not waiting:
-        return []
     marked = {path: mark_lines(text) for path, text in new.texts.items()}
     held = []
     for one in waiting:
@@ -4100,16 +4099,16 @@ def find_changed(root: Path, waiting: list[Private], new: New) -> list[Held]:
     wanted = {word for one in waiting for clue in one.clues for word in (*clue.named, *clue.around)}
     if not wanted:
         return []
-    mark = partial(mark_word, read_secret(root))
+    mark = cache(partial(mark_word, read_secret(root)))  # most words come back
     spots = {path: find_spots(text, mark, wanted) for path, text in new.texts.items()}
-    gone = [find_spots(text, mark, wanted) for text in new.gone.values()]
+    find_gone = cache(lambda: [find_spots(text, mark, wanted) for text in new.gone.values()])  # hardly ever needed
     held = []
     for one in waiting:
         for path in sorted(spots, key=lambda path: path != one.file):
             # A file that Git ignores often has an example without the password beside it, which is nearly the same
             share = ENOUGH if one.marks else 1
             lines = next(filter(None, (find_stretch(clue, spots[path], share) for clue in one.clues)), [])
-            if lines and not any(find_stretch(clue, old) for clue in one.clues for old in gone):
+            if lines and not any(find_stretch(clue, old) for clue in one.clues for old in find_gone()):
                 there = new.texts[path].splitlines()
                 marks = mark_lines("\n".join(there[at] for at in lines))
                 held.append(Held(one, Point(path, one.kind, lines[0] + 1, ""), marks))
@@ -4247,7 +4246,10 @@ def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes
     New files in full, and what was added to notes and settings. An edit to code that exists isn't in it, nor a line
     that only moves.
     """
-    moved = find_lines_that_left(change)
+    moved: Counter[str] = Counter()
+    for path, text in change.before.items():
+        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
+    del moved[mark_lines("\n")[0]]
     fine = find_fine_files(root, config, change.now)
     added = {
         path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
@@ -4257,46 +4259,39 @@ def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes
     return {path: text for path, text in added.items() if text.strip()}
 
 
-def find_lines_that_left(change: Change) -> Counter[str]:
-    """
-    The fingerprints of what went from its file. The same line in another file is not new.
-    """
-    moved: Counter[str] = Counter()
-    for path, text in change.before.items():
-        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
-    del moved[mark_lines("\n")[0]]
-    return moved
-
-
 def find_everything_new(changes: list[Change]) -> New:
     """
     Every line that is new for every parent, in any file: a known finding waits in code and in ignored files too. The
     other lines are left empty, so that each one keeps its number.
     """
-    first, *others = map(empty_old_lines, changes)
-    for other in others:
-        for path, lines in first.items():
-            first[path] = [line if line == same else "" for line, same in zip(lines, other.get(path, []))]
-    gone = {
-        f"{number} {path}": find_added_lines(mark_lines(change.now.get(path, "")), text)
-        for number, change in enumerate(changes)
-        for path, text in change.before.items()
-    }
-    return New({path: "\n".join(lines) for path, lines in first.items() if any(lines)}, gone)
+    first, *others = map(find_new_lines, changes)
+    for number, other in enumerate(others):
+        for path, text in first.texts.items():
+            lines = zip(text.split("\n"), other.texts.get(path, "").split("\n"))
+            first.texts[path] = "\n".join(line if line == same else "" for line, same in lines)
+        first.gone.update({f"{number} {path}": text for path, text in other.gone.items()})
+    return first
 
 
-def empty_old_lines(change: Change) -> dict[str, list[str]]:
-    moved = find_lines_that_left(change)
-    new: dict[str, list[str]] = {}
+def find_new_lines(change: Change) -> New:
+    """
+    The same for one parent. A line that went from one file and is in another only moved.
+    """
+    before = {path: Counter(text.splitlines()) for path, text in change.before.items()}
+    gone = {path: lines - Counter(change.now.get(path, "").splitlines()) for path, lines in before.items()}
+    moved: Counter[str] = Counter()
+    for lines in gone.values():
+        moved.update(lines)
+    new: Notes = {}
     for path, text in change.now.items():
-        left = moved + Counter(mark_lines(change.before.get(path, "")))
+        old, seen = before.get(path, Counter()), Counter[str]()
         lines = text.splitlines()
-        for at, mark in enumerate(mark_lines(text)):
-            if left[mark]:
-                left[mark] -= 1
+        for at, line in enumerate(lines):
+            seen[line] += 1
+            if seen[line] <= old[line] + moved[line]:
                 lines[at] = ""
-        new[path] = lines
-    return new
+        new[path] = "\n".join(lines)
+    return New(new, {path: "\n".join(lines) for path, lines in gone.items()})
 
 
 def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
@@ -4308,10 +4303,10 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
         return False
     began = time.monotonic()
     changes = read_changes(root)
-    texts, new = find_commit_texts(root, config, changes), find_everything_new(changes)
+    texts, find_new = find_commit_texts(root, config, changes), cache(partial(find_everything_new, changes))
     own_tool, session = find_own_tool(os.environ)
     tool = own_tool or read_last_tool(root)
-    held, reading = find_private(root, config, tool, "commit", texts, new, session, can_ask=not hidden)
+    held, reading = find_private(root, config, tool, "commit", texts, find_new, session, can_ask=not hidden)
     if reading.points:
         points = "\n".join(f"  - {describe_point(point)}" for point in reading.points)
         if any(point.kind == "task-list" for point in reading.points):
@@ -4333,7 +4328,7 @@ def find_private(
     tool: str,
     step: str,
     texts: Notes,
-    new: New,
+    find_new: Callable[[], New],
     session: str,
     can_ask: bool = True,
 ) -> tuple[list[Held], Reading]:
@@ -4341,12 +4336,12 @@ def find_private(
     What is known to be in everything that is new. Only when that is nothing, a model reads what is new to it of the
     texts.
     """
-    held, reading = find_held(root, new), Reading([], "")
+    held, reading = find_held(root, find_new), Reading([], "")
     is_asked = can_ask and is_sweep_on(config) and config["sweep"]["at_commit"]
     unread = {} if held or not is_asked else find_unread(root, texts, everywhere=True)
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
-        held = find_held(root, new)
+        held = find_held(root, find_new)
     mark_as_told(find_shared_folder(root), held)
     return held, reading
 
@@ -4357,7 +4352,7 @@ def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any],
     """
     began, tool = time.monotonic(), name_tool(event)
     try:
-        held, reading = find_private(root, config, tool, "send", sent, New(sent, {}), name_session(event))
+        held, reading = find_private(root, config, tool, "send", sent, partial(New, sent, {}), name_session(event))
         keep_wait(root, "send", tool, began, reading, held)
     except (SetupError, OSError) as problem:
         return [], shorten_line(str(problem))
