@@ -31,6 +31,7 @@ way."
    who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
+4. Go on with step 6 of [SKILL.md](SKILL.md) in this same reply. This was the last extra.
 
 **Done when** [HOOKS.md](HOOKS.md) is done for it, the `pre-push` file holds `home_keeper.py check --push`, and
 `python3 .home-keeper/home_keeper.py review status` says that the review is on.

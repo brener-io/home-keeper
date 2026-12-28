@@ -6160,6 +6160,22 @@ def is_switched_on(config: dict[str, Any], switch: str) -> bool:
     return is_in_use(config) and bool(config[group][name])
 
 
+def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
+    """
+    The switches that are off, and apart from those the ones that the settings don't have: nobody was asked about them.
+    """
+    if not is_in_use(config):
+        return []
+    off = [switch for switch in NEEDS if not is_switched_on(config, switch)]
+    written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    new = [switch for switch in off if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
+    lines = {
+        "switched off": [switch for switch in off if switch not in new],
+        "off, and new since this project was set up": new,
+    }
+    return [f"{what}: {name_all(switches)}" for what, switches in lines.items() if switches]
+
+
 def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
     """
     The switches that are on and get no hook here, each with the reason.
@@ -6348,7 +6364,8 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     if not changes or writes:
         switches = dict.fromkeys(switch for need in needs.values() for switch in need.switches)
         lines.append(f"all there, for {name_all(switches)}" if needs else "nothing that is switched on needs a hook")
-    show(f"the hooks of {TOOLS[tool]} here, in {name}", [*lines, *explain_no_hook(config, tool).values(), *left])
+    lines += [*explain_no_hook(config, tool).values(), *left, *explain_off(root, config)]
+    show(f"the hooks of {TOOLS[tool]} here, in {name}", lines)
     if changes and not writes:
         print(f"Nothing is written yet. This writes it: {command} {tool} --write")
     elif needs and tool == "codex":

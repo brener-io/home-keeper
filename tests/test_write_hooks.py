@@ -395,6 +395,21 @@ def test_without_an_agent_and_without_a_name_it_asks_for_one(shop: Repo) -> None
     assert "hooks codex" in done.stderr
 
 
+def test_what_is_off_is_told_apart_from_what_is_new_in_this_project(shop: Repo) -> None:
+    switch(shop, "rules.names", sweep={"after_reply": False}, handoff={"pick_up": False, "remind": False})
+    said = fit(shop)
+    assert (
+        "switched off: rules.on_save, setup.notice_skills, sweep.after_reply, handoff.pick_up and handoff.remind\n"
+        in said
+    )
+    assert "off, and new since this project was set up: sweep.at_commit and review.before_push\n" in said
+
+
+def test_nothing_is_called_off_when_the_mode_is(shop: Repo) -> None:
+    switch(shop, "rules.names", mode="off")
+    assert "switched off" not in fit(shop)
+
+
 def look(repo: Repo, *options: str) -> str:
     """
     What check says about hooks, in the person's own terminal.

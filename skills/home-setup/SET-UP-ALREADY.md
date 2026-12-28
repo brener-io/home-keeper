@@ -17,13 +17,12 @@ be older.
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 5. **The skills.** Run `python3 <the script> skills`. If it prints a line under "to put right", read
    [SKILL-SETS.md](SKILL-SETS.md). That is all when they only came for that line.
-6. **What is off.** Private names with `rules.names` at `false`, working files that aren't in `working_files`, and each switch of
-   an extra that is `false`. They were asked about those before.
-7. **The extras that are new here.** Look for these five words in the settings: `pick_up`, `remind`, `after_reply`, `at_commit`
-   and `before_push`. The first two are extra 1, the next two are extra 2, the last is extra 3. An extra is new when one of its
-   words isn't there. So an older project that knows `after_reply` and not `at_commit` still gets extra 2, for `at_commit`.
+6. **What is off, and what is new.** Run `python3 <the script> hooks`. What it calls "switched off" was asked about before.
+   Working files that aren't in `working_files` belong with those. Only what it calls "off, and new since this project was set
+   up" was never asked, and the table in step 5 of [SKILL.md](SKILL.md) says which extra each of those belongs to. When it has
+   no such line, no extra is new here.
 
-**Done when** each of the seven has an answer from something you saw.
+**Done when** each of the six has an answer from something you saw.
 
 ## 2. Show it and ask
 
@@ -37,8 +36,8 @@ At most 300 words, in this order:
   what is missing?"**
 - With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
 - If a note is over its limit: the plan from [CLEAN-UP.md](CLEAN-UP.md), with "Is this right?".
-- If an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no extras"
-  skips them.
+- Only if an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no
+  extras" skips them.
 
 The first extra's own message comes after they answered this one. Only when nothing above is a question, end this same reply
 with it, and follow step 5 of [SKILL.md](SKILL.md). With nothing to ask, say so and stop. When they ask for something that is
@@ -62,7 +61,7 @@ With a yes to anything, do all of this in one reply:
    that same branch, in a commit after it.
 5. End this same reply with the message of the first extra that is new here. The person waits for that question, because you
    said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
-   an extra leaves the settings as they are.
+   an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.

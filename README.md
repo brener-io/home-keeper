@@ -1280,7 +1280,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
 | `skills` | Which sets of skills the project has, and which skill is missing that another one needs. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
 | `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). An agent can't run it. | You, in a new window that no agent started |
-| `hooks`, `hooks --write` | The settings, and the project's own `.claude/settings.json` or `.codex/hooks.json`. Shows which hooks are missing for what is on, and [adds them](#switch-a-part-on-yourself). In a terminal, say which: `hooks claude` or `hooks codex`. | `home-setup`, or you |
+| `hooks`, `hooks --write` | The settings, and the project's own `.claude/settings.json` or `.codex/hooks.json`. Shows what is off, and which hooks are missing for what is on, and [adds them](#switch-a-part-on-yourself). In a terminal, say which: `hooks claude` or `hooks codex`. | `home-setup`, or you |
 | `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff or a change in your skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 

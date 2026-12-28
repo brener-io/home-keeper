@@ -44,5 +44,8 @@ Something private in one is not reported, because such a file never reaches Git 
 3. Tell them two things. It starts with their next message, so you haven't seen it work yet. And with `sweep.after_reply`, you
    also name each file that you wrote outside the project, once: that comes from what your own tools report, nobody opens those
    files, and no model sees them.
+4. If this setup offers the third extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md), and end with its
+   question.
 
-**Done when** [HOOKS.md](HOOKS.md) is done for each one that they said yes to, and the other one is `false`.
+**Done when** [HOOKS.md](HOOKS.md) is done for each one that they said yes to, the other one is `false`, and your reply ends with
+the next extra's question.
