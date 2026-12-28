@@ -54,6 +54,7 @@ import json
 import os
 import posixpath
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -63,7 +64,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Generator, Iterable, Mapping
+from collections.abc import Callable, Container, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout, suppress
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -3741,6 +3742,130 @@ def print_message(
         print(json.dumps(answer), flush=True)
 
 
+# The same words after a small change
+
+# A number written in groups is one word, however it is spaced: 06-12 34 and 0612 34
+WORD = re.compile(r"\d(?:[ .()/-]{0,3}\d)*(?![^\W_])|[^\W_]+")
+# A key or the number of a phone or an account says enough by itself
+TELLS_ALL = re.compile(r"\d{9,}|(?=[^\W\d]*\d)(?=\d*[^\W\d])\w{8,}")
+NEXT_TO = 4
+ENOUGH = 0.75
+SECRET = "home-keeper.key"
+
+
+class Clue(NamedTuple):
+    """
+    What makes a text the same as before after a small change: most of what was pointed at, and most of that with the
+    words next to it. The words are fingerprints, in no order.
+    """
+
+    named: list[str]  # the names and numbers that the model pointed at, or all of its words when it has none
+    around: list[str]
+    size: int  # of the stretch that they are from, in words
+
+
+class Spot(NamedTuple):
+    at: int  # which word of the text it is
+    line: int
+
+
+def split_words(text: str) -> list[tuple[str, Spot]]:
+    found: list[tuple[str, Spot]] = []
+    for line, words in enumerate(tidy(text).splitlines()):
+        found += [(word[0], Spot(len(found) + at, line)) for at, word in enumerate(WORD.finditer(words))]
+    return found
+
+
+def simplify_word(word: str) -> str:
+    return re.sub(r"[ .()/-]", "", word).casefold()
+
+
+def find_spots(text: str, marked: Callable[[str], str], wanted: Container[str]) -> dict[str, list[Spot]]:
+    """
+    Where the wanted words are in a text.
+    """
+    spots: dict[str, list[Spot]] = defaultdict(list)
+    marks: dict[str, str] = {}
+    for word, spot in split_words(text):
+        if word not in marks:
+            marks[word] = marked(simplify_word(word))
+        if marks[word] in wanted:
+            spots[marks[word]].append(spot)
+    return spots
+
+
+def find_stretch(clue: Clue, spots: dict[str, list[Spot]], share: float = ENOUGH) -> list[int]:
+    """
+    The lines with the part of the text that has the most of these words close together, when that is enough of them.
+    """
+    named, words = set(clue.named), {*clue.named, *clue.around}
+    if len(named & spots.keys()) < share * len(named):
+        return []
+    hits = sorted((spot, word) for word in words for spot in spots.get(word, ()))
+    widest = clue.size + max(2, clue.size // 3)
+    seen: Counter[str] = Counter()
+    first, best = 0, (0, 0)
+    lines: list[int] = []
+    for last, (spot, word) in enumerate(hits):
+        seen[word] += 1
+        while seen[hits[first][1]] > 1 or spot.at - hits[first][0].at >= widest:
+            seen[hits[first][1]] -= 1
+            first += 1
+        there = {word for word, count in seen.items() if count}
+        score = (len(there), hits[first][0].at - spot.at)
+        if score > best and len(there) >= share * len(words) and len(there & named) >= share * len(named):
+            best, lines = score, sorted({spot.line for spot, _ in hits[first : last + 1]})
+    return lines
+
+
+def find_lines_about(text: str, words: str) -> list[int]:
+    """
+    The numbers of the lines that a model pointed at, also when it didn't copy the words exactly.
+    """
+    line = find_line_with(text, words)
+    if line:
+        first = text.splitlines().index(line)
+        return [*range(first, first + len(words.strip().splitlines()))]
+    wanted = [simplify_word(word) for word, _ in split_words(words)]
+    return find_stretch(Clue(wanted, [], len(wanted)), find_spots(text, str, wanted)) if wanted else []
+
+
+def make_clues(text: str, words: str, mark: Callable[[str], str]) -> list[Clue]:
+    """
+    Only a few words of the text are kept, as fingerprints. None when it can't be told which ones matter.
+    """
+    lines = find_lines_about(text, words)
+    there = [word for word, spot in split_words(text) if spot.line in lines]
+    wanted = {simplify_word(word) for word, _ in split_words(words)}
+    pointed_at = [at for at, word in enumerate(there) if simplify_word(word) in wanted] or [*range(len(there))]
+    if not there:
+        return []
+    named = {simplify_word(there[at]) for at in pointed_at if re.search(r"\d", there[at]) or not there[at].islower()}
+    named = named or {simplify_word(there[at]) for at in pointed_at}
+    stretch = there[max(0, pointed_at[0] - NEXT_TO) : pointed_at[-1] + NEXT_TO + 1]
+    around = {simplify_word(word) for word in stretch} - named
+    clues = [Clue([mark(word)], [], 1) for word in sorted(named) if TELLS_ALL.fullmatch(word)]
+    if len(named | around) > 1:  # one ordinary word is in too many texts
+        clues.append(Clue(sorted(map(mark, named)), sorted(map(mark, around)), len(stretch)))
+    return clues
+
+
+def read_secret(root: Path) -> bytes:
+    """
+    What the fingerprints of words are made with. Without it, a phone number is found by trying them all. It is beside
+    the project's history and not with the fingerprints, so a copy of those alone gives nothing away.
+    """
+    file = find_shared_git_folder(root) / SECRET
+    if not file.exists():
+        with open(os.open(file, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as new:  # noqa: PTH123
+            new.write(secrets.token_bytes(32))
+    return file.read_bytes()
+
+
+def mark_word(secret: bytes, word: str) -> str:
+    return hashlib.blake2b(word.encode(errors="surrogatepass"), key=secret, digest_size=5).hexdigest()
+
+
 # What may be private
 
 
@@ -3761,6 +3886,7 @@ class Private(NamedTuple):
     session: str = ""  # that had it read, or empty when nobody can tell
     woken: str = ""  # the session that was woken with it, and when
     at: float = 0.0
+    clues: Sequence[Clue] = []  # to know it by after a small change
 
 
 ANY_PRIVATE = Private(0, "", "", "", [], [])
@@ -3778,6 +3904,7 @@ def read_privates(shared: Path) -> list[Private]:
     for file in (shared / "private").glob("*.json"):
         try:
             one = Private(**json.loads(file.read_text(encoding="utf-8")))
+            one = one._replace(clues=[Clue(*clue) for clue in one.clues])
         except (OSError, ValueError, TypeError):  # damaged, so its text counts as unread again
             continue
         if [type(value) for value in one] == [type(value) for value in ANY_PRIVATE] and one.kind in PRIVATE:
@@ -3811,7 +3938,8 @@ def keep_what_was_read(root: Path, fresh: Fresh, said: list[Finding], kept: list
                 else:
                     number = max((one.number for one in known), default=0) + 1
                     new = Private(number, finding.kind, finding.file, name_folder(root), marks, text, is_sent)
-                    write_private(shared, new._replace(session=fresh.session))
+                    clues = make_clues(texts[finding.file], finding.words, partial(mark_word, read_secret(root)))
+                    write_private(shared, new._replace(session=fresh.session, clues=clues))
         for name in ("private", "read"):
             remove_old_files(shared / name)
 
@@ -3820,8 +3948,9 @@ def find_marks(text: str, words: str) -> list[str]:
     """
     Of the line with these words, or of every line when the model didn't copy them well enough to find it.
     """
-    line = find_line_with(text, words)
-    return mark_lines(line or "\n".join(line for line in dict.fromkeys(text.splitlines()) if line.strip()))
+    lines = text.splitlines()
+    line = find_line_with(text, words) or "\n".join(lines[at] for at in find_lines_about(text, words))
+    return mark_lines(line or "\n".join(line for line in dict.fromkeys(lines) if line.strip()))
 
 
 def find_line_with(text: str, words: str) -> str:
@@ -3863,18 +3992,61 @@ class Held(NamedTuple):
 
     private: Private
     point: Point
+    marks: Sequence[str] = ()  # of the lines that it is in now, when they changed
 
 
-def find_held(shared: Path, texts: Notes) -> list[Held]:
+class New(NamedTuple):
     """
-    The findings without an answer that are in these texts, also when their file has another name by now.
+    Everything that is about to be committed or sent, and the lines that went to make room for it.
     """
-    marked = {path: mark_lines(text) for path, text in texts.items()}
+
+    texts: Notes
+    gone: Notes
+
+
+def find_held(root: Path, new: New) -> list[Held]:
+    """
+    The findings without an answer that are in these texts, also when their file has another name by now, or their
+    words changed a little.
+    """
+    known = read_privates(find_shared_folder(root))
+    waiting = [one for one in known if not one.fine]
+    if not waiting:
+        return []
+    marked = {path: mark_lines(text) for path, text in new.texts.items()}
     held = []
-    for one in read_privates(shared):
+    for one in waiting:
         for path in sorted(marked, key=lambda path: path != one.file):
-            if not one.fine and set(one.marks) <= set(marked[path]):
+            if set(one.marks) <= set(marked[path]):
                 held.append(Held(one, find_private_point(one, path, marked[path])))
+                break
+    exact = {one.private.number for one in held}
+    settled = {mark for one in known if one.fine or one.number in exact for mark in one.marks}
+    left = {
+        path: "\n".join("" if mark in settled else line for line, mark in zip(text.splitlines(), marked[path]))
+        for path, text in new.texts.items()
+    }
+    return held + find_changed(root, [one for one in waiting if one.number not in exact], New(left, new.gone))
+
+
+def find_changed(root: Path, waiting: list[Private], new: New) -> list[Held]:
+    """
+    The findings whose words are there after a small change. What an old line said already is not new.
+    """
+    wanted = {word for one in waiting for clue in one.clues for word in (*clue.named, *clue.around)}
+    if not wanted:
+        return []
+    mark = partial(mark_word, read_secret(root))
+    spots = {path: find_spots(text, mark, wanted) for path, text in new.texts.items()}
+    gone = [find_spots(text, mark, wanted) for text in new.gone.values()]
+    held = []
+    for one in waiting:
+        for path in sorted(spots, key=lambda path: path != one.file):
+            lines = next(filter(None, (find_stretch(clue, spots[path]) for clue in one.clues)), [])
+            if lines and not any(find_stretch(clue, old) for clue in one.clues for old in gone):
+                there = new.texts[path].splitlines()
+                marks = mark_lines("\n".join(there[at] for at in lines))
+                held.append(Held(one, Point(path, one.kind, lines[0] + 1, ""), marks))
                 break
     return held
 
@@ -3883,12 +4055,18 @@ def find_private_point(one: Private, path: str, marks: list[str]) -> Point:
     return Point(path, one.kind, marks.index(one.marks[0]) + 1 if len(one.marks) == 1 else 0, "")
 
 
-def mark_as_told(shared: Path, found: Iterable[Private]) -> None:
+def mark_as_told(shared: Path, held: list[Held]) -> None:
+    """
+    From then on, the finding is about the lines as they are now. So a yes is for what the person was shown.
+    """
     with suppress(OSError), take_turn(shared / "private.lock", wait=True):  # Codex's sandbox can refuse it
         now = {one.number: one for one in read_privates(shared)}
-        for one in found:
-            if one.number in now:
-                write_private(shared, now[one.number]._replace(told=True, woken=""))
+        for one in held:
+            if one.private.number in now:
+                known = now[one.private.number]._replace(told=True, woken="")
+                if one.marks:
+                    known = known._replace(marks=[*one.marks], text=[*dict.fromkeys([*known.text, *one.marks])])
+                write_private(shared, known)
 
 
 def was_missed(shared: Path, whose: Whose, one: Private) -> bool:
@@ -4024,7 +4202,7 @@ def find_lines_that_left(change: Change) -> Counter[str]:
     return moved
 
 
-def find_everything_new(changes: list[Change]) -> Notes:
+def find_everything_new(changes: list[Change]) -> New:
     """
     Every line that is new for every parent, in any file: a known finding waits in code and in ignored files too. The
     other lines are left empty, so that each one keeps its number.
@@ -4033,7 +4211,12 @@ def find_everything_new(changes: list[Change]) -> Notes:
     for other in others:
         for path, lines in first.items():
             first[path] = [line if line == same else "" for line, same in zip(lines, other.get(path, []))]
-    return {path: "\n".join(lines) for path, lines in first.items() if any(lines)}
+    gone = {
+        f"{number} {path}": find_added_lines(mark_lines(change.now.get(path, "")), text)
+        for number, change in enumerate(changes)
+        for path, text in change.before.items()
+    }
+    return New({path: "\n".join(lines) for path, lines in first.items() if any(lines)}, gone)
 
 
 def empty_old_lines(change: Change) -> dict[str, list[str]]:
@@ -4059,10 +4242,10 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
         return False
     began = time.monotonic()
     changes = read_changes(root)
-    texts, everything = find_commit_texts(root, config, changes), find_everything_new(changes)
+    texts, new = find_commit_texts(root, config, changes), find_everything_new(changes)
     own_tool, session = find_own_tool(os.environ)
     tool = own_tool or read_last_tool(root)
-    held, reading = find_private(root, config, tool, "commit", texts, everything, session, can_ask=not hidden)
+    held, reading = find_private(root, config, tool, "commit", texts, new, session, can_ask=not hidden)
     if reading.points:
         points = "\n".join(f"  - {describe_point(point)}" for point in reading.points)
         if any(point.kind == "task-list" for point in reading.points):
@@ -4084,7 +4267,7 @@ def find_private(
     tool: str,
     step: str,
     texts: Notes,
-    everything: Notes,
+    new: New,
     session: str,
     can_ask: bool = True,
 ) -> tuple[list[Held], Reading]:
@@ -4092,14 +4275,13 @@ def find_private(
     What is known to be in everything that is new. Only when that is nothing, a model reads what is new to it of the
     texts.
     """
-    shared = find_shared_folder(root)
-    held, reading = find_held(shared, everything), Reading([], "")
+    held, reading = find_held(root, new), Reading([], "")
     is_asked = can_ask and config["sweep"]["at_commit"]
     unread = {} if held or not is_asked else find_unread(root, texts, everywhere=True)
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
-        held = find_held(shared, everything)
-    mark_as_told(shared, [one.private for one in held])
+        held = find_held(root, new)
+    mark_as_told(find_shared_folder(root), held)
     return held, reading
 
 
@@ -4109,7 +4291,7 @@ def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any],
     """
     began, tool = time.monotonic(), name_tool(event)
     try:
-        held, reading = find_private(root, config, tool, "send", sent, sent, name_session(event))
+        held, reading = find_private(root, config, tool, "send", sent, New(sent, {}), name_session(event))
         keep_wait(root, "send", tool, began, reading, held)
     except (SetupError, OSError) as problem:
         return [], shorten_line(str(problem))

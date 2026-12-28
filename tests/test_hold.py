@@ -3,17 +3,22 @@ A private finding without an answer waits: whatever file its text is in, after a
 the same commit say, and however old it is.
 """
 
+# ruff: noqa: F811 (a test asks for the fixture by its name)
+
 from __future__ import annotations
+
+import hashlib
+import json
 
 import pytest
 from conftest import Repo
 from stand_in import StandIn
-from test_private import ADDRESS, commit_docs, is_held, shop  # noqa: F401
+from test_private import ADDRESS, commit_docs, find, is_held, shop  # noqa: F401 (a fixture)
 from test_yes import say
 
 
 @pytest.fixture
-def held(shop: Repo, models: StandIn) -> Repo:  # noqa: F811
+def held(shop: Repo, models: StandIn) -> Repo:
     """
     The same project, with one finding that nobody answered. No model answers any more.
     """
@@ -52,3 +57,93 @@ def test_what_is_in_a_commit_already_is_not_refused(held: Repo) -> None:
     held.write("kiln.py", f"FIRST = 2\n{ADDRESS}\n")
     held.write("docs/club.md", "# The club\n\nOpen on Tuesdays.\n")
     assert not is_held(held)
+
+
+# After a small change
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "Jo Example lives at Canal 1",
+        "- **Jo Example** lives at `Canal 1`.",
+        "Jo Example still lives at Canal 1.",
+        "jo  example, lives in canal 1",
+        "Lives at Canal 1: Jo Example.",
+        "Jo Example\nlives at\nCanal 1.",
+        "# Jo Example lives at Canal 1, and has the key to the kiln room since May.",
+    ],
+)
+@pytest.mark.parametrize("path", ["docs/club.md", "kiln.py"])
+def test_a_line_with_a_small_change_still_waits(held: Repo, path: str, changed: str) -> None:
+    held.write("docs/club.md", "# The club\n")
+    held.write(path, f"# The club\n\n{changed}\n")
+    done = held.try_commit()
+    assert done.returncode == 1
+    assert f"finding 1: {path}, line 3, may hold" in done.stderr + done.stdout
+    say(held, "fine finding 1")
+    assert not is_held(held)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Somebody lives at a canal.",  # it was taken out
+        "Our treasurer lives at Canal 1.",
+        "Jo Example made the second kiln.",  # another sentence, that a model has to read
+        "The example at 1 is about a canal that Jo drew.",
+        "Jo is at the canal today.\n\nSee the second example.",
+    ],
+)
+def test_other_text_with_some_of_its_words_goes_through(held: Repo, text: str) -> None:
+    held.write("docs/club.md", f"# The club\n\n{text}\n")
+    assert not is_held(held)
+
+
+@pytest.mark.parametrize(
+    ("line", "words", "changed"),
+    [
+        ('TOKEN = "k1ln0nTh3H1ll"', "k1ln0nTh3H1ll", "KEYS = {'club': 'k1ln0nTh3H1ll'}"),
+        ("Call Noor on 06 1234 5678.", "Noor on 06 1234 5678", "phone: 0612-345678"),
+    ],
+)
+def test_a_key_or_a_phone_number_waits_in_any_line(
+    shop: Repo, models: StandIn, line: str, words: str, changed: str
+) -> None:
+    models.behave(find(words=words))
+    assert commit_docs(shop, f"# The club\n\n{line}\n")[0] == 1
+    models.behave(does="fail")
+    shop.write("docs/club.md", "# The club\n")
+    shop.write("kiln.py", f"FIRST = 1\n{changed}\n")
+    assert "finding 1: kiln.py, line 2," in shop.try_commit().stderr
+
+
+def test_an_old_line_that_is_edited_is_not_refused(held: Repo) -> None:
+    held.git("add", ".")
+    held.git("commit", "-qnm", "past the hook")
+    held.write("docs/club.md", "# The club\n\nJo Example still lives at Canal 1, by the kiln.\n")
+    assert not is_held(held)
+
+
+def test_a_yes_is_for_the_line_that_the_person_was_shown(held: Repo, models: StandIn) -> None:
+    held.write("docs/club.md", "# The club\n\nJo Example still lives at Canal 1.\n")
+    assert is_held(held)
+    say(held, "fine finding 1")
+    models.behave(find())
+    held.write("docs/club.md", "# The club\n\nJo Example still lives at Canal 1. The code of the door is 1234.\n")
+    assert "finding 2: docs/club.md, line 3," in held.try_commit().stderr
+
+
+def test_what_is_kept_gives_no_words_away_and_no_number_that_can_be_tried(shop: Repo, models: StandIn) -> None:
+    models.behave(find(words="Noor on 06 1234 5678"))
+    assert commit_docs(shop, "# The club\n\nCall Noor on 06 1234 5678.\n")[0] == 1
+    work = shop.path / ".home-keeper/work"
+    kept = "\n".join(file.read_text(encoding="utf-8", errors="replace") for file in work.rglob("*") if file.is_file())
+    [finding] = (json.loads(file.read_text(encoding="utf-8")) for file in (work / "private").glob("*.json"))
+    assert finding["clues"]
+    for word in ("noor", "0612345678", "06 1234 5678"):
+        assert word not in kept.casefold()
+        assert hashlib.blake2b(word.encode(), digest_size=5).hexdigest() not in kept
+    [key] = (shop.path / ".git").glob("home-keeper*")
+    assert key.read_bytes().hex() not in kept
+    assert key.stat().st_mode & 0o077 == 0
