@@ -196,7 +196,8 @@ exit 0
 @pytest.fixture(params=["its own files", "lines in the hooks of somebody else"])
 def computer(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Computer:
     """
-    One where private names and long notes are kept out of commits, and code that nobody reviewed is mentioned.
+    One where private names and long notes are kept out of commits, and code that nobody reviewed is mentioned. A server
+    has what is there so far. Without one, all code up to the first look is old, and an agent that commits looks sooner.
     """
     repo.configure(rules={"names": True}, review={"before_push": True})
     computer = Computer(repo)
@@ -206,13 +207,15 @@ def computer(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Compute
         computer.add_lines_to_hooks_of_its_own()
     repo.git("add", "-A")
     repo.git("commit", "-q", "--no-verify", "-m", "x")
+    server = str(repo.path.parent / "server.git")
+    repo.git("init", "-q", "--bare", server)
+    repo.git("remote", "add", "origin", server)
+    repo.git("push", "-q", "--no-verify", "origin", "main")
     return computer
 
 
 def push(repo: Repo) -> subprocess.CompletedProcess[str]:
-    server = repo.path.parent / "server.git"
-    repo.git("init", "-q", "--bare", str(server))
-    return repo.run("git", "push", "-q", str(server), "main")
+    return repo.run("git", "push", "-q", "origin", "main")
 
 
 @pytest.mark.parametrize(
