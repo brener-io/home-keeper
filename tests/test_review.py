@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +92,48 @@ def what_it_says(answer: dict[str, Any]) -> str:
     assert "permissionDecision" not in answer["hookSpecificOutput"]
     assert answer["systemMessage"] in answer["hookSpecificOutput"]["additionalContext"]
     return answer["systemMessage"]
+
+
+def start_helper(home: Path, name: str, session: str = "s1", tool: str = "claude") -> Path:
+    """
+    The record that Claude Code or Codex begins when an agent starts one of its own, with only what is read here.
+    """
+    now = datetime.now(timezone.utc)
+    when = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    if tool == "claude":
+        record = home / f".claude/projects/-shed/{session}/subagents/agent-{name}.jsonl"
+        first = {"type": "user", "timestamp": when, "isSidechain": True, "sessionId": session, "agentId": name}
+        about = {"agentType": "general-purpose", "requestShape": "background"}
+    else:
+        record = home / f".codex/sessions/{now:%Y/%m/%d}/rollout-{now:%Y-%m-%dT%H-%M-%S}-{name}.jsonl"
+        meta = {"id": name, "session_id": session, "parent_thread_id": session, "timestamp": when}
+        first = {"type": "session_meta", "timestamp": when, "payload": {**meta, "thread_source": "subagent"}}
+        about = {}
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(json.dumps(first) + "\n", encoding="utf-8")
+    if about:
+        record.with_suffix(".meta.json").write_text(json.dumps(about), encoding="utf-8")
+    else:
+        end_codex_turn(record, "task_started")
+    return record
+
+
+def end_codex_turn(record: Path, how: str = "task_complete") -> None:
+    with record.open("a", encoding="utf-8") as lines:
+        lines.write(json.dumps({"type": "event_msg", "payload": {"type": how, "turn_id": "t9"}}) + "\n")
+
+
+def finish_helper(record: Path) -> None:
+    if ".codex" in record.parts:
+        end_codex_turn(record)
+        return
+    about = record.with_suffix(".meta.json")
+    kept = json.loads(about.read_text(encoding="utf-8"))
+    about.write_text(json.dumps({**kept, "finished": True}), encoding="utf-8")
+
+
+def let_a_helper_review(home: Path, session: str = "s1", tool: str = "claude") -> None:
+    finish_helper(start_helper(home, "a1", session, tool))
 
 
 # An agent pushes
@@ -294,13 +337,14 @@ def review(repo: Repo, *args: str, session: str = "s1") -> str:
 
 
 @pytest.fixture
-def reviewed(shed: Repo) -> Repo:
+def reviewed(shed: Repo, home: Path) -> Repo:
     """
     Twelve lines that were reviewed after a push was turned back.
     """
     write_code(shed, "shelf.py", 12)
     shed.commit()
     why_not(ask(shed))
+    let_a_helper_review(home)
     assert "12 changed lines" in review(shed, "done")
     return shed
 
@@ -319,10 +363,11 @@ def test_only_what_is_new_since_the_review_counts(reviewed: Repo) -> None:
     assert f"git diff {before}" in reason
 
 
-def test_a_fix_that_the_review_asked_for_is_part_of_it(shed: Repo) -> None:
+def test_a_fix_that_the_review_asked_for_is_part_of_it(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
     why_not(ask(shed))
+    let_a_helper_review(home)
     write_code(shed, "shelf.py", 14)
     shed.commit()
     review(shed, "done")
@@ -352,10 +397,11 @@ def test_the_mark_holds_on_another_branch_and_in_another_worktree(reviewed: Repo
     assert ask(reviewed) == {}
 
 
-def test_the_mark_holds_for_a_squash(reviewed: Repo) -> None:
+def test_the_mark_holds_for_a_squash(reviewed: Repo, home: Path) -> None:
     write_code(reviewed, "door.py", 5)
     reviewed.commit()
     why_not(ask(reviewed))
+    let_a_helper_review(home)
     review(reviewed, "done")
     reviewed.git("checkout", "-q", "main")
     reviewed.git("merge", "-q", "--squash", "shelf")
@@ -363,10 +409,11 @@ def test_the_mark_holds_for_a_squash(reviewed: Repo) -> None:
     assert ask(reviewed) == {}
 
 
-def test_code_that_was_reviewed_before_its_commit_counts(shed: Repo) -> None:
+def test_code_that_was_reviewed_before_its_commit_counts(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     command = "git add -A && git commit -m x && git push"
     why_not(ask(shed, command))
+    let_a_helper_review(home)
     review(shed, "done")
     assert ask(shed, command) == {}
     shed.commit()
@@ -380,6 +427,36 @@ def test_a_review_is_only_done_after_it_was_asked_for(shed: Repo) -> None:
     assert done.returncode == 2
     assert "home_keeper.py review" in done.stderr
     why_not(ask(shed))
+
+
+def test_a_word_of_the_agent_alone_is_told_at_the_push(shed: Repo) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    why_not(ask(shed))
+    assert "the push will say so" in review(shed, "done")
+    said = what_it_says(ask(shed))
+    assert "12 changed lines of code" in said
+    assert "the agent says that they were reviewed" in said
+    assert "\n" not in said
+    shed.git("push", "-q", "origin", "shelf")
+    assert ask(shed) == {}
+
+
+def test_only_the_lines_without_a_seen_review_are_told(reviewed: Repo) -> None:
+    write_code(reviewed, "door.py", 5)
+    command = "git add -A && git commit -m x && git push"
+    why_not(ask(reviewed, command))
+    review(reviewed, "done")
+    assert "5 changed lines of code" in what_it_says(ask(reviewed, command))
+
+
+def test_an_agent_that_still_reviews_when_it_is_called_done_is_told(shed: Repo, home: Path) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    why_not(ask(shed))
+    start_helper(home, "a1")
+    review(shed, "done")
+    assert "the agent says that they were reviewed" in what_it_says(ask(shed))
 
 
 def test_old_code_in_a_project_without_a_server_never_counts(repo: Repo) -> None:
@@ -574,25 +651,101 @@ def use_skill(repo: Repo, skill: str, **more: object) -> None:
     assert tell(repo, event) == {}
 
 
-def test_a_review_that_another_skill_just_did_counts(shed: Repo) -> None:
+def test_a_review_that_another_skill_just_did_counts(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     use_skill(shed, "some-plugin:code-review")
+    let_a_helper_review(home)
     shed.commit()
     assert ask(shed) == {}
 
 
-def test_a_review_that_the_person_asked_for_counts(shed: Repo) -> None:
+def test_a_review_that_the_person_asked_for_counts(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
     tell(shed, {"hook_event_name": "UserPromptSubmit", "prompt": "/code-review main"})
+    let_a_helper_review(home)
     assert ask(shed) == {}
 
 
-def test_a_review_in_codex_counts(shed: Repo) -> None:
+def test_a_review_in_codex_counts(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
     ask(shed, "sed -n 1,200p .agents/skills/code-review/SKILL.md", turn_id="t1")
+    let_a_helper_review(home, tool="codex")
     assert ask(shed, turn_id="t2") == {}
+
+
+def test_a_review_that_only_began_does_not_count(shed: Repo) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    use_skill(shed, "code-review")
+    assert "12 changed lines" in review(shed, "status")
+    reason = why_not(ask(shed))
+    assert "12 changed lines" in reason
+    assert "began" in reason
+    assert not read_steps(reason)
+    assert "without a finished review" in what_it_says(ask(shed))
+
+
+def test_a_review_without_an_agent_of_its_own_needs_a_word_and_is_told(shed: Repo) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    use_skill(shed, "code-review")
+    why_not(ask(shed))
+    review(shed, "done")
+    assert "the agent says that they were reviewed" in what_it_says(ask(shed))
+
+
+def test_a_finished_review_counts_wherever_somebody_looks(hooked: Repo, home: Path) -> None:
+    write_code(hooked, "shelf.py", 600)
+    hooked.commit()
+    use_skill(hooked, "code-review")
+    let_a_helper_review(home)
+    assert start_session(hooked, session_id="s2") == ""
+    assert "nothing" in review(hooked, "status")
+    assert push(hooked, "origin", "shelf") == ""
+
+
+def test_a_person_who_pushes_after_a_finished_review_hears_nothing(hooked: Repo, home: Path) -> None:
+    write_code(hooked, "shelf.py", 12)
+    hooked.commit()
+    use_skill(hooked, "code-review")
+    let_a_helper_review(home)
+    assert push(hooked, "origin", "shelf") == ""
+
+
+def test_a_review_that_began_twice_counts_once(shed: Repo, home: Path) -> None:
+    write_code(shed, "shelf.py", 12)
+    use_skill(shed, "code-review")
+    use_skill(shed, "code-review")
+    let_a_helper_review(home)
+    assert "nothing" in review(shed, "status")
+    with (shed.path / "shelf.py").open("a", encoding="utf-8") as file:
+        file.write("step_3 = 3\n")
+    shed.commit()
+    assert "1 changed line of code" in why_not(ask(shed))
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_a_review_with_an_agent_still_at_work_does_not_count_yet(shed: Repo, home: Path, tool: str) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    use_skill(shed, "code-review")
+    first, second = (start_helper(home, name, tool=tool) for name in ("a1", "a2"))
+    finish_helper(first)
+    assert "began" in why_not(ask(shed))
+    finish_helper(second)
+    assert ask(shed) == {}
+
+
+def test_an_agent_from_before_the_review_or_of_another_conversation_finishes_nothing(shed: Repo, home: Path) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    before = start_helper(home, "a1")
+    use_skill(shed, "code-review")
+    finish_helper(before)
+    finish_helper(start_helper(home, "a2", session="s2"))
+    assert "began" in why_not(ask(shed))
 
 
 @pytest.mark.parametrize(
@@ -627,10 +780,11 @@ def test_the_skill_that_a_review_was_asked_with_marks_nothing_itself(shed: Repo)
     assert "without a finished review" in what_it_says(ask(shed))
 
 
-def test_fixes_after_such_a_review_only_need_a_word(shed: Repo) -> None:
+def test_fixes_after_such_a_review_only_need_a_word(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
     use_skill(shed, "code-review")
+    let_a_helper_review(home)
     write_code(shed, "shelf.py", 14)
     shed.commit()
     reason = why_not(ask(shed))
@@ -680,15 +834,26 @@ def test_a_push_by_hand_that_the_server_refuses_leaves_the_code_to_review(hooked
     assert "12 changed lines" in why_not(ask(hooked))
 
 
-def test_a_person_who_pushes_reviewed_code_a_tag_or_notes_hears_nothing(hooked: Repo) -> None:
+def test_a_person_who_pushes_reviewed_code_a_tag_or_notes_hears_nothing(hooked: Repo, home: Path) -> None:
     write_code(hooked, "shelf.py", 12)
     hooked.commit()
     hooked.git("tag", "v1")
     assert push(hooked, "origin", "v1") == ""
     why_not(ask(hooked))
+    let_a_helper_review(home)
     review(hooked, "done")
     assert push(hooked, "origin", "shelf") == ""
     assert push(hooked, "origin", "--delete", "shelf") == ""
+
+
+def test_a_person_who_pushes_what_an_agent_only_called_reviewed_gets_a_line(hooked: Repo) -> None:
+    write_code(hooked, "shelf.py", 12)
+    hooked.commit()
+    why_not(ask(hooked))
+    review(hooked, "done")
+    said = push(hooked, "origin", "shelf")
+    assert "the agent says that they were reviewed" in said
+    assert len(said.splitlines()) == 1
 
 
 def test_a_push_by_an_agent_that_was_not_known_as_one_says_so(hooked: Repo) -> None:
@@ -763,13 +928,14 @@ def test_a_commit_never_stops_because_of_the_review(shed: Repo) -> None:
     assert commit_as_agent(shed) == ""
 
 
-def test_odd_names_and_lines_are_read_as_they_are(shed: Repo) -> None:
+def test_odd_names_and_lines_are_read_as_they_are(shed: Repo, home: Path) -> None:
     shed.write('a "b" c.py', "one = 1\n--- a/x.md\n+++ b/x.md\n@@ -1 +1 @@\n")
     shed.write("tür\tfarbe.py", "two = 2\r\nthree = 3")
     shed.commit()
     shed.write('a "b" c.py', "one = 1\n")
     shed.commit()
     assert "9 changed lines" in why_not(ask(shed))
+    let_a_helper_review(home)
     review(shed, "done")
     assert ask(shed) == {}
 

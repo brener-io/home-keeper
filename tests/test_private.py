@@ -9,6 +9,7 @@ import os
 import shlex
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -73,7 +74,9 @@ def test_a_commit_with_something_private_waits_for_the_person(shop: Repo) -> Non
     assert 'type "fine finding 1 in repo" as their whole message' in said
     assert "home_keeper.py fine finding 1" in said
     assert "Jo Example" not in said
-    assert "Fine in repo from now on: finding 1" in say(shop, "fine finding 1 in repo")["agent"]
+    told = say(shop, "fine finding 1 in repo")
+    assert "Fine in repo from now on: finding 1" in told["agent"]
+    assert "asked again before that text goes into issues, pull requests and comments" in told["person"]
     assert not is_held(shop)
 
 
@@ -294,6 +297,77 @@ def test_a_sweep_after_a_reply_holds_the_commit_without_reading_again(shop: Repo
     assert len(models.calls()) == 1
 
 
+def test_what_a_tool_says_gets_no_second_full_stop(shop: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    said = shop.try_commit()
+    assert "There's an issue with the selected model.\n" in said.stdout + said.stderr
+
+
+def test_a_limit_of_one_word_is_told_as_one(shop: Repo) -> None:
+    switch_on(shop, words=1)
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    said = shop.try_commit()
+    assert "more than 1 word is new, so nobody read docs/club.md." in said.stdout + said.stderr
+
+
+# A private name in the path
+
+
+@pytest.fixture
+def heron(shop: Repo, names: Path) -> Repo:
+    """
+    A project in which each path that is written holds a private name.
+    """
+    shop.configure(mode="warn", rules={"names": True}, sweep={"after_reply": True, "at_commit": True})
+    shop.commit()
+    tell(shop, "UserPromptSubmit", prompt="Go on")
+    shop.write("docs/blue-heron.md", f"{ADDRESS}\n")
+    return shop
+
+
+def test_a_private_name_in_the_path_is_told_by_no_hook_and_no_commit(heron: Repo, models: StandIn) -> None:
+    models.behave(find(file="docs/blue-heron.md"))
+    code, said, told = tell(heron, "Stop", "--wake")
+    assert (code, said) == (2, "")
+    assert "finding 1: docs/***.md, line 1, may hold something private" in told
+    held = heron.try_commit()
+    assert "docs/***.md" in held.stdout + held.stderr
+    answer = say(heron, "fine finding 1 in repo")
+    assert "finding 1, in docs/***.md" in answer["person"]
+    for text in (told, held.stdout, held.stderr, *answer.values()):
+        assert "heron" not in text.lower()
+
+
+def test_where_the_agent_cant_be_woken_the_path_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(find(file="docs/blue-heron.md"))
+    tell(heron, "Stop", tool="codex")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on", tool="codex")[1]
+    assert "docs/***.md, line 1, may hold something private" in told
+    assert "heron" not in told.lower()
+
+
+def test_a_leftover_with_a_private_name_in_its_path_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(find(kind="not-needed", file="docs/blue-heron.md"))
+    tell(heron, "Stop", "--wake")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on")[1]
+    assert "docs/***.md may be a leftover" in told
+    answer = say(heron, "fine file docs/blue-heron.md")
+    assert "Fine in repo from now on: docs/***.md." in answer["person"]
+    gone = say(heron, "fine file docs/blue-heron-2.md")
+    assert "there is no file docs/***-2.md here" in gone["person"]
+    for text in (told, *answer.values(), *gone.values()):
+        assert "heron" not in text.lower()
+
+
+def test_a_file_that_wasnt_read_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    tell(heron, "Stop", "--wake")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on")[1]
+    assert "No model read what is new in docs/***.md" in told
+    assert "heron" not in told.lower()
+
+
 # The time limit, and the other reasons to go ahead
 
 
@@ -318,7 +392,7 @@ def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop
     code, said = commit_docs(shop)
     assert code == 0
     assert said.count("\n") == 1
-    assert "wasn't checked for private things: the model needs more than 1 seconds, and goes on in the backgr" in said
+    assert "wasn't checked for private things: the model needs more than 1 second, and goes on in the backgr" in said
     (waited,) = read_runs(shop, "commit")
     assert 1 <= waited["waited"] < 3
     code, _, told = tell(shop, "Stop", "--wake")  # it waits for the reader
@@ -542,6 +616,56 @@ def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, 
     assert len(models.calls()) == 1
 
 
+def comment(repo: Repo, text: str = ADDRESS) -> str:
+    """
+    Why a comment with this text wasn't sent, or nothing when it was.
+    """
+    answer = send(repo, f"gh pr comment 3 --body {shlex.quote(text)}")
+    return str(answer["hookSpecificOutput"]["permissionDecisionReason"]) if answer else ""
+
+
+def test_a_yes_about_a_note_does_not_let_its_text_out_to_a_git_server(shop: Repo, models: StandIn) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    said = say(shop, "fine finding 1")["agent"]
+    assert (
+        "It counts for the project's files. The person is asked again before that text goes into issues, pull requests"
+        in said
+    )
+    assert not is_held(shop)
+    held = comment(shop)
+    assert "this wasn't sent" in held
+    assert "finding 2: " in held
+    assert "finding 1" not in held
+    assert "said yes to the same text in a file" in held
+    assert "Jo Example" not in held
+    said = say(shop, "fine finding 2")["agent"]
+    assert "It counts for the project's files, and for issues, pull requests and comments with that text" in said
+    assert comment(shop) == ""
+    assert len(models.calls()) == 1  # the text was known all along
+    assert comment(shop, f"The wheel broke.\n\n{ADDRESS}\nAsk there.") == ""
+
+
+def test_a_commit_does_not_wait_for_what_was_only_asked_about_a_comment(shop: Repo) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    say(shop, "fine finding 1")
+    assert "finding 2: " in comment(shop)
+    assert not is_held(shop)
+
+
+def test_a_yes_about_a_comment_settles_the_same_text_in_a_file(shop: Repo) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    held = comment(shop)
+    assert "finding 2: " in held
+    assert "finding 1" not in held
+    assert "said yes" not in held
+    say(shop, "fine finding 2")
+    assert comment(shop) == ""
+    assert not is_held(shop)
+
+
 def test_nothing_else_in_a_sent_text_stops_it(shop: Repo, models: StandIn) -> None:
     text = shop.path.parent / "comment.txt"
     text.write_text(ADDRESS, encoding="utf-8")
@@ -557,7 +681,7 @@ def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) 
     models.behave(find(), after=3)
     said = send(shop, f"gh pr comment 3 --body '{ADDRESS}'")
     assert "permissionDecision" not in said["hookSpecificOutput"]
-    assert "wasn't checked for private things: the model needs more than 1 seconds" in said["systemMessage"]
+    assert "wasn't checked for private things: the model needs more than 1 second," in said["systemMessage"]
     code, _, told = tell(shop, "Stop", "--wake")
     assert code == 2
     assert "It was sent already." in told

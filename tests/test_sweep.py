@@ -705,7 +705,7 @@ def test_many_findings_come_in_parts(session: Session) -> None:
     ("behaviour", "words"),
     [
         ({"does": "fail"}, "model"),
-        ({"does": "sleep"}, "took longer than 1 seconds"),
+        ({"does": "sleep"}, "took longer than 1 second"),
         ({"says": "All is well."}, "can't be read"),
         ({"says": "{}"}, "can't be read"),
         ({"says": '{"findings": [3]}'}, "can't be read"),
@@ -722,6 +722,7 @@ def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour
     told = session.ask()
     assert "No model read what is new in fix_dates.py: " in told
     assert words in told
+    assert "1 seconds" not in told
     assert "\n" not in told
     assert session.answer["systemMessage"].startswith("home-keeper: No model read")
     assert session.ask() == ""

@@ -797,7 +797,8 @@ it back. So the sweep tells your agent to delete and cut files with a command th
 | `undo 3 --to old/plan.md` | Puts it somewhere else |
 
 - **Copies are kept for 30 days,** and then deleted by themselves, at your next message, commit or `undo`. You can
-  [change the number](#settings).
+  [change the number](#settings). With 0 no copy is kept, so a file that Git doesn't have isn't deleted either. Your agent
+  then has to ask you whether it may go for good.
 - **A full Git clean-up deletes them all.** They are in `.home-keeper/work/cleaned/`, which Git ignores, and `git clean -fdx`
   deletes everything that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
 - **A file with a password or a key is never copied.** Nothing is deleted then either. Your agent is told which line it is about,
@@ -838,7 +839,10 @@ home-keeper: this commit waits, because a second model found something in it tha
   gives you in a terminal of your own. "Yes, that's OK" changes nothing. If it isn't fine, tell the agent to take it out.
 - **`fine finding 1` isn't `fine 1`.** The first is about something the sweep found, the second about a name on
   [your list](#keep-private-names-out). When both could be meant, it asks which.
-- **An answer counts for that text, wherever it is:** after you rename the file, and in every worktree of the project.
+- **An answer counts for that text in every file of the project:** after you rename the file, and in every worktree.
+- **A yes for a file isn't one for an issue.** Others may read what goes to your Git server. So before the same text goes into
+  an issue, a pull or merge request or a comment, you are asked once more, with a number of its own. Your yes to that counts
+  for every later one with that text, and for your files too.
 - **Without an answer it goes on waiting.** A commit that leaves the file out goes through. When you take the text out, what
   is left is read again.
 - **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings
@@ -881,7 +885,8 @@ You can choose another one: a smaller model that uses less of your plan, or one 
 `home-setup` doesn't bring this up. Ask your agent for it, such as "use Haiku for the sweep".
 
 1. **You hear which company would see the text.** Nothing is sent yet.
-2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you.
+2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you. What this can't stop is an
+   agent that writes the yes in Git's own settings, or hides where its command comes from.
 3. **It is tried on ten made-up examples.** You hear how many problems it missed and how many false alarms it gave. Nothing of
    your project goes there yet.
 4. **You decide** if it does the sweep from then on. Your agent then puts it in `sweep.model`.
@@ -1118,8 +1123,10 @@ flowchart TD
 ### What counts as reviewed
 
 home-keeper keeps a fingerprint of each changed line that was reviewed, and no copy of your code. So the same code isn't
-reviewed twice, also not after a rebase, on another branch or in another worktree. When you or your agent just used another
-review skill in the same conversation, that counts too.
+reviewed twice, also not after a rebase, on another branch or in another worktree.
+
+When you or your agent used another review skill in the same conversation, that counts too, once the agents that it started
+are done. If it only began, the push is turned back.
 
 Only code counts. These start no review: notes, settings files such as JSON and YAML, lock files, files that a program made
 (they say so on their first lines, or `.gitattributes` does), what skill sets leave behind, and every path under
@@ -1152,8 +1159,10 @@ weren't tried. [`cost`](#see-what-it-costs) shows what they use in your project.
 
 - **A push from inside a program,** such as a release script, or a short name that only your terminal knows, such as `gp`. The
   `pre-push` hook then says in one line that this code wasn't reviewed.
-- **Whether a review was any good.** Your agent says when it is done, and that counts only after home-keeper asked for it.
-  A review by another skill counts from the moment it starts.
+- **Whether a review was any good.** home-keeper only sees that your agent started agents of its own after the review began,
+  and that all of them are done. It reads that in the records that Claude Code and Codex keep of a conversation, and not
+  what those agents looked at. Your agent can also say that it is done when there is nothing to see. Then the push goes
+  ahead, with one line that tells you so.
 - **How a merge was put together.** Lines that you changed to solve a conflict aren't counted.
 - **A new file that gets another name after its review.** It is reviewed again.
 
@@ -1393,7 +1402,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `fine file PATH...` | The file. Writes in the settings that [it may stay as it is](#say-that-a-file-is-fine). An agent can't run it. | You |
 | `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
 | `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
-| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, and never stops a push. | The git hook |
+| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, or when only your agent says so. It never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
 | `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
 | `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
@@ -1475,9 +1484,10 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 
 It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
 turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
-being allowed to change more. A line under `fine_files` that you didn't say yourself
-[makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the settings file is taken out of Git or can't be
-read. For the rest it never refuses the commit, because the change may be
+being allowed to change more. It also counts a sweep that reads less, waits less long or uses another model, a copy or a
+handoff that is kept for less long, and a review of code that isn't pushed that comes later or never. A line under
+`fine_files` that you didn't say yourself [makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the
+settings file is taken out of Git or can't be read. For the rest it never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
 ## Where ideas and tasks go
