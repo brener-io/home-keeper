@@ -16,7 +16,7 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
       After that the owner types `/home-setup` again.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. With `/implement-spec 13`, on the branch `home-check`, which starts at `home-handoff`.
-      23 and 20 are in. 27, 24 and 25 are joined, and their full test runs are on. 21 and 22 are being built side by side.
+      20, 23, 24 and 27 are in. 25 is joined, and its full test run is on. 21 and 22 are being built side by side.
       28 waits for all of them and the owner's answers. Then a review of all of it.
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one
