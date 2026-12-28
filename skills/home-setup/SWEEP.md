@@ -36,7 +36,8 @@ Then ask, with the company's name in it, and with the whole list, because the ye
 - **up to five passages from your other notes that look like the new text**
 
 **If it finds something that may be private, the commit waits until it is out, or until you type `fine finding 1`. Nothing
-else it finds holds you up. You can also choose only one of the two. Both stay off if you say no."**
+else it finds holds you up. When it points at a file that you want to keep, type `fine file` and its path. You can also
+choose only one of the two. Both stay off if you say no."**
 
 Say too that with the first one you name each file you wrote outside the project, once. That comes from what your own tools
 report: nobody opens those files, and no model sees them.

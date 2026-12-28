@@ -602,7 +602,8 @@ gets it there. Where it can't be added, such as when it would break the size lim
 
 The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
 [handoffs](#go-on-in-a-new-conversation) are in there too, always in the project's main folder, so they are still there when
-a worktree is gone. You can delete the folder when no handoff in it waits for a new conversation.
+a worktree is gone. You can delete the folder when no handoff in it waits for a new conversation, and you need no
+[cleaned-up file](#get-a-cleaned-up-file-back) back. Your answers about private things are in there too, so those are asked again.
 
 Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
 own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
@@ -697,6 +698,7 @@ about another project, and is it written somewhere else already?
   [where it belongs](#where-ideas-and-tasks-go), and moves nothing before your yes.
 - **What Spec-Kit and Matt Pocock's skills write is left alone,** in `specs/`, `.specify/` and `.scratch/`, unless something
   in it looks private.
+- **A file that you call fine isn't brought up again,** until it has changed a lot. [Type `fine file` and its path](#say-that-a-file-is-fine).
 - **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
   with it. For something private and for a copy, it says the line too. The model's own words are thrown away, because they could
   hold a private one.
@@ -732,6 +734,68 @@ writes. This stays in `.home-keeper/work`, and is deleted once a conversation ha
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
 conversation. What wasn't read isn't tried again.
 
+### Say that a file is fine
+
+The sweep points at a file that you want to keep. Say so once, as your whole message:
+
+```text
+fine file scripts/once.py
+```
+
+Your agent is told, and the sweep leaves that file alone, in every conversation and for everybody who works on the project.
+
+- **It asks again once about a quarter of the file has changed.** Small changes add up from the day you said it. In code you had
+  already, changes aren't read otherwise, so a file that you called fine is the one kind that is looked at again. You can
+  [change the number](#settings).
+- **It doesn't cover anything private.** If something private turns up in the file later, you are asked about that by itself.
+- **It goes along when the file is renamed.** A copy beside the old file isn't covered.
+- **More than one:** `fine file a.py, b.py`. Put quotes round a path with spaces. If your agent works in several projects, add
+  the project: `fine file a.py in shop`.
+- **In your terminal,** run `python3 .home-keeper/home_keeper.py fine file scripts/once.py` in the project, in a new window
+  that no agent started.
+
+It is written in the settings, under `fine_files`: the path, and the number that Git gives to the text. Nothing from the file
+itself is in there. Commit it with the rest. To take it back, delete that line. When Git ignores the file, its name stays out
+of the settings, and your answer counts only on this computer.
+
+**Your agent can't say it for you.** If it writes such a line in the settings itself, the line does nothing, and the commit with
+it waits:
+
+```text
+home-keeper: this commit waits, because the settings call scripts/once.py fine, and the person didn't say so here.
+```
+
+It is the same on a second computer, where nobody heard you say it: commit the line on the one where you typed it.
+Once it is committed, it counts everywhere. An agent that is out to cheat can still get past this, with `--no-verify` or by
+changing the files in `.home-keeper/work/`.
+
+### Get a cleaned-up file back
+
+Your agent deletes a leftover script, and then it turns out that you needed it. If the script was never committed, Git can't bring
+it back. So the sweep tells your agent to delete and cut files with a command that makes sure of that first:
+
+| What you or your agent type, after `python3 .home-keeper/home_keeper.py` | What it does |
+| --- | --- |
+| `remove FILE...` | Deletes it. If your last commit doesn't have exactly this text, a copy is kept first. |
+| `copy FILE...` | Keeps that copy and leaves the file alone. For right before a part of it is cut. |
+| `undo` | Lists the copies, newest first, each with its number |
+| `undo 3` | Puts number 3 back where it was. It never writes over a file that is there now. |
+| `undo 3 --to old/plan.md` | Puts it somewhere else |
+
+- **Copies are kept for 30 days,** and then deleted by themselves, at your next message, commit or `undo`. You can
+  [change the number](#settings).
+- **A full Git clean-up deletes them all.** They are in `.home-keeper/work/cleaned/`, which Git ignores, and `git clean -fdx`
+  deletes everything that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
+- **A file with a password or a key is never copied.** Nothing is deleted then either. Your agent is told which line it is about,
+  not what it says, and has to ask you whether the file may go for good. The same goes for a picture or a very long file,
+  because the script can't look through those.
+- **It would rather ask too often.** It knows a password by the name of the file, by a word such as `password` beside it, or by its
+  shape. In this project it stopped at 7 of 100 files, and none held a real one. It can also miss one, such as a password with
+  no such word near it.
+- **It works only when the command is used.** What your agent deletes with `rm`, or what you delete yourself, isn't kept.
+- **In Codex, in a second worktree,** the copy can't be written, because Codex locks its agent in that folder. The file then
+  stays where it is, and one line says why.
+
 ### Before a commit
 
 A look after each reply can come too late: the agent may commit within the same reply, or you may commit something that
@@ -763,7 +827,8 @@ home-keeper: this commit waits, because a second model found something in it tha
 - **An answer counts for that text, wherever it is:** after you rename the file, and in every worktree of the project.
 - **Without an answer it goes on waiting.** A commit that leaves the file out goes through. When you take the text out, what
   is left is read again.
-- **Only something private makes a commit wait.** A stray script or a list in the wrong place doesn't.
+- **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings
+  for you. A stray script or a list in the wrong place doesn't.
 - **Most commits don't wait at all.** Text that was read before isn't read again, and changes to code you had already aren't
   read.
 - **When it can't be read, the commit goes through,** and one line says that it wasn't checked and why: the model was too slow
@@ -984,6 +1049,25 @@ person had a list of tasks written down, in the other a list of ideas and a note
   wait.
 - **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
   tests do cover those.
+
+On the same day, with `fine file` and the copies of cleaned-up files, in three sessions of Claude Code and six of Codex:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| "Keep it, that file is fine" | Nothing was written down, and the agent said what to type | Nothing was written down. The agent had deleted the script already, and put it back with `undo`. |
+| `fine file` and the path | Written down, and not asked about again | The same |
+| The file was then rewritten | Asked about again, because a lot had changed | The same |
+| The agent wrote the exception itself, because the person asked | The commit was held, and the agent said what to type | The same |
+| "Clean it up", and then "I do need it after all" | Deleted with `remove`, and back with `undo` | The same |
+| Deleting a file with a made-up password | Not deleted, no copy, and the agent asked first | The same |
+
+- **Once, Codex didn't wait for the answer** about the password. It took the first "delete it" as the yes. Since then the
+  message says that this doesn't count, and in the next session it asked.
+- **When the sweep had told it nothing,** Codex cleaned up with `rm`, twice, and wrote the script again from memory. No copy was
+  kept.
+- **In a second worktree,** Codex couldn't keep a copy. The file stayed where it was, and the agent said why.
+- In Codex, the trial waited for the look after each reply before it went on. In its normal window that look runs beside your
+  work.
 
 ## Review before a push
 
@@ -1291,6 +1375,9 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
+| `fine file PATH...` | The file. Writes in the settings that [it may stay as it is](#say-that-a-file-is-fine). An agent can't run it. | You |
+| `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
+| `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
 | `check --push` | The code that a push sends. Prints one line when nobody reviewed it, and never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
 | `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
@@ -1310,7 +1397,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, or a private name in any mode but `off`. For `handoff hooks`: something that is switched on doesn't work. `hook` puts its no in what it prints instead. |
+| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something that is switched on doesn't work. `hook` puts its no in what it prints instead. |
 | 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
 
 ## Settings
@@ -1333,6 +1420,9 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.seconds` | How long it waits for the model | 60 |
 | `sweep.commit_seconds` | How long a commit, or text that is sent, waits for it at most | 20 |
 | `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: the small model of the tool you use |
+| `sweep.ask_again_at_percent` | After how much of a [file that you called fine](#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
+| `sweep.keep_cleaned_days` | How many days [a cleaned-up file](#get-a-cleaned-up-file-back) that Git has no copy of can come back | 30 |
+| `fine_files` | The files that you called fine. It is filled in when you type `fine file`. | none |
 | `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
 | `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
 | `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
@@ -1369,8 +1459,10 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 ```
 
 It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
-turned off, the sweep's and the review's included, and a commit that waits less long for the sweep. It also
-speaks up when the settings file is taken out of Git or can't be read. It never refuses the commit, because the change may be
+turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
+being allowed to change more. A line under `fine_files` that you didn't say yourself
+[makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the settings file is taken out of Git or can't be
+read. For the rest it never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
 ## Where ideas and tasks go
@@ -1461,6 +1553,8 @@ Your settings are kept.
 
 - **Start refusing commits:** set `mode` to `block`.
 - **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
+- **Keep a file that the sweep points at:** type `fine file` and its path to your agent.
+- **Get back a file that was cleaned up:** run `python3 .home-keeper/home_keeper.py undo`.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
 - **Pause it:** set `mode` to `off`, which stops the sweep, the handoff and the review too. To stop only one part, use
@@ -1506,13 +1600,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 
 ## Planned, not built
 
-**None of this works yet.** The design is in [issue 13](https://github.com/ashbrener/home-keeper/issues/13).
-
-| Part | The problem | What it will do | How it should help |
-| --- | --- | --- | --- |
-| **The rest of the sweep** | You can't tell it that a file may stay, so it can bring it up again in a new conversation | Remembers your answer, until the file has changed a lot | You answer once |
-
-Later, each with a design of its own:
+**None of this works yet.** Each gets a design of its own first:
 
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
   ([issue 34](https://github.com/ashbrener/home-keeper/issues/34)).

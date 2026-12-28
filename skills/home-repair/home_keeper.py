@@ -9,6 +9,11 @@ and out of what agents send to a Git server.
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
   home_keeper.py fine finding NUMBER...  what the sweep found isn't private, or may be here (never for an agent)
+  home_keeper.py fine file PATH... the person wants these files as they are, so the sweep leaves them alone until they
+                                   change a lot (never for an agent)
+  home_keeper.py remove FILE...    delete a file that is cleaned up. Without a copy in git, one is kept for 30 days
+  home_keeper.py copy FILE...      keep that copy before a part of the file is cut
+  home_keeper.py undo [NUMBER...]  the copies, or put one back
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
                                    (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
@@ -81,8 +86,10 @@ DEFAULTS: dict[str, Any] = {
     "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
     "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
+    "fine_files": {},  # what the person said may stay: a path, and Git's id of the text that they said it about
     "rules": {"on_save": True, "on_commit": True, "names": False},
-    # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it.
+    # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it. Once
+    # so much of a file changed, the person's "this file is fine" is over.
     "sweep": {
         "after_reply": False,
         "at_commit": False,
@@ -90,6 +97,8 @@ DEFAULTS: dict[str, Any] = {
         "seconds": 60,
         "commit_seconds": 20,
         "model": "",  # the usual one of the tool at work
+        "ask_again_at_percent": 25,
+        "keep_cleaned_days": 30,
     },
     # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
     # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
@@ -204,6 +213,9 @@ def parse_config(text: str, path: Path) -> dict[str, Any]:
     for name in ("root_allow", "ignore", "working_files"):
         if not isinstance(config[name], list):
             raise SetupError(f"{path}: {name} must be a list")
+    fine = config["fine_files"]
+    if not isinstance(fine, dict) or not all(re.fullmatch(r"[0-9a-f]{40,64}", str(text)) for text in fine.values()):
+        raise SetupError(f"{path}: fine_files must give each file Git's id of its text")
     rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
     if rules_files:
         raise SetupError(f"{path}: working_files can't hold rules for agents: {', '.join(rules_files)}")
@@ -852,27 +864,28 @@ def describe_place(place: Place, names: list[PrivateName]) -> str:
     return f"{path} line {place.line}" if place.line else f"the name of {path}"
 
 
-def explain_yes(numbers: Iterable[int], project: str = "", thing: str = "") -> str:
+def explain_yes(said: Iterable[object], project: str = "", thing: str = "") -> str:
     """
-    How the person says that names are fine, or findings, when that is the thing. The project goes with it when the
-    agent may be working in another one.
+    How the person says that names are fine, or findings or files, when that is the thing. The project goes with it when
+    the agent may be working in another one.
     """
-    typed = write_yes(numbers, thing) + (f" in {project}" if project else "")
+    typed = write_yes(said, thing) + (f" in {project}" if project else "")
     return (
         f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told, '
-        + explain_command(numbers, project, thing)
+        + explain_command(said, project, thing)
     )
 
 
-def explain_command(numbers: Iterable[int], project: str, thing: str = "") -> str:
+def explain_command(said: Iterable[object], project: str, thing: str = "") -> str:
     return (
         f"they run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py {write_yes(numbers, thing)}"
+        f" {HOME}/home_keeper.py {write_yes(said, thing)}"
     )
 
 
-def write_yes(numbers: Iterable[int], thing: str) -> str:
-    return " ".join(["fine", *([thing] if thing else []), *map(str, numbers)])
+def write_yes(said: Iterable[object], thing: str) -> str:
+    named = [f'"{one}"' if re.search(r"[\s,]", str(one)) else str(one) for one in said]
+    return " ".join(["fine", *([thing] if thing else []), *named])
 
 
 def list_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
@@ -1012,6 +1025,8 @@ FINDING = "finding"  # keeps the number of what the sweep found apart from a lin
 YES = re.compile(  # the person's whole message
     rf"[{AROUND_A_YES}]*fine( {FINDING}s?)?((?:(?:[ ,]|and)+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
 )
+FILE = "file"  # and this a path, which every finding that isn't private has instead of a number
+FILE_YES = re.compile(rf"[{AROUND_A_YES}]*fine {FILE}s?[ :]+(\S.*)", re.IGNORECASE)
 AGENTS = ("claude", "codex")
 # What those two put in the environment: of every command that they run, and of such a command but not of a hook.
 RUN_BY_AN_AGENT = ("CLAUDECODE", "CODEX_THREAD_ID")
@@ -1019,9 +1034,9 @@ RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 
 
 class Yes(NamedTuple):
-    numbers: list[int]  # lines of the list of private names, or findings
+    said: list[Any]  # numbers: lines of the list of private names, or findings. For a file, its path
     project: str  # as it was typed, or empty when the person didn't say which
-    thing: str  # FINDING, or empty for the names
+    thing: str  # FINDING or FILE, or empty for the names
 
 
 class Program(NamedTuple):
@@ -1084,18 +1099,35 @@ def is_typed_by_an_agent(environment: Mapping[str, str]) -> bool:
     return any(mark in environment for mark in RUN_AS_A_COMMAND) or count_agents() > 1
 
 
-def say_fine(root: Path, numbers: list[int], thing: str, environment: Mapping[str, str]) -> int:
+def say_fine(root: Path, yes: Yes, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
-        raise SetupError(f"Only the person can say this. {explain_yes(numbers, find_main_folder(root).name, thing)}")
-    print(make_findings_fine(root, numbers) if thing else make_fine(root, numbers))
+        fine = find_fine_files(root, load_config(root), yes.said) if yes.thing == FILE else {}
+        if yes.thing == FILE and all(fine.get(file) for file in yes.said):
+            print(f"home-keeper: the person said this already: {name_files(yes.said)} is fine.")
+            return 0
+        how = explain_yes(yes.said, find_main_folder(root).name, yes.thing)
+        raise SetupError(f"Only the person can say this. {how}")
+    print(settle(root, yes))
     return 0
+
+
+def settle(root: Path, yes: Yes) -> str:
+    """
+    Do what the person said. Returns what to tell them.
+    """
+    if yes.thing == FILE:
+        return make_files_fine(root, yes.said)
+    return make_findings_fine(root, yes.said) if yes.thing else make_fine(root, yes.said)
 
 
 def read_yes(message: str) -> Yes | None:
     """
-    What the person's whole message says, as in "fine 2" or "fine finding 2 in shed". What comes from a helper or
-    another session has more words around it.
+    What the person's whole message says, as in "fine 2", "fine finding 2 in shed" or "fine file once.py". What comes
+    from a helper or another session has more words around it.
     """
+    named = FILE_YES.fullmatch(message.strip())
+    if named:
+        return Yes([named[1]], "", FILE)  # only a look at the files tells where a path ends
     said = YES.fullmatch(message)
     if not said:
         return None
@@ -1104,8 +1136,8 @@ def read_yes(message: str) -> Yes | None:
 
 def take_yes(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
-    Change the list of names, or what is known of a finding, when the person's message says so. Returns what to tell
-    them.
+    Change the list of names, or what is known of a finding or a file, when the person's message says so. Returns what
+    to tell them.
     """
     yes = read_yes(str(event.get("prompt")))
     root = find_project(event) if yes else None
@@ -1125,23 +1157,24 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     """
     config = load_config(root)
     here = find_main_folder(root).name
+    yes = split_files(root, yes)
     if not (yes.thing or yes.project) and is_sweep_on(config):
         waiting = {one.number for one in read_privates(find_shared_folder(root)) if not one.fine}
-        if waiting.intersection(yes.numbers):
+        if waiting.intersection(yes.said):
             raise SetupError(
-                f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.numbers, FINDING)}" for'
-                f' what it found, or "{write_yes(yes.numbers, "")} in {here}" for the name'
+                f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.said, FINDING)}" for'
+                f' what it found, or "{write_yes(yes.said, "")} in {here}" for the name'
             )
     if not (is_sweep_on(config) if yes.thing else is_on(config, "names")):
         return ""
-    explain = partial(explain_command, yes.numbers, thing=yes.thing)
+    explain = partial(explain_command, yes.said, thing=yes.thing)
     if is_typed_by_an_agent(environment):
         raise SetupError(f"Only the person can say this, so {explain(here)}")
     before, found, after = tidy(yes.project).casefold().partition(tidy(here).casefold())
     if yes.project and (not found or before.strip(QUOTES) or after.strip(AROUND_A_YES)):
         typed = yes.project.strip(QUOTES)
         raise SetupError(f"this project is {here}, not {typed}. So {explain(typed)}")
-    return make_findings_fine(root, yes.numbers) if yes.thing else make_fine(root, yes.numbers)
+    return settle(root, yes)
 
 
 # Text on its way to a Git server
@@ -1985,6 +2018,9 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         found.append("setup.notice_skills is off")
     if before["review"]["before_push"] and not now["review"]["before_push"]:
         found.append("review.before_push is off")
+    if sweep["ask_again_at_percent"] > was["ask_again_at_percent"]:
+        percent = "a file that the person called fine may change by {}%, was {}%"
+        found.append(percent.format(sweep["ask_again_at_percent"], was["ask_again_at_percent"]))
     return found
 
 
@@ -2462,6 +2498,10 @@ COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 IN_A_SANDBOX = "CODEX_SANDBOX_NETWORK_DISABLED"  # Codex tells its commands so
 WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
 DAY = 24 * 3600  # seconds
+# How the person says that they aren't asked again
+KEEP_A_FILE = (
+    'To keep a file and not be asked again, the person can type "fine file" and its path as their whole message.'
+)
 
 Stamps = dict[str, list[int]]  # path -> size and time of its last change
 Ignored = dict[str, Optional[list[str]]]  # path -> fingerprints of the lines the agent put there, None for a new file
@@ -2534,7 +2574,7 @@ def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | N
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting", "private", "read", "handoffs", "programs"):
+    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "programs"):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -2748,12 +2788,13 @@ def find_fresh(root: Path, before: Moment, now: Moment, ignored: Ignored, config
     old = read_blobs(root, list(changed), f"{before.commit}:") if before.commit else {}
     was_there = {*old, *before.files, *(path for path, lines in ignored.items() if lines is not None)}
     moved = find_moved_lines(root, before, config)
+    fine = find_fine_files(root, config, changed)
     most = config["sweep"]["words"]
     texts: Notes = {}
     unread: list[str] = []
     for path in sorted(changed, key=lambda path: (not is_note(path), changed[path], path)):
         size, changed_at = changed[path]
-        if is_no_text(root / path) or (path in was_there and not can_be_added_to(path)):
+        if is_no_text(root / path) or (path in was_there and not can_be_added_to(path) and fine.get(path, True)):
             continue
         if path not in was_there and changed_at < before.seconds * 10**9:
             continue  # it came from elsewhere, older than the message
@@ -2801,7 +2842,8 @@ def is_swept(path: str, config: dict[str, Any]) -> bool:
 
 def can_be_added_to(path: str) -> bool:
     """
-    Notes and settings. An edit to code that exists already isn't read.
+    Notes and settings. An edit to code that exists already isn't read, unless the person called the file fine and it
+    changed a lot since.
     """
     return is_note(path) or path.lower().endswith(SETTINGS) or posixpath.basename(path).startswith(".env")
 
@@ -3013,6 +3055,7 @@ def drop_known(
     for_open_work = find_agreed_lists(config) + ([] if find_tracker(root) else [find_ideas(root, config)])
     ruled = is_on(config, "on_save") or is_on(config, "on_commit")
     problems = find_problems(notes_on_disk(root), config) if ruled else {}
+    fine = find_fine_files(root, config, {finding.file for finding in findings})
     kept: list[Finding] = []
     for finding in findings:
         path = finding.file
@@ -3024,6 +3067,7 @@ def drop_known(
             or (finding.kind not in PRIVATE and is_from_a_skill_set(root, path))
             or (finding.kind == "wrong-place" and ("root", path) in problems)
             or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
+            or (finding.kind not in PRIVATE and fine.get(path))
         )
         if not settled:
             kept.append(finding)
@@ -3096,10 +3140,16 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             notes = waiting.notes + (read_cut_off(running) if running else [])
             session = read_session(folder, event)
             told = session.told if session else []
+            told_here = {file for file, kind in told if kind != OUTSIDE}  # what is outside is never opened
+            fine = find_fine_files(root, config, {*(point.file for point in waiting.points), *told_here})
+            told = [one for one in told if not fine.get(one[0])]  # so that a file that changes a lot is told again
             points = [
                 point
                 for point in waiting.points
-                if (root / point.file).is_file() and point.kind not in PRIVATE and [point.file, point.kind] not in told
+                if (root / point.file).is_file()
+                and point.kind not in PRIVATE
+                and not fine.get(point.file)
+                and [point.file, point.kind] not in told
             ]
             now, later = points[:MOST_FINDINGS], points[MOST_FINDINGS:]
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
@@ -3115,6 +3165,7 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
                 private,
                 explain_open_work(root, config) if open_work else "",
                 explain_outside(root, outside) if outside else "",
+                [file for file, still in fine.items() if not still],
             )
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now), *([place, OUTSIDE] for place in outside)]
@@ -3126,6 +3177,7 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
                 running.write_text("", encoding="utf-8")
             for kept in {folder, find_shared_folder(root)}:
                 remove_old_files(kept / "sessions")
+            remove_old_copies(root)
     except SetupError as reason:
         print_message([], [f"The sweep can't run: {reason}."], said, reminder)
     return 0
@@ -3163,10 +3215,10 @@ def read_point(kept: object) -> Point:
     return Point(file, kind, line, elsewhere)
 
 
-def remove_old_files(folder: Path) -> None:
+def remove_old_files(folder: Path, days: int = KEPT_DAYS) -> None:
     for file in folder.iterdir():
         with suppress(FileNotFoundError):  # another hook was at work with it
-            if file.stat().st_mtime < time.time() - KEPT_DAYS * DAY:
+            if file.stat().st_mtime < time.time() - days * DAY:
                 file.unlink()
 
 
@@ -3178,10 +3230,15 @@ def print_message(
     private: str = "",
     open_work: str = "",
     outside: str = "",
+    changed: Iterable[str] = (),
 ) -> None:
+    """
+    The changed files are those that the person called fine before.
+    """
     parts = list(filter(None, (said, private)))
     if findings:
-        points = [f"- {describe_point(one)}." for one in findings]
+        over = " The person called this file fine, and a lot of it has changed since, so ask them again."
+        points = [f"- {describe_point(one)}.{over if one.file in changed else ''}" for one in findings]
         parts.append(
             "home-keeper: a second model read what was written before this message and points at the following:\n"
             + "\n".join(points)
@@ -3191,6 +3248,8 @@ def print_message(
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
             " Any other file is for the person to decide: ask them, and change nothing before their answer."
+            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: python3 {HOME}/home_keeper.py remove FILE"
+            " keeps a copy and deletes the file in one go. Only before you cut a part of a file, use copy FILE."
             + (f"\n{open_work}" if open_work else "")
         )
     if outside:
@@ -3453,7 +3512,7 @@ def find_commit_texts(root: Path, config: dict[str, Any]) -> Notes:
     """
     What is new in it for every parent, so that a merge brings nothing in.
     """
-    first, *others = (find_added_text(read_change(root, parent), config) for parent in find_parents(root))
+    first, *others = (find_added_text(root, read_change(root, parent), config) for parent in find_parents(root))
     for other in others:
         for path in first:
             lines = other.get(path, "").splitlines()
@@ -3461,7 +3520,7 @@ def find_commit_texts(root: Path, config: dict[str, Any]) -> Notes:
     return {path: text for path, text in first.items() if text.strip()}
 
 
-def find_added_text(change: Change, config: dict[str, Any]) -> Notes:
+def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes:
     """
     New files in full, and what was added to notes and settings. An edit to code that exists isn't in it, nor a line
     that only moves.
@@ -3470,10 +3529,11 @@ def find_added_text(change: Change, config: dict[str, Any]) -> Notes:
     for path, text in change.before.items():
         moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
     del moved[mark_lines("\n")[0]]
+    fine = find_fine_files(root, config, change.now)
     added = {
         path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
         for path, text in change.now.items()
-        if is_swept(path, config) and (path not in change.before or can_be_added_to(path))
+        if is_swept(path, config) and (path not in change.before or can_be_added_to(path) or not fine.get(path, True))
     }
     return {path: text for path, text in added.items() if text.strip()}
 
@@ -3495,6 +3555,7 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
         if any(point.kind == "task-list" for point in reading.points):
             points += f"\n  {explain_open_work(root, config)}"
         print(hide(f"home-keeper: a second model points at this. The commit doesn't wait for it:\n{points}", hidden))
+        print(f"  {KEEP_A_FILE}")
     if reading.failed:
         print(hide(f"home-keeper: this commit wasn't checked for private things: {reading.failed}.", hidden))
     if held:
@@ -3604,7 +3665,7 @@ def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder
         if read_stamp(root / path) and is_swept(path, config) and not is_no_text(root / path)
     }
     change = Change(before=old, now={**now, **written}, hunks={}, came=set(), origins={})
-    added = find_added_text(change, config)
+    added = find_added_text(root, change, config)
     return {path: added[path] for path in named if path in added}
 
 
@@ -3934,6 +3995,376 @@ def explain_outside(root: Path, places: list[str]) -> str:
         " anything. End your reply with one line for the person that names each of them as it is written here, and ask"
         " whether it should stay there, unless they asked for it there. Move or remove nothing before their answer."
     )
+
+
+# What the person calls fine
+
+
+class Fine(NamedTuple):
+    """
+    That the person said it here, which an agent can't show for an entry that it wrote in the settings itself.
+    """
+
+    file: str
+    text: str  # Git's id of what was in it
+    marks: list[str]  # of its lines, because Git may never get that text
+    is_ignored: bool  # by Git, so it isn't in the settings
+
+
+def split_files(root: Path, yes: Yes) -> Yes:
+    """
+    Which files the person means, and the project when they added one. A path can have spaces, and the word "in".
+    """
+    if yes.thing != FILE:
+        return yes
+    words = str(yes.said[0])
+    files = find_files(root, words)
+    before, found, project = words.rpartition(" in ")
+    if found and not all(find_file(root, file) for file in files):
+        return Yes(find_files(root, before), project, FILE)
+    return Yes(files, "", FILE)
+
+
+def find_files(root: Path, said: str) -> list[str]:
+    """
+    The paths among these words, as Git writes them. One that isn't here stays as it was typed.
+    """
+    if find_file(root, said):
+        return [find_file(root, said)]
+    words = [quoted or plain for quoted, plain in re.findall(r'["“`]([^"”`]+)["”`]|([^\s,]+)', said)]
+    return [find_file(root, word) or word.strip(QUOTES) for word in words if word != "and"]
+
+
+def find_file(root: Path, said: str) -> str:
+    """
+    Nothing when it isn't a file of this project.
+    """
+    for one in (said.strip(QUOTES), said.strip(QUOTES).rstrip(AROUND_A_YES)):
+        path = posixpath.normpath(unicodedata.normalize("NFC", one))
+        if path != "." and not path.startswith(("/", "../")) and read_stamp(root / path):
+            listing = ("ls-files", "-z", "--cached", "--others", "--", path)
+            if path in split_names(git(root, "--literal-pathspecs", *listing)):
+                return path
+    return ""
+
+
+def make_files_fine(root: Path, files: list[str]) -> str:
+    """
+    Returns what to tell the person. The name of a file that Git ignores can be private, so that stays out of the
+    settings, which others see.
+    """
+    missing = [file for file in files if not find_file(root, file)]
+    if missing:
+        raise SetupError(f"there is no file {', '.join(missing)} here")
+    said = {file: git(root, "hash-object", "--", file).decode().strip() for file in files}
+    listing = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--")
+    ignored = split_names(git(root, "--literal-pathspecs", *listing, *files))
+    shared = {file: text for file, text in said.items() if file not in ignored}
+    if shared:
+        add_to_settings(root, "fine_files", shared)
+    for file, text in said.items():
+        one = Fine(file, text, mark_lines(read_as_git_does(root / file)), file in ignored)
+        name = f"{text}-{mark_lines(file)[0]}.json"
+        write_whole(find_shared_folder(root) / "fine" / name, one._asdict())
+    percent = load_config(root)["sweep"]["ask_again_at_percent"]
+    return (
+        f"Fine in {find_main_folder(root).name} from now on: {name_files(said)}. The sweep asks again once about"
+        f" {percent}% of it has changed. Something private in it needs a yes of its own. Nothing more is needed for it."
+        + (f" This is in {CONFIG} now, to commit with the rest." if shared else "")
+        + (f" For {name_files(ignored)} it counts only on this computer, because Git ignores it." if ignored else "")
+    )
+
+
+def add_to_settings(root: Path, name: str, added: dict[str, str]) -> None:
+    """
+    Only this setting is written anew. The rest stays as the person laid it out.
+    """
+    path = root / CONFIG
+    try:
+        text = path.read_bytes().decode()
+        settings = json.loads(text)
+        settings[name] = {**settings.get(name, {}), **added}
+        entry = f'"{name}": ' + json.dumps(settings[name], indent=2, ensure_ascii=False).replace("\n", "\n  ")
+        now = re.compile(rf'"{name}"\s*:\s*{{(?:"(?:[^"\\]|\\.)*"|[^"}}])*}}')
+        rest = text.rstrip()[:-1].rstrip()  # without the last bracket
+        new = now.sub(lambda _: entry, text, 1) if now.search(text) else f"{rest}{',' * (rest != '{')}\n  {entry}\n}}\n"
+        path.write_bytes(new.encode())
+    except (OSError, ValueError) as problem:
+        raise SetupError(f"{CONFIG} can't be changed: {problem}") from None
+
+
+def read_said_fine(root: Path) -> list[Fine]:
+    """
+    What the person called fine on this computer.
+    """
+    found = []
+    for file in (find_main_folder(root) / WORK / "fine").glob("*.json"):
+        with suppress(OSError, ValueError, TypeError):  # damaged, so it is as if nobody said it
+            one = Fine(**json.loads(file.read_text(encoding="utf-8")))
+            if [type(part) for part in one] == [str, str, list, bool]:
+                found.append(one)
+    return found
+
+
+def find_fine_files(root: Path, config: dict[str, Any], paths: Iterable[str]) -> dict[str, bool]:
+    """
+    Those that the person called fine, and whether that still holds, because they didn't change a lot since. A file that
+    isn't there any more passes it on to the one with its text.
+    """
+    paths = [path for path in paths if read_stamp(root / path)]
+    here = read_said_fine(root) if paths else []
+    if not (paths and (here or config["fine_files"])):
+        return {}
+    said = {(one.file, one.text): one.marks for one in here}
+    committed = read_fine_files(root, "HEAD") if has_a_commit(root) else {}
+    given = config["fine_files"].items()
+    counts = {
+        **{one.file: one.text for one in here if one.is_ignored},
+        **{file: text for file, text in given if (file, text) in said or committed.get(file) == text},
+    }
+    texts = read_blobs(root, list(counts.values()), "")
+    marks = {
+        file: mark_lines(texts[text]) if text in texts else said.get((file, text), []) for file, text in counts.items()
+    }
+    gone = [file for file in counts if not read_stamp(root / file)]
+    fine: dict[str, bool] = {}
+    for path in paths:
+        now = mark_lines(read_as_git_does(root / path))
+        if path in counts:
+            fine[path] = not has_changed_a_lot(marks[path], now, config)
+        elif any(not has_changed_a_lot(marks[file], now, config) for file in gone):
+            fine[path] = True
+    return fine
+
+
+def read_fine_files(root: Path, version: str) -> dict[str, str]:
+    """
+    As they were in a commit, or as they are staged when that is empty.
+    """
+    text = read_blobs(root, [CONFIG], f"{version}:").get(CONFIG, "{}")
+    try:
+        return parse_config(text, root / CONFIG)["fine_files"]
+    except SetupError:
+        return {}
+
+
+def hold_unsaid(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
+    """
+    Once an entry is committed it counts, on every computer. So one that the person didn't say here has to wait for
+    them, unless a merge brings it in.
+    """
+    staged = read_fine_files(root, "")
+    if not (staged and is_sweep_on(config) and has_a_commit(root)):
+        return False
+    known = {entry for parent in find_parents(root) for entry in read_fine_files(root, parent).items()}
+    known.update((one.file, one.text) for one in read_said_fine(root))
+    unsaid = [file for file, text in staged.items() if (file, text) not in known]
+    if unsaid:
+        told = (
+            f"home-keeper: this commit waits, because the settings call {name_files(unsaid)} fine, and the person"
+            f" didn't say so here. Take it out of {CONFIG}, or ask the person."
+            f" {explain_yes(unsaid, find_main_folder(root).name, FILE)}"
+        )
+        print(hide(told, hidden))
+    return bool(unsaid)
+
+
+def has_changed_a_lot(before: list[str], now: list[str], config: dict[str, Any]) -> bool:
+    """
+    Seen from the text that the person said it about, so that small changes add up.
+    """
+    was, new = Counter(before), Counter(now)
+    for lines in (was, new):
+        del lines[mark_lines("\n")[0]]
+    changed = max(sum((was - new).values()), sum((new - was).values()))
+    return 100 * changed >= config["sweep"]["ask_again_at_percent"] * max(sum(was.values()), 1)
+
+
+# Cleaned-up files
+
+# Better one too many than a password in a copy: the person decides then, and only they know.
+SECRET_FILE = re.compile(
+    r"(.*/)?(\.env(\.(?!(example|sample|template)$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials"
+    r"|id_(rsa|dsa|ecdsa|ed25519)|[^/]*(secret|credential|password)[^/]*"
+    r"|[^/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|asc|gpg|ovpn))",
+    re.IGNORECASE,
+)
+SECRET_WORD = (
+    r"(?:passwords?|passwd|passphrase|passcode|(?<![a-z])(?:pwd|pw|pin)|secret|token|credentials?|authorization"
+    r"|(?:api|access|private|signing)[ _-]?key|wachtwoord|passwort|kennwort|mot de passe|contraseña|senha)"
+    r"(?:(?:[\d_-]|(?-i:[A-Z]))[\w-]*)?(?![a-z])"
+)
+# What can follow such a word and is no password: a type, a place where it is kept, or the rest of a sentence.
+NO_SECRET = (
+    r"(?:(?:str|string|bool|int|bytes|any)\b[\])|?,].*|none|null|nil|true|false|str|string|bool|int|bytes|any|todo|-+|\*+|x+|\.+|<.*|\{.*|\$.*|your\b.*"
+    r"|os\.environ.*|process\.env.*|[\w.]+\([^\"'`]*|(?:a|an|the|not|in|on|at|for|from|no|never|now|only|also|needed"
+    r"|required|optional|missing|empty|asked|read|kept|stored|sent|set|checked|used|wrong|valid|expired|hidden)\b.*)"
+    r"[,;.)]*"
+)
+SECRET_LINES = (
+    re.compile(
+        rf"(?:{SECRET_WORD}[\"'`*]*\s*(?:[:=|]+>?|\b(?:is|was|are)\b)|--[\w-]*{SECRET_WORD}"
+        rf"|\bbearer\b)\s*[\"'`*]*(?!{NO_SECRET}\s*$)[^\s\"'`*|]",
+        re.IGNORECASE,
+    ),
+    re.compile(r"PRIVATE KEY-----"),
+    re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
+    # How well-known keys start
+    re.compile(
+        r"\b(?:gh[opusr]_|github_pat_|glpat-|xox[a-z]-|npm_|hf_|[srp]k[-_](?:live|test|ant|proj)|AIza|AKIA|ASIA|eyJ)\w"
+    ),
+    # A long row of letters and digits, but not the 40 or 64 that Git and checksums use
+    re.compile(r"(?<![0-9a-f])(?:[0-9a-f]{32,39}|[0-9a-f]{41,63})(?![0-9a-f])"),
+    re.compile(r"(?<![\w+/=-])(?=[\w+/-]*[a-z])(?=[\w+/-]*[A-Z])(?=(?:[\w+/-]*?\d){3})[\w+/-]{24,}"),
+)
+
+
+class Copy(NamedTuple):
+    """
+    What is known of a file that was cleaned up. The copy itself is beside it.
+    """
+
+    number: int
+    file: str
+    folder: str  # its worktree, seen from the main folder
+    is_removed: bool  # or it was only copied, before a part was cut
+
+
+def clean_up(root: Path, given: list[str], removes: bool) -> int:
+    """
+    Remove files, or only make sure that they can come back before a part of them is cut.
+    """
+    remove_old_copies(root)
+    commit = find_commit_on_a_branch(root)
+    are_done = [clean_up_file(root, name, commit, removes) for name in given]
+    return 0 if all(are_done) else 1
+
+
+def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> bool:
+    place = Path(name).parent.resolve() / Path(name).name
+    path = Path(os.path.relpath(place, root.resolve())).as_posix()
+    if place.is_symlink() or find_file(root, path) != path:
+        print(f"home-keeper: {name} isn't a file of this project, so nothing was done with it.")
+        return False
+    did = f"home-keeper: {path} is {'removed' if removes else 'as it was'}."
+    if commit and is_in_last_commit(root, path):
+        back = f"git checkout {commit} -- {shlex.quote(path)}"
+    else:
+        secret = find_secret(place, path)
+        if secret:
+            print(
+                f"home-keeper: {secret}, so no copy is kept, and it is as it was. Git has no copy either. Agents: ask"
+                " the person whether it may go for good, say why you ask, and end your reply there. An earlier request"
+                " to clean it up is no yes, because they didn't know this. Once they say yes, do it without this"
+                " command."
+            )
+            return False
+        try:
+            back = f"python3 {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
+        except OSError as problem:
+            print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {problem.strerror}.")
+            return False
+        did += f" Git has no copy, so one is kept here for {find_days_kept(root)} days."
+    if removes:
+        place.unlink()
+    print(f"{did} It can come back with: {back}")
+    return True
+
+
+def is_in_last_commit(root: Path, path: str) -> bool:
+    """
+    With the same text as now.
+    """
+    listed = git(root, "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path).split()
+    return len(listed) > 2 and listed[2] == git(root, "hash-object", "--", path).strip()
+
+
+def find_secret(place: Path, path: str) -> str:
+    """
+    Why it may hold a password or a key, or nothing. It never repeats what it saw.
+    """
+    if SECRET_FILE.fullmatch(path):
+        return f"{path} may hold a password or a key, by its name"
+    if is_no_text(place) or place.stat().st_size > MOST_REMEMBERED:
+        return f"{path} is no text or very long, so nobody can tell whether it holds a password or a key"
+    for number, line in enumerate(read_as_git_does(place).splitlines(), 1):
+        if any(shape.search(line) for shape in SECRET_LINES):
+            return f"{path} may hold a password or a key, on line {number}"
+    return ""
+
+
+def find_copies(root: Path) -> Path:
+    return find_main_folder(root) / WORK / "cleaned"
+
+
+def keep_copy(root: Path, path: str, is_removed: bool) -> int:
+    folder = find_shared_folder(root) / "cleaned"
+    with take_turn(folder.with_suffix(".lock"), wait=True):
+        number = max((int(file.stem) for file in folder.glob("*.copy")), default=0) + 1
+        shutil.copy(root / path, folder / f"{number}.copy")
+        write_whole(folder / f"{number}.json", Copy(number, path, name_folder(root), is_removed)._asdict())
+    return number
+
+
+def find_days_kept(root: Path) -> int:
+    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    return config["sweep"]["keep_cleaned_days"]
+
+
+def remove_old_copies(root: Path) -> None:
+    with suppress(OSError):  # there are none, or a sandbox keeps them where they are
+        remove_old_files(find_copies(root), find_days_kept(root))
+
+
+def read_copies(root: Path) -> list[tuple[Copy, float]]:
+    """
+    Those that can come back, newest first, and when each was made.
+    """
+    found = []
+    for file in find_copies(root).glob("*.copy"):
+        with suppress(OSError, ValueError, TypeError):  # damaged, or on its way out
+            one = Copy(**json.loads(file.with_suffix(".json").read_text(encoding="utf-8")))
+            if [type(part) for part in one] == [int, str, str, bool]:
+                found.append((one, file.stat().st_mtime))
+    return sorted(found, reverse=True)
+
+
+def undo(root: Path, numbers: list[int], to: str | None) -> int:
+    remove_old_copies(root)
+    copies = read_copies(root)
+    if not numbers:
+        list_copies(root, copies)
+        return 0
+    known = {one.number: one for one, _ in copies}
+    for number in numbers:
+        if number not in known:
+            raise SetupError(f"there is no number {number} to undo. Without a number, undo lists what there is")
+        one = known[number]
+        folder = find_main_folder(root) / one.folder
+        place = Path(to) if to else (folder if folder.is_dir() else root) / one.file
+        if os.path.lexists(place):
+            raise SetupError(
+                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with: python3"
+                f" {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
+            )
+        place.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(find_copies(root) / f"{number}.copy", place)
+        print(f"home-keeper: {to or one.file} is back.")
+    return 0
+
+
+def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
+    if not copies:
+        print("home-keeper: there is nothing to undo. What Git has a copy of comes back with Git.")
+        return
+    print(f"home-keeper: these can come back with python3 {HOME}/home_keeper.py undo and the number")
+    days = find_days_kept(root)
+    for one, when in copies:
+        day, until = (time.strftime("%Y-%m-%d", time.localtime(at)) for at in (when, when + days * DAY))
+        where = "" if one.folder == "." else f" in {one.folder}"
+        print(
+            f"  {one.number}: {one.file}{where}, {'removed' if one.is_removed else 'copied'} {day}, kept until {until}"
+        )
 
 
 # The handoff
@@ -6555,10 +6986,12 @@ def check(root: Path, staged: bool) -> int:
     config = load_config(root)
     hidden = check_names(root) if staged and is_on(config, "names") else []
     if staged:
+        remove_old_copies(root)
         show_new_exceptions(root, config, hidden)
     is_held = bool(hidden)
     if staged:
         try:
+            is_held = hold_unsaid(root, config, hidden) or is_held
             is_held = hold_private(root, config, hidden) or is_held
         except (SetupError, OSError) as problem:
             print(f"home-keeper: this commit wasn't checked for private things: {shorten_line(str(problem))}.")
@@ -6740,7 +7173,16 @@ def main() -> int:
     commands.add_parser("hook").add_argument("--wake", action="store_true")
     commands.add_parser("read")
     fine = commands.add_parser("fine")
-    fine.add_argument("number", nargs="+", help=f"a line of the list of names, or after the word {FINDING} a finding")
+    fine.add_argument(
+        "number",
+        nargs="+",
+        help=f"a line of the list of names, or after the word {FINDING} a finding, or after the word {FILE} its path",
+    )
+    for name in ("remove", "copy"):
+        commands.add_parser(name).add_argument("file", nargs="+")
+    back = commands.add_parser("undo")
+    back.add_argument("number", nargs="*", type=int, help="which to bring back. Without one, they are listed")
+    back.add_argument("--to", metavar="PATH", help="where to put it, when something else is in its place now")
     commands.add_parser("use-model").add_argument("number", type=int)
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
     commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
@@ -6775,12 +7217,20 @@ def main() -> int:
             root = find_root(".")
             return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
         if args.command == "fine":
-            yes = read_yes(f"fine {' '.join(args.number)}")
+            root = find_root(".")
+            yes = read_yes(write_yes(args.number, ""))
+            yes = yes and split_files(root, yes)
             if not yes or yes.project:
-                parser.error(f"fine needs numbers, or {FINDING} and numbers")
-            return say_fine(find_root("."), yes.numbers, yes.thing, os.environ)
+                parser.error(f"fine needs numbers, or {FINDING} and numbers, or {FILE} and a path")
+            return say_fine(root, yes, os.environ)
         if args.command == "use-model":
             return use_model_in_terminal(find_root("."), args.number, os.environ)
+        if args.command in ("remove", "copy"):
+            return clean_up(find_root("."), args.file, removes=args.command == "remove")
+        if args.command == "undo":
+            if args.to and len(args.number) != 1:
+                parser.error("--to goes with one number")
+            return undo(find_root("."), args.number, args.to)
         if args.command == "hook":
             return hook(args.wake)
         if args.command == "read":

@@ -161,8 +161,8 @@ Then a line for each of these that applies:
 
 - The skill sets you found, and that their files are left alone.
 - It only warns, and refuses no commit. The exceptions are private names and, with the sweep on, something else that may be
-  private. If the settings already say otherwise, say
-  what they say.
+  private, or a file that the settings call fine without the person having said so. If the settings already say otherwise,
+  say what they say.
 - What the row about working files lets the agent do without asking again: take out finished entries, once they are on
   the Git server's main branch, and say in one line what went. In a project that isn't online, a commit on the computer
   is enough. Anything open, unclear, private or written nowhere else comes to them, and so does every other note. A

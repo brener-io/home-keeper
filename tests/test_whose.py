@@ -535,6 +535,19 @@ def test_the_main_folder_is_not_outside_a_worktree(home: Path, swept: Repo, open
 
 
 @IN_CLAUDE_CODE
+def test_a_file_outside_stays_closed_when_a_file_inside_is_called_fine(home: Path, open_window: Open) -> None:
+    window = open_window("s1")
+    window.ask()
+    window.write(home / "shelves.md")
+    window.write("once.py")
+    window.finish()
+    assert "~/shelves.md" in window.ask()
+    (home / "shelves.md").chmod(0)
+    assert "Fine in repo from now on: once.py" in window.ask("fine file once.py")
+    assert window.ask() == ""
+
+
+@IN_CLAUDE_CODE
 def test_an_agent_that_changes_what_belongs_to_the_person_is_mentioned(home: Path, open_window: Open) -> None:
     window = open_window("s1")
     window.ask()
