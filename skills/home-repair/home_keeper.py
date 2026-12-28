@@ -997,24 +997,34 @@ class Program(NamedTuple):
     name: str
 
 
-def find_agents() -> list[Program]:
+def list_programs() -> dict[str, tuple[str, Program]]:
     """
-    The agents among the programs that started this one, nearest first. One that is made of two programs is there once.
+    All that runs now, by number, with the number of what started it.
     """
     # The same words for a start time, whatever the language and the time zone of who asks.
     fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
     listed = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, check=True, env=fixed)
     line = r"^ *(\d+) +(\d+) +(\S+ +\S+ +\S+ +\S+ +\S+) +(.*)$"
     lines = re.findall(line, listed.stdout.decode(errors="replace"), re.MULTILINE)
-    programs = {pid: (parent, " ".join(when.split()), name) for pid, parent, when, name in lines}
+    return {
+        pid: (parent, Program(pid, " ".join(when.split()), posixpath.basename(name)))
+        for pid, parent, when, name in lines
+    }
+
+
+def find_agents() -> list[Program]:
+    """
+    The agents among the programs that started this one, nearest first. One that is made of two programs is there once.
+    """
+    programs = list_programs()
     found = []
     at, name = str(os.getpid()), ""
     while at in programs:
-        child, pid = name, at
-        at, start, program = programs.pop(pid)
-        name = posixpath.basename(program)
+        child = name
+        at, program = programs.pop(at)
+        name = program.name
         if name in AGENTS and name != child:
-            found.append(Program(pid, start, name))
+            found.append(program)
     return found
 
 
@@ -1883,7 +1893,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
         turn_back(root, event, [reason, TWO_STEPS if found_in & around.keys() else "", told])
         return 0
     if has_sweep and shell.sent:
-        held, failed = read_what_is_sent(root, config, name_tool(event), shell.sent)
+        held, failed = read_what_is_sent(root, config, event, shell.sent)
         if held:
             title = "this wasn't sent, because a second model found something in it that may be private"
             turn_back(root, event, [hide(explain_held(title, held, find_main_folder(root).name), names), told])
@@ -2256,6 +2266,7 @@ class Fresh(NamedTuple):
     unread: list[str]  # too much for one sweep
     project: Notes
     ignored: Iterable[str]  # by Git
+    session: str = ""  # that has it read, or empty when nobody can tell
 
 
 class Point(NamedTuple):
@@ -2360,11 +2371,34 @@ def keep_what_was_written(event: dict[str, Any]) -> None:
         return
     with suppress(SetupError):  # the part that reports on a saved note says what is wrong
         found = find_swept_project(event)
-        if found and found[1]["sweep"]["after_reply"]:
-            written = {os.path.join(event.get("cwd") or "", path): lines for path, lines in find_written(event).items()}
-            wrote = find_session_file(open_work_folder(found[0]), event, "wrote")
+        if not found:
+            return
+        root, config = found
+        folder = event.get("cwd") or ""
+        places = [find_place(os.path.join(folder, path)) for path in name_written(event)]
+        with find_session_file(find_shared_folder(root), event, "files").open("a", encoding="utf-8") as file:
+            file.writelines(json.dumps(str(place)) + "\n" for place in places)
+        renew_sign(root, event)
+        # A file outside the project is never opened.
+        if config["sweep"]["after_reply"] and any(root.resolve() in place.parents for place in places):
+            written = {os.path.join(folder, path): lines for path, lines in find_written(event).items()}
+            wrote = find_session_file(open_work_folder(root), event, "wrote")
             with wrote.open("a", encoding="utf-8") as file:
                 file.writelines(json.dumps(one) + "\n" for one in written.items())
+
+
+def name_written(event: dict[str, Any]) -> list[str]:
+    given = event.get("tool_input", {})
+    if event.get("tool_name") == "apply_patch":
+        return list(read_patch(given.get("command") or ""))
+    return [given["file_path"]] if given.get("file_path") else []
+
+
+def find_place(path: str | Path) -> Path:
+    """
+    The same for a file however it is reached. A link stays the link that it is.
+    """
+    return Path(path).parent.resolve() / Path(path).name
 
 
 def find_written(event: dict[str, Any]) -> Ignored:
@@ -2419,7 +2453,7 @@ def take_ignored(root: Path, wrote: Path) -> Ignored:
     wrote.unlink()
     written: Ignored = {}
     for name, lines in map(read_written, kept):
-        file = Path(name).parent.resolve() / Path(name).name
+        file = find_place(name)
         if root.resolve() not in file.parents:
             continue
         path = file.relative_to(root.resolve()).as_posix()
@@ -2619,12 +2653,13 @@ def sweep(event: dict[str, Any], can_wake: bool) -> int:
     if not found:
         return 0
     root, config = found
+    renew_sign(root, event)
     if config["sweep"]["after_reply"]:
         sweep_reply(root, config, event)
     if not can_wake:
         return 0
     with take_turn(open_work_folder(root) / "running", wait=True):  # a commit may have left one at work
-        private = take_untold(root)
+        private = take_untold(root, find_whose(root, event))
     if private:
         record_run(root, "woken agent", name_tool(event), session=name_session(event), caused="turn")
         print(private, file=sys.stderr)
@@ -2632,7 +2667,7 @@ def sweep(event: dict[str, Any], can_wake: bool) -> int:
 
 
 def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> None:
-    folder = open_work_folder(root)
+    folder, name = open_work_folder(root), name_session(event)
     try:
         session = read_session(folder, event)
         now = look_at(root, config)
@@ -2642,14 +2677,14 @@ def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> No
         write_whole(find_session_file(folder, event, "json"), later)
         if not session:
             return  # nothing to compare with
-        fresh = find_fresh(root, session.before, now, ignored, config)
+        fresh = find_fresh(root, session.before, now, ignored, config)._replace(session=name)
         if fresh.texts or fresh.unread:
             reading = read_in_turn(root, config, name_tool(event), "sweep", fresh)
             notes = [f"No model read what is new in {name_files(fresh.texts)}: {reading.failed}."]
-            keep_for_next_message(folder, Waiting(reading.points, notes if reading.failed else []))
+            keep_for_next_message(folder, Waiting(reading.points, notes if reading.failed else []), name)
     except (SetupError, OSError) as reason:  # a file can go while it is being read
         said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
-        keep_for_next_message(folder, Waiting([], [said]))
+        keep_for_next_message(folder, Waiting([], [said]), name)
 
 
 def name_tool(event: dict[str, Any]) -> str:
@@ -2692,7 +2727,7 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
             findings = drop_known(root, config, fresh, named, is_on_disk=step == "sweep")
             if step == "send":  # what is sent is no file here, so only what may be private counts
                 findings = [one for one in findings if one.kind in PRIVATE]
-            keep_what_was_read(root, fresh.texts, named, findings, is_sent=step == "send")
+            keep_what_was_read(root, fresh, named, findings, is_sent=step == "send")
             points = [
                 find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings if one.kind not in PRIVATE
             ]
@@ -2712,7 +2747,7 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
     if fresh.unread:
         limit = config["sweep"]["words"]
         note = f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}."
-        keep_for_next_message(root / WORK, Waiting([], [note]))
+        keep_for_next_message(root / WORK, Waiting([], [note]), fresh.session)
     return Reading(points, failed)
 
 
@@ -2732,9 +2767,7 @@ def drop_known(
     """
     Leave out what needs no model to settle: what the project agreed on, and what the rules have said already.
     """
-    named = [path for path in config["limits"] if not re.search(r"[*?[]", path)]
-    for_open_work = [path for path in named if posixpath.basename(path) not in NOT_FOR_OPEN_WORK]
-    for_open_work += config["working_files"]
+    for_open_work = find_agreed_lists(config) + ([] if find_tracker(root) else [find_ideas(root, config)])
     ruled = is_on(config, "on_save") or is_on(config, "on_commit")
     problems = find_problems(notes_on_disk(root), config) if ruled else {}
     kept: list[Finding] = []
@@ -2745,12 +2778,18 @@ def drop_known(
             # It went while the model was reading. A commit can hold it all the same, and only the private counts there.
             or (not read_stamp(root / path) and (is_on_disk or finding.kind not in PRIVATE))
             or (finding.kind == "task-list" and path in for_open_work)
+            or (finding.kind not in PRIVATE and is_from_a_skill_set(root, path))
             or (finding.kind == "wrong-place" and ("root", path) in problems)
             or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
         )
         if not settled:
             kept.append(finding)
     return kept
+
+
+def find_agreed_lists(config: dict[str, Any]) -> list[str]:
+    named = [path for path in config["limits"] if not re.search(r"[*?[]", path)]
+    return [path for path in named if posixpath.basename(path) not in NOT_FOR_OPEN_WORK] + config["working_files"]
 
 
 def match_path(path: str) -> re.Pattern[str]:
@@ -2783,9 +2822,13 @@ def shorten_line(text: str) -> str:
     return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
 
 
-def keep_for_next_message(folder: Path, waiting: Waiting) -> None:
+def keep_for_next_message(folder: Path, waiting: Waiting, session: str = "") -> None:
+    """
+    The name of the file says which session it waits for, if one is known.
+    """
     if waiting.points or waiting.notes:
-        write_whole(folder / "waiting" / f"{time.time_ns()}.json", waiting)
+        name = f"{time.time_ns()}.{session}" if session else str(time.time_ns())
+        write_whole(folder / "waiting" / f"{name}.json", waiting)
 
 
 def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
@@ -2801,9 +2844,11 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
         root, config = found
         folder = open_work_folder(root)
         (find_shared_folder(root) / "tool").write_text(name_tool(event), encoding="utf-8")  # for a commit by hand
-        private = take_untold(root)
+        keep_sign(root, event)
+        whose = find_whose(root, event)
+        private = take_untold(root, whose)
         with take_turn(folder / "handing-over", wait=True), take_turn(folder / "running", wait=False) as running:
-            files = sorted((folder / "waiting").glob("*.json"))
+            files = find_own(root, whose)
             waiting = read_waiting(files)
             notes = waiting.notes + (read_cut_off(running) if running else [])
             session = read_session(folder, event)
@@ -2817,16 +2862,27 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             # A message can come while the agent is at work, or after a reply was broken off. What it wrote is still
             # unread.
             before = session.before if session and session.replying else look_at(root, config)
-            print_message(now, notes, said, reminder, private)
+            open_work = any(point.kind == "task-list" for point in now)
+            outside = [place for place in find_outside(root, whose) if [place, OUTSIDE] not in told][:MOST_FINDINGS]
+            print_message(
+                now,
+                notes,
+                said,
+                reminder,
+                private,
+                explain_open_work(root, config) if open_work else "",
+                explain_outside(root, outside) if outside else "",
+            )
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
-            told = [*told, *([point.file, point.kind] for point in now)]
+            told = [*told, *([point.file, point.kind] for point in now), *([place, OUTSIDE] for place in outside)]
             write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
-            keep_for_next_message(folder, Waiting(later, []))
+            keep_for_next_message(folder, Waiting(later, []), whose.session)
             for file in files:
                 file.unlink()
             if running:
                 running.write_text("", encoding="utf-8")
-            remove_old_files(folder / "sessions")
+            for kept in {folder, find_shared_folder(root)}:
+                remove_old_files(kept / "sessions")
     except SetupError as reason:
         print_message([], [f"The sweep can't run: {reason}."], said, reminder)
     return 0
@@ -2871,7 +2927,15 @@ def remove_old_files(folder: Path) -> None:
                 file.unlink()
 
 
-def print_message(findings: list[Point], notes: list[str], said: str, reminder: str, private: str = "") -> None:
+def print_message(
+    findings: list[Point],
+    notes: list[str],
+    said: str,
+    reminder: str,
+    private: str = "",
+    open_work: str = "",
+    outside: str = "",
+) -> None:
     parts = list(filter(None, (said, private)))
     if findings:
         points = [f"- {describe_point(one)}." for one in findings]
@@ -2884,7 +2948,10 @@ def print_message(findings: list[Point], notes: list[str], said: str, reminder: 
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
             " Any other file is for the person to decide: ask them, and change nothing before their answer."
+            + (f"\n{open_work}" if open_work else "")
         )
+    if outside:
+        parts.append(outside)
     if notes:
         parts.append(f"home-keeper: {' '.join(notes)} Work goes on. Tell the person in one line.")
     answer: dict[str, Any] = {}
@@ -2915,6 +2982,7 @@ class Private(NamedTuple):
     is_sent: bool = False  # it is no file
     told: bool = False
     fine: bool = False  # the person said so
+    session: str = ""  # that had it read, or empty when nobody can tell
 
 
 ANY_PRIVATE = Private(0, "", "", "", [], [])
@@ -2943,12 +3011,12 @@ def write_private(shared: Path, one: Private) -> None:
     write_whole(shared / "private" / f"{one.number}.json", one._asdict())
 
 
-def keep_what_was_read(root: Path, texts: Notes, said: list[Finding], kept: list[Finding], is_sent: bool) -> None:
+def keep_what_was_read(root: Path, fresh: Fresh, said: list[Finding], kept: list[Finding], is_sent: bool) -> None:
     """
     So that nothing waits for the same text twice. A text with something private counts as read only while that stands:
     when it is taken out, the rest is read again, because a model often names one of several.
     """
-    shared = find_shared_folder(root)
+    shared, texts = find_shared_folder(root), fresh.texts
     doubtful = {finding.file for finding in said if finding.kind in PRIVATE}
     read = {path: mark_lines(text) for path, text in texts.items() if path not in doubtful}
     if read:
@@ -2964,8 +3032,8 @@ def keep_what_was_read(root: Path, texts: Notes, said: list[Finding], kept: list
                     write_private(shared, same._replace(text=list(dict.fromkeys([*same.text, *text]))))
                 else:
                     number = max((one.number for one in known), default=0) + 1
-                    folder = name_folder(root)
-                    write_private(shared, Private(number, finding.kind, finding.file, folder, marks, text, is_sent))
+                    new = Private(number, finding.kind, finding.file, name_folder(root), marks, text, is_sent)
+                    write_private(shared, new._replace(session=fresh.session))
         for name in ("private", "read"):
             remove_old_files(shared / name)
 
@@ -3045,10 +3113,11 @@ def mark_as_told(shared: Path, found: Iterable[Private]) -> None:
                 write_private(shared, now[one.number]._replace(told=True))
 
 
-def take_untold(root: Path) -> str:
+def take_untold(root: Path, whose: Whose) -> str:
     """
-    What the agent has to hear about something private that was written in this worktree, or in one that is gone. Each
-    is told once, because the commit waits for it anyway.
+    What this session has to hear about something private that was written in this worktree, or in one that is gone.
+    Another session's own comes here too when that one doesn't go on soon. Each is told once, because the commit waits
+    for it anyway.
     """
     shared, here = find_shared_folder(root), name_folder(root)
     told: list[Held] = []
@@ -3057,6 +3126,9 @@ def take_untold(root: Path) -> str:
         for one in read_privates(shared):
             is_here = one.folder == here or not (find_main_folder(root) / one.folder).is_dir()
             if one.told or not is_here or len(told) == MOST_FINDINGS:
+                continue
+            waited = time.time() - (shared / "private" / f"{one.number}.json").stat().st_mtime
+            if waited < QUIET and not is_for(whose, root / one.file, one.session):
                 continue
             if one.is_sent:
                 told.append(Held(one, Point(one.file, one.kind, 0, "")))
@@ -3156,10 +3228,13 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
         return False
     began = time.monotonic()
     texts = find_commit_texts(root, config)
-    tool = find_own_tool(os.environ)[0] or read_last_tool(root)
-    held, reading = find_private(root, config, tool, "commit", texts, can_ask=not hidden)
+    own_tool, session = find_own_tool(os.environ)
+    tool = own_tool or read_last_tool(root)
+    held, reading = find_private(root, config, tool, "commit", texts, session, can_ask=not hidden)
     if reading.points:
         points = "\n".join(f"  - {describe_point(point)}" for point in reading.points)
+        if any(point.kind == "task-list" for point in reading.points):
+            points += f"\n  {explain_open_work(root, config)}"
         print(hide(f"home-keeper: a second model points at this. The commit doesn't wait for it:\n{points}", hidden))
     if reading.failed:
         print(hide(f"home-keeper: this commit wasn't checked for private things: {reading.failed}.", hidden))
@@ -3171,7 +3246,7 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
 
 
 def find_private(
-    root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, can_ask: bool = True
+    root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, session: str, can_ask: bool = True
 ) -> tuple[list[Held], Reading]:
     """
     What is known to be in these texts. Only when that is nothing, a model reads what is new to it.
@@ -3180,19 +3255,19 @@ def find_private(
     held, reading = find_held(shared, texts), Reading([], "")
     unread = {} if held or not can_ask else find_unread(root, texts, everywhere=True)
     if unread:
-        reading = read_in_time(root, config, tool, step, unread)
+        reading = read_in_time(root, config, tool, step, unread, session)
         held = find_held(shared, texts)
     mark_as_told(shared, [one.private for one in held])
     return held, reading
 
 
-def read_what_is_sent(root: Path, config: dict[str, Any], tool: str, sent: Notes) -> tuple[list[Held], str]:
+def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any], sent: Notes) -> tuple[list[Held], str]:
     """
     What may be private in it, and why it wasn't read.
     """
-    began = time.monotonic()
+    began, tool = time.monotonic(), name_tool(event)
     try:
-        held, reading = find_private(root, config, tool, "send", sent)
+        held, reading = find_private(root, config, tool, "send", sent, name_session(event))
         keep_wait(root, "send", tool, began, reading, held)
     except (SetupError, OSError) as problem:
         return [], shorten_line(str(problem))
@@ -3220,7 +3295,9 @@ def read_ahead(event: dict[str, Any]) -> None:
             **find_texts_named_in(root, config, command, event.get("cwd") or "."),
         }
         unread = find_unread(root, texts, everywhere=True)
-        reading = read_in_time(root, config, "codex", "commit", unread) if unread else Reading([], "")
+        reading = (
+            read_in_time(root, config, "codex", "commit", unread, name_session(event)) if unread else Reading([], "")
+        )
         note.write_text(reading.failed, encoding="utf-8")
         keep_wait(root, "before a commit", "codex", began, reading, [])
 
@@ -3293,7 +3370,7 @@ def keep_wait(root: Path, step: str, tool: str, began: float, reading: Reading, 
     record_run(root, step, tool, waited=waited, held=len(held), unread=reading.failed)
 
 
-def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes) -> Reading:
+def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, session: str) -> Reading:
     """
     A program of its own asks the model, and goes on when nobody waits for it any more. The person at a commit by hand
     gets what it found. For an agent it is kept for the next message.
@@ -3325,7 +3402,8 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
-    given = {"texts": asked, "tool": tool, "step": step, "by_hand": not is_run_by_an_agent(os.environ)}
+    by_hand = not is_run_by_an_agent(os.environ)
+    given = {"texts": asked, "tool": tool, "step": step, "session": session, "by_hand": by_hand}
     try:
         said, _ = reader.communicate(json.dumps(given).encode(), timeout=limits["commit_seconds"])
         points, failed = json.loads(said)
@@ -3351,21 +3429,253 @@ def read_for_a_commit() -> int:
     The program that asks the model. Who started it may have stopped waiting by the time it is done.
     """
     given = json.load(sys.stdin)
-    texts, by_hand = given["texts"], given["by_hand"]
+    texts, by_hand, session = given["texts"], given["by_hand"], given["session"]
     root = find_root(".")
     config = load_config(root)
     old = read_blobs(root, list(texts), "HEAD:") if has_a_commit(root) else {}
-    fresh = Fresh(texts, [], read_project(root, config, texts, old), {})
+    fresh = Fresh(texts, [], read_project(root, config, texts, old), {}, session)
     points, failed = read_in_turn(root, config, given["tool"], given["step"], fresh)
     if not by_hand:
-        keep_for_next_message(root / WORK, Waiting(points, []))
+        keep_for_next_message(root / WORK, Waiting(points, []), session)
     try:
         print(json.dumps([points if by_hand else [], failed]), flush=True)
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python tries again when it ends
         notes = [f"No model read what is new in {name_files(texts)}: {failed}."] if failed else []
-        keep_for_next_message(root / WORK, Waiting(points if by_hand else [], notes))
+        keep_for_next_message(root / WORK, Waiting(points if by_hand else [], notes), session)
     return 0
+
+
+# Where open work goes
+
+
+TRACKER = "docs/agents/issue-tracker.md"  # says where tickets are, if the project has it
+IDEAS = "docs/ideas.md"
+RULE_ABOUT_IDEAS = re.compile(r"Ideas and work to do go in `([^`\n]+)`")  # as home-setup writes it
+LIST_OF_IDEAS = re.compile(r"idea|to-?do|task|backlog", re.IGNORECASE)
+# What a skill set keeps on purpose, and what shows that it is here.
+KEPT_BY_SKILL_SETS = {"specs/": ".specify", ".specify/": ".specify", ".scratch/": ".scratch"}
+
+
+def is_from_a_skill_set(root: Path, path: str) -> bool:
+    return any(path.startswith(folder) and (root / sign).is_dir() for folder, sign in KEPT_BY_SKILL_SETS.items())
+
+
+def find_tracker(root: Path) -> str:
+    """
+    How to find the project's tickets, or empty when it has none. An address isn't named: it can hold a password.
+    """
+    if (root / TRACKER).is_file():
+        return f"as {TRACKER} says"
+    remotes = read_setting(root, "--get-regexp", r"^remote\..*\.url$").splitlines()
+    addresses = [line.partition(" ")[2] for line in remotes]
+    if any(SERVER.match(address) and not re.match(r"file:|[A-Za-z]:", address) for address in addresses):
+        return "on the Git server that it is pushed to"
+    return ""
+
+
+def find_ideas(root: Path, config: dict[str, Any]) -> str:
+    """
+    The one list of ideas and open work that a project without a tracker has, or could have.
+    """
+    for name in LOADED_WITHOUT_A_LINK:
+        said = RULE_ABOUT_IDEAS.search(read_as_git_does(root / name)) if (root / name).is_file() else None
+        if said:
+            return posixpath.normpath(said[1])
+    lists = [path for path in find_agreed_lists(config) if LIST_OF_IDEAS.search(posixpath.basename(path))]
+    return next((path for path in lists if (root / path).is_file()), IDEAS)
+
+
+def explain_open_work(root: Path, config: dict[str, Any]) -> str:
+    """
+    What to do with a stray list of open work.
+    """
+    tracker = find_tracker(root)
+    if tracker:
+        return (
+            f"Open work and ideas belong in this project's tickets, {tracker}. So your line about a list of open work"
+            " asks the person, also if they wanted the list: shall I make a ticket for each point that still counts,"
+            " and can the file go then? Make no ticket and remove nothing before their yes."
+        )
+    ideas = find_ideas(root, config)
+    is_new = "" if (root / ideas).is_file() else " That is a new kind of file here, so your question says so."
+    return (
+        f"This project has no issue tracker, so open work and ideas go in one short list, {ideas}.{is_new} Your line"
+        " about a list of open work anywhere else asks the person, also if they wanted the list: shall I move what"
+        f" still counts to {ideas}, and can the file go then? Add, move and remove nothing before their yes."
+    )
+
+
+# Whose file it is
+
+
+QUIET = 3600  # seconds without a sign of a session. If nobody can see whether it is open, it counts as gone then.
+
+
+class Sign(NamedTuple):
+    """
+    Of a session, at the person's last message in it.
+    """
+
+    program: str  # its number and when it started, or empty when nobody can tell
+    tool: str
+    seconds: float
+
+
+class Whose(NamedTuple):
+    """
+    What it takes to see which session a finding is for.
+    """
+
+    session: str  # that asks
+    open: set[str]  # sessions that can still hear it
+    writers: dict[str, set[str]]  # of each file that an agent wrote with its own tool
+
+
+def keep_sign(root: Path, event: dict[str, Any]) -> None:
+    try:
+        program = next(iter(find_agents()), None)
+    except (OSError, subprocess.CalledProcessError):
+        program = None
+    sign = Sign(name_program(program) if program else "", name_tool(event), time.time())
+    write_whole(find_session_file(find_shared_folder(root), event, "seen"), sign)
+
+
+def renew_sign(root: Path, event: dict[str, Any]) -> None:
+    """
+    A reply can take longer than a session may be quiet.
+    """
+    with suppress(OSError):  # no message yet
+        os.utime(find_session_file(find_shared_folder(root), event, "seen"))
+
+
+def name_program(program: Program) -> str:
+    return f"{program.pid} {program.start}"
+
+
+def find_whose(root: Path, event: dict[str, Any]) -> Whose:
+    folder = find_shared_folder(root) / "sessions"
+    writers: dict[str, set[str]] = defaultdict(set)
+    for file in folder.glob("*.files"):
+        for place in read_places(file):
+            writers[place].add(file.stem)
+    return Whose(name_session(event), find_open(folder), writers)
+
+
+def read_places(file: Path) -> list[str]:
+    """
+    Of the files that a session wrote, each once.
+    """
+    places: dict[str, None] = {}
+    with suppress(OSError):
+        for line in file.read_text(encoding="utf-8", errors="replace").splitlines():
+            with suppress(ValueError):  # damaged, and then nobody is known to have written it
+                places[str(json.loads(line))] = None
+    return list(places)
+
+
+def find_open(folder: Path) -> set[str]:
+    """
+    The sessions that can still hear something. One is over when its program is, or when Claude Code went on to another
+    one in the same program. Codex can have several open in one program, so there the time has to tell.
+    """
+    signs: dict[str, Sign] = {}
+    heard_of: set[str] = set()
+    for file in folder.glob("*.seen"):
+        with suppress(OSError, ValueError, TypeError):  # damaged, or just removed
+            signs[file.stem] = Sign(*json.loads(file.read_text(encoding="utf-8")))
+            if file.stat().st_mtime > time.time() - QUIET:
+                heard_of.add(file.stem)
+    last = {sign.program: sign for sign in sorted(signs.values(), key=lambda sign: sign.seconds)}
+    try:
+        running = {name_program(program) for _, program in list_programs().values()}
+    except (OSError, subprocess.CalledProcessError):
+        return heard_of
+    return {
+        session
+        for session, sign in signs.items()
+        if (sign.program in running and last[sign.program] == sign)
+        or (session in heard_of and (not sign.program or (sign.program in running and sign.tool == "codex")))
+    }
+
+
+def is_for(whose: Whose, file: Path, finder: str) -> bool:
+    """
+    A finding goes to who wrote the file, or else to who had it read. When those are gone, whoever comes first hears it.
+    """
+    for theirs in (whose.writers.get(str(find_place(file)), set()), {finder}):
+        if whose.session in theirs:
+            return True
+        if theirs & whose.open:
+            return False
+    return True
+
+
+def find_own(root: Path, whose: Whose) -> list[Path]:
+    """
+    The files with what waits for this session. What another one has to hear goes into a file of its own first.
+    """
+    own: list[Path] = []
+    for file in sorted((root / WORK / "waiting").glob("*.json")):
+        finder = file.stem.partition(".")[2]
+        waiting = read_waiting([file])
+        points = [point for point in waiting.points if is_for(whose, root / point.file, finder)]
+        rest = [point for point in waiting.points if point not in points]
+        notes = waiting.notes if is_for(whose, root, finder) else []
+        if rest and (points or notes):
+            keep_for_next_message(root / WORK, Waiting(rest, [] if notes else waiting.notes), finder)
+            write_whole(file, Waiting(points, notes))
+        if points or notes:
+            own.append(file)
+    return own
+
+
+# Files outside the project
+
+
+OUTSIDE = "outside"  # the kind under which a session keeps that it was told
+TEMPORARY = ("/tmp", "/var/tmp", "/var/folders")
+# Where Claude Code and Codex have an agent keep its own notes.
+KEPT_BY_CLAUDE_CODE, KEPT_BY_CODEX = ("projects", "plans", "agent-memory"), ("memories",)
+
+
+def find_outside(root: Path, whose: Whose) -> list[str]:
+    """
+    What this session wrote there with its own tools, as its hooks were told. Nothing there is searched or opened, only
+    asked whether it still exists.
+    """
+    mine = [place for place, sessions in whose.writers.items() if whose.session in sessions]
+    if all(root in Path(place).parents for place in mine):
+        return []
+    temporary = {Path(folder).resolve() for folder in (*TEMPORARY, tempfile.gettempdir())}
+    claude, codex = find_settings_folders(os.environ)
+    own = [claude / name for name in KEPT_BY_CLAUDE_CODE] + [codex / name for name in KEPT_BY_CODEX]
+    fine = [
+        find_main_folder(root),
+        *find_worktrees(root),
+        *(folder for folder in temporary if folder not in root.parents),  # a project can be in one itself
+        *(folder.resolve() for folder in own),
+    ]
+    return [
+        place for place in mine if os.path.lexists(place) and not any(folder in Path(place).parents for folder in fine)
+    ]
+
+
+def explain_outside(root: Path, places: list[str]) -> str:
+    """
+    Without the person's name in their home folder, or a private name anywhere in the path.
+    """
+    home = str(Path.home().resolve())
+    shown = [f"~{place[len(home) :]}" if place.startswith(home + os.sep) else place for place in places]
+    names: list[PrivateName] = []
+    with suppress(SetupError):  # no list on this computer
+        names = read_private(root)
+    return (
+        f"home-keeper: you or a helper of yours wrote outside the project in this conversation:"
+        f" {hide(', '.join(shown), names)}. That comes from what your own tools reported. Nobody looked there or opened"
+        " anything. End your reply with one line for the person that names each of them as it is written here, and ask"
+        " whether it should stay there, unless they asked for it there. Move or remove nothing before their answer."
+    )
 
 
 # The handoff

@@ -658,10 +658,28 @@ about another project, and is it written somewhere else already?
 - **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
   A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
   `AGENTS.md` and `CLAUDE.md` are never the place for one.
+- **Any other to-do list or list of ideas is a stray,** whatever the file is called. Your agent then suggests
+  [where it belongs](#where-ideas-and-tasks-go), and moves nothing before your yes.
+- **What Spec-Kit and Matt Pocock's skills write is left alone,** in `specs/`, `.specify/` and `.scratch/`, unless something
+  in it looks private.
 - **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
   with it. For something private and for a copy, it says the line too. The model's own words are thrown away, because they could
   hold a private one.
 - **Your agent is asked to tell you about each one,** at the end of its reply, also when you only asked a short question.
+
+**It also names what your agent wrote outside the project,** such as a note in your home folder: each file once, with your next
+message. It knows this only from what the agent's own tools reported. It doesn't look there, doesn't open the file, and no
+model sees it. Folders for temporary files, other worktrees of the project and the agent's own memory and plans aren't named.
+A file that a terminal command made there can be missed.
+
+**With two conversations open in one project,** each hears only about its own files:
+
+- A file belongs to the conversation whose agent wrote it, also when a helper of that agent did. If both wrote it, the first in
+  which you type hears about it.
+- What a terminal command made belongs to the conversation that was looked at first after that.
+- Once a conversation is closed, the next one hears what it missed. So nothing is lost.
+- Something private waits at most an hour for its own conversation. After that, any conversation there hears it. A commit with
+  it waits all the while.
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
 Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
@@ -671,8 +689,8 @@ seconds. More text costs more. [One command shows what it used in your project](
 [change that number](#settings).
 
 **How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
-each line. That is a short code that shows if a line has changed, without the text. It stays in `.home-keeper/work`, and is
-deleted once a conversation has been quiet for 30 days.
+each line. That is a short code that shows if a line has changed, without the text. It also notes the path of each file that your agent
+writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days.
 
 **When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
@@ -829,7 +847,8 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
   agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
   letters in one note, or 5 million in everything you haven't committed.
 - **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
-- **In two conversations at once,** the one where you type first hears about both.
+- **After `/clear` in Codex,** the new conversation can hear up to an hour later what the old one missed. Codex can have several
+  conversations open in one program, so nobody can see that the old one is over.
 - **Not on Windows yet.** Nothing was tried there.
 
 ### What was tried
@@ -1188,6 +1207,13 @@ flowchart TD
     kind -- "how the system works" --> arch["docs/architecture/"]
     kind -- "none of these" --> ask["Ask the person first"]
 ```
+
+With [the sweep](#sweep-after-each-reply) on, a list of work or ideas anywhere else gets a suggestion that fits your project:
+
+- **With an issue tracker,** a ticket for each point that still counts. A project counts as having one when it is on a Git
+  server, or when `docs/agents/issue-tracker.md` says where its tickets are.
+- **Without one,** the list you have already, or else `docs/ideas.md`. That would be a new kind of file, so your agent asks you
+  before it adds it.
 
 To use `docs/ideas.md`, link it from `AGENTS.md` or `README.md`, and give it a size in `limits`, such as
 `"docs/ideas.md": 400`. When it is full, something has to be done, dropped or moved before the next idea goes in.
