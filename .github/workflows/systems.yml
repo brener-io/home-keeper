@@ -1,0 +1,63 @@
+# The tests on GitHub's own Windows and Linux machines. A minute there costs money, so this starts only for the branch
+# below, or by hand.
+name: Other systems
+
+on:
+  push:
+    branches: [try-systems]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.system }}, Python ${{ matrix.python }}, part ${{ matrix.part }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-latest, python: "3.9", part: 1/2 }
+          - { system: ubuntu-latest, python: "3.9", part: 2/2 }
+          - { system: ubuntu-latest, python: "3.15", part: 1/2 }
+          - { system: ubuntu-latest, python: "3.15", part: 2/2 }
+          - system: windows-latest
+            python: "3.9"
+            part: 1/1
+            only: tests/test_run.py tests/test_list.py tests/test_commands.py tests/test_yes.py
+    steps:
+      - name: Leave links as text files, as on most Windows computers
+        if: runner.os == 'Windows' && matrix.python == '3.9'
+        run: git config --global core.symlinks false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Test on Linux
+        if: runner.os == 'Linux'
+        run: >-
+          uv run --python ${{ matrix.python }} pytest --part ${{ matrix.part }} --tb=short --durations=15
+          -o faulthandler_timeout=120 ${{ matrix.only }}
+
+      # These machines have a python3 and Git's Unix programs in the PATH. Most Windows computers don't.
+      - name: Test on Windows
+        if: runner.os == 'Windows'
+        run: |
+          Get-Command python3 -All -ErrorAction Ignore | ForEach-Object { Remove-Item $_.Source }
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '\\Git\\(bin|usr\\bin|mingw64\\bin)\\?$' }) -join ';'
+          foreach ($name in 'python3', 'python', 'py', 'sh', 'ps', 'git') {
+            "${name}: $((Get-Command $name -All -CommandType Application -ErrorAction Ignore).Source -join ', ')"
+          }
+          uv run --python ${{ matrix.python }} pytest --part ${{ matrix.part }} --tb=short --durations=15 -o faulthandler_timeout=120 ${{ matrix.only }}
+          exit $LASTEXITCODE
