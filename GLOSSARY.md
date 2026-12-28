@@ -13,7 +13,7 @@ Whether this project uses, tests or drops a tool somebody else made.
 _Avoid_: verdict
 
 **home-check**:
-Everything home-keeper does by itself, in three steps: rules, sweep and review.
+What home-keeper does by itself to keep notes in order and private names out, in three steps: rules, sweep and review.
 _Avoid_: the check, home-sweep
 
 **Rules**:
@@ -54,3 +54,16 @@ _Avoid_: problem, error, violation
 **Review**:
 The third step: was a finished piece of work done properly?
 _Avoid_: audit
+
+**Handoff**:
+The short text that one session leaves for the next, with only what is written nowhere else.
+_Avoid_: handover, summary, resume prompt
+
+**Pick-up**:
+A new session gets the handoff by itself, or hears that one is waiting. It isn't a step of home-check.
+_Avoid_: restore, import, resume
+
+**Reminder**:
+One line that says a session is close to being shortened, so that the person can ask for a handoff in time. It isn't a step of
+home-check.
+_Avoid_: warning, alert

@@ -10,10 +10,15 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | The sweep, all three | `Stop` | none | `true` | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 | | `PostToolUse` | `Write\|Edit` | leave out | |
+| The pick-up of a handoff, all three | `SessionStart` | none | leave out | Claude Code, Codex |
+| | `UserPromptSubmit` | none | leave out | |
+| | `Stop`, in both tools: it brings home a handoff that was saved in a worktree | none | `true` | |
+| The reminder, both | `SessionStart` | none | leave out | Claude Code, Codex |
+| | `UserPromptSubmit` | none | leave out | |
 
 Merge them into the settings file of the agent you are, next to any hooks already there. One hook with `home_keeper.py`
-in it is enough for each event, whatever it is for: the check on save and the sweep share `PostToolUse`, and the check
-before sending and the sweep share `UserPromptSubmit`.
+in it is enough for each event, whatever it is for. The check on save and the sweep share `PostToolUse`, for example, and
+everything but the check on save shares `UserPromptSubmit`.
 
 The command is the same for every hook. It first looks if the script is there, because without it the agent could run no
 command at all on a branch without home-keeper.
@@ -47,6 +52,18 @@ command at all on a branch without home-keeper.
 ```
 
 In Codex, tell the person: "Codex skips these hooks without a word until you trust them. Trust the project, type `/hooks`
-and trust each one. Do that again whenever they change."
+and trust each one. Do that again whenever they change. Then close Codex and start it again: a session that was already open
+when the hooks were added runs without them."
 
-**Done when** the file is valid JSON and holds each hook you came for once.
+When you think that you are done, run this on the file you changed, here for Codex. It stops with an error if the file isn't
+there or isn't valid JSON:
+
+```bash
+python3 -c 'import json, sys; [print(event, json.dumps(hooks)) for event, hooks in json.load(open(sys.argv[1]))["hooks"].items()]' .codex/hooks.json
+```
+
+For the pick-up and the reminder, also run `python3 .home-keeper/home_keeper.py handoff hooks`. It names each hook that is
+missing or runs another command than the one above, and then ends with an error.
+
+**Done when** the first printed each hook you came for, once, and the second ended without an error. Until then the switch does
+nothing, whatever the settings say, and a hook with a command of your own making can stop every message of the person.

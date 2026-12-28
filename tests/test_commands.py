@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
-from conftest import CONFIG, Repo
+from conftest import CONFIG, SCRIPT, Repo
 
 TOO_LONG = "word " * 11
 
@@ -158,6 +159,14 @@ def test_block_mode_works_from_a_linked_worktree(bare_repo: Repo) -> None:
     bare_repo.git("worktree", "add", "-q", "../tree", "-b", "side")
     bare_repo.write("../tree/STATUS.md", TOO_LONG)
     assert bare_repo.run("git", "-C", "../tree", "commit", "-qam", "x").returncode == 1
+
+
+def test_every_part_of_the_readme_that_install_names_is_there(bare_repo: Repo) -> None:
+    named = re.findall(r"see '([^']+)'", bare_repo.keeper("install", ".").stdout)
+
+    readme = (SCRIPT.parent / "README.md").read_text(encoding="utf-8")
+    assert "Go on in a new conversation" in named
+    assert [name for name in named if not re.search(rf"^#+ {name}$", readme, re.MULTILINE)] == []
 
 
 def test_installing_again_keeps_your_settings(bare_repo: Repo) -> None:

@@ -6,7 +6,7 @@
     {
       "name": "home-keeper",
       "source": "./",
-      "description": "Four skills: home-setup sets up a project, home-repair cleans up a repo's notes, home-architecture maps how a system is built, home-best decides what you can't judge."
+      "description": "Five skills: home-setup sets up a project, home-repair cleans up a repo's notes, home-architecture maps how a system is built, home-best decides what you can't judge, home-handoff lets a new session go on where the last one stopped."
     }
   ]
 }

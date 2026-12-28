@@ -1,0 +1,5 @@
+interface:
+  display_name: "Home Handoff"
+  short_description: "Save a short handoff, so that a new session can go on from here"
+policy:
+  allow_implicit_invocation: false

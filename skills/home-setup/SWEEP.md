@@ -15,7 +15,7 @@ Use the column of the agent you are:
 | Model | Claude Sonnet | GPT 6.2 Sol |
 | Who sees the text | Anthropic | OpenAI |
 
-Show this row under the table of step 2, with "off until you say yes" beside it:
+Put this row in the table of step 2, with "off until you say yes" beside it:
 
 | What | When | What it costs | Switch |
 | --- | --- | --- | --- |
