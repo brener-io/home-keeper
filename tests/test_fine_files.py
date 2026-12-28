@@ -310,11 +310,22 @@ def test_a_merge_that_brings_one_in_is_not_held(kiln: Session) -> None:
     assert kiln.repo.check_staged().returncode == 0
 
 
-def test_without_a_sweep_nothing_is_held(kiln: Session) -> None:
+def test_without_a_sweep_nothing_is_held_and_the_new_entry_is_named(kiln: Session) -> None:
     kiln.repo.configure(mode="warn")
     kiln.repo.commit()
     kiln.repo.configure(mode="warn", fine_files={"README.md": "0" * 40})
-    assert kiln.repo.check_staged().returncode == 0
+    done = kiln.repo.check_staged()
+    assert done.returncode == 0
+    assert "new exceptions in the settings, tell the person: README.md is called fine, and the person" in done.stdout
+    kiln.repo.commit()
+    assert "README.md" not in kiln.repo.check_staged().stdout
+
+
+def test_an_entry_that_the_person_did_say_is_not_named(kiln: Session) -> None:
+    call_it_fine(kiln)
+    settings = json.loads((kiln.repo.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
+    kiln.repo.configure(mode="warn", fine_files=settings["fine_files"])
+    assert "is called fine" not in kiln.repo.check_staged().stdout
 
 
 def test_a_looser_number_is_told_at_a_commit(kiln: Session) -> None:
