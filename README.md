@@ -686,7 +686,7 @@ seconds. More text costs more. [One command shows what it used in your project](
 **How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
 each line. That is a short code that shows if a line has changed, without the text. It also notes the path of each file that your agent
 writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days. What is known of
-something private stays for as long as the text is there.
+something private stays for as long as the text is [in one of your folders](#before-a-commit).
 
 **When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
@@ -794,8 +794,8 @@ home-keeper: this commit waits, because a second model found something in it tha
 - **Without an answer it goes on waiting,** however long that takes. It waits in any file, also in code and in paths under
   `ignore`, and after a small change, such as a word more or another full stop. Switching the sweep off in the same commit
   doesn't help. A commit that leaves the text out goes through. When you take it out, what is left is read again.
-- **To know it again after a small change,** it keeps a few of the words as codes, in `.home-keeper/work`. They mean
-  nothing without a key, which is in the `.git` folder. Neither of the two gets into a commit.
+- **To know it again,** also after a small change, it keeps the lines and a few of the words as codes, in
+  `.home-keeper/work`. They mean nothing without a key, which is in the `.git` folder. Neither of the two gets into a commit.
 - **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings
   for you. A stray script or a list in the wrong place doesn't.
 - **Most commits don't wait at all.** Text that was read before isn't read again, and changes to code you had already aren't
@@ -815,6 +815,13 @@ in the command will write or commit. Then the commit goes through, and one line 
 
 - It knows a text again by its words. When somebody tells the same in other words, it counts as new text, and only a model
   can see that it is private.
+- One word taken out or replaced can be enough for that. In our trial with made-up lines, it no longer knew about 1 in 4 of
+  them.
+- Once the sweep is switched off in a commit, later commits don't wait any more, also not for what was found before.
+- After 30 days it only remembers a finding whose text is still in one of your folders. Text that is only in a stash or on
+  another branch is forgotten, and counts as new text when it comes back.
+- Of a file that Git ignores, it only remembers the passwords and other words that the model named. What the model missed there
+  makes a commit wait only if a model finds it then.
 - It doesn't read the commit message. [Private names](#keep-private-names-out) are looked for there.
 - A push isn't held. If something is found after its commit, the agent is told not to push, and nothing stops it.
 - An agent that is out to cheat can get past it, with `--no-verify` or by changing the files in `.home-keeper/work/`.
