@@ -386,15 +386,13 @@ def test_a_model_that_fails_or_is_missing_holds_nothing(shop: Repo, models: Stan
     assert "wasn't checked for private things: claude isn't installed here." in said
 
 
-def test_a_sweep_that_is_off_says_so_where_the_other_one_is_on(shop: Repo, models: StandIn) -> None:
-    shop.configure(mode="warn", sweep={"after_reply": True})
+@pytest.mark.parametrize("sweep", [{"after_reply": True}, {}])
+def test_a_commit_says_nothing_of_a_check_that_is_switched_off(
+    shop: Repo, models: StandIn, sweep: dict[str, object]
+) -> None:
+    shop.configure(mode="warn", sweep=sweep)
     shop.commit()
-    code, said = commit_docs(shop)
-    assert (code, said.count("\n")) == (0, 1)
-    assert "wasn't checked for private things: the sweep at a commit is off." in said
-    shop.configure(mode="warn")
-    shop.commit()
-    assert commit_docs(shop, f"{ADDRESS} Too.\n") == (0, "")  # a project that never asked for a sweep
+    assert commit_docs(shop) == (0, "")
     assert models.calls() == []
 
 

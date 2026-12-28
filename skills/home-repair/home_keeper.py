@@ -3420,7 +3420,8 @@ def find_private(
     """
     shared = find_shared_folder(root)
     held, reading = find_held(shared, texts), Reading([], "")
-    unread = {} if held or not can_ask else find_unread(root, texts, everywhere=True)
+    is_asked = can_ask and config["sweep"]["at_commit"]
+    unread = {} if held or not is_asked else find_unread(root, texts, everywhere=True)
     if unread:
         reading = read_in_time(root, config, tool, step, unread)
         held = find_held(shared, texts)
@@ -3541,8 +3542,6 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
     gets what it found. For an agent it is kept for the next message.
     """
     limits = config["sweep"]
-    if not limits["at_commit"]:
-        return Reading([], "the sweep at a commit is off")
     if IN_A_SANDBOX in os.environ:
         return Reading([], find_reason_in_sandbox(root))
     if tool not in MODELS and not limits["model"]:
