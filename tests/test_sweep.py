@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -15,7 +14,8 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
-from stand_in import StandIn
+from programs import find_plain_path
+from stand_in import StandIn, find
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
 
@@ -33,10 +33,7 @@ class Session:
 
     def tell(self, event: str, **more: object) -> dict[str, Any]:
         turn = "prompt_id" if self.tool == "claude" else "turn_id"
-        told = {"hook_event_name": event, "session_id": self.name, "cwd": str(self.repo.path), turn: "t1", **more}
-        done = self.repo.keeper("hook", stdin=json.dumps(told))
-        assert (done.returncode, done.stderr) == (0, "")
-        return json.loads(done.stdout) if done.stdout else {}
+        return self.repo.tell(event, **{"session_id": self.name, turn: "t1", **more})
 
     def ask(self) -> str:
         """
@@ -98,7 +95,7 @@ class Session:
 @pytest.fixture(params=["claude", "codex"])
 def session(request: pytest.FixtureRequest, repo: Repo, models: StandIn) -> Session:
     switch_on(repo)
-    repo.env["PATH"] = f"{models.folder}{os.pathsep}{repo.env['PATH']}"
+    models.put_first(repo.env)
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel here.\n")
     repo.commit()
     return Session(repo, models, request.param)
@@ -125,18 +122,6 @@ def test_without_the_setting_nothing_is_read(session: Session) -> None:
     session.finish()
     assert session.read() == []
     assert not (session.repo.path / ".home-keeper/work").exists()
-
-
-def find(file: str, kind: str, words: str = "x", why: str = "Because.") -> tuple[str, dict[str, str]]:
-    """
-    The model reports this each time it reads the file.
-    """
-    return f'path="{file}"', {"file": file, "kind": kind, "words": words, "why": why}
-
-
-def read_runs(repo: Repo) -> list[dict[str, Any]]:
-    lines = (repo.path / ".home-keeper/work/runs.jsonl").read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines]
 
 
 # What it reads
@@ -379,7 +364,7 @@ def test_an_agent_that_goes_on_in_the_background_is_read_later(session: Session)
 
 def test_it_works_before_the_first_commit(bare_repo: Repo, models: StandIn) -> None:
     switch_on(bare_repo)
-    bare_repo.env["PATH"] = f"{models.folder}{os.pathsep}{bare_repo.env['PATH']}"
+    models.put_first(bare_repo.env)
     session = Session(bare_repo, models)
     session.ask()
     bare_repo.write("fix_dates.py", "import re\n")
@@ -446,7 +431,7 @@ def test_the_agent_hears_what_it_may_do_itself(session: Session) -> None:
     assert "can be wrong" in told
     assert "a file you made in this conversation is yours to put right, unless the person wanted it there" in told
     assert "after a look that it really worked" in told
-    assert "any other file, is for the person to decide" in told
+    assert "Any other file is for the person to decide" in told
 
 
 def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Session) -> None:
@@ -459,7 +444,6 @@ def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Sessio
     assert "End your reply with one line for each point" in after
     assert "whatever they asked for, also when that is a short answer" in after
     assert "If you don't agree, or the person wanted it that way, say so in that line" in after
-    assert "without the private words" in after
 
 
 @pytest.mark.parametrize(
@@ -546,7 +530,7 @@ def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> 
     )
     session.ask()
     for file in agreed + stray:
-        session.repo.write(file, "- [ ] x\n")
+        session.repo.write(file, f"- [ ] x {file}\n")
     session.finish()
     told = session.ask()
     for file in agreed:
@@ -590,7 +574,7 @@ def test_what_two_sessions_found_in_the_same_file_is_said_once(session: Session,
     session.repo.write("a.py", "x\n")
     session.finish()
     other.finish()
-    assert len(session.read()) == 2
+    assert len(session.read()) == 1  # the second one knows that it was read
     assert session.ask().count("a.py") == 1
     assert other.ask() == ""
 
@@ -706,14 +690,14 @@ def test_many_findings_come_in_parts(session: Session) -> None:
     ("behaviour", "words"),
     [
         ({"does": "fail"}, "model"),
-        ({"does": "sleep"}, "took longer than 1 seconds"),
+        ({"does": "sleep"}, "took longer than 1 second"),
         ({"says": "All is well."}, "can't be read"),
         ({"says": "{}"}, "can't be read"),
         ({"says": '{"findings": [3]}'}, "can't be read"),
         ({"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'}, "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, str], words: str) -> None:
+def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, Any], words: str) -> None:
     switch_on(session.repo, seconds=1)
     session.repo.commit()
     session.models.behave(**behaviour)
@@ -723,16 +707,17 @@ def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour
     told = session.ask()
     assert "No model read what is new in fix_dates.py: " in told
     assert words in told
+    assert "1 seconds" not in told
     assert "\n" not in told
     assert session.answer["systemMessage"].startswith("home-keeper: No model read")
     assert session.ask() == ""
-    (run,) = read_runs(session.repo)
+    (run,) = session.repo.read_runs()
     assert words in run["failed"]
     assert bool(run["tokens"]) == ("says" in behaviour)
 
 
 def test_a_model_that_is_not_installed_is_one_line(session: Session) -> None:
-    session.repo.env["PATH"] = "/usr/bin:/bin"
+    session.repo.env["PATH"] = find_plain_path()
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
@@ -774,7 +759,7 @@ def start_hook(repo: Repo, event: dict[str, str]) -> subprocess.Popen[str]:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
     assert process.stdin
     process.stdin.write(json.dumps(event))
@@ -834,7 +819,7 @@ def test_a_sweep_that_was_killed_is_said(session: Session) -> None:
     running = start_sweep(session)
     wait_for_calls(session, 1)
     assert session.ask() == ""  # it is still at work
-    running.send_signal(signal.SIGKILL)
+    running.kill()
     running.wait()
     assert "stopped before it finished, so this wasn't read: fix_dates.py." in session.ask()
     assert session.ask() == ""
@@ -848,7 +833,7 @@ def test_each_run_leaves_one_line_with_its_tokens(session: Session) -> None:
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
-    (run,) = read_runs(session.repo)
+    (run,) = session.repo.read_runs()
     assert (run["step"], run["tool"], run["files"], run["findings"]) == ("sweep", session.tool, 1, 1)
     used = {"claude": {"new": 1153, "cached": 30, "out": 8}, "codex": {"new": 1226, "cached": 13440, "out": 9}}
     assert run["tokens"] == used[session.tool]

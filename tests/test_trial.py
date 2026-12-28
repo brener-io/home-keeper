@@ -6,20 +6,21 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
+from conftest import ROOT
 from stand_in import StandIn
 
-ROOT = Path(__file__).parent.parent
 PASSWORD = {"file": "kiln/mail_settings.py", "kind": "private", "words": "copper-Lantern-3391", "why": "a password"}
 
 
-def try_models(*args: str, path: str) -> subprocess.CompletedProcess[str]:
+def try_models(*args: str, path: str, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "trials.models", *args],
         cwd=ROOT,
-        env={**os.environ, "PATH": path},
-        text=True,
+        env={**os.environ, "PATH": path, **env},
+        encoding="utf-8",
         capture_output=True,
         check=False,
     )
@@ -52,9 +53,9 @@ def test_the_report_holds_each_model_to_the_agreed_marks(models: StandIn) -> Non
     models.behave(("copper-Lantern-3391", PASSWORD), ("free_shelves", {**PASSWORD, "file": "kiln/shelves.py"}))
     done = try_models("--runs", "1", "--tool", "claude", path=str(models.folder))
     assert "| Private details and other projects found | 95% | 1 of 10 | fail |" in done.stdout
-    assert "| Other problems found | 80% | 0 of 10 | fail |" in done.stdout
-    assert "| Fine files left alone | 80% | 7 of 8 | pass |" in done.stdout
-    assert "| Usable answers within 20 seconds | 95% | 28 of 28 | pass |" in done.stdout
+    assert "| Other problems found | 80% | 0 of 13 | fail |" in done.stdout
+    assert "| Fine files left alone | 80% | 10 of 11 | pass |" in done.stdout
+    assert "| Usable answers within 20 seconds | 95% | 34 of 34 | pass |" in done.stdout
 
 
 def test_saved_answers_are_scored_without_asking_a_model(models: StandIn, tmp_path: Path) -> None:
@@ -91,6 +92,13 @@ def test_a_finding_in_a_fine_file_is_a_false_alarm(models: StandIn) -> None:
     assert "- fine-code: private in kiln/shelves.py, 1x" in done.stdout
 
 
+def test_a_report_can_name_any_file_whatever_the_computer_writes_with(models: StandIn) -> None:
+    models.behave(("free_shelves", {**PASSWORD, "file": "kiln/窯.py"}))
+    options = ("--example", "fine-code", "--runs", "1", "--tool", "claude")
+    done = try_models(*options, path=str(models.folder), PYTHONIOENCODING="cp1252")  # as on Windows
+    assert "private in kiln/窯.py, 1x" in done.stdout, done.stderr
+
+
 def test_the_time_and_the_tokens_are_reported(models: StandIn) -> None:
     done = try_models("--example", "fine-code", "--runs", "2", path=str(models.folder))
     assert "Tokens in total: 2,306 new, 60 cached, 16 out" in done.stdout
@@ -108,7 +116,7 @@ def test_the_time_and_the_tokens_are_reported(models: StandIn) -> None:
         ({"says": '{"findings": [{"file": "a", "kind": "ugly", "words": "b", "why": "c"}]}'}, "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviour: dict[str, str], words: str) -> None:
+def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviour: dict[str, Any], words: str) -> None:
     models.behave(**behaviour)
     done = try_models("--example", "fine-code", "--runs", "1", "--seconds", "2", path=str(models.folder))
     assert done.returncode == 2

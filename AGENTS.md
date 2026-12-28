@@ -26,10 +26,11 @@ One script, `home_keeper.py`, that other repos copy in, and five skills in `skil
 ## Python
 
 Follow the `py-*` skills in `.agents/skills`. They come from `ashbrener/opinionated-python-lite`: change them there, then
-run `npx skills update`. Two things differ here:
+run `npx skills update`. Three things differ here:
 
 - The oldest Python is 3.9, not 3.12.
 - Tests run the real script on a real, throwaway git repo.
+- `remove` deletes without `--apply`: the file is in Git, or a copy is kept first.
 
 ## Matt Pocock's skills
 
@@ -57,9 +58,16 @@ One glossary, `GLOSSARY.md`, and decision records in `docs/adr/`. See `docs/agen
 ## Before a commit
 
 ```bash
-uv run ruff format . && uv run ruff check . && uv run pyrefly check && uv run pytest
-uv run --isolated --python /usr/bin/python3 pytest   # the oldest Python
-python3 .home-keeper/home_keeper.py check            # its own notes
+uv run ruff format . && uv run ruff check . && uv run pyrefly check
+uv run pytest tests/test_yes.py                                          # each file that tests what you changed
+uv run --isolated --python /usr/bin/python3 pytest tests/test_yes.py     # the same, on the oldest Python
+python3 .home-keeper/home_keeper.py check                                # its own notes
 ```
 
-There is no CI yet.
+## Before a pull request
+
+Run every test once on both Pythons, after all the work is joined. It takes long, so split it evenly and run the parts side
+by side: `pytest --part 1/8` to `pytest --part 8/8`.
+
+The workflow `Own machines` does this on Linux in a few minutes: `gh workflow run boxes.yml --ref <branch>`. Other projects use
+those machines too, so start it once for each pull request.

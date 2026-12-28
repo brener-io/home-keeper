@@ -7,6 +7,11 @@ disable-model-invocation: true
 
 # Make it safe to clear
 
+Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
+`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
+question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
+out of your reply.
+
 The person wants to go on in a new session. That session knows nothing of this one except what is written in the project,
 and what you save here.
 
@@ -110,6 +115,17 @@ The subject, so that the person recognises it in a list
 
 The text
 END_OF_HANDOFF
+```
+
+On Windows, type `py -3` in the place of `python3`, or `python` if there is no `py`. PowerShell has no `<<`, so there it is:
+
+```powershell
+$OutputEncoding = [Text.UTF8Encoding]::new()
+@'
+The subject, so that the person recognises it in a list
+
+The text
+'@ | py -3 .home-keeper/home_keeper.py handoff save
 ```
 
 - **Too long:** it says by how much. Shorten what is written elsewhere to a link, and keep the list and the questions whole.

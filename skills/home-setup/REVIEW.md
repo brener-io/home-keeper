@@ -1,0 +1,39 @@
+# The third extra: the review
+
+Finished code is reviewed once before an agent pushes it. The script turns the agent's push back, and says what to do: fresh
+agents review the code with the project's own review skill, and then one asks if there is a clearly better way. It uses more of
+their plan than anything else here, so only a yes after the message below counts.
+
+## Ask
+
+Run `python3 <the script> review status` first. It names the review skill that would be used, or says that there is none. Then
+send this, with that filled in:
+
+```markdown
+**Extra 3 of 3: finished code gets reviewed before I push it.** It is off until you say yes.
+
+- **It costs the most of everything here:** a few agents read the code each time. Looking if there is code to review is free.
+- `code-review` does it, and then a fresh agent looks for a clearly better way.
+- I put right what clearly breaks your written rules, and bring you what is a matter of taste.
+- Code that I don't push is reviewed after a day, or at 500 changed lines.
+- If you push by yourself, you get a reminder and nothing is stopped.
+
+**Do you want this review?**
+```
+
+Without a review skill, the second point is: "This project has no review skill, so a fresh agent only looks for a clearly better
+way."
+
+## Switch it on
+
+Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
+
+1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
+2. Then run `python3 <the script> install .` again, also when it ran before. With the switch on, it adds the `pre-push` hook
+   file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
+   such as `.husky/pre-push`.
+3. Tell them that it starts with your next push, so you haven't seen it work yet.
+4. Go on with step 6 of [SKILL.md](SKILL.md) in this same reply. This was the last extra.
+
+**Done when** [HOOKS.md](HOOKS.md) is done for it, the `pre-push` file holds `home_keeper.py check --push`, and
+`python3 .home-keeper/home_keeper.py review status` says that the review is on.

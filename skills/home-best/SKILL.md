@@ -6,6 +6,11 @@ disable-model-invocation: true
 
 # Decide what the person can't judge
 
+Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
+`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
+question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
+out of your reply.
+
 The person typed this because they can't judge the question. A list of options or a question back leaves them where they
 were. **You make the decision, by best practice for this project, and explain it so that they understand it.**
 

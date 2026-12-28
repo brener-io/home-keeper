@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_CLOSED_FILES
 from windows import Window
 
 # Made up. Nothing that a settings file holds may be printed, so none of these may ever show up.
@@ -37,9 +38,7 @@ class Person:
         self.home = repo.path.parent / "home"
         self.own = self.home / f".{tool}"
         self.own.mkdir(parents=True)
-        repo.env.update(HOME=str(self.home))
-        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-            repo.env.pop(name, None)
+        repo.set_home(self.home)
         self.window = Window(repo, tool)
         self.window.session = "s1"
 
@@ -75,6 +74,15 @@ def test_all_hooks_are_there(claude: Person) -> None:
     assert done.returncode == 0
     assert "The pick-up is switched on, and its hooks are there" in done.stdout
     assert "The reminder is switched on, and its hooks are there" in done.stdout
+
+
+def test_the_stop_hook_of_the_sweep_does_for_the_pick_up_too(claude: Person) -> None:
+    claude.repo.configure(handoff={"pick_up": True})
+    stop = name_hooks("Stop", command=f"{OURS} --wake")
+    claude.add(claude.repo.path / ".claude/settings.json", {**name_hooks(*PICK_UP), **stop})
+    done = claude.look()
+    assert done.returncode == 0
+    assert "The pick-up is switched on, and its hooks are there" in done.stdout
 
 
 @pytest.mark.parametrize("missing", PICK_UP)
@@ -163,7 +171,7 @@ def test_before_home_keeper_is_set_up(bare_repo: Repo) -> None:
     person.add(person.own / "settings.json", name_hooks("PreCompact", command="save-my-handoff"))
     done = person.look()
     assert done.returncode == 0
-    assert f"{person.own}/settings.json, on PreCompact" in done.stdout
+    assert f"{person.own / 'settings.json'}, on PreCompact" in done.stdout
     person.window.close()
 
 
@@ -181,7 +189,7 @@ def test_a_hook_about_a_handoff_is_named_and_not_shown(claude: Person, command: 
     script.write_text(f"KEY = '{KEY}'\n# Writes a summary of the session.\n", encoding="utf-8")
     claude.add(claude.own / "settings.json", name_hooks("SessionEnd", command=command))
     done = claude.look()
-    assert f"Seems to be about a handoff too: {claude.own}/settings.json, on SessionEnd" in done.stdout
+    assert f"Seems to be about a handoff too: {claude.own / 'settings.json'}, on SessionEnd" in done.stdout
     assert "curl" not in done.stdout
     assert "keep.py" not in done.stdout
 
@@ -212,7 +220,7 @@ def test_a_hook_that_cannot_be_seen_through_is_named_as_such(claude: Person) -> 
     claude.add(claude.own / "settings.json", hooks)
     done = claude.look()
     for event in hooks:
-        assert f"Nobody can tell what this one does: {claude.own}/settings.json, on {event}" in done.stdout
+        assert f"Nobody can tell what this one does: {claude.own / 'settings.json'}, on {event}" in done.stdout
     assert "No other hook" not in done.stdout
 
 
@@ -220,10 +228,11 @@ def test_a_hook_that_cannot_be_seen_through_is_named_as_such(claude: Person) -> 
 def test_a_file_that_cannot_be_read_is_told(claude: Person, text: str) -> None:
     (claude.own / "settings.json").write_text(text, encoding="utf-8")
     done = claude.look()
-    assert f"Couldn't look in {claude.own}/settings.json" in done.stdout
+    assert f"Couldn't look in {claude.own / 'settings.json'}" in done.stdout
     assert "No other hook" not in done.stdout
 
 
+@NEEDS_CLOSED_FILES
 def test_a_closed_file_is_told(claude: Person) -> None:
     file = claude.own / "settings.json"
     claude.add(file, name_hooks("SessionEnd", command="handoff"))
@@ -243,7 +252,7 @@ def test_plugins_count_when_they_are_switched_on(
     folder = claude.own / "plugins/cache/shed/memory/1.0"
     claude.add(folder / "hooks/hooks.json", name_hooks("SessionStart", command="${CLAUDE_PLUGIN_ROOT}/give.sh"))
     (folder / "give.sh").write_text("cat last-session.md  # what the previous session left\n", encoding="utf-8")
-    assert (f"{folder}/hooks/hooks.json, on SessionStart" in claude.look().stdout) == is_named
+    assert (f"{folder / 'hooks/hooks.json'}, on SessionStart" in claude.look().stdout) == is_named
 
 
 def test_the_same_in_codex(codex: Person) -> None:
@@ -256,7 +265,7 @@ def test_the_same_in_codex(codex: Person) -> None:
     assert done.returncode == 0
     assert "its hooks are there" in done.stdout
     assert "/hooks" in done.stdout
-    assert f"{codex.own}/hooks.json, on SessionEnd" in done.stdout
+    assert f"{codex.own / 'hooks.json'}, on SessionEnd" in done.stdout
     assert ".claude" not in done.stdout
 
 

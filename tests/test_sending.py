@@ -11,22 +11,17 @@ from typing import Any
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_LINKS
 
 
 def ask(repo: Repo, command: str, folder: Path | None = None) -> dict[str, Any]:
     """
     What the hook answers when an agent is about to run this command. Empty when it has nothing to say.
     """
-    event = {
-        "hook_event_name": "PreToolUse",
-        "tool_name": "Bash",
-        "cwd": str(folder or repo.path),
-        "tool_input": {"command": command},
-    }
-    done = repo.keeper("hook", stdin=json.dumps(event))
-    assert (done.returncode, done.stderr) == (0, "")
-    assert "heron" not in done.stdout.lower()
-    return json.loads(done.stdout) if done.stdout else {}
+    place = str(folder or repo.path)
+    answer = repo.tell("PreToolUse", cwd=place, tool_name="Bash", tool_input={"command": command})
+    assert "heron" not in str(answer).lower()
+    return answer
 
 
 def why_not(answer: dict[str, Any]) -> str:
@@ -431,7 +426,7 @@ def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
     ],
 )
 def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo, names: Path, command: str) -> None:
-    repo.env["HOME"] = str(repo.path.parent / "home")
+    repo.set_home(repo.path.parent / "home")
     for path in ("PLAN.md", "../home/plan.md"):
         repo.write(path, "Ask Blue Heron\n")
     repo.write("clean.md", "Clean\n")
@@ -455,7 +450,7 @@ def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo,
     ],
 )
 def test_a_star_outside_quotes_or_after_a_folder_stands_for_files(repo: Repo, names: Path, command: str) -> None:
-    repo.env["HOME"] = str(repo.path.parent / "home")
+    repo.set_home(repo.path.parent / "home")
     for path in ("PLAN.md", "notes/plan.md", "../home/plan.md"):
         repo.write(path, "Ask Blue Heron\n")
     repo.write("clean.md", "Clean\n")
@@ -589,10 +584,36 @@ def test_many_groups_cost_no_time(repo: Repo, names: Path) -> None:
     assert time.monotonic() - started < 5
 
 
+@NEEDS_LINKS
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat maze/**/nothere.sh > all.md; gh issue comment 3 -F all.md",
+        "source maze/**/nothere.sh; gh issue comment 3 -F all.md",
+        "cat maze/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/nothere.sh | gh issue comment 3 -F -",
+    ],
+)
+def test_the_looking_for_files_comes_to_an_end(repo: Repo, names: Path, command: str) -> None:
+    repo.write("maze/one.txt", "one\n")
+    for way in ("left", "right"):  # each leads back to the start, so there are more paths than can ever be tried
+        (repo.path / "maze" / way).symlink_to(repo.path / "maze", target_is_directory=True)
+    started = time.monotonic()
+    assert "wasn't checked for private names" in ask(repo, command)["systemMessage"]
+    assert time.monotonic() - started < 20
+
+
+def test_the_person_is_told_when_there_are_too_many_files_to_read(repo: Repo, names: Path) -> None:
+    for number in range(201):
+        repo.write(f"parts/{number}.md", "one\n")
+    assert "private names: parts/*.md" in ask(repo, "cat parts/*.md | gh issue comment 3 -F -")["systemMessage"]
+    (repo.path / "parts/7.md").unlink()
+    assert ask(repo, "cat parts/*.md | gh issue comment 3 -F -") == {}
+
+
 def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:
     repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
     assert ask(repo, f"{CLEAN} > clean.md") == {}
-    assert repo.run("sh", "-c", f"{CLEAN} > clean.md").returncode == 0
+    assert repo.run_line(f"{CLEAN} > clean.md").returncode == 0
     assert ask(repo, "gh issue create -t Shelf --body-file clean.md") == {}
 
 

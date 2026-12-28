@@ -28,8 +28,8 @@ ban-relative-imports = "all"
 
 [tool.pyrefly]
 python-version = "3.9"
-project-includes = ["home_keeper.py", "tests", "trials"]
-search-path = [".", "tests"]
+project-includes = ["skills/home-repair", "skills/home-setup", "tests", "trials"]
+search-path = ["skills/home-repair", "skills/home-setup", "tests", "."]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

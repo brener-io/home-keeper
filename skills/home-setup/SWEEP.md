@@ -1,10 +1,8 @@
-# The sweep
+# The second extra: the sweep
 
-After each reply, a second model reads what you just wrote and points at what doesn't belong. It works in Claude Code and
-Codex. In any other agent, leave it out.
-
-It is **off until the person says yes to it by itself**, because their text goes to a model and it uses their plan. A yes to
-"Is this right?" doesn't cover it. No answer means no.
+A second model reads new text and points at what doesn't belong. It has two switches: one for after each reply, and one for
+right before a commit or a text you send. Their text goes to a company and it uses their plan, so only a yes after the message
+below counts.
 
 ## Ask
 
@@ -14,42 +12,42 @@ Use the column of the agent you are:
 | --- | --- | --- |
 | Model | Claude Sonnet | GPT 6.2 Sol |
 | Who sees the text | Anthropic | OpenAI |
+| Tokens each time, about | 3,000 | 15,000 |
 
-Put this row in the table of step 2, with "off until you say yes" beside it:
+**Another model.** Only when the person asks for one by themselves, or `sweep.model` in the settings names one already, read
+[OTHER-MODEL.md](OTHER-MODEL.md) before you go on. In all other cases, leave the subject out.
 
-| What | When | What it costs | Switch |
-| --- | --- | --- | --- |
-| The sweep: does something I just wrote not belong, such as a leftover script, a stray list or a private detail? | After each reply that wrote something new, in the background | Some of your plan: a few thousand tokens each time, read by the model above | `sweep.after_reply` |
+Send this, with the company and the figure from your column, and with the whole list, because the yes covers only what it
+names:
 
-Then ask, with the company's name in it, and with the whole list, because the yes covers only what it names:
+```markdown
+**Extra 2 of 3: a second model reads what I write.** It looks for private details, and for things that don't belong, such as a
+leftover script or a stray list. It is off until you say yes.
 
-**"Shall a second model read what I write after each reply? (Company) then sees:**
+- **After each reply**, or **before each commit** and before I send text. The second can take up to 20 seconds.
+- **It costs** some of your plan each time: about 3,000 tokens.
+- **Anthropic sees** each new file in full, what you or I add to notes and settings, the text I send, the names of your other
+  files, the start of README.md, AGENTS.md and CLAUDE.md, and up to five passages from your notes that look like the new text.
+- A possible private detail holds up the commit until it is gone, or until you type `fine finding 1`.
 
-- **every new file in full, and what I add to your notes and settings**
-- **the names of your other files**
-- **the start of your README, AGENTS.md and CLAUDE.md**
-- **up to five passages from your other notes that look like the new text**
-
-**It stays off if you say no."**
+**Do you want it after each reply, before each commit, both or neither?**
+```
 
 If they ask about files that Git ignores, such as `.env`: the model reads what the agent itself wrote in those too.
 Something private in one is not reported, because such a file never reaches Git and often holds private settings on purpose.
 
 ## Switch it on
 
-Only after that yes:
+Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
 
-1. In `.home-keeper/config.json`, set `sweep.after_reply` to `true`. If the settings have no `sweep`, or an older copy of the
-   script is in the project, run `python3 <the script> install .` first: the older script stops at a setting it doesn't know.
-2. Add those of the sweep's three hooks that aren't there yet, the way [HOOKS.md](HOOKS.md) says.
+1. Switch on `sweep.after_reply`, `sweep.at_commit` or both, the way [HOOKS.md](HOOKS.md) says. Leave `sweep.model` as it is:
+   empty stands for the model in the table above.
+2. For `sweep.at_commit`, the `pre-commit` hook file has to hold the commit check too.
+3. Tell them two things. It starts with their next message, so you haven't seen it work yet. And with `sweep.after_reply`, you
+   also name each file that you wrote outside the project, once: that comes from what your own tools report, nobody opens those
+   files, and no model sees them.
+4. If this setup offers the third extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md) first, because
+   only that file has its message, and end with it.
 
-**Done when** the switch is `true`, the file holds all three hooks once, and `python3 .home-keeper/home_keeper.py check`
-says nothing about the settings. It starts with the person's next message, so say that you haven't seen it work yet.
-
-## Set up already
-
-| Switch | Hooks | Do this |
-| --- | --- | --- |
-| On | All three | Show its row among what runs here |
-| On | One or more missing | Ask the question above, because switching it on in Git isn't this person's yes to who sees the text. Yes: point 2. No: leave the switch, and say that it does nothing without its hooks. |
-| Off, or not in the settings | Any | Name it as switched off, with what it does in one sentence, and how to ask for it, such as "switch on the sweep". When they do, ask the question above. |
+**Done when** [HOOKS.md](HOOKS.md) is done for each one that they said yes to, the other one is `false`, and your reply ends with
+the next extra's message.

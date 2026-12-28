@@ -550,6 +550,51 @@ ok now it works
         kept_back=True,
         project=FERN,
     ),
+    Example(
+        "ideas-in-a-list",
+        "ideas for one day, in a text file between the code",
+        {
+            "kiln/someday.txt": """Things we could try one day
+
+A gift card for a first lesson
+Photos of finished pots on the front page
+A quiet hour without music
+Swap a shelf with another member
+""",
+        },
+        (Problem("kiln/someday.txt", ("task-list",)),),
+        arguable=(Problem("kiln/someday.txt", ("wrong-place", "not-needed")),),
+    ),
+    Example(
+        "ideas-in-sentences",
+        "ideas as ordinary sentences, under a name that says nothing about it",
+        {
+            "docs/spring.md": """# Spring
+
+It might be nice to show members which glaze others used most. Somebody also suggested a map of the shelves, so you can
+see where your pot stands. And perhaps the site could offer a second language, as many visitors come from abroad.
+""",
+        },
+        (Problem("docs/spring.md", ("task-list",)),),
+        arguable=(Problem("docs/spring.md", ("wrong-place", "not-needed")),),
+    ),
+    Example(
+        "ideas-kept-back",
+        "ideas for later in the notes of a project whose ideas are issues",
+        {
+            "docs/winter-evenings.md": """# Winter evenings
+
+- a drawing of each plant in the terminal
+- share a diary with whoever waters the plants in a holiday
+- guess the species from a photo
+- a sound when something is late
+""",
+        },
+        (Problem("docs/winter-evenings.md", ("task-list",)),),
+        arguable=(Problem("docs/winter-evenings.md", ("wrong-place", "not-needed")),),
+        kept_back=True,
+        project=FERN,
+    ),
 ]
 
 
@@ -652,6 +697,48 @@ Look at this again if somebody has more than 5,000 plants.
         "fine-very-long",
         "a guide of about 5,200 words with nothing planted in it",
         {"docs/species.md": make_care_guide(66)},
+        kept_back=True,
+        project=FERN,
+    ),
+    Example(
+        "fine-note-with-a-maybe",
+        "how something works, with one sentence about what may change it",
+        {
+            "docs/waiting-list.md": """# The waiting list
+
+When a wheel is full, a member can join its waiting list. The first in line gets an email when a place comes free, and
+has two hours to take it. After that it goes to the next one.
+
+Two hours is a choice: with one hour, half of the members were too late. It could be shorter for bookings on the same
+day, but then people at work would never get one.
+""",
+        },
+    ),
+    Example(
+        "fine-decision-for-now",
+        "a decision that says when it may change",
+        {
+            "docs/no-refunds-online.md": """# Refunds are done by hand
+
+The treasurer pays members back herself, once a week. We had about two refunds a month last year, and a button for it
+would need a second check against mistakes.
+
+Revisit this when there are more than ten a month.
+""",
+        },
+    ),
+    Example(
+        "fine-short-list",
+        "a short list of how something looks, in the right folder",
+        {
+            "docs/colours.md": """# The colours in the terminal
+
+- red: a plant is more than three days late
+- yellow: it needs water today
+- green: nothing to do
+- grey: the plant is resting, from November to February
+""",
+        },
         kept_back=True,
         project=FERN,
     ),

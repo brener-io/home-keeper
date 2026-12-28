@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,19 +16,11 @@ from pathlib import Path
 
 import pytest
 from conftest import MARKS, SCRIPT, Repo
+from programs import NEEDS_CLOSED_FILES, NEEDS_PS, put_under, stub_ps
 from windows import NOTHING, Window, add_worktree
 
 ON = {"pick_up": True}
-
-
-def stub_ps(folder: Path, script: str) -> Path:
-    """
-    A folder with a ps of its own, for what can't be had for real in a test.
-    """
-    folder.mkdir()
-    (folder / "ps").write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
-    (folder / "ps").chmod(0o755)
-    return folder
+PS = shutil.which("ps")  # the real one
 
 
 def change(repo: Repo, session: str, **fields: object) -> None:
@@ -274,11 +267,12 @@ def test_the_new_agent_hears_how_far_to_trust_it(window: Window) -> None:
         assert "only for exactly what it names" in told
 
 
+@NEEDS_PS
 def test_a_process_number_that_is_used_again_is_another_program(on: Repo) -> None:
     started = on.path.parent / "started"
     started.write_text("2026", encoding="utf-8")
     # The real programs, but they started in the year that the test says.
-    ps = f'/bin/ps "$@" | sed "s/ 20[0-9][0-9] / $(cat \'{started}\') /"'
+    ps = f'{PS} "$@" | sed "s/ 20[0-9][0-9] / $(cat \'{started}\') /"'
     window = Window(on, stubs=stub_ps(on.path.parent / "stubs", ps))
     window.start("s1")
     window.save("The shed")
@@ -288,6 +282,7 @@ def test_a_process_number_that_is_used_again_is_another_program(on: Repo) -> Non
     window.close()
 
 
+@NEEDS_PS
 def test_a_clear_that_cannot_be_followed_is_like_a_new_session(on: Repo) -> None:
     window = Window(on, stubs=stub_ps(on.path.parent / "stubs", "echo 'not permitted' >&2; exit 1"))
     window.start("s1")
@@ -444,15 +439,15 @@ def test_a_clear_is_followed_in_another_language_and_time_zone(window: Window) -
     window.session = "s2"
     told = {"hook_event_name": "SessionStart", "session_id": "s2", "source": "clear", "cwd": str(window.repo.path)}
     # The person changed the settings of the computer, and the tool goes on with the old ones.
-    done = window.run(f"TZ=Asia/Tokyo LC_ALL=nl_NL.UTF-8 '{sys.executable}' '{SCRIPT}' hook", json.dumps(told))
+    done = window.keeper("hook", stdin=json.dumps(told), env={"TZ": "Asia/Tokyo", "LC_ALL": "nl_NL.UTF-8"})
     assert "Handoff: The shed" in done.stdout
 
 
 def test_an_agent_that_another_one_started_saves_its_own(window: Window) -> None:
     window.start("s1")
     # Claude Code started by Codex has the number of both.
-    marks = "CODEX_THREAD_ID=c1 CLAUDE_CODE_SESSION_ID=s1"
-    done = window.run(f"{marks} '{sys.executable}' '{SCRIPT}' handoff save", "The shed\n\nNext: paint the door.\n")
+    marks = {"CODEX_THREAD_ID": "c1", "CLAUDE_CODE_SESSION_ID": "s1"}
+    done = window.keeper("handoff", "save", stdin="The shed\n\nNext: paint the door.\n", env=marks)
     assert done.returncode == 0
     assert "handoff take s1" in window.handoff("list").stdout
 
@@ -486,6 +481,7 @@ def test_a_clear_in_a_worktree_and_in_the_main_folder_is_followed(window: Window
     assert window.clear("s2").agent.startswith("Handoff: The shed\n")
 
 
+@NEEDS_CLOSED_FILES
 @pytest.mark.parametrize("next_event", ["Stop", "UserPromptSubmit", "SessionStart"])
 @pytest.mark.parametrize("closed", [".home-keeper", ".home-keeper/work/handoffs"])
 def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
@@ -515,6 +511,7 @@ def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
     assert "paint the door twice" in window.handoff("take", "w1").stdout
 
 
+@NEEDS_CLOSED_FILES
 def test_a_handoff_that_nobody_can_save_is_told(window: Window) -> None:
     window.start("s1")
     with refuse_to_write(window.repo.path / ".home-keeper/work/handoffs"):
@@ -538,6 +535,7 @@ def test_a_file_from_a_worktree_only_goes_where_handoffs_are(window: Window) -> 
     assert "handoff take w1" in window.handoff("list").stdout
 
 
+@NEEDS_CLOSED_FILES
 def test_an_agent_that_may_only_read_gets_it_too(window: Window) -> None:
     window.start("s1")
     window.save("The shed", "Next: paint the door.")
@@ -818,8 +816,8 @@ def test_an_agent_cannot_answer(window: Window) -> None:
     assert "gone already" in window.handoff("let-go", "7").stderr  # after the person's message did it
     told = {"hook_event_name": "UserPromptSubmit", "session_id": "a1", "prompt": "let go of handoff 1"}
     event = json.dumps({**told, "cwd": str(window.repo.path)})
-    done = window.run(f"CLAUDE_CODE_EXECPATH=x '{sys.executable}' '{SCRIPT}' hook", event)
-    assert "only the person" in done.stdout
+    done = window.keeper("hook", stdin=event, env={"CLAUDE_CODE_EXECPATH": "x"})
+    assert "Only the person" in done.stdout
     assert "Job 1" in window.handoff("list").stdout
 
 
@@ -834,9 +832,9 @@ def test_the_person_answers_in_a_terminal(window: Window) -> None:
 
 def test_a_session_that_an_agent_started_is_not_asked(window: Window) -> None:
     leave_unused(window, 15)
-    (window.folder / "codex").symlink_to("/bin/sh")
     event = {"hook_event_name": "SessionStart", "session_id": "h1", "source": "startup", "cwd": str(window.repo.path)}
-    done = window.run(f"'{window.folder}/codex' -c \"'{sys.executable}' '{SCRIPT}' hook; true\"", json.dumps(event))
+    hook = put_under(window.folder, ["codex"], sys.executable, str(SCRIPT), "hook")
+    done = window.run(*hook, stdin=json.dumps(event))
     assert "Job 1" in done.stdout
     assert "ask the person this once" not in done.stdout
     assert "ask the person this once" in window.start("a1").agent
@@ -853,6 +851,7 @@ def test_where_the_pick_up_is_off_saving_asks(repo: Repo) -> None:
     window.close()
 
 
+@NEEDS_CLOSED_FILES
 def test_a_question_from_a_worktree_can_be_answered_everywhere(repo: Repo) -> None:
     repo.configure()
     repo.commit()
@@ -870,6 +869,7 @@ def test_a_question_from_a_worktree_can_be_answered_everywhere(repo: Repo) -> No
     window.close()
 
 
+@NEEDS_PS
 def test_a_question_never_undoes_what_another_session_saved_meanwhile(on: Repo) -> None:
     # Each time that the script looks which programs run, another session saves the handoff anew.
     kept, count = on.path / ".home-keeper/work/handoffs/s1.json", on.path.parent / "count"
@@ -879,16 +879,17 @@ def test_a_question_never_undoes_what_another_session_saved_meanwhile(on: Repo) 
 import json, os
 from pathlib import Path
 kept, count = Path({str(kept)!r}), Path({str(count)!r})
-number = int(count.read_text()) + 1 if count.exists() else 1
-count.write_text(str(number))
+number = int(count.read_text(encoding="utf-8")) + 1 if count.exists() else 1
+count.write_text(str(number), encoding="utf-8")
 if kept.exists():
     part = kept.with_suffix(".again")
-    part.write_text(json.dumps({{**json.loads(kept.read_text()), "subject": f"Look {{number}}"}}))
+    handoff = json.loads(kept.read_text(encoding="utf-8"))
+    part.write_text(json.dumps({{**handoff, "subject": f"Look {{number}}"}}), encoding="utf-8")
     part.replace(kept)
 """,
         encoding="utf-8",
     )
-    ps = stub_ps(on.path.parent / "stubs", f"'{sys.executable}' '{save_again}'\nexec /bin/ps \"$@\"")
+    ps = stub_ps(on.path.parent / "stubs", f"'{sys.executable}' '{save_again}'\nexec {PS} \"$@\"")
     window = Window(on, stubs=ps)
     leave_unused(window, 20)
     window.start("s2")
@@ -927,10 +928,8 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
         change(window.repo, f"s{number}", asked=days_ago(20), number=number)
     event = {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(window.repo.path)}
     env = {name: value for name, value in window.repo.env.items() if name not in MARKS}
-    hooks = [
-        subprocess.Popen([sys.executable, str(SCRIPT), "hook"], env=env, text=True, stdin=-1, stdout=-1, stderr=-1)
-        for _ in range(8)
-    ]
+    hook = [sys.executable, str(SCRIPT), "hook"]
+    hooks = [subprocess.Popen(hook, env=env, encoding="utf-8", stdin=-1, stdout=-1, stderr=-1) for _ in range(8)]
     for number, started in enumerate(hooks):  # they all wait for their text by now
         assert started.stdin
         started.stdin.write(json.dumps({**event, "session_id": f"a{number}"}))

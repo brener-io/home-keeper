@@ -4,23 +4,21 @@ Do the next unticked item. Finished entries come out when the file is full; git 
 
 ## Next: home-check in three steps, with home-setup and home-best
 
-The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/ashbrener/home-keeper/issues/13), and the
+The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/brener-io/home-keeper/issues/13), and the
 design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
 
 - [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
-- [x] The sweep and the check before sending are switched on here, since 2026-12-27
-- [x] The faults that real sessions and reviews found in both are fixed, on `main` since 2026-12-27
-- [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
-      branch `home-handoff`. 38 to 43 are built and reviewed, and the fixes are in,
-      also those from the long conversations. All tests pass. It waits for the owner's yes for `main`.
-      After that the owner types `/home-setup` again.
+- [x] The handover, `home-handoff`, on `main` since 2026-12-28. Tickets 39 to 42 are closed.
+- [ ] [Ticket 43](https://github.com/brener-io/home-keeper/issues/43): switched on here since 2026-12-28.
+      After a few days of use, its figures go on the ticket, and then 43 and 32 can close.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
-      28, 29. With `/implement-spec 13`, on the branch `home-check`, which starts at `home-handoff`.
-      20 to 25, 27 and what 28 can do without another computer are joined in `join-13`. Both reviews are done. Now
-      running: the fixes, and a shorter `home-setup` that lets the script write the hooks. Then a tidy-up, all tests, and
-      the rest of 28, which waits for the owner's answers.
-- [ ] Used here for a few days, then a fresh `code-review`
-- [ ] The owner tries it on one or two smaller projects before a big, busy one
+      28, 29. With `/implement-spec 13`, on the branch `home-check`. All but 29 are built, reviewed and joined there, and
+      pass on Linux. Next: the pull request to `main`. Windows was never tried, so 28 stays open.
+      Decided on 2026-12-28: a yes for a note asks again for an issue; a new `fine_files` entry holds a commit; GPT 6.2 Sol
+      keeps 84%; without Python a commit goes through and offers to install it. Spec 13 has to say so.
+- [ ] Used here with everything on, then a fresh `code-review`
+- [ ] At the same time, the owner uses it on other projects, a big, busy one first. Decided on 2026-12-28, in place of
+      smaller ones first.
 
 ## Trying it on real repos
 
@@ -35,7 +33,7 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 - [ ] The wording fixed after the first trials of `home-repair` and `home-architecture` hasn't been run. See if it is clear.
 - [ ] One folder at a time, for a repo with hundreds of notes. Not designed: facts and links cross folders. Start with
       `/grill-with-docs`, after the second repo's first pull request is merged.
-- [ ] [A regular check for notes that are no longer true](https://github.com/ashbrener/home-keeper/issues/33). The owner
+- [ ] [A regular check for notes that are no longer true](https://github.com/brener-io/home-keeper/issues/33). The owner
       asked for it on 2026-12-24. It waits until `home-repair` has worked on one real repo.
 
 ## Going public
@@ -55,6 +53,6 @@ The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
 - A fifth rule: warn when an area's code changes and its page doesn't. See how Repowise does it first.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
-- Ideas with an issue of their own: [noticing a skipped skill](https://github.com/ashbrener/home-keeper/issues/34),
-  [too many tests](https://github.com/ashbrener/home-keeper/issues/35) and
-  [connectors that are never used](https://github.com/ashbrener/home-keeper/issues/37).
+- Ideas with an issue of their own: [noticing a skipped skill](https://github.com/brener-io/home-keeper/issues/34),
+  [too many tests](https://github.com/brener-io/home-keeper/issues/35) and
+  [connectors that are never used](https://github.com/brener-io/home-keeper/issues/37).

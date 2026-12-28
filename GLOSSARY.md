@@ -39,17 +39,28 @@ A name that must stay out of a project, such as a client or another project. The
 _Avoid_: secret, banned word
 
 **The person's yes**:
-The person's own word that a private name is fine in one project: `fine` with the number of its line, as their whole message or
-in their own terminal. An agent can't give it.
+The person's own word that something may be in one project, or that another model may read its text, as their whole message or
+in their own terminal: `fine` with the number of a private name, `fine finding` with the number of a finding, `fine file` with
+a path, or `use model` with the number of a model. An agent can't give it.
 _Avoid_: approval, permission, exception
 
 **Sweep**:
-The second step: a look at what an agent just wrote, once it has finished its reply.
+The second step: a model's look at new text, after an agent's reply or right before a commit or a text that is sent.
 _Avoid_: scan
 
 **Finding**:
-One thing the sweep points at: a file, and what may be wrong with it. It can be mistaken.
+One thing the sweep points at: a file, and what may be wrong with it. It can be mistaken. Only one that may be private has a
+number and makes a commit wait.
 _Avoid_: problem, error, violation
+
+**Fine file**:
+A file that the person wants as it is, so the sweep doesn't bring it up until it has changed a lot. Something private in it isn't
+covered.
+_Avoid_: approved file, whitelist, ignored file
+
+**Kept copy**:
+What stays for a while of a cleaned-up file that Git has no copy of.
+_Avoid_: backup, trash, archive
 
 **Review**:
 The third step: was a finished piece of work done properly?
