@@ -6191,6 +6191,20 @@ def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
     return {switch: reason for switch, reason in reasons.items() if is_switched_on(config, switch)}
 
 
+def explain_no_push_file(root: Path, config: dict[str, Any]) -> list[str]:
+    """
+    The review has a file in Git's own folder too, for a push by hand. Only install writes that one.
+    """
+    path = find_in_git_folder(root, "hooks/pre-push")
+    there = path.exists() and "home_keeper.py check --push" in path.read_text(encoding="utf-8", errors="replace")
+    if there or not is_review_on(config):
+        return []
+    run = f"{PYTHON} {HOME}/home_keeper.py install ."
+    return [
+        f"review.before_push: no reminder for a push by hand in {path}. Run {run} too, unless a hook manager has it"
+    ]
+
+
 def write_command(event: str, need: Need, tool: str) -> dict[str, Any]:
     """
     What home-keeper sets in its hook. A reply never waits at its end, and with the sweep that can wake the agent.
@@ -6364,7 +6378,8 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     if not changes or writes:
         switches = dict.fromkeys(switch for need in needs.values() for switch in need.switches)
         lines.append(f"all there, for {name_all(switches)}" if needs else "nothing that is switched on needs a hook")
-    lines += [*explain_no_hook(config, tool).values(), *left, *explain_off(root, config)]
+    lines += [*explain_no_hook(config, tool).values(), *explain_no_push_file(root, config), *left]
+    lines += explain_off(root, config)
     show(f"the hooks of {TOOLS[tool]} here, in {name}", lines)
     if changes and not writes:
         print(f"Nothing is written yet. This writes it: {command} {tool} --write")

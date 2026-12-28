@@ -416,6 +416,16 @@ def test_install_says_that_it_is_only_the_first_part_until_setup_is_done(shop: R
     assert "this was the first part of home-setup" in shop.apart("install", ".").stdout.splitlines()[-1]
 
 
+def test_the_file_for_a_push_by_hand_is_named_while_it_is_missing(shop: Repo) -> None:
+    missing = "Run python3 .home-keeper/home_keeper.py install . too"
+    switch(shop, "rules.names")
+    assert missing not in fit(shop)
+    switch(shop, "review.before_push")
+    assert missing in fit(shop)
+    assert shop.apart("install", ".").returncode == 0
+    assert missing not in fit(shop)
+
+
 def look(repo: Repo, *options: str) -> str:
     """
     What check says about hooks, in the person's own terminal.

@@ -29,8 +29,8 @@ way."
 Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
 
 1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
-2. Run `python3 <the script> install .` after that. With the switch on, it adds the `pre-push` hook file, which reminds a person
-   who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
+2. Then run `python3 <the script> install .` again, also when it ran before. With the switch on, it adds the `pre-push` hook
+   file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
 4. Go on with step 6 of [SKILL.md](SKILL.md) in this same reply. This was the last extra.
