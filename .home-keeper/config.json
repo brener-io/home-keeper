@@ -30,6 +30,10 @@
   "sweep": {
     "after_reply": true
   },
+  "handoff": {
+    "pick_up": true,
+    "remind": true
+  },
   "setup": {
     "done": true,
     "skill_sets": [
