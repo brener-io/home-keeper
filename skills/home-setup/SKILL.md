@@ -6,9 +6,9 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers four questions: "Is this right?", which names must stay out, whether they want the sweep, and whether they
-want the handoff. Two things can add to them: a clean-up, for private text and for new issues, and names that are fine here,
-which they confirm by typing `fine` with the numbers.
+The person answers five questions: "Is this right?", which names must stay out, whether they want the sweep, whether they
+want the handoff, and whether they want the review. Two things can add to them: a clean-up, for private text and for new
+issues, and names that are fine here, which they confirm by typing `fine` with the numbers.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project stays exactly as it is until
 the yes.
 
@@ -99,6 +99,10 @@ yes to it by itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch
 reminder, and each is off until the person says yes to it. [HANDOFF.md](HANDOFF.md) says what to look up, how to offer them
 and how to switch them on. Read it now, and look up what it asks for.
 
+**The review.** Finished code can be reviewed by itself before an agent pushes it. It costs the most of everything here, and
+is off until the person says yes to it. [REVIEW.md](REVIEW.md) says what to look up, how to offer it and how to switch it on.
+Read it now, and look up what it asks for.
+
 **Done when** you can fill in every line of step 2 from something you saw.
 
 ## 2. Show it and ask
@@ -141,7 +145,8 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
 | The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at (figure) tokens: `handoff.remind_at_percent` of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
 
-The rows about the sweep from [SWEEP.md](SWEEP.md) go in the same table, off until they say yes to them. Show every row that
+The rows about the sweep from [SWEEP.md](SWEEP.md) and about the review from [REVIEW.md](REVIEW.md) go in the same table,
+each off until they say yes to it. Show every row that
 applies in full, the ones that are off too: the person decides from them.
 
 The row about working files needs one of the first two, because that is how the agent hears about it. The check before
@@ -166,21 +171,22 @@ Then a line for each of these that applies:
     a tracker they also get a line that says where ideas go. If they are closed, say why, and that the person gets the lines
     at the end. `README.md` then gets a link to a new `docs/ideas.md`.
   - `.claude/settings.json` gets the check on save and the check before sending. In Codex, `.codex/hooks.json` gets the
-    second one. A yes to the sweep or the handoff adds its hooks to the same file. If the file isn't there yet, it goes in
-    the tree as `new` instead.
+    second one. A yes to the sweep, the handoff or the review adds its hooks to the same file. If the file isn't there yet,
+    it goes in the tree as `new` instead.
   - Both hook files get the commit check, as an extra line if somebody else's hook is there. Name the files.
   - Git's settings on this computer get the place of the list of private names, if it is new. The project never does.
 
-End with four questions, and wait:
+End with five questions, and wait:
 
 1. **"Is this right?"**
 2. **"Which names must stay out of this project?"**, with what [PRIVATE-NAMES.md](PRIVATE-NAMES.md) adds to it
 3. **The question about the sweep** from [SWEEP.md](SWEEP.md), which names the company that sees the text
 4. **The question about the handoff** from [HANDOFF.md](HANDOFF.md), with the point where a session gets shortened
+5. **The question about the review** from [REVIEW.md](REVIEW.md), which says that it costs the most
 
-A yes to the first covers the new files you marked, and not the sweep or the handoff. If they want something different, change
-it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays off. Anything else
-they turn down is left out.
+A yes to the first covers the new files you marked, and not the sweep, the handoff or the review. If they want something
+different, change it, show it again and ask again. A check they turn down leaves the table, with a line saying that it
+stays off. Anything else they turn down is left out.
 
 ## 3. Set it up
 
@@ -217,6 +223,7 @@ person can take the next step. With a clean-up, that comes first, the way [CLEAN
 6. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 7. Only with a yes to the sweep, switch it on the way [SWEEP.md](SWEEP.md) says.
 8. Only with a yes to the pick-up or the reminder, switch that one on the way [HANDOFF.md](HANDOFF.md) says.
+9. Only with a yes to the review, switch it on the way [REVIEW.md](REVIEW.md) says.
 
 ## 4. Check it
 
@@ -225,8 +232,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
-- `sweep.after_reply`, `sweep.at_commit`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to
-  that one
+- `sweep.after_reply`, `sweep.at_commit`, `handoff.pick_up`, `handoff.remind` and `review.before_push` are each `true` only
+  if they said yes to that one
 - the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
   them before, and tell the person that a switch works only when they do.
 - `git status` shows only what you showed the person
@@ -234,7 +241,7 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 Then say in a few lines:
 
 - what is set up, and that `.home-keeper/config.json` holds the switches
-- with the sweep or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
+- with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
   used, and what share of everything that is
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
   to clear", then type `/clear`
@@ -253,8 +260,8 @@ only the rows that really run here: `mode` isn't `off`, the switch is on, and th
 look in the hook files from step 1. For the check on save, which is only for Claude Code, look for `PostToolUse` in
 `.claude/settings.json`. Private names need both hook files, and the list on this computer. The check before sending needs
 the list too, and both `PreToolUse` and `UserPromptSubmit` in `.claude/settings.json`, or in `.codex/hooks.json` if you are
-Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md), and for the handoff the same part of
-[HANDOFF.md](HANDOFF.md).
+Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md), and for the handoff and the review the same part of
+[HANDOFF.md](HANDOFF.md) and [REVIEW.md](REVIEW.md).
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 

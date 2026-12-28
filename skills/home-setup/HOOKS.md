@@ -16,6 +16,9 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | | `Stop`, in both tools: it brings home a handoff that was saved in a worktree | none | `true` | |
 | The reminder, both | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
+| The review, all three | `PreToolUse` | `Bash\|Skill` | leave out | Claude Code, Codex |
+| | `UserPromptSubmit`, for a review that the person starts | none | leave out | |
+| | `SessionStart`, for code that waits | none | leave out | |
 
 Merge them into the settings file of the agent you are, next to any hooks already there. One hook with `home_keeper.py`
 in it is enough for each event, whatever it is for. The check on save and the sweep share `PostToolUse`, for example, and

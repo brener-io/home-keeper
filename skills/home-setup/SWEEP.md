@@ -15,6 +15,9 @@ Use the column of the agent you are:
 | Model | Claude Sonnet | GPT 6.2 Sol |
 | Who sees the text | Anthropic | OpenAI |
 
+**Another model.** Only when the person asks for one by themselves, or `sweep.model` in the settings names one already, read
+[OTHER-MODEL.md](OTHER-MODEL.md) before you go on. In all other cases, leave the subject out.
+
 Put these rows in the table of step 2, with "off until you say yes" beside each:
 
 | What | When | What it costs | Switch |
