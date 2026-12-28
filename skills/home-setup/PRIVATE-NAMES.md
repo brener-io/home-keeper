@@ -29,7 +29,8 @@ comment that you are about to send, in Claude Code and Codex.
 - **There:** say that this project will use it too, and ask which names on it are fine here. They can leave that open,
   because the first commit that adds one asks.
 
-With no names to keep out, the rows for commits and for the check before sending leave the table, and `rules.names` stays `false`.
+Once they say that there are no names to keep out, `rules.names` stays `false` and both rows about names are gone from
+what you set up. Until they have answered, both rows are in the table.
 
 ## Set it up
 

@@ -18,12 +18,12 @@ Use the column of the agent you are:
 **Another model.** Only when the person asks for one by themselves, or `sweep.model` in the settings names one already, read
 [OTHER-MODEL.md](OTHER-MODEL.md) before you go on. In all other cases, leave the subject out.
 
-Put these rows in the table of step 2, with "off until you say yes" beside each:
+Put both rows in the table of step 2:
 
 | What | When | What it costs | Switch |
 | --- | --- | --- | --- |
-| The sweep: does something I just wrote not belong, such as a leftover script, a stray list or a private detail? | After each reply that wrote something new, in the background | Some of your plan: a few thousand tokens each time, read by the model above | `sweep.after_reply` |
-| The sweep before it leaves: is there something private in this commit, or in the issue, the pull or merge request or the comment I send? | At each commit on this computer with new text that nobody read yet, also yours, and each time I send such a text | Some of your plan, and up to 20 seconds of waiting. After that it goes on, and says that it wasn't checked. | `sweep.at_commit` |
+| The sweep, **off until you say yes**: does something I just wrote not belong, such as a leftover script, a stray list or a private detail? | After each reply that wrote something new, in the background | Some of your plan: a few thousand tokens each time, read by the model above | `sweep.after_reply` |
+| The sweep before it leaves, **off until you say yes**: is there something private in this commit, or in the issue, the pull or merge request or the comment I send? | At each commit on this computer with new text that nobody read yet, also yours, and each time I send such a text | Some of your plan, and up to 20 seconds of waiting. After that it goes on, and says that it wasn't checked. | `sweep.at_commit` |
 
 Then ask, with the company's name in it, and with the whole list, because the yes covers only what it names:
 
@@ -51,7 +51,7 @@ Only after that yes:
 
 1. In `.home-keeper/config.json`, set `sweep.after_reply`, `sweep.at_commit` or both to `true`. If the settings have no
    `sweep.at_commit`, or an older copy of the script is in the project, run `python3 <the script> install .` first: the older
-   script stops at a setting it doesn't know.
+   script stops at a setting it doesn't know. Leave `sweep.model` as it is: empty stands for the model in the table above.
 2. Add those of the sweep's hooks that aren't there yet, the way [HOOKS.md](HOOKS.md) says: four for both switches. For the
    one at a commit, the `pre-commit` hook file from step 1 has to hold the commit check too.
 

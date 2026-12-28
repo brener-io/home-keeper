@@ -13,8 +13,9 @@ covers neither. No answer means no.
    be installed first, the same way as this skill, and leave out the rest of this file.
 2. **The point.** `python3 <the script> handoff point` says where this session gets shortened, and when the reminder comes.
    Codex only writes that down after the first answer. So if it can't say, run it once more just before you show the table.
-3. **Matt Pocock's `handoff`.** `/home-handoff` follows it for the text, and works without it too. Step 2 of that skill has
-   the command that finds it, and three signs that a skill is his. One of them is enough.
+3. **Matt Pocock's `handoff`.** `/home-handoff` follows it for the text, and works without it too. Step 2 of `home-handoff`
+   has the command that finds it, and three signs that a skill is his. One of them is enough. Run that command as it is: it
+   also looks in the person's home folder, where his skill mostly is.
 4. **The hooks.** `python3 <the script> handoff hooks` looks in the settings of the tool you are, the project's and the
    person's own. It prints which hooks the switches need, where another hook seems to be about a handoff, and when saving
    one deletes old ones. Those settings can hold passwords and keys, and what you read goes to the company behind your

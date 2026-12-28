@@ -80,7 +80,7 @@ name, such as `CHANGELOG.md` and `CONTRIBUTING.md`. Setup allows those by name. 
 set's files counts, because those links are no longer seen.
 
 **The working files.** A working file is a note whose entries get finished, such as `STATUS.md`, `TASKS.md` or a to-do
-list. A skill set's lists, rules for agents, changelogs and decision records are something else. A working file without
+list. A skill set's lists and tickets, rules for agents, changelogs and decision records are something else. A working file without
 a limit gets one of 700 words, and a new `docs/ideas.md` gets 400.
 
 **Too big.** If any note is over its limit, the new limits included, read [CLEAN-UP.md](CLEAN-UP.md) now. It adds a plan
@@ -137,7 +137,14 @@ your-project/
 - **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
   project keeps already, wherever it is. With no list either, `docs/ideas.md` is new.
 
-Then the table: what will run by itself. Leave out a row that doesn't apply.
+Then the table: what will run by itself. With the two from SWEEP.md and the one from REVIEW.md it has 11 rows, and none
+joined with another. Count them before you send it. A row is left out only for one of these reasons:
+
+- **The check on save:** you aren't Claude Code.
+- **The working files:** the project has none.
+- **The two about names:** the person has said that there are none to keep out. Until then both stay in, also when this
+  computer has no list yet.
+- **Any other:** its own file says so.
 
 | What | When | What it costs | Switch |
 | --- | --- | --- | --- |
@@ -145,7 +152,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | The same rules, on the note just saved | Each time Claude Code saves a note | Free, no AI. The agent reads a line only when something is wrong. | `rules.on_save` |
 | Private names: does this commit add one, in a file or in its message? | Each commit on this computer | Free, no AI. The commit waits until the name is out, or the person types that it's fine, such as `fine 2 in shop`. | `rules.names` |
 | The check before sending: is a private name in an issue, a pull or merge request or a comment? | Each time the agent sends one with a command, such as `gh` or `glab` | Free, no AI. Nothing is sent until the name is out, or the person types `fine 2`. | `rules.names` |
-| Finished entries are taken out of the working files. Name them. | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
+| Finished entries are taken out of (the working files, by name) | When the agent writes to one and it goes over its limit | A little AI: the agent reads that file and shortens it | `working_files` |
 | Skills: was a set added or taken away since setup, or does one need another that isn't here? | Once for each such thing, when a session starts or at a commit | Free, no AI. The agent reads a few lines, only when there is something. | `setup.notice_skills` |
 | The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
 | The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at (figure) tokens: `handoff.remind_at_percent` of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
@@ -189,36 +196,47 @@ End with five questions, and wait:
 4. **The question about the handoff** from [HANDOFF.md](HANDOFF.md), with the point where a session gets shortened
 5. **The question about the review** from [REVIEW.md](REVIEW.md), which says that it costs the most
 
-A yes to the first covers the new files you marked, and not the sweep, the handoff or the review. If they want something
-different, change it, show it again and ask again. A check they turn down leaves the table, with a line saying that it
-stays off. Anything else they turn down is left out.
+A yes to the first covers the new files you marked, and not the sweep, the handoff or the review. A yes that names nothing,
+such as "looks good", answers only the first: do what that covers, and leave the rest off. If they want something
+different, change it, show it again and ask again. A check they turn down leaves the table, with a line saying that it stays
+off. Anything else they turn down is left out.
 
 ## 3. Set it up
 
 Do only what was shown, and all of it in this one reply: end your turn when everything under step 4 holds, or when only the
-person can take the next step. With a clean-up, that comes first, the way [CLEAN-UP.md](CLEAN-UP.md) says.
+person can take the next step. If they write before that, such as "commit it", finish the points first, in that same turn. With
+a clean-up, that comes first, the way [CLEAN-UP.md](CLEAN-UP.md) says.
+
+Every setup goes through points 1 to 4 and 11, also when they said no to everything else. When one point has to wait, such as a
+skill that needs the internet, do all the others and name that one at the end.
 
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
-2. Run `python3 <the script> install .` and read what it prints.
+2. Run `python3 <the script> install .`, read what it prints, and go straight on to point 3. This only puts the script and the
+   commit check in place: nothing that they said yes to by itself is on yet.
+   - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
+     they have no names to keep out.
    - For somebody else's hook, add the line it prints to that hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
-   - Points 4, 6, 7 and 8 take care of what it says about saving a file, about sending text, about a second model and about
+   - Points 3, 6, 7 and 8 take care of what it says about saving a file, about sending text, about a second model and about
      the handoff.
    - If they turned down the commit check, leave somebody else's hooks as they were. Delete the hooks that this just made,
      unless private names are on, which need both.
-3. Change `.home-keeper/config.json`, and leave every other setting as it is:
+3. Write the hooks file yourself, the way [HOOKS.md](HOOKS.md) says: `.claude/settings.json`, or `.codex/hooks.json` in Codex.
+   `install` never makes it. Put in it at once the hooks for everything they said yes to: the check on save, the skills, the
+   check before sending, the sweep, the pick-up, the reminder and the review. The row about skills alone needs it already.
+   This comes before the switches, so that no switch is ever on without its hook.
+4. Change `.home-keeper/config.json`, and leave every other setting as it is:
    - `ignore`: add the skill sets' folders to the ones already there
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
    - `rules`: `false` for a check they turned down
-   - `working_files`: the working files you showed, by their path, unless they turned that row down
+   - `working_files`: the working files that the row in your table named, by their path, unless they turned that row down. If the
+     table had no such row, leave it empty: the person doesn't know yet what the agent would do to those files.
    - `limits`: a line for each working file, also if they turned that row down. Name its exact path, because that is how the
      sweep knows that open work belongs there. The number is the limit it has already, from a pattern for example, or else
      700, and 400 for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
-   - `setup`: `{"done": true, "skill_sets": [...]}`, with the list from step 1. If they turned down the row about skills,
-     `"notice_skills": false` too.
-4. For the check on save and the one on skills, each if it was in the table they agreed to, add the hooks, the way
-   [HOOKS.md](HOOKS.md) says.
+   - `setup`: the list from step 1 in `skill_sets`, which the yes to "Is this right?" covers. If they turned down the row about skills, `"notice_skills": false` too.
+     `done` stays `false` until point 11.
 5. Without a tracker, add this line to the rules for agents, with the list you showed in it. Closed rules: keep the line for
    the person.
 
@@ -232,6 +250,10 @@ person can take the next step. With a clean-up, that comes first, the way [CLEAN
 8. Only with a yes to the pick-up or the reminder, switch that one on the way [HANDOFF.md](HANDOFF.md) says.
 9. Only with a yes to the review, switch it on the way [REVIEW.md](REVIEW.md) says.
 10. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
+11. Look at both files, in Codex with `cat .home-keeper/config.json .codex/hooks.json`, and in Claude Code with
+    `.claude/settings.json` as the second. "No such file" means that point 3 wasn't done: do it now. When each switch they said
+    yes to is `true` and has its hooks, set `setup.done` to `true`. A session that finds `false` goes on with setup, so this is
+    never set for work that still has to be done.
 
 ## 4. Check it
 
@@ -241,16 +263,17 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
 - `python3 .home-keeper/home_keeper.py skills` prints the list that is in `setup.skill_sets`, and nothing to put right that
-  they didn't say no to
+  they didn't say no to. It says "has to be" also when the settings hold that list already: the same list is right.
 - `sweep.after_reply`, `sweep.at_commit`, `handoff.pick_up`, `handoff.remind` and `review.before_push` are each `true` only
   if they said yes to that one
 - the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
-  them before, and tell the person that a switch works only when they do.
+  them before.
+- with the review on, the `pre-push` hook file holds `home_keeper.py check --push`
 - `git status` shows only what you showed the person
 
 Then say in a few lines:
 
-- what is set up, and that `.home-keeper/config.json` holds the switches
+- what is on: only that of which you saw both the switch and the hook, in what point 11 printed. `.home-keeper/config.json` holds the switches.
 - with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
   used, and what share of everything that is
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
@@ -261,7 +284,8 @@ Then say in a few lines:
 - if notes break a rule, that `home-repair` cleans them up, with the number from this check
 - the lines for closed rules, if there are any
 
-Offer to commit the files that setup made or changed.
+Offer to commit the files that setup made or changed. If they left any of the five questions open, end with those, each asked
+again in full. Do that after every answer until none is open.
 
 ## Set up already
 
@@ -270,18 +294,27 @@ only the rows that really run here: `mode` isn't `off`, the switch is on, and th
 look in the hook files from step 1. For the check on save, which is only for Claude Code, look for `PostToolUse` in
 `.claude/settings.json`. Private names need both hook files, and the list on this computer. The check before sending needs
 the list too, and both `PreToolUse` and `UserPromptSubmit` in `.claude/settings.json`, or in `.codex/hooks.json` if you are
-Codex. For the sweep, follow "Set up already" in [SWEEP.md](SWEEP.md), and for the handoff and the review the same part of
-[HANDOFF.md](HANDOFF.md) and [REVIEW.md](REVIEW.md).
+Codex. The skills need `SessionStart` and `UserPromptSubmit` in that same file, also when the settings don't have
+`setup.notice_skills`, because it is on unless they say `false`. For the sweep, follow "Set up already" in
+[SWEEP.md](SWEEP.md), and for the handoff and the review the same part of [HANDOFF.md](HANDOFF.md) and
+[REVIEW.md](REVIEW.md).
+
+Settings from an earlier version lack the newer switches, and `install` never adds them. After point 2 of step 3 the script knows
+them all: write the ones they said yes to into `.home-keeper/config.json` yourself, such as `"handoff": {"pick_up": true}`. What
+you leave out keeps its usual value.
 
 With `mode` set to `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
 
-Name anything in that table that is switched off, with its switch, and leave it at that. For the working files, that is
+Name anything in that table that is switched off, with its switch, and leave it at that: they may have said no to it before.
+The questions about the sweep, the handoff and the review from step 2 come only when they ask for one, or when the tables in
+those files say so, as for a `handoff` that isn't in the settings yet. For the working files, that is
 when the project has some and `working_files` is empty. If the person asks for it, show what that row lets the agent do,
 and after a yes do point 2 of step 3, because an older copy of the script doesn't know that setting. Then fill in
-`working_files` and `limits` as in point 3.
+`working_files` and `limits` as in point 4.
 
-Run `python3 <the script> skills`. If it prints a line under "to put right", do what [SKILL-SETS.md](SKILL-SETS.md) says about
-it. That is all when they only came for that line.
+Run `python3 <the script> skills`. Its line about `setup.skill_sets` says "has to be" also when the settings hold that
+list already, and is then nothing to ask about. If it prints a line under "to put right", do what
+[SKILL-SETS.md](SKILL-SETS.md) says about it. That is all when they only came for that line.
 
 Two things to offer: the handoff, when it is new in this project, and private names when they are off, because the names
 have to come from the person. Read [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and ask its question when the switch is off, or
@@ -303,7 +336,7 @@ question:
   - No: change nothing. The switch is shared with everyone on the project, and this no is about one computer.
 - **The check on save** is shared through Git, so if it is missing, nobody on the project has it. Say with the question that
   a no switches it off in the settings, so that nobody is asked again.
-  - Yes: do point 4 of step 3.
+  - Yes: do point 3 of step 3, for this hook.
   - No: set `rules.on_save` to `false`. This counts for the others once it is committed, and that commit names it as a new
     exception, which is normal.
 
@@ -316,7 +349,7 @@ question:
 - **The hooks about skills** are shared through Git too, and are missing in a project that was set up before they existed.
   It then speaks only at a commit. Show its row from step 2 with the question, and say that a no switches it off in the
   settings, for commits too.
-  - Yes: do point 2 of step 3, because an older copy of the script knows nothing of skills. Then do point 4.
+  - Yes: do point 2 of step 3, because an older copy of the script knows nothing of skills. Then do point 3, for these.
   - No: set `setup.notice_skills` to `false`, after point 2 of step 3.
 
 Look again to be sure that each hook they wanted is there, and say what is on now. Offer to commit any file in the project
