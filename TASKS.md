@@ -10,12 +10,11 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 - [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
 - [x] The sweep and the check before sending are switched on here, since 2026-12-27
 - [x] The faults that real sessions and reviews found in both are fixed, on `main` since 2026-12-27
-- [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
-      branch `home-handoff`. 38 to 43 are built and reviewed, and the fixes are in,
-      also those from the long conversations. All tests pass. It waits for the owner's yes for `main`.
-      After that the owner types `/home-setup` again.
+- [x] The handover, `home-handoff`, on `main` since 2026-12-28. Tickets 39 to 42 are closed.
+- [ ] [Ticket 43](https://github.com/ashbrener/home-keeper/issues/43): the owner types `/home-setup` here to switch the
+      handover on. After a few days of use, its figures go on the ticket, and then 43 and 32 can close.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
-      28, 29. With `/implement-spec 13`, on the branch `home-check`, which starts at `home-handoff`.
+      28, 29. With `/implement-spec 13`, on the branch `home-check`. It goes to `main` as a pull request.
       20 to 25, 27 and what 28 can do without another computer are joined in `join-13`. Both reviews are done. Now
       running: the fixes, and a shorter `home-setup` that lets the script write the hooks. Then a tidy-up, all tests, and
       the rest of 28, which waits for the owner's answers.
