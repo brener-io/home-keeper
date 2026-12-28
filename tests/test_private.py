@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import sys
 import time
 from typing import Any
 
@@ -497,7 +499,8 @@ def test_codex_has_it_read_when_the_same_command_writes_it(shop: Repo, models: S
 
 def test_codex_says_so_when_a_script_writes_a_part_in_the_same_command(shop: Repo, models: StandIn) -> None:
     models.behave()
-    command = 'python3 -c \'open("hours.md", "w").write(chr(65) * 9)\'; git add -A && git commit -q -m x'
+    write = f'{shlex.quote(sys.executable)} -c \'open("hours.md", "w").write(chr(65) * 9)\''
+    command = f"{write}; git add -A && git commit -q -m x"
     code, said = commit_in_a_sandbox(shop, command)
     assert (code, said.count("wasn't checked")) == (0, 1)
     assert "wasn't checked for private things: some of it wasn't there yet when the hook read it" in said

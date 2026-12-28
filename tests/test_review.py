@@ -284,7 +284,7 @@ def test_a_merge_of_the_main_branch_brings_no_code_of_its_own(shed: Repo) -> Non
 
 
 def run_as_agent(repo: Repo, *args: str, session: str = "s1") -> subprocess.CompletedProcess[str]:
-    return repo.keeper(*args, env={"CLAUDE_CODE_SESSION_ID": session})
+    return repo.keeper(*args, env={"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": session})
 
 
 def review(repo: Repo, *args: str, session: str = "s1") -> str:
@@ -649,7 +649,7 @@ def push(repo: Repo, *args: str, by_hand: bool = True) -> str:
     A real push, to the bare repo, and what is said with it.
     """
     command = ["git", "push", "-q", *args]
-    done = start_apart(command, repo.path, repo.env) if by_hand else repo.run(*command)
+    done = start_apart(command, repo.path, repo.env) if by_hand else repo.run(*command, env={"CLAUDECODE": "1"})
     assert done.returncode == 0, done.stderr
     return done.stderr
 
