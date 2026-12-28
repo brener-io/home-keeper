@@ -21,6 +21,9 @@ and out of what agents send to a Git server.
                                    hooks seem to be about a handoff (only where they are, never what they hold)
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
+  home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
+                                   reviewed, and "status" only says what waits and which skill would review it
+  home_keeper.py check --push      one line when code goes out that nobody reviewed (git pre-push, never refuses)
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
@@ -102,6 +105,17 @@ COMMIT_MSG = f"""#!/bin/sh
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
 """
+# A push never waits for this, and never stops because of it.
+PRE_PUSH = f"""#!/bin/sh
+# home-keeper
+grep -qs "check --push" {HOME}/home_keeper.py || exit 0
+python3 {HOME}/home_keeper.py check --push
+exit 0
+"""
+# Git gives a push hook its input only once, so somebody else's hook keeps it.
+ADD_TO_PUSH_HOOK = (
+    f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | python3 {HOME}/home_keeper.py check --push || :'
+)
 ADD_TO_MESSAGE_HOOK = (
     f'! grep -qs -- --message {HOME}/home_keeper.py || python3 {HOME}/home_keeper.py check --message "$1" || exit 1'
 )
@@ -1896,6 +1910,8 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
     if before["sweep"]["after_reply"] and not now["sweep"]["after_reply"]:
         found.append("sweep.after_reply is off")
+    if before["review"]["before_push"] and not now["review"]["before_push"]:
+        found.append("review.before_push is off")
     return found
 
 
@@ -1910,9 +1926,8 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         before = parse_config(committed, root / CONFIG)
     except SetupError:
         return  # nothing to compare with
-    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]) and not is_sweep_on(
-        before
-    ):
+    has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
+    if not (has_rules or is_sweep_on(before) or is_review_on(before)):
         return
     found = find_exceptions(before, on_disk)
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
@@ -3333,6 +3348,9 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
     if skill and not is_typed_by_an_agent(environment):
         with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
+    if event.get("source") != "compact" and not is_typed_by_an_agent(environment):
+        room = MOST_BYTES - len(agent.encode())
+        agent = "\n\n".join(filter(None, (agent, say_what_waits(root, config, room=room))))
     if agent or person:
         print_at_start(agent, person)
     return 0
@@ -3375,19 +3393,19 @@ def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
     )
 
 
-def find_skill(root: Path, environment: Mapping[str, str]) -> str:
+def find_skill(root: Path, environment: Mapping[str, str], skill: str = SKILL) -> str:
     """
-    Where the skill that makes a handoff is, for an agent that works in this folder.
+    Where a skill is, for an agent that works in this folder: the one that makes a handoff, unless another is named.
     """
     claude, codex = find_settings_folders(environment)
     for folder in (".agents/skills", ".claude/skills"):
-        if (root / folder / SKILL).is_file():
-            return f"{folder}/{SKILL}"
+        if (root / folder / skill).is_file():
+            return f"{folder}/{skill}"
     for folder in (claude / "skills", Path.home() / ".agents/skills", codex / "skills"):
-        if (folder / SKILL).is_file():
-            return str(folder / SKILL)
+        if (folder / skill).is_file():
+            return str(folder / skill)
     # An older version of a plugin can still be there.
-    kept = [*claude.glob(IN_A_PLUGIN), *codex.glob(IN_A_PLUGIN)]
+    kept = [file for place in (claude, codex) for file in place.glob(IN_A_PLUGIN.replace(SKILL, skill))]
     return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
 
 
@@ -4341,6 +4359,40 @@ AS_A_PATCH = (
     *("--patch", "--unified=0", "--inter-hunk-context=0", "--find-renames", "--ignore-submodules=all"),
     *("--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"),
 )
+# The names that such a skill goes by, best first.
+REVIEW_SKILLS = (
+    *("code-review", "review", "requesting-code-review", "review-code", "code-reviewer", "reviewing-code"),
+    *("pr-review", "review-pr", "review-changes"),
+)
+WANTED = "The person switched this on: finished code is reviewed once before it goes out. Do that now:"
+REVIEW_WITH = (
+    "Have fresh agents review the change, so ones that know nothing of this conversation. Read {skill} and follow it."
+    " Its fixed point is {base}, and the change is {what}."
+)
+FIX = (
+    "Fix what clearly breaks a rule that this project wrote down, and what is plainly broken. Test it and commit it."
+    " Leave matters of opinion as they are: they are for the person."
+)
+ASK_FOR_BETTER = (
+    'Then have one fresh agent look at {what} as it is now. {question}. "It\'s fine as it is" is a good answer.'
+    " Make what is small and safe, and commit it. Keep what is bigger for the person, with what you recommend."
+)
+FINISH = (
+    f"Run `{REVIEW} done`. Then do what you were about to do, and tell the person in a few lines what was found, what"
+    " you changed, and what is theirs to decide."
+)
+ONLY_FIXES = (
+    "home-keeper: this wasn't run. A skill reviewed this code in this conversation, and {lines} of code came after it."
+    f" If they are only what that review asked for, run `{REVIEW} done` and push again. If there is more, run `{REVIEW}`"
+    " and do what it says."
+)
+WAITS = (
+    "home-keeper: {lines} of code wait for a review{oldest}. The person switched this on. First do what they asked for."
+    f" Then run `{REVIEW}`, do what it says, and tell them in a few lines."
+)
+IF_IT_CANNOT = (
+    "If the review can't run, just push again. It goes through, and then tell the person that nobody reviewed it."
+)
 # What is known about some code. What is settled isn't asked about again.
 ASKED = "asked"  # an agent was told to review it
 DONE = "done"  # it did
@@ -4423,22 +4475,17 @@ def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), 
     return False
 
 
-def settle(asked: Iterable[Review]) -> None:
-    for review in asked:
-        with suppress(OSError):
-            review.file.unlink()
-
-
 # What changed since
 
 
 def find_unreviewed(
-    root: Path, config: dict[str, Any], reviews: list[Review], tips: list[str], uncommitted: Iterable[Changed] = ()
+    root: Path, config: dict[str, Any], tips: list[str], uncommitted: Iterable[Changed] = ()
 ) -> Unreviewed | None:
     """
     The code up to these commits that no server has and nobody reviewed. None without any. No model is asked.
     """
-    settled = [review for review in reviews if review.what in SETTLED]
+    settled = [review for review in read_reviews(root) if review.what in SETTLED]
+    settled += begin(root, settled)
     begun = [tip for review in settled if review.what == BEGUN for tip in review.tips]
     unsent: set[str] = set()
     if tips and has_a_commit(root):
@@ -4446,6 +4493,9 @@ def find_unreviewed(
         unsent = set(listed.decode().split())
     # By its commit where that is still there, and by its lines after a rebase.
     there = [review for review in settled if review.tips and unsent.issuperset(review.tips)]
+    elsewhere = [review for review in settled if review.tips and review not in there and review.what != BEGUN]
+    sent = find_sent(root, {tip for review in elsewhere for tip in review.tips})
+    settled = [review for review in settled if review not in elsewhere or not sent.issuperset(review.tips)]
     known = Counter(mark for review in settled if review not in there for mark in review.lines)
     before = [tip for review in there for tip in review.tips]
     changed = read_commits(root, [*tips, "--not", "--remotes", *begun, *before]) if unsent else []
@@ -4461,6 +4511,28 @@ def find_unreviewed(
         return None
     first = next((one.commit for one in left if one.commit), "")
     return Unreviewed([one.mark for one in left], min(one.when for one in left), find_base(root, first, tips))
+
+
+def find_sent(root: Path, tips: set[str]) -> set[str]:
+    """
+    The commits that a server has. What was reviewed up to there is over, so a line that comes back later is new.
+    """
+    there = {tip for tip in tips if find_commit(root, tip)}
+    if not there:
+        return set()
+    return there - set(git(root, "rev-list", *there, "--not", "--remotes").decode().split())
+
+
+def begin(root: Path, settled: list[Review]) -> list[Review]:
+    """
+    Without a copy on a server nothing tells old code from new. So what is there at the first look is old.
+    """
+    if any(review.what == BEGUN for review in settled):
+        return []
+    if git(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes"):
+        return []
+    keep_review(root, BEGUN, tips=name_commits(root, ["HEAD"]))
+    return [review for review in read_reviews(root) if review.what == BEGUN]
 
 
 def read_commits(root: Path, which: list[str]) -> list[Changed]:
@@ -4594,7 +4666,7 @@ def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> B
         shell = Shell(command, event.get("cwd") or ".", environment)
         shell.read_commands()
         answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
-    except (SetupError, OSError, RecursionError) as reason:
+    except (SetupError, OSError, ValueError, RecursionError) as reason:
         why = shorten_line(str(reason))
         return BeforePush(said=f"home-keeper: nobody looked if this has to be reviewed before a push: {why}.")
     return BeforePush(
@@ -4608,34 +4680,41 @@ def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, st
     config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
     if not is_review_on(config):
         return BeforePush()
-    reviews = read_reviews(root)
-    open_code = read_uncommitted(root) if push.commits else []
-    now = find_unreviewed(root, config, reviews, push.tips, open_code)
+    now = find_unreviewed(root, config, push.tips, read_uncommitted(root) if push.commits else [])
     if not now:
         return BeforePush()
-    session = str(event.get("session_id") or "")
-    who = f"{session}/{event.get('agent_id') or ''}"
+    session = name_session(event) if event.get("session_id") else ""
+    tool = "codex" if "turn_id" in event else "claude"
     tips = [] if push.commits else name_commits(root, push.tips)
-    asked = [review for review in reviews if review.what == ASKED and is_about(review, now, who)]
+    asked = [review for review in read_reviews(root) if review.what == ASKED and is_asked_of(review, session, now)]
     if asked:
-        settle(asked)
-        keep_review(root, LEFT, who, tips, now.lines)
+        keep_review(root, LEFT, session, tips, now.lines)
+        end_reviews(root, asked, tool, session)
         return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a finished review.")
-    if not keep_review(root, ASKED, who, tips, now.lines):
-        return BeforePush(
-            said=f"home-keeper: {count_lines(now)} of code go out without a review, because nothing can"
-            f" be kept in {WORK}."
-        )
-    record_held(root, "push", "codex" if "turn_id" in event else "claude", session)
-    return BeforePush(explain_review(now))
+    if not keep_review(root, ASKED, session, tips, now.lines):
+        why = f"nothing can be kept in {WORK}"
+        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a review, because {why}.")
+    record_held(root, "push", tool, session)
+    if is_seen_by(read_reviews(root), session):
+        return BeforePush(ONLY_FIXES.format(lines=count_lines(now)))
+    what = f"this wasn't run. It would push {count_lines(now)} of code that nobody reviewed."
+    return BeforePush(f"home-keeper: {what} {explain_review(root, now, push.tips[0], environment)}")
 
 
-def is_about(review: Review, now: Unreviewed, who: str) -> bool:
+def is_asked_of(review: Review, session: str, now: Unreviewed) -> bool:
     """
-    If this is the code that somebody was told to review. A line such as "return None" is in the code of others too.
+    If this session was told to review this code. Another session is told by itself, because the first one may have been
+    closed before it got to it.
     """
-    same = sum((Counter(review.lines) & Counter(now.lines)).values())
-    return bool(same) and (review.who == who or 2 * same >= len(review.lines))
+    return review.who == session and not Counter(review.lines).keys().isdisjoint(now.lines)
+
+
+def is_seen_by(reviews: list[Review], session: str) -> bool:
+    """
+    If the last thing that happened to code in this session is a review by another skill.
+    """
+    settled = [review for review in reviews if review.who == session and review.what in SETTLED]
+    return bool(settled) and max(settled, key=lambda review: review.when).what == SEEN
 
 
 def name_commits(root: Path, tips: list[str]) -> list[str]:
@@ -4646,8 +4725,231 @@ def count_lines(now: Unreviewed) -> str:
     return f"{len(now.lines):,} changed line{'s' * (len(now.lines) != 1)}"
 
 
-def explain_review(now: Unreviewed) -> str:
-    return f"home-keeper: {count_lines(now)} of code. {REVIEW} done"
+# The review itself, which the agent does
+
+
+def explain_review(root: Path, now: Unreviewed, tip: str, environment: Mapping[str, str]) -> str:
+    """
+    What to do, in the text that asks for it. So it costs nothing until it is needed.
+    """
+    what = f"`git diff {now.base}{'' if tip == 'HEAD' else f' {tip}'}`"
+    skill = find_review_skill(root, environment)
+    best = find_skill(root, environment, "home-best/SKILL.md")
+    question = (
+        f"Tell it to read {best} and to do its part about finished work, as a review that sent it"
+        if best
+        else "Ask it if there is a clearly better way: with less code, with what the project or a library has already,"
+        " or in a simpler shape"
+    )
+    steps = [
+        *([REVIEW_WITH.format(skill=skill, what=what, base=now.base), FIX] if skill else []),
+        ASK_FOR_BETTER.format(what=what, question=question),
+        FINISH,
+    ]
+    numbered = "\n".join(f"{number}. {step}" for number, step in enumerate(steps, 1))
+    return f"{WANTED}\n\n{numbered}\n\n{IF_IT_CANNOT}"
+
+
+def find_review_skill(root: Path, environment: Mapping[str, str]) -> str:
+    """
+    The one that this project has, or else one of the person's own. Empty without any.
+    """
+    here = [f"{folder}/{name}/SKILL.md" for name in REVIEW_SKILLS for folder in (".agents/skills", ".claude/skills")]
+    found = next((path for path in here if (root / path).is_file()), "")
+    return found or next(
+        filter(None, (find_skill(root, environment, f"{name}/SKILL.md") for name in REVIEW_SKILLS)), ""
+    )
+
+
+def say_what_waits(root: Path, config: dict[str, Any], uncommitted: Iterable[Changed] = (), room: int = 0) -> str:
+    """
+    A line for the agent when code that isn't pushed waited long enough, or got to be a lot. At most once a day.
+    """
+    days, lines = config["review"]["after_days"], config["review"]["after_lines"]
+    if not is_review_on(config) or not (days or lines):
+        return ""
+    try:
+        now = find_unreviewed(root, config, ["HEAD"], uncommitted)
+        waited = (time.time() - now.since) / DAY if now else 0
+        if not now or not ((days and waited >= days) or (lines and len(now.lines) >= lines)):
+            return ""
+        if any(review.what == TOLD and review.when > time.time() - DAY for review in read_reviews(root)):
+            return ""
+        whole = int(waited)
+        oldest = f", the oldest for {whole} day{'s' * (whole != 1)}" if whole else ""
+        said = WAITS.format(lines=count_lines(now), oldest=oldest)
+        return said if (not room or len(said) < room) and keep_review(root, TOLD) else ""
+    except (SetupError, OSError):  # it is only a reminder
+        return ""
+
+
+def say_at_commit(root: Path, environment: Mapping[str, str]) -> None:
+    """
+    For the agent that commits, because it is the one that can do something about it.
+    """
+    with suppress(SetupError, OSError):  # a commit never stops because of this
+        config = load_config(root)
+        if is_review_on(config) and is_run_by_an_agent(environment):
+            said = say_what_waits(root, config, read_uncommitted(root, only_staged=True))
+            print(said, end="\n" if said else "")
+
+
+def look_at_push_by_hand(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    For Git's own hook, so for every push. A person isn't kept waiting. An agent was turned back before this, unless
+    something else pushed for it.
+    """
+    try:
+        config = load_config(root)
+        tips = [] if sys.stdin.isatty() else read_pushed(sys.stdin)
+        now = find_unreviewed(root, config, tips) if is_review_on(config) and tips else None
+        if not now:
+            return 0
+        said = f"home-keeper: {count_lines(now)} of code go out that nobody reviewed."
+        if is_run_by_an_agent(environment):
+            said += " This wasn't known as a push before it ran. Tell the person."
+        else:
+            keep_review(root, LEFT, tips=name_commits(root, tips), lines=now.lines)
+            said += " When your agent pushes, it reviews them first."
+    except (SetupError, OSError) as reason:
+        said = f"home-keeper: nobody looked if code goes out that wasn't reviewed: {shorten_line(str(reason))}"
+    print(said, file=sys.stderr)
+    return 0
+
+
+def read_pushed(lines: Iterable[str]) -> list[str]:
+    """
+    The commits that go out, from what Git tells its hook on each line: a name and a commit here, and a name and a
+    commit there. Somebody else's hook gives only a name.
+    """
+    tips = []
+    for words in (line.split() for line in lines if line.strip()):
+        commit, there = words[1:3] if len(words) > 2 else (words[0], "")
+        if not there.startswith("refs/tags/") and set(commit) != {"0"}:
+            tips.append(commit)
+    return tips
+
+
+# A review that another skill does
+
+
+STARTS_A_REVIEW = re.compile(rf"\s*[/$](?:[\w.-]+:)*(?:{'|'.join(REVIEW_SKILLS)})(?![\w:/-])([^\n]*)")
+READS_A_REVIEW_SKILL = re.compile(rf"/(?:{'|'.join(REVIEW_SKILLS)})/SKILL\.md\b")
+OF_SOMETHING_ELSE = re.compile(r"#?\b\d+\b|https?:")  # such as a pull request
+
+
+def see_other_review(event: dict[str, Any]) -> None:
+    """
+    Code that a review skill is about to look at isn't reviewed again. This goes by what happens, not by what the agent
+    says about it.
+    """
+    if not is_a_review(event):
+        return
+    with suppress(SetupError, OSError):  # then it is reviewed once more
+        root = find_project(event)
+        config = load_config(root) if root else DEFAULTS
+        if not root or not is_review_on(config):
+            return
+        session = name_session(event)
+        if not any(review.what == ASKED and review.who == session for review in read_reviews(root)):
+            mark_code(root, config, SEEN, session, ["HEAD"])
+
+
+def is_a_review(event: dict[str, Any]) -> bool:
+    given = event.get("tool_input") or {}
+    if event.get("hook_event_name") == "UserPromptSubmit":
+        started = str(event.get("prompt") or "")
+    elif event.get("tool_name") == "Skill":
+        started = f"/{given.get('skill') or ''} {given.get('args') or ''}"
+    else:  # Codex has no tool for skills, and reads them with a command
+        return "turn_id" in event and bool(READS_A_REVIEW_SKILL.search(str(given.get("command") or "")))
+    about = STARTS_A_REVIEW.match(started)
+    return bool(about) and not OF_SOMETHING_ELSE.search(about[1])
+
+
+# The commands
+
+
+def show_review(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> int:
+    """
+    For setup, and for somebody who wants to know. Nothing is started.
+    """
+    is_on = is_review_on(config)
+    skill = find_review_skill(root, environment)
+    print(f"home-keeper: the review before a push is {'on' if is_on else 'off'}.")
+    if skill:
+        print(f"The skill that would review the code: {skill}")
+    else:
+        print("There is no review skill here, so only one question would be asked: is there a clearly better way?")
+    if is_on:
+        now = find_unreviewed(root, config, ["HEAD"])
+        print(f"Waiting for a review: {f'{count_lines(now)} of code' if now else 'nothing'}.")
+    return 0
+
+
+def run_review(root: Path, do: str | None, environment: Mapping[str, str]) -> int:
+    if do == "done":
+        return finish_review(root, environment)
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    if do == "status":
+        return show_review(root, config, environment)
+    now = find_unreviewed(root, config, ["HEAD"])
+    if not now:
+        print("home-keeper: nothing waits for a review: all code that is committed here was pushed or reviewed.")
+        return 0
+    _, session = find_own_tool(environment)
+    if not any(review.what == ASKED and is_asked_of(review, session, now) for review in read_reviews(root)):
+        keep_review(root, ASKED, session, name_commits(root, ["HEAD"]), now.lines)
+    print(f"home-keeper: {count_lines(now)} of code wait. {explain_review(root, now, 'HEAD', environment)}")
+    return 0
+
+
+def finish_review(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    Mark how far it got. Only for a review that was asked for, so that a word of the agent alone is never enough.
+    """
+    tool, session = find_own_tool(environment)
+    asked = [review for review in read_reviews(root) if review.what == ASKED]
+    # A helper can have a session of its own.
+    mine = [one for one in asked if one.who == session] or [one for one in asked if one.place == str(root.resolve())]
+    if not mine:
+        raise SetupError(f"no review was asked for here, so none can be done. To start one: {REVIEW}")
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    there = [tip for one in mine for tip in one.tips if find_commit(root, tip)]
+    marked = mark_code(root, config, DONE, session, ["HEAD", *there])
+    end_reviews(root, mine, tool, session)
+    print(f"home-keeper: marked as reviewed: {marked:,} changed line{'s' * (marked != 1)} of code. You can push now.")
+    return 0
+
+
+def mark_code(root: Path, config: dict[str, Any], what: str, session: str, tips: list[str]) -> int:
+    """
+    Everything up to these commits, and what isn't committed yet. That is kept apart, because only its lines say later
+    which code it was.
+    """
+    committed = find_unreviewed(root, config, tips)
+    everything = find_unreviewed(root, config, tips, read_uncommitted(root))
+    if committed:
+        keep_review(root, what, session, name_commits(root, tips), committed.lines)
+    left = Counter(everything.lines if everything else ()) - Counter(committed.lines if committed else ())
+    if left:
+        keep_review(root, what, session, [], left.elements())
+    return len(everything.lines) if everything else 0
+
+
+def end_reviews(root: Path, asked: list[Review], tool: str, session: str) -> None:
+    """
+    What the agent used since it was asked counts as the review, also when it stopped halfway.
+    """
+    if session:
+        since = datetime.fromtimestamp(min(review.when for review in asked)).astimezone()
+        record_run(root, "review", tool, session=session, since=since.isoformat(timespec="milliseconds"))
+    for review in asked:
+        with suppress(OSError):
+            review.file.unlink()
+
+
+# Which commands push
 
 
 def find_pushes(shell: Shell, environment: Mapping[str, str], deep: int = 0) -> list[Push]:
@@ -4824,6 +5126,8 @@ def hook() -> int:
     name = event.get("hook_event_name")
     if name in ("SessionStart", "UserPromptSubmit", "Stop"):
         bring_home(event)
+    if name in ("PreToolUse", "UserPromptSubmit"):
+        see_other_review(event)
     if name == "PreToolUse":
         return answer_before_push(event, os.environ)
     if name == "SessionStart":
@@ -4927,6 +5231,8 @@ def install(folder: str) -> int:
 
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
+    if is_review_on(load_config(root)):
+        add_git_hook(root, "pre-push", "check --push", PRE_PUSH, ADD_TO_PUSH_HOOK)
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
     print("To check what an agent sends to the Git server, see 'Before your agent sends text' there.")
     print("To have a second model read what an agent just wrote, see 'Sweep after each reply' there.")
@@ -4940,10 +5246,12 @@ def main() -> int:
     moment = commands.add_parser("check").add_mutually_exclusive_group()
     moment.add_argument("--staged", action="store_true")
     moment.add_argument("--message", type=Path)
+    moment.add_argument("--push", action="store_true")
     commands.add_parser("list")
     commands.add_parser("hook")
     commands.add_parser("fine").add_argument("line", type=int, nargs="+")
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
+    commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -4960,10 +5268,14 @@ def main() -> int:
     try:
         if args.command == "check":
             root = find_root(".")
+            if args.push:
+                return look_at_push_by_hand(root, os.environ)
             edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
             held = check_message(root, args.message, edited) if args.message else check(root, args.staged)
             if held and (args.message or args.staged):
                 record_held(root, "commit", *find_own_tool(os.environ))
+            elif args.staged:
+                say_at_commit(root, os.environ)
             return held
         if args.command == "list":
             return list_notes(find_root("."))
@@ -4973,6 +5285,8 @@ def main() -> int:
             return hook()
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
+        if args.command == "review":
+            return run_review(find_root("."), args.do, os.environ)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)
