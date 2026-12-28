@@ -16,56 +16,64 @@ The person wants to go on in a new session. That session knows nothing of this o
 and what you save here.
 
 If they typed this to get an earlier handoff back, go to [Get one back](#get-one-back). If they typed what the next session
-is for, that goes under "Next step", and decides which facts the handoff needs most.
+is for, that decides which facts the handoff needs most.
 
 ## 1. Find what was never written down
 
 Go through the whole conversation, message by message, and collect two things:
 
-- **Each question that you asked**, with the person's own words that answer it, or "waits". The words have to be about that
-  question: a loose "yes" in a sentence about something else leaves it waiting.
-- **Everything the person said that still matters later**: each decision and refusal with its reason, each yes with how far
-  it goes, each fact and date. Your own ideas and what a helper reported don't count, unless the person agreed to them.
+- **Each question that you asked**, one line for each, with the person's whole sentence that answers it, or "waits". A sentence
+  answers a question only if it names what the question is about. Say you asked about Sundays and about gift cards, and they
+  said: "No Sundays. And yes, print the price list." That yes is about the price list. No word is about gift cards, so that
+  question waits, also if you took it as answered then. If a note has it as decided, the note is wrong, and "take out the line
+  on gift cards" goes on the list below.
+- **Everything the person said that still matters later**: each decision and refusal, each yes with how far it goes, each
+  fact and date. Your own ideas and what a helper reported don't count, unless the person agreed to them.
 
-**Look up each thing that they said in the notes, the tickets and Git.** One place is enough. If it is nowhere, it goes on
-the **list**, with the one note or ticket, by name, where this project keeps such a thing. Change nothing yet.
+Write each thing as **one line that can be read only one way**: "Planned:" first if it isn't in use yet, then what counts now,
+and the reason. If they changed their mind, give only the last value: an old one beside it gets taken for today's.
+
+**Look up each line in the notes, the tickets and Git.** If it is nowhere, it goes on the **list**, with its place: the one
+note or ticket, by name, where this project keeps such a thing and that can take it today. A supplier who starts in May goes
+in the plan, not yet in the list of suppliers. Say what you will do, so that a yes settles it: "take out", not "keep or take
+out".
+
+**Then check the other way round.** Read each line that this session added to the notes, committed or not, and find the
+person's sentence behind it. If there is none, or if it has an old value, putting it right goes on the list.
 
 Two things stay off the list, and go only in the handoff:
 
-- a question that waits, or something they still think about, because there is no answer yet to write down
-- what only counts for now, such as "no code yet" or "start the server"
+- a question that waits, or something they still think about or have to find out
+- what ends with this session, such as "no code yet" or "start the server". A permission for later goes on the list.
 
 Then look at the project as it is now, whatever was said about it before:
 
 ```bash
 git status --short -uall                            # not committed
+git stash list                                      # put aside
 git worktree list                                   # the project's other worktrees
 git log --oneline --branches --not --remotes        # not on the Git server
 lsof -a -u "$(id -un)" -d cwd +c0 2>/dev/null | grep -F "$(pwd -P)"    # programs at work in this project
 ```
 
-- **Not committed:** each file goes on the list too, with "commit" as its place. If the person said not to commit it, say
-  that in the line.
-- **A line that ends in `/`**, such as `?? .claude/worktrees/paint/`, is the folder of another worktree and not a file. Read
-  on as if it weren't there: it stays off the list, and isn't in the way of clearing.
-- **Other worktrees:** run `git -C FOLDER status --short -uall` for each one except the one you are in. Files that aren't
-  committed there stay off the list, because they are for whoever works there to commit. They go in the handoff, and the
-  person hears of them at the end.
+- **Not committed:** each file goes on the list too, with "commit" as its place, or that the person said not to.
+- **A line that ends in `/`**, such as `?? .claude/worktrees/paint/`, is another worktree's folder and not a file. Skip it.
+- **Other worktrees:** run `git -C FOLDER status --short -uall` for each. Files that aren't committed there go in the handoff
+  and not on the list: whoever works there commits them.
 - **Programs:** only those that do work for the person count, such as a server, a test or a download. Agents, their
   connectors (often `node`) and shells don't. One that you started here and that isn't shown has ended.
-- **Helpers** (subagents) aren't shown there, so look at yours with the tool that lists them. If you can't look, say so, and
-  not that nothing runs.
+- **Helpers** (subagents) aren't shown there, so look at yours with the tool that lists them. If you can't look, say so.
 
-**Done when** every message of the person is accounted for: each thing in it that still matters is on the list, in the
-handoff, or found where it is written. Every question that you asked has its answer in their words, or "waits". And each of the
-four commands ran, or you can say which one didn't.
+**Done when** each thing that still matters in every message of the person is on the list, in the handoff, or found where it is
+written; no note answers a question that waits, unless the list takes that out; and the five commands ran, or you can say
+which one didn't.
 
 ## 2. Save the handoff
 
 Save it before you ask anything, because the person may clear without an answer.
 
-**Read Matt Pocock's `handoff` skill, every time**, because he keeps improving it. The person can have another skill with
-the same name, so look at what this finds, from the project's root:
+**Read Matt Pocock's `handoff` skill, every time**, because he keeps improving it. Another skill can have the same name, so
+look at what this finds, from the project's root:
 
 ```bash
 find -L .claude/skills .agents/skills ~/.claude/skills ~/.agents/skills ~/.codex/skills ~/.claude/plugins/cache ~/.codex/plugins/cache -path '*/handoff/SKILL.md' -exec grep -H '^description:' {} + 2>/dev/null
@@ -83,20 +91,18 @@ changes, because the script does these:
 These parts are always in it, each under its own heading:
 
 - **What is being worked on**, and how far it is
-- **Questions**: each one, with the words that answer it or "waits"
-- **Yes and no**: what the person decided, agreed to and refused, in their own words, with the reason, exactly what it was
-  about and how far it goes. End each line with where it is written, or "nowhere".
-- **Never written down**: the list with its places, and that the person hasn't answered it yet. Each "nowhere" is on it.
-- **Still running**: each program and helper, with what it is for
+- **Questions**: each one that you asked, with the whole sentence that answers it, or "waits"
+- **Never written down**: the whole list, numbered, each line with its place, and that the person hasn't answered it yet
+- **Yes and no**: what else the person decided, agreed to and refused, each as its one line, with their own words for how far
+  it goes. End it with where it is written, or "only for now". If neither is so, it belongs on the list.
+- **Still running or put aside**: each program, helper and stash, with what it is for
 - **Other worktrees**, only those with files that aren't committed: the folder, which files, and what they are for if you
   know
-- **Next step**: the first thing to do, and what the person said the next session is for
+- **Next step**: what the person said the next session is for, and the first thing to do. If they named nothing, write: "No
+  next step was named. Tell the person where things stand and ask what to do. Change nothing before they answer."
 
-If this session began with a handoff itself, take over whatever in it still counts and is written nowhere else: the
-decisions, the refusals, and the questions that wait.
-
-**Link to what is written elsewhere**, such as a spec, a ticket, a commit or a file, and don't repeat it. Name the files with
-changes that aren't committed.
+If this session began with a handoff itself, take over what still counts and is written nowhere else. **Link to what is
+written elsewhere**, such as a spec, a ticket, a commit or a file, and don't repeat it.
 
 **Leave out** passwords, keys and personal details: names, addresses, phone numbers and the path of the home folder. Write
 "the person" for whoever you work for, and paths from the project's root.
@@ -111,8 +117,7 @@ The text
 END_OF_HANDOFF
 ```
 
-- **Too long:** it says by how much. Shorten what is written elsewhere to a link. Keep every answer and every waiting
-  question.
+- **Too long:** it says by how much. Shorten what is written elsewhere to a link, and keep the list and the questions whole.
 - **The script isn't there, or doesn't know `handoff`:** show the handoff in your reply, say that it wasn't saved, and that
   `home-setup` sets the project up or updates it.
 - **It says to keep this worktree for now, or asks about an old handoff:** pass that on to the person at the end.
@@ -124,30 +129,30 @@ END_OF_HANDOFF
 
 Tell the person, in this order and in as few lines as you can:
 
-1. **Never written down**: the whole list, numbered, each line with its place. It being in the handoff doesn't take a line
-   off. Then one question: shall I do all of this, and commit it? They can change or leave out any line. If the list is
-   empty, say that nothing is missing, and ask nothing.
-2. **Questions that wait**, as a reminder
+1. **Never written down**: the list from the handoff, with the same lines, numbers and places. Then one question: shall I do
+   all of this, and commit it? They can change or leave out any line. If the list is empty, say that nothing is missing, and
+   ask nothing.
+2. **Questions that wait**, as a reminder, and each question that you took a "yes" for, so that they can say if you got it
+   wrong
 3. Whether it is [safe to clear](#safe-to-clear)
 
-**Done when** the person has seen every line of the list with its place, and every question that waits. End your turn there: the
-next step needs their answer.
+**Done when** the person has seen the whole list and every question that waits. End your turn there.
 
 ## 4. After their answer
 
-Do what they said yes to, each thing in the place that its line named and nowhere else, and commit that. Name each file to
-`git add`, because `git add -A` takes in worktrees too. The yes is about the list, so a question that waits still waits.
+Do what they said yes to, each thing in the place that its line named and nowhere else. Read every note back next to the list:
+the reason, each limit and "Planned" are in it. Then commit. Name each file to `git add`, because `git add -A` takes in
+worktrees too. The yes is about the list, so a question that waits still waits.
 
-Then run the commands of step 1 again, and save the handoff again. It replaces the first one, so take that text and change
-only what their answer changed:
+Then run the commands of step 1 again, and save the handoff again. Take the text of the first one and change only what their
+answer changed:
 
-- **A line they said yes to:** link to where it is written now.
-- **A line they refused:** keep it under "Yes and no" with the thing itself, such as "no mugs in the shop", and add that they
-  don't want it in the notes. The handoff is now the only place that has it.
-- **What they said to the list:** add it, in their own words.
+- **A line they said yes to:** link to where it is written now. If you couldn't write it, it stays under "Never written down",
+  and you tell the person which one and why.
+- **A line they refused:** keep the whole line under "Yes and no", and add that they don't want it in the notes.
 
-**Done when** each line of the list is committed where it said, or stands in the handoff as refused, and the script said
-"Saved" again after that. End with whether it is safe to clear.
+**Done when** each line of the list is committed where it said, stands in the handoff as refused, or was named to the person as
+not done, and the script said "Saved" again after that. End with whether it is safe to clear.
 
 ## Safe to clear
 
@@ -158,14 +163,11 @@ are so:
 - it prints no files: nothing at all, or only lines that end in `/`
 - none of your helpers is busy
 
-Otherwise say **"Not safe to clear yet"**, and which of the three it is. Nothing else is in the way:
+Otherwise say **"Not safe to clear yet"**, and which of the three it is. Nothing else is in the way: not a list without an
+answer, a question that waits, a stash, another worktree, or a commit that isn't on the server.
 
-- A list without an answer and a question that waits are in the handoff.
-- Another worktree stays as it is, with or without changes in it.
-- A commit that isn't on the server is safe here too.
-
-Below that, name the commits that aren't on the Git server, the programs that still run, and the other worktrees with files
-that aren't committed. Send nothing to the server unless the person asks for it.
+Below that, name the commits that aren't on the Git server, the stashes, the programs that still run, and the other worktrees
+with files that aren't committed. Send nothing to the server unless the person asks for it.
 
 If you do more work after this, save the handoff again.
 

@@ -11,10 +11,11 @@ and out of what agents send to a Git server.
   home_keeper.py fine finding NUMBER...  what the sweep found isn't private, or may be here (never for an agent)
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
-                                   (UserPromptSubmit, for their "fine 2" or "skip skills 1", the sweep, the handoff
-                                   and the reminder to make one), the end of a reply (Stop, for the sweep and the
-                                   handoff), and a session that starts (SessionStart, for the handoff, the offer to
-                                   make one, and what changed about the skills)
+                                   (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
+                                   sweep, the handoff, the reminder to make one and a review that they start), the end
+                                   of a reply (Stop, for the sweep and the handoff), and a session that starts
+                                   (SessionStart, for the handoff, the offer to make one, what changed about the skills,
+                                   and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
@@ -27,6 +28,10 @@ and out of what agents send to a Git server.
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
   home_keeper.py skills skip NUMBER...     leave alone what it said about these (never for an agent)
+  home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
+                                   reviewed, and "status" only says what waits and which skill would review it
+  home_keeper.py check --push      one line when code goes out that nobody reviewed (git pre-push, never refuses)
+  home_keeper.py use-model NUMBER  the other model that home-keeper asked about may be used (never for an agent)
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
@@ -54,7 +59,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Generator, Iterable, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, redirect_stdout, suppress
 from datetime import datetime
 from fnmatch import fnmatchcase
 from functools import cache, partial
@@ -78,7 +83,14 @@ DEFAULTS: dict[str, Any] = {
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
     # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it.
-    "sweep": {"after_reply": False, "at_commit": False, "words": 8000, "seconds": 60, "commit_seconds": 20},
+    "sweep": {
+        "after_reply": False,
+        "at_commit": False,
+        "words": 8000,
+        "seconds": 60,
+        "commit_seconds": 20,
+        "model": "",  # the usual one of the tool at work
+    },
     # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
     # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
     "handoff": {
@@ -90,8 +102,10 @@ DEFAULTS: dict[str, Any] = {
         "delete_after_days": 30,
     },
     "setup": {"done": False, "skill_sets": [], "notice_skills": True},
+    # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
+    "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }
-GROUPS = ("rules", "sweep", "handoff", "setup")  # a setting left out of one of these keeps its default
+GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 PRE_COMMIT = f"""#!/bin/sh
@@ -107,6 +121,17 @@ COMMIT_MSG = f"""#!/bin/sh
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
 """
+# A push never waits for this, and never stops because of it.
+PRE_PUSH = f"""#!/bin/sh
+# home-keeper
+grep -qs "check --push" {HOME}/home_keeper.py || exit 0
+python3 {HOME}/home_keeper.py check --push
+exit 0
+"""
+# Git gives a push hook its input only once, so somebody else's hook keeps it.
+ADD_TO_PUSH_HOOK = (
+    f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | python3 {HOME}/home_keeper.py check --push || :'
+)
 ADD_TO_MESSAGE_HOOK = (
     f'! grep -qs -- --message {HOME}/home_keeper.py || python3 {HOME}/home_keeper.py check --message "$1" || exit 1'
 )
@@ -169,6 +194,10 @@ def parse_config(text: str, path: Path) -> dict[str, Any]:
         config[group] = read_group(path, group, config[group])
     if config["mode"] not in MODES:
         raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
+    model = config["sweep"]["model"]
+    if model and not read_choice(model):
+        example = 'such as "claude haiku" or "codex gpt-6-luna"'
+        raise SetupError(f"{path}: sweep.model must name the tool and then the model, {example}")
     limits = config["limits"]
     if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
         raise SetupError(f"{path}: limits must give each file a whole number of words")
@@ -190,7 +219,8 @@ def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
         raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
     for name, value in given.items():
         if type(value) is not type(defaults[name]):
-            kind = {list: "a list", bool: "true or false", int: "a whole number"}[type(defaults[name])]
+            kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
+            kind = kinds[type(defaults[name])]
             raise SetupError(f"{path}: {group}.{name} must be {kind}")
     return {**defaults, **given}
 
@@ -1225,6 +1255,7 @@ class Shell:
         self.missing: list[str] = []
         self.sendings = 0  # how many of its commands send something
         self.depth = 0  # how many shells inside each other
+        self.ran: list[tuple[str, list[Text]]] = []  # each command, and the folder that it runs in
 
     # Reading
 
@@ -1431,6 +1462,7 @@ class Shell:
         return Text()
 
     def follow(self, words: list[Text], given: Text | None) -> Text:
+        self.ran.append((self.folder, words))
         name = posixpath.basename(words[0].written)
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
@@ -1941,6 +1973,8 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         found.append(f"a commit waits {sweep['commit_seconds']} seconds for the sweep, was {was['commit_seconds']}")
     if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
         found.append("setup.notice_skills is off")
+    if before["review"]["before_push"] and not now["review"]["before_push"]:
+        found.append("review.before_push is off")
     return found
 
 
@@ -1955,9 +1989,8 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         before = parse_config(committed, root / CONFIG)
     except SetupError:
         return  # nothing to compare with
-    if not any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"]) and not is_sweep_on(
-        before
-    ):
+    has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
+    if not (has_rules or is_sweep_on(before) or is_review_on(before)):
         return
     found = find_exceptions(before, on_disk)
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
@@ -2094,7 +2127,7 @@ def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[li
     """
     Start the tool's model with its hooks and tools off, in an empty folder, so that it sees only this text.
     """
-    model = model or MODELS[tool]
+    named, model = model, model or MODELS[tool]
     if tool == "claude":
         command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--tools", ""]
         command += ["--output-format", "json", "--system-prompt", QUESTION]
@@ -2102,6 +2135,8 @@ def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[li
         command = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only"]
         command += ["--disable", "hooks", "--disable", "shell_tool", "--disable", "unified_exec", "-m", model]
         command += ["-c", 'approval_policy="never"', "-c", 'model_reasoning_effort="low"', "--json", "-"]
+        if named:  # the person was told that this one is OpenAI's
+            command += ["-c", 'model_provider="openai"']
         text = f"{QUESTION}\n\n{text}"
     said = run_and_wait(command, text, seconds)
     tokens = None
@@ -2123,14 +2158,17 @@ def run_and_wait(command: list[str], text: str, seconds: float) -> str:
             env={**os.environ, IN_A_SWEEP: "1"},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             start_new_session=True,
         )
         try:
-            said, _ = process.communicate(text.encode(errors="replace"), timeout=seconds)
+            said, wrong = process.communicate(text.encode(errors="replace"), timeout=seconds)
         except subprocess.TimeoutExpired:
             stop_with_children(process)
             raise NoAnswer(f"{command[0]} took longer than {seconds:g} seconds") from None
+    refused = re.search(r"^error: *(.+)", wrong.decode(errors="replace"), re.IGNORECASE | re.MULTILINE)
+    if refused and not said.strip():  # such as Codex, when nobody signed in
+        raise NoAnswer(f"{command[0]} says: {refused[1]}")
     return said.decode(errors="replace")
 
 
@@ -2198,6 +2236,193 @@ def read_findings(answer: str) -> list[Finding]:
     if any(finding.kind not in KINDS for finding in findings):
         raise ValueError("a kind of problem that nobody asked about")
     return findings
+
+
+# Another model
+
+# "claude haiku" or "codex gpt-6-luna". The name goes to the tool as a word of a command, so it can't start with a dash.
+CHOICE = re.compile(r"(claude|codex) ([A-Za-z0-9][\w.:/@\[\]-]*)")
+YES_TO_A_MODEL = "home-keeper.model"  # in Git's settings of this project, on this computer only
+MODEL_YES = re.compile(  # the person's whole message
+    rf"[{AROUND_A_YES}]*(?:(?:yes|okay|ok|please),? )?use model (\d+)[{AROUND_A_YES}]*", re.IGNORECASE
+)
+
+
+class Host(NamedTuple):
+    company: str
+    address: str  # its own, as a pattern
+
+
+# Each way to run Claude, by the name that `claude auth status` gives it. From the manual of Claude Code:
+# code.claude.com/docs/en/third-party-integrations
+HOSTS = {
+    "firstParty": Host("Anthropic", r"api\.anthropic\.com"),
+    "bedrock": Host("Amazon", r"bedrock-runtime\.[\w-]+\.amazonaws\.com"),
+    "mantle": Host("Amazon", r"bedrock-mantle\.[\w-]+\.api\.aws"),
+    "vertex": Host("Google", r"([\w-]+-)?aiplatform\.googleapis\.com"),
+    "foundry": Host("Microsoft", r"[\w-]+\.services\.ai\.azure\.com"),
+    "anthropicAws": Host("Anthropic, through Amazon", r"aws-external-anthropic\.[\w-]+\.api\.aws"),
+    "anthropicGoogleCloud": Host("Anthropic, through Google", r"([\w-]+-)?aiplatform\.googleapis\.com"),
+}
+ADDRESS = re.compile(r"\bbase URL: *(\S+)", re.IGNORECASE)
+CODEX_FOR_EVERYBODY = Path("/etc/codex")  # settings for the whole computer. The sweep leaves the person's own out
+
+
+class Choice(NamedTuple):
+    tool: str
+    model: str
+
+    def __str__(self) -> str:
+        return f"{self.tool} {self.model}"
+
+
+class Reader(NamedTuple):
+    """
+    Who gets the text. The company is empty when this computer can't tell, and the address then tells one from another.
+    """
+
+    company: str
+    address: str = ""
+
+
+class NoYes(NoAnswer):
+    """
+    Nothing was sent, because the person hasn't said yes to this model at this company.
+    """
+
+    def __init__(self, reason: str, is_news: bool) -> None:
+        super().__init__(reason)
+        self.is_news = is_news  # or the person was told in the last day
+
+
+def read_choice(named: str) -> Choice | None:
+    found = CHOICE.fullmatch(named)
+    return Choice(found[1], found[2]) if found else None
+
+
+def find_reader(tool: str) -> Reader:
+    """
+    Ask Claude Code itself, because its provider can come from many settings. Codex gets the text to OpenAI, unless
+    settings for the whole computer give it another address.
+    """
+    if tool == "codex":
+        if not shutil.which(tool):
+            raise NoAnswer(f"{tool} isn't installed here")
+        files = CODEX_FOR_EVERYBODY.glob("*.toml")
+        moved = any("base_url" in file.read_text(encoding="utf-8", errors="replace") for file in files)
+        return Reader("" if moved else "OpenAI")
+    said, shown = (run_and_wait([tool, "auth", "status", form], "", 20) for form in ("--json", "--text"))
+    try:
+        status = json.loads(said[said.index("{") :])
+        host = HOSTS.get(pick(status, str, "apiProvider"))
+        signed_in = pick(status, bool, "loggedIn")
+    except ValueError:  # a Claude Code that doesn't know this command
+        return Reader("")
+    if not signed_in:
+        raise NoAnswer("Claude Code isn't signed in here")
+    address = " ".join(ADDRESS.findall(shown))
+    is_own = host and re.fullmatch(rf"https://{host.address}(/\S*)?", address)
+    return Reader(host.company) if host and (is_own or not address) else Reader("", address)
+
+
+def name_yes(choice: Choice, reader: Reader) -> str:
+    """
+    What the person says yes to. Another model, or another company, needs a new yes.
+    """
+    unknown = f"an unknown company {hashlib.sha256(reader.address.encode()).hexdigest()[:12]}"
+    return f"{choice}, read by {reader.company or unknown}"
+
+
+def check_yes(root: Path, choice: Choice) -> None:
+    """
+    Raises NoYes, with who would see the text and what the person has to type.
+    """
+    reader = find_reader(choice.tool)
+    wanted = name_yes(choice, reader)
+    if wanted in read_setting(root, "--local", "--get-all", YES_TO_A_MODEL).splitlines():
+        return
+    asked = read_asked(root)
+    is_news = asked.get(wanted, 0) < time.time() - DAY
+    asked[wanted] = int(time.time()) if is_news else asked[wanted]
+    write_whole(find_shared_folder(root) / "models.json", asked)
+    number = list(asked).index(wanted) + 1
+    raise NoYes(
+        f"{choice} hasn't had a yes from the person on this computer, so nothing was sent. {describe_reader(reader)}"
+        " After a yes that goes for the made-up examples of a trial, and for the new text here once the settings name"
+        f' this model. To say yes, the person types "use model {number}" as their whole message. If home-keeper'
+        f" doesn't answer that, {explain_model_command(number)}",
+        is_news,
+    )
+
+
+def describe_reader(reader: Reader) -> str:
+    if reader.company:
+        return f"The company that would see the text: {reader.company}."
+    return (
+        "Which company would see the text can't be known here: the tool sends it to an address that somebody set, or"
+        " its version doesn't say where. Whoever set it up can tell."
+    )
+
+
+def explain_model_command(number: int) -> str:
+    return (
+        "they run this in the project, in a new terminal window that no agent started: python3"
+        f" {HOME}/home_keeper.py use-model {number}"
+    )
+
+
+def read_asked(root: Path) -> dict[str, int]:
+    """
+    What the person was asked about, and when they were last told. The place in this list is the number that they type.
+    """
+    try:
+        kept = json.loads((find_shared_folder(root) / "models.json").read_text(encoding="utf-8"))
+        return {str(wanted): int(when) for wanted, when in pick(kept, dict).items()}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def take_model(event: dict[str, Any], environment: Mapping[str, str]) -> str:
+    """
+    Remember the yes when the person's message says so. Returns what to tell them.
+    """
+    said = MODEL_YES.fullmatch(str(event.get("prompt")))
+    if not said:
+        return ""
+    try:
+        project = find_switched_on(event, is_in_use)
+        if not project or not read_asked(project.root):
+            return ""  # a message like any other
+        number = int(said[1])
+        if is_typed_by_an_agent(environment):
+            raise SetupError(f"only the person can say this, so {explain_model_command(number)}")
+        return f"home-keeper: done, as the person said: {keep_model(project.root, number)}"
+    except (SetupError, OSError) as problem:
+        return f"home-keeper: no other model was allowed: {problem}"
+
+
+def use_model_in_terminal(root: Path, number: int, environment: Mapping[str, str]) -> int:
+    if is_run_by_an_agent(environment):
+        raise SetupError(
+            f'Only the person can say this. They type "use model {number}" as their whole message to you, or run this'
+            " command in a new terminal window that no agent started."
+        )
+    print(keep_model(root, number))
+    return 0
+
+
+def keep_model(root: Path, number: int) -> str:
+    asked = list(read_asked(root))
+    if not 0 < number <= len(asked):
+        raise SetupError(f"nobody asked about model {number} here.")
+    wanted = asked[number - 1]
+    if wanted not in read_setting(root, "--local", "--get-all", YES_TO_A_MODEL).splitlines():
+        git(root, "config", "--local", "--add", YES_TO_A_MODEL, wanted)
+    return (
+        f"from now on this model may be used in this project, on this computer: {wanted}. That is for made-up examples,"
+        " and for what the sweep reads here once the settings name it. To take that back: git config --local"
+        f" --unset-all {YES_TO_A_MODEL}"
+    )
 
 
 # The sweep
@@ -2690,9 +2915,14 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
         began = time.monotonic()
         agreed = list(dict.fromkeys([*config["root_allow"], *config["working_files"]]))
         findings: list[Finding] = []
+        is_asked = True
+        chosen = read_choice(config["sweep"]["model"])
+        tool, model = chosen or (tool, MODELS[tool])
         try:
+            if chosen:
+                check_yes(root, chosen)
             asked = describe_new_files(fresh.texts, fresh.project, agreed)
-            findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"])
+            findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"], chosen.model if chosen else "")
             named = [name_the_file(finding, fresh.texts) for finding in findings]
             findings = drop_known(root, config, fresh, named, is_on_disk=step == "sweep")
             if step == "send":  # what is sent is no file here, so only what may be private counts
@@ -2701,19 +2931,26 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
             points = [
                 find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings if one.kind not in PRIVATE
             ]
+        except NoYes as reason:
+            is_asked = False
+            if reason.is_news:
+                failed = str(reason)
+            elif step != "sweep":  # each one that goes through unread says so
+                failed = f"{chosen} hasn't had a yes from the person on this computer"
         except NoAnswer as reason:
             failed, tokens = shorten_line(str(reason)), reason.tokens
-        record_run(
-            root,
-            step if step == "sweep" else f"read for a {step}",
-            tool,
-            model=MODELS[tool],
-            seconds=round(time.monotonic() - began, 1),
-            files=len(fresh.texts),
-            findings=len(findings),
-            tokens=tokens._asdict() if tokens else None,
-            failed=failed,
-        )
+        if is_asked:  # or it cost nothing
+            record_run(
+                root,
+                step if step == "sweep" else f"read for a {step}",
+                tool,
+                model=model,
+                seconds=round(time.monotonic() - began, 1),
+                files=len(fresh.texts),
+                findings=len(findings),
+                tokens=tokens._asdict() if tokens else None,
+                failed=failed,
+            )
     if fresh.unread:
         limit = config["sweep"]["words"]
         note = f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}."
@@ -3308,7 +3545,7 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
         return Reading([], "the sweep at a commit is off")
     if IN_A_SANDBOX in os.environ:
         return Reading([], find_reason_in_sandbox(root))
-    if tool not in MODELS:
+    if tool not in MODELS and not limits["model"]:
         return Reading([], "no agent worked here before, so it isn't known which model to ask")
     left = limits["words"]
     asked: Notes = {}
@@ -3922,6 +4159,9 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
             "\n\n".join(filter(None, (agent, skills.agent))),
             "\n".join(filter(None, (person, skills.person))),
         )
+    if event.get("source") != "compact" and not is_typed_by_an_agent(environment):
+        room = MOST_BYTES - len(f"{agent}\n\n".encode())
+        agent = "\n\n".join(filter(None, (agent, say_what_waits(root, config, room=room))))
     if agent or person:
         print_at_start(agent, person)
     return 0
@@ -3964,19 +4204,19 @@ def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
     )
 
 
-def find_skill(root: Path, environment: Mapping[str, str]) -> str:
+def find_skill(root: Path, environment: Mapping[str, str], skill: str = SKILL) -> str:
     """
-    Where the skill that makes a handoff is, for an agent that works in this folder.
+    Where a skill is, for an agent that works in this folder: the one that makes a handoff, unless another is named.
     """
     claude, codex = find_settings_folders(environment)
     for folder in (".agents/skills", ".claude/skills"):
-        if (root / folder / SKILL).is_file():
-            return f"{folder}/{SKILL}"
+        if (root / folder / skill).is_file():
+            return f"{folder}/{skill}"
     for folder in (claude / "skills", Path.home() / ".agents/skills", codex / "skills"):
-        if (folder / SKILL).is_file():
-            return str(folder / SKILL)
+        if (folder / skill).is_file():
+            return str(folder / skill)
     # An older version of a plugin can still be there.
-    kept = [*claude.glob(IN_A_PLUGIN), *codex.glob(IN_A_PLUGIN)]
+    kept = [file for place in (claude, codex) for file in place.glob(IN_A_PLUGIN.replace(SKILL, skill))]
     return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
 
 
@@ -5229,6 +5469,752 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
     )
 
 
+# The review
+
+
+REVIEWS = f"{WORK}/reviews"
+KEPT_REVIEWS = 90  # days
+REVIEW = f"python3 {HOME}/home_keeper.py review"
+RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
+# Before the name of what git does, these take the word after them. -C is the folder that it works in.
+GIT_FLAGS_WITH_A_WORD = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
+PUSH_FLAGS_WITH_A_WORD = ("-o", "--push-option", "--repo", "--receive-pack", "--exec")
+PUSHES_NO_CODE = re.compile(r"--(?:delete|dry-run|help)|-[A-Za-z0-9]*[dnh][A-Za-z0-9]*")
+PUSHES_EVERY_BRANCH = ("--all", "--branches", "--mirror")
+ALIASES_DEEP = 5  # one may stand for another
+SHELL_WORDS = ("if", "then", "elif", "else", "while", "until", "do", "!", "{", "(", "time")
+SETS = re.compile(r"[A-Za-z_]\w*=")
+STARTS_ANOTHER = (
+    *("env", "sudo", "doas", "command", "exec", "nohup", "nice", "timeout", "gtimeout", "xargs", "caffeinate"),
+    *("stdbuf", "setsid", "ssh-agent"),
+)
+# What changed isn't code when only these did. The settings can leave out more, with ignore.
+NO_CODE = (
+    *SETTINGS,
+    *(".txt", ".rst", ".adoc", ".csv", ".tsv", ".svg", ".log", ".po", ".pot"),
+    *(".min.js", ".min.css", ".map", ".snap", ".sum"),
+)
+LEFT_BY_SKILL_SETS = re.compile(r"^\.(?:agents|specify)/|^\.(?:claude|codex)/skills/|(?:^|/)node_modules/")
+MADE_BY_A_PROGRAM = re.compile(r"@generated\b|\bgenerated\b.*\bdo not (?:edit|modify)\b", re.IGNORECASE | re.DOTALL)
+FIRST_LINES = 10  # where a program says that it made the file
+COMMIT_LINE = re.compile(rb"\0([0-9a-f]{40,64}) (\d+)")
+CHANGED_LINES = re.compile(rb"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+AS_A_PATCH = (
+    *("--patch", "--unified=0", "--inter-hunk-context=0", "--find-renames", "--ignore-submodules=all"),
+    *("--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"),
+)
+# The names that such a skill goes by, best first.
+REVIEW_SKILLS = (
+    *("code-review", "review", "requesting-code-review", "review-code", "code-reviewer", "reviewing-code"),
+    *("pr-review", "review-pr", "review-changes"),
+)
+WANTED = "The person switched this on: finished code is reviewed once before it goes out. Do that now:"
+REVIEW_WITH = (
+    "Have fresh agents review the change, so ones that know nothing of this conversation. Read {skill} and follow it."
+    " Its fixed point is {base}, and the change is {what}."
+)
+FIX = (
+    "Fix what clearly breaks a rule that this project wrote down, and what is plainly broken. Test it and commit it."
+    " Leave matters of opinion as they are: they are for the person."
+)
+ASK_FOR_BETTER = (
+    'Have one fresh agent look at {what} as it is now. {question}. "It\'s fine as it is" is a good answer.'
+    " Make what is small and safe, and commit it. Keep what is bigger for the person, with what you recommend."
+)
+FINISH = (
+    f"Run `{REVIEW} done`. Then do what you were about to do, and tell the person in a few lines what was found, what"
+    " you changed, and what is theirs to decide."
+)
+ONLY_FIXES = (
+    "home-keeper: this wasn't run. A skill reviewed this code in this conversation, and {lines} of code came after"
+    f" it. If they are only what that review asked for, run `{REVIEW} done` and push again. If there is more, run"
+    f" `{REVIEW}` and do what it says."
+)
+WAITS = (
+    "home-keeper: {lines} of code wait for a review{oldest}. The person switched this on. First do what they asked for."
+    f" Then run `{REVIEW}`, do what it says, and tell them in a few lines."
+)
+IF_IT_CANNOT = (
+    "If the review can't run, just push again. It goes through, and then tell the person that nobody reviewed it."
+)
+# What is known about some code. What is settled isn't asked about again.
+ASKED = "asked"  # an agent was told to review it
+DONE = "done"  # it did
+SEEN = "seen"  # by a review that another skill started
+LEFT = "left"  # it was pushed without a review
+BEGUN = "begun"  # it was there before the review was, in a project without a server
+TOLD = "told"  # not about code: that some waits
+SETTLED = (DONE, SEEN, LEFT, BEGUN)
+
+
+class Review(NamedTuple):
+    """
+    What is known about some code. Its lines are kept as fingerprints, so that they are known again after a rebase, on
+    another branch and in another worktree.
+    """
+
+    what: str
+    when: float
+    who: str  # the session, and the helper in it
+    place: str  # the folder it was in
+    tips: list[str]  # the last commit of each branch, or none when some of it wasn't committed yet
+    lines: list[str]
+    file: Path
+
+
+class Changed(NamedTuple):
+    commit: str  # or empty, when it isn't committed
+    when: float
+    path: str
+    mark: str
+
+
+class Unreviewed(NamedTuple):
+    lines: list[str]
+    since: float  # when the oldest of it was written
+    base: str  # the commit just before it
+
+
+class Push(NamedTuple):
+    root: Path
+    tips: list[str]  # of what goes out
+    commits: bool  # the same command commits first
+
+
+class BeforePush(NamedTuple):
+    held: str = ""  # why it isn't run
+    said: str = ""  # when it is
+
+
+def is_review_on(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["review"]["before_push"]
+
+
+# What was reviewed
+
+
+def read_reviews(root: Path) -> list[Review]:
+    found = []
+    for place in dict.fromkeys((find_main_folder(root), root.resolve())):
+        for file in sorted((place / REVIEWS).glob("*.json")):
+            with suppress(OSError, ValueError, TypeError):  # gone, damaged, or from another home-keeper
+                found.append(Review(*json.loads(file.read_text(encoding="utf-8")), file=file))
+    return found
+
+
+def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), lines: Iterable[str] = ()) -> bool:
+    """
+    False when it can't be kept, so that nobody is stopped over and over.
+    """
+    for place in (find_main_folder(root), root):  # in a sandbox the main folder can be closed
+        with suppress(OSError):
+            folder = open_work_folder(place) / "reviews"
+            folder.mkdir(exist_ok=True)
+            for old in folder.glob("*.json"):
+                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text():
+                    old.unlink()
+            review = [what, time.time(), who, str(root.resolve()), list(tips), list(lines)]
+            write_whole(folder / f"{time.time_ns()}.json", review)
+            return True
+    return False
+
+
+# What changed since
+
+
+def find_unreviewed(
+    root: Path, config: dict[str, Any], tips: list[str], uncommitted: Iterable[Changed] = ()
+) -> Unreviewed | None:
+    """
+    The code up to these commits that no server has and nobody reviewed. None without any. No model is asked.
+    """
+    settled = [review for review in read_reviews(root) if review.what in SETTLED]
+    settled += begin(root, settled)
+    begun = [tip for review in settled if review.what == BEGUN for tip in review.tips]
+    unsent: set[str] = set()
+    if tips and has_a_commit(root):
+        listed = git(root, "rev-list", "--ignore-missing", *tips, "--not", "--remotes", *begun)
+        unsent = set(listed.decode().split())
+    # By its commit where that is still there, and by its lines after a rebase.
+    there = [review for review in settled if review.tips and unsent.issuperset(review.tips)]
+    elsewhere = [review for review in settled if review.tips and review not in there and review.what != BEGUN]
+    sent = find_sent(root, {tip for review in elsewhere for tip in review.tips})
+    settled = [review for review in settled if review not in elsewhere or not sent.issuperset(review.tips)]
+    known = Counter(mark for review in settled if review not in there for mark in review.lines)
+    before = [tip for review in there for tip in review.tips]
+    changed = read_commits(root, [*tips, "--not", "--remotes", *begun, *before]) if unsent else []
+    left = []
+    for one in (*changed, *uncommitted):
+        if known[one.mark]:
+            known[one.mark] -= 1
+        elif is_code(one.path, config):
+            left.append(one)
+    made = find_generated(root, {one.path for one in left}, tips)
+    left = [one for one in left if one.path not in made]
+    if not left:
+        return None
+    first = next((one.commit for one in left if one.commit), "")
+    return Unreviewed([one.mark for one in left], min(one.when for one in left), find_base(root, first, tips))
+
+
+def find_sent(root: Path, tips: set[str]) -> set[str]:
+    """
+    The commits that a server has. What was reviewed up to there is over, so a line that comes back later is new.
+    """
+    there = {tip for tip in tips if find_commit(root, tip)}
+    if not there:
+        return set()
+    return there - set(git(root, "rev-list", *there, "--not", "--remotes").decode().split())
+
+
+def begin(root: Path, settled: list[Review]) -> list[Review]:
+    """
+    Without a copy on a server nothing tells old code from new. So what is there at the first look is old.
+    """
+    if any(review.what == BEGUN for review in settled):
+        return []
+    if git(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes"):
+        return []
+    keep_review(root, BEGUN, tips=name_commits(root, ["HEAD"]))
+    return [review for review in read_reviews(root) if review.what == BEGUN]
+
+
+def read_commits(root: Path, which: list[str]) -> list[Changed]:
+    """
+    Each line that these commits changed, oldest first. A merge adds nothing of its own here.
+    """
+    log = ("log", "--ignore-missing", "--reverse", "--no-show-signature", "--format=%x00%H %at")
+    return read_changed_lines(git(root, "-c", "core.quotePath=false", *log, *AS_A_PATCH, *which))
+
+
+def read_uncommitted(root: Path, only_staged: bool = False) -> list[Changed]:
+    against = "HEAD" if has_a_commit(root) else find_empty_tree(root)
+    staged = ("--cached",) if only_staged else ()
+    found = read_changed_lines(git(root, "-c", "core.quotePath=false", "diff", *staged, *AS_A_PATCH, against))
+    new = [] if only_staged else split_names(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
+    for path in new:
+        file = root / path
+        with suppress(OSError):
+            if file.is_file() and file.stat().st_size <= LONGEST_FILE and not is_no_text(file):
+                lines = file.read_bytes().split(b"\n")
+                found += [Changed("", time.time(), path, mark_change(path, b"+" + line)) for line in lines if line]
+    return found
+
+
+def read_changed_lines(patch: bytes) -> list[Changed]:
+    found: list[Changed] = []
+    commit, when, path = "", time.time(), ""
+    old = new = 0  # lines still to come of this part
+    for line in patch.split(b"\n"):
+        if (old and line.startswith(b"-")) or (new and line.startswith(b"+")):
+            old, new = (old - 1, new) if line.startswith(b"-") else (old, new - 1)
+            if line[1:].strip():
+                found.append(Changed(commit, when, path, mark_change(path, line)))
+        elif header := COMMIT_LINE.fullmatch(line):
+            commit, when = header[1].decode(), float(header[2])
+        elif part := CHANGED_LINES.match(line):
+            old, new = (int(count) if count is not None else 1 for count in part.groups())
+        elif line.startswith((b"--- a/", b"+++ b/", b'--- "a/', b'+++ "b/')):
+            path = line[4:].rstrip(b"\t").strip(b'"')[2:].decode(errors="surrogateescape")
+    return found
+
+
+def mark_change(path: str, line: bytes) -> str:
+    """
+    A fingerprint, so that no copy of the code is kept.
+    """
+    whole = path.encode(errors="surrogateescape") + b"\0" + line.rstrip(b"\r")
+    return hashlib.blake2b(whole, digest_size=6).hexdigest()
+
+
+def is_code(path: str, config: dict[str, Any]) -> bool:
+    is_left_out = is_note(path) or path.lower().endswith(NO_CODE) or LEFT_BY_SKILL_SETS.search(path)
+    return not is_left_out and is_swept(path, config)
+
+
+def find_generated(root: Path, paths: set[str], tips: list[str]) -> set[str]:
+    """
+    The files that a program wrote, by what the project tells Git about them or by what is on their first lines.
+    """
+    if not paths:
+        return set()
+    names = sorted(paths)
+    asked = "".join(f"{path}\0" for path in names).encode(errors="surrogateescape")
+    fields = split_names(
+        git(root, "check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored", stdin=asked)
+    )
+    made = {path for path, value in zip(fields[::3], fields[2::3]) if value in ("set", "true")}
+    texts = read_blobs(root, names, f"{tips[0]}:") if tips and has_a_commit(root) else {}
+    for path in names:
+        with suppress(OSError):
+            text = texts.get(path) or (root / path).read_text(encoding="utf-8", errors="replace")
+            if MADE_BY_A_PROGRAM.search("\n".join(text.split("\n", FIRST_LINES)[:FIRST_LINES])):
+                made.add(path)
+    return made
+
+
+def find_base(root: Path, first: str, tips: list[str]) -> str:
+    """
+    What to compare with, so that a review sees all of it: the commit before the first one. When the main branch was
+    merged in since, that would show what others did too.
+    """
+    if not first:
+        return "HEAD"
+    main = find_main_on_server(root)
+    if main and git(root, "rev-list", "--merges", "--max-count=1", *tips, "--not", first, "--remotes"):
+        with suppress(SetupError):  # nothing in common
+            return git(root, "merge-base", tips[0], main).decode().strip()[:12]
+    parents = git(root, "rev-list", "--parents", "--max-count=1", first).decode().split()[1:]
+    return parents[0][:12] if parents else find_empty_tree(root)
+
+
+def find_empty_tree(root: Path) -> str:
+    return git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()
+
+
+# An agent is about to push
+
+
+def answer_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> int:
+    """
+    Turn back a push once, when it has code that nobody reviewed. Then answer for the text that the command sends.
+    """
+    held, said = look_before_push(event, environment)
+    if held:
+        reason = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": held}
+        print(json.dumps({"hookSpecificOutput": reason}))
+        return 0
+    if not said:
+        return answer_before_command(event)
+    with redirect_stdout(io.StringIO()) as written:  # a tool reads only one answer
+        answer_before_command(event)
+    answer = json.loads(written.getvalue() or "{}")
+    output = answer.setdefault("hookSpecificOutput", {"hookEventName": "PreToolUse"})
+    if output.get("permissionDecision") != "deny":  # what isn't run needs no line
+        answer["systemMessage"] = "\n".join(filter(None, (said, answer.get("systemMessage"))))
+        output["additionalContext"] = "\n".join(
+            filter(None, (f"{said} Tell the person.", output.get("additionalContext")))
+        )
+    print(json.dumps(answer))
+    return 0
+
+
+def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+    command = event.get("tool_input", {}).get("command") or ""
+    if not RUNS_GIT.search(command):
+        return BeforePush()
+    try:
+        project = find_project(event)
+        if not project or not is_review_on(load_config(project)):
+            return BeforePush()
+        shell = Shell(command, event.get("cwd") or ".", environment)
+        shell.read_commands()
+        answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
+    except (SetupError, OSError, ValueError, RecursionError) as reason:
+        why = shorten_line(str(reason))
+        return BeforePush(said=f"home-keeper: nobody looked if this has to be reviewed before a push: {why}.")
+    return BeforePush(
+        next((answer.held for answer in answers if answer.held), ""),
+        " ".join(dict.fromkeys(answer.said for answer in answers if answer.said)),
+    )
+
+
+def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+    root = push.root
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    if not is_review_on(config):
+        return BeforePush()
+    now = find_unreviewed(root, config, push.tips, read_uncommitted(root) if push.commits else [])
+    if not now:
+        return BeforePush()
+    session = name_session(event) if event.get("session_id") else ""
+    tool = "codex" if "turn_id" in event else "claude"
+    tips = [] if push.commits else name_commits(root, push.tips)
+    asked = [review for review in read_reviews(root) if review.what == ASKED and is_asked_of(review, session, now)]
+    if asked:
+        keep_review(root, LEFT, session, tips, now.lines)
+        end_reviews(root, asked, tool, session)
+        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a finished review.")
+    if not keep_review(root, ASKED, session, tips, now.lines):
+        why = f"nothing can be kept in {WORK}"
+        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a review, because {why}.")
+    record_held(root, "push", tool, session)
+    if is_seen_by(read_reviews(root), session):
+        return BeforePush(ONLY_FIXES.format(lines=count_lines(now)))
+    what = f"this wasn't run. It would push {count_lines(now)} of code that nobody reviewed."
+    return BeforePush(f"home-keeper: {what} {explain_review(root, now, push.tips[0], environment)}")
+
+
+def is_asked_of(review: Review, session: str, now: Unreviewed) -> bool:
+    """
+    If this session was told to review this code. Another session is told by itself, because the first one may have been
+    closed before it got to it.
+    """
+    return review.who == session and not Counter(review.lines).keys().isdisjoint(now.lines)
+
+
+def is_seen_by(reviews: list[Review], session: str) -> bool:
+    """
+    If the last thing that happened to code in this session is a review by another skill.
+    """
+    settled = [review for review in reviews if review.who == session and review.what in SETTLED]
+    return bool(settled) and max(settled, key=lambda review: review.when).what == SEEN
+
+
+def name_commits(root: Path, tips: list[str]) -> list[str]:
+    return git(root, "rev-parse", *tips).decode().split() if tips and has_a_commit(root) else []
+
+
+def count_lines(now: Unreviewed) -> str:
+    return f"{len(now.lines):,} changed line{'s' * (len(now.lines) != 1)}"
+
+
+# The review itself, which the agent does
+
+
+def explain_review(root: Path, now: Unreviewed, tip: str, environment: Mapping[str, str]) -> str:
+    """
+    What to do, in the text that asks for it. So it costs nothing until it is needed.
+    """
+    what = f"`git diff {now.base}{'' if tip == 'HEAD' else f' {tip}'}`"
+    skill = find_review_skill(root, environment)
+    best = find_skill(root, environment, "home-best/SKILL.md")
+    question = (
+        f"Tell it to read {best} and to do its part about finished work, as a review that sent it"
+        if best
+        else "Ask it if there is a clearly better way: with less code, with what the project or a library has already,"
+        " or in a simpler shape"
+    )
+    steps = [
+        *([REVIEW_WITH.format(skill=skill, what=what, base=now.base), FIX] if skill else []),
+        ASK_FOR_BETTER.format(what=what, question=question),
+        FINISH,
+    ]
+    numbered = "\n".join(f"{number}. {step}" for number, step in enumerate(steps, 1))
+    return f"{WANTED}\n\n{numbered}\n\n{IF_IT_CANNOT}"
+
+
+def find_review_skill(root: Path, environment: Mapping[str, str]) -> str:
+    """
+    The one that this project has, or else one of the person's own. Empty without any.
+    """
+    here = [f"{folder}/{name}/SKILL.md" for name in REVIEW_SKILLS for folder in (".agents/skills", ".claude/skills")]
+    found = next((path for path in here if (root / path).is_file()), "")
+    return found or next(
+        filter(None, (find_skill(root, environment, f"{name}/SKILL.md") for name in REVIEW_SKILLS)), ""
+    )
+
+
+def say_what_waits(root: Path, config: dict[str, Any], uncommitted: Iterable[Changed] = (), room: int = 0) -> str:
+    """
+    A line for the agent when code that isn't pushed waited long enough, or got to be a lot. At most once a day.
+    """
+    days, lines = config["review"]["after_days"], config["review"]["after_lines"]
+    if not is_review_on(config) or not (days or lines):
+        return ""
+    try:
+        now = find_unreviewed(root, config, ["HEAD"], uncommitted)
+        waited = (time.time() - now.since) / DAY if now else 0
+        if not now or not ((days and waited >= days) or (lines and len(now.lines) >= lines)):
+            return ""
+        if any(review.what == TOLD and review.when > time.time() - DAY for review in read_reviews(root)):
+            return ""
+        whole = int(waited)
+        oldest = f", the oldest for {whole} day{'s' * (whole != 1)}" if whole else ""
+        said = WAITS.format(lines=count_lines(now), oldest=oldest)
+        return said if (not room or len(said) < room) and keep_review(root, TOLD) else ""
+    except (SetupError, OSError):  # it is only a reminder
+        return ""
+
+
+def say_at_commit(root: Path, environment: Mapping[str, str]) -> None:
+    """
+    For the agent that commits, because it is the one that can do something about it.
+    """
+    with suppress(SetupError, OSError):  # a commit never stops because of this
+        config = load_config(root)
+        if is_review_on(config) and is_run_by_an_agent(environment):
+            said = say_what_waits(root, config, read_uncommitted(root, only_staged=True))
+            print(said, end="\n" if said else "")
+
+
+def look_at_push_by_hand(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    For Git's own hook, so for every push. A person isn't kept waiting. An agent was turned back before this, unless
+    something else pushed for it.
+    """
+    try:
+        config = load_config(root)
+        tips = [] if sys.stdin.isatty() else read_pushed(sys.stdin)
+        now = find_unreviewed(root, config, tips) if is_review_on(config) and tips else None
+        if not now:
+            return 0
+        said = f"home-keeper: {count_lines(now)} of code go out that nobody reviewed."
+        if is_run_by_an_agent(environment):
+            said += " This wasn't known as a push before it ran. Tell the person."
+        else:
+            said += " An agent that pushes code has it reviewed first."
+    except (SetupError, OSError) as reason:
+        said = f"home-keeper: nobody looked if code goes out that wasn't reviewed: {shorten_line(str(reason))}"
+    print(said, file=sys.stderr)
+    return 0
+
+
+def read_pushed(lines: Iterable[str]) -> list[str]:
+    """
+    The commits that go out, from what Git tells its hook on each line: a name and a commit here, and a name and a
+    commit there. Somebody else's hook gives only a name.
+    """
+    tips = []
+    for words in (line.split() for line in lines if line.strip()):
+        commit, there = words[1:3] if len(words) > 2 else (words[0], "")
+        if not there.startswith("refs/tags/") and set(commit) != {"0"}:
+            tips.append(commit)
+    return tips
+
+
+# A review that another skill does
+
+
+STARTS_A_REVIEW = re.compile(rf"\s*[/$](?:[\w.-]+:)*(?:{'|'.join(REVIEW_SKILLS)})(?![\w:/-])([^\n]*)")
+READS_A_REVIEW_SKILL = re.compile(rf"/(?:{'|'.join(REVIEW_SKILLS)})/SKILL\.md\b")
+OF_SOMETHING_ELSE = re.compile(r"#?\b\d+\b|https?:")  # such as a pull request
+
+
+def see_other_review(event: dict[str, Any]) -> None:
+    """
+    Code that a review skill is about to look at isn't reviewed again. This goes by what happens, not by what the agent
+    says about it.
+    """
+    if not is_a_review(event):
+        return
+    with suppress(SetupError, OSError):  # then it is reviewed once more
+        root = find_project(event)
+        config = load_config(root) if root else DEFAULTS
+        if not root or not is_review_on(config):
+            return
+        session = name_session(event)
+        if not any(review.what == ASKED and review.who == session for review in read_reviews(root)):
+            mark_code(root, config, SEEN, session, ["HEAD"])
+
+
+def is_a_review(event: dict[str, Any]) -> bool:
+    given = event.get("tool_input") or {}
+    if event.get("hook_event_name") == "UserPromptSubmit":
+        started = str(event.get("prompt") or "")
+    elif event.get("tool_name") == "Skill":
+        started = f"/{given.get('skill') or ''} {given.get('args') or ''}"
+    else:  # Codex has no tool for skills, and reads them with a command
+        return "turn_id" in event and bool(READS_A_REVIEW_SKILL.search(str(given.get("command") or "")))
+    about = STARTS_A_REVIEW.match(started)
+    return bool(about) and not OF_SOMETHING_ELSE.search(about[1])
+
+
+# The commands
+
+
+def show_review(root: Path, config: dict[str, Any], environment: Mapping[str, str]) -> int:
+    """
+    For setup, and for somebody who wants to know. Nothing is started.
+    """
+    is_on = is_review_on(config)
+    skill = find_review_skill(root, environment)
+    print(f"home-keeper: the review before a push is {'on' if is_on else 'off'}.")
+    if skill:
+        print(f"The skill that would review the code: {skill}")
+    else:
+        print("There is no review skill here, so only one question would be asked: is there a clearly better way?")
+    if is_on:
+        now = find_unreviewed(root, config, ["HEAD"])
+        print(f"Waiting for a review: {f'{count_lines(now)} of code' if now else 'nothing'}.")
+    return 0
+
+
+def run_review(root: Path, do: str | None, environment: Mapping[str, str]) -> int:
+    if do == "done":
+        return finish_review(root, environment)
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    if do == "status":
+        return show_review(root, config, environment)
+    now = find_unreviewed(root, config, ["HEAD"])
+    if not now:
+        print("home-keeper: nothing waits for a review: all code that is committed here was pushed or reviewed.")
+        return 0
+    _, session = find_own_tool(environment)
+    if not any(review.what == ASKED and is_asked_of(review, session, now) for review in read_reviews(root)):
+        keep_review(root, ASKED, session, name_commits(root, ["HEAD"]), now.lines)
+    print(f"home-keeper: {count_lines(now)} of code wait. {explain_review(root, now, 'HEAD', environment)}")
+    return 0
+
+
+def finish_review(root: Path, environment: Mapping[str, str]) -> int:
+    """
+    Mark how far it got. Only for a review that was asked for, so that a word of the agent alone is never enough.
+    """
+    tool, session = find_own_tool(environment)
+    asked = [review for review in read_reviews(root) if review.what == ASKED]
+    # A helper can have a session of its own.
+    mine = [one for one in asked if one.who == session] or [one for one in asked if one.place == str(root.resolve())]
+    if not mine:
+        raise SetupError(f"no review was asked for here, so none can be done. To start one: {REVIEW}")
+    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    there = [tip for one in mine for tip in one.tips if find_commit(root, tip)]
+    marked = mark_code(root, config, DONE, session, ["HEAD", *there])
+    end_reviews(root, mine, tool, session)
+    print(f"home-keeper: marked as reviewed: {marked:,} changed line{'s' * (marked != 1)} of code. You can push now.")
+    return 0
+
+
+def mark_code(root: Path, config: dict[str, Any], what: str, session: str, tips: list[str]) -> int:
+    """
+    Everything up to these commits, and what isn't committed yet. That is kept apart, because only its lines say later
+    which code it was.
+    """
+    committed = find_unreviewed(root, config, tips)
+    everything = find_unreviewed(root, config, tips, read_uncommitted(root))
+    if committed:
+        keep_review(root, what, session, name_commits(root, tips), committed.lines)
+    left = Counter(everything.lines if everything else ()) - Counter(committed.lines if committed else ())
+    if left:
+        keep_review(root, what, session, [], left.elements())
+    return len(everything.lines) if everything else 0
+
+
+def end_reviews(root: Path, asked: list[Review], tool: str, session: str) -> None:
+    """
+    What the agent used since it was asked counts as the review, also when it stopped halfway.
+    """
+    if session:
+        since = datetime.fromtimestamp(min(review.when for review in asked)).astimezone()
+        record_run(root, "review", tool, session=session, since=since.isoformat(timespec="milliseconds"))
+    for review in asked:
+        with suppress(OSError):
+            review.file.unlink()
+
+
+# Which commands push
+
+
+def find_pushes(shell: Shell, environment: Mapping[str, str], deep: int = 0) -> list[Push]:
+    """
+    The pushes among the commands that a shell runs. A script that isn't written in the command can hold more.
+    """
+    pushes: list[Push] = []
+    commits = False
+    for folder, words in shell.ran:
+        name, given = find_program(words)
+        if not name:
+            continue
+        if name == "git":
+            folder, given = read_git(folder, given)
+        root = find_root(folder if Path(folder).is_dir() else shell.start)  # a folder that is still to come
+        act, rest = (given[0].written, given[1:]) if given else ("", [])
+        alias = read_setting(root, "--get", f"alias.{act}") if name == "git" and act not in ("push", "commit") else ""
+        if alias and deep < ALIASES_DEEP:
+            line = alias[1:] if alias.startswith("!") else f"git {alias}"
+            line = f"{line} {shlex.join(name_word(word) for word in rest)}"
+            inner = Shell(line, str(root), environment)
+            inner.read_commands()
+            pushes += [
+                push._replace(commits=push.commits or commits) for push in find_pushes(inner, environment, deep + 1)
+            ]
+        commits = commits or (name == "git" and act == "commit")
+        if (name, act) == ("git", "push"):
+            tips = find_tips(root, rest)
+            pushes += [Push(root, tips, commits)] if tips else []
+        elif name != "git" and pushes_too(name, given):
+            pushes.append(Push(root, ["HEAD"], commits))
+    return pushes
+
+
+def find_program(words: list[Text]) -> tuple[str, list[Text]]:
+    """
+    Git, or a program that pushes with it, and the words after it. Nothing when the command is another one.
+    """
+    names = [posixpath.basename(word.written) for word in words]
+    first = next((at for at, name in enumerate(names) if name not in SHELL_WORDS and not SETS.match(name)), 0)
+    is_wrapped = names[first] in STARTS_ANOTHER
+    for at, name in enumerate(names[first:], first):
+        if name in ("git", "gh", "glab"):
+            return name, words[at + 1 :]
+        if not is_wrapped:
+            break
+    return "", []
+
+
+def pushes_too(name: str, words: list[Text]) -> bool:
+    """
+    The current branch goes out with these.
+    """
+    given = [word.written for word in words]
+    flags = {flag.partition("=")[0] for flag in given if flag.startswith("-")}
+    if name == "gh":
+        makes_a_request = given[:2] in (["pr", "create"], ["pr", "new"]) and not flags & {"--head", "-H", "--help"}
+        return makes_a_request or (given[:2] in (["repo", "create"], ["repo", "new"]) and "--push" in flags)
+    return given[:2] in (["mr", "create"], ["mr", "new"]) and bool(flags & {"--push", "--fill", "-f"})
+
+
+def read_git(folder: str, words: list[Text]) -> tuple[str, list[Text]]:
+    """
+    The folder that git works in, and its words from what it does on.
+    """
+    rest = deque(words)
+    while rest and rest[0].written.startswith("-"):
+        flag = rest.popleft().written
+        value = rest.popleft().written if flag in GIT_FLAGS_WITH_A_WORD and rest else ""
+        folder = posixpath.normpath(posixpath.join(folder, find_home(value))) if flag == "-C" else folder
+    return folder, list(rest)
+
+
+def find_tips(root: Path, words: list[Text]) -> list[str]:
+    """
+    The branches and commits that a push sends. None when it sends only tags, takes a branch away or tries it out.
+    """
+    flags: list[str] = []
+    others: list[str] = []
+    rest = deque(name_word(word) for word in words)
+    while rest:
+        word = rest.popleft()
+        if not word.startswith("-"):
+            others.append(word)
+            continue
+        flags.append(word)
+        if word in PUSH_FLAGS_WITH_A_WORD and rest:
+            rest.popleft()
+    if any(PUSHES_NO_CODE.fullmatch(flag) for flag in flags):
+        return []
+    if set(flags) & set(PUSHES_EVERY_BRANCH):
+        return git(root, "for-each-ref", "--format=%(refname)", "refs/heads").decode().split() or ["HEAD"]
+    named = others[1:]  # the first is the server
+    if not named:
+        return [] if "--tags" in flags else ["HEAD"]
+    tips = []
+    for before, name in zip(["", *named], named):
+        source = name.lstrip("+").partition(":")[0]
+        if source and name != "tag" and before != "tag" and not is_tag(root, source):
+            tips.append(source if find_commit(root, source) else "HEAD")
+    return list(dict.fromkeys(tips))
+
+
+def name_word(word: Text) -> str:
+    """
+    A word that only the shell knows, such as "$(git branch --show-current)", most often names the current branch.
+    """
+    return "HEAD" if word.missing or word.files else word.written
+
+
+def is_tag(root: Path, name: str) -> bool:
+    if name.startswith("refs/"):
+        return name.startswith("refs/tags/")
+    return not find_commit(root, f"refs/heads/{name}") and bool(find_commit(root, f"refs/tags/{name}"))
+
+
+def find_commit(root: Path, name: str) -> str:
+    with suppress(SetupError, ValueError):  # what isn't there, or can't be a name
+        return git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}").decode().strip()
+    return ""
+
+
 # Commands
 
 
@@ -5294,14 +6280,21 @@ def hook(can_wake: bool) -> int:
     name = event.get("hook_event_name")
     if name in ("SessionStart", "UserPromptSubmit", "Stop"):
         bring_home(event)
+    if name in ("PreToolUse", "UserPromptSubmit"):
+        see_other_review(event)
     if name == "PreToolUse":
         read_ahead(event)
-        return answer_before_command(event)
+        return answer_before_push(event, os.environ)
     if name == "SessionStart":
         return start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
-        said = take_yes(event, os.environ) or take_answer(event, os.environ) or take_skip(event, os.environ)
+        said = (
+            take_yes(event, os.environ)
+            or take_answer(event, os.environ)
+            or take_model(event, os.environ)
+            or take_skip(event, os.environ)
+        )
         return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":
         return sweep(event, can_wake)
@@ -5398,6 +6391,8 @@ def install(folder: str) -> int:
 
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
+    if is_review_on(load_config(root)):
+        add_git_hook(root, "pre-push", "check --push", PRE_PUSH, ADD_TO_PUSH_HOOK)
     print("For a warning when an agent saves a file, see 'Warn on save' in home-keeper's README.")
     print("To check what an agent sends to the Git server, see 'Before your agent sends text' there.")
     print("To have a second model read what an agent just wrote, see 'Sweep after each reply' there.")
@@ -5411,6 +6406,7 @@ def main() -> int:
     moment = commands.add_parser("check").add_mutually_exclusive_group()
     moment.add_argument("--staged", action="store_true")
     moment.add_argument("--message", type=Path)
+    moment.add_argument("--push", action="store_true")
     commands.add_parser("list")
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
@@ -5419,7 +6415,9 @@ def main() -> int:
     commands.add_parser("read")
     fine = commands.add_parser("fine")
     fine.add_argument("number", nargs="+", help=f"a line of the list of names, or after the word {FINDING} a finding")
+    commands.add_parser("use-model").add_argument("number", type=int)
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
+    commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -5436,10 +6434,14 @@ def main() -> int:
     try:
         if args.command == "check":
             root = find_root(".")
+            if args.push:
+                return look_at_push_by_hand(root, os.environ)
             edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
             held = check_message(root, args.message, edited) if args.message else check(root, args.staged)
             if held and (args.message or args.staged):
                 record_held(root, "commit", *find_own_tool(os.environ))
+            elif args.staged:
+                say_at_commit(root, os.environ)
             return held
         if args.command == "list":
             return list_notes(find_root("."))
@@ -5451,12 +6453,16 @@ def main() -> int:
             if not yes or yes.project:
                 parser.error(f"fine needs numbers, or {FINDING} and numbers")
             return say_fine(find_root("."), yes.numbers, yes.thing, os.environ)
+        if args.command == "use-model":
+            return use_model_in_terminal(find_root("."), args.number, os.environ)
         if args.command == "hook":
             return hook(args.wake)
         if args.command == "read":
             return read_for_a_commit()
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
+        if args.command == "review":
+            return run_review(find_root("."), args.do, os.environ)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         return install(args.repo)

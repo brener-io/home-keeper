@@ -39,8 +39,9 @@ A name that must stay out of a project, such as a client or another project. The
 _Avoid_: secret, banned word
 
 **The person's yes**:
-The person's own word that something private may be in one project, as their whole message or in their own terminal: `fine` with
-the number of a private name, or `fine finding` with the number of a finding. An agent can't give it.
+The person's own word that something private may be in one project, or that another model may read its text, as their whole
+message or in their own terminal: `fine` with the number of a private name, `fine finding` with the number of a finding, or
+`use model` with the number of a model. An agent can't give it.
 _Avoid_: approval, permission, exception
 
 **Sweep**:
