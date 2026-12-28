@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
+from test_hooks import Person, name_hooks
 from test_review import switch_on, write_code
 from test_sending import why_not
 
@@ -29,6 +30,16 @@ def open_as_on_windows(file, mode="r", buffering=-1, encoding=None, *args, **mor
         encoding = "cp1252"
     return _pyio.open(file, mode, buffering, encoding, *args, **more)
 
+which = shutil.which
+
+def which_as_on_windows(*args, **more):  # its own way to look on Windows needs a part that a Mac doesn't have
+    sys.platform = "darwin"
+    try:
+        return which(*args, **more)
+    finally:
+        sys.platform = "win32"
+
+shutil.which = which_as_on_windows
 sys.platform = "win32"
 os.linesep = "\\r\\n"
 io.open = builtins.open = open_as_on_windows
@@ -567,6 +578,7 @@ def test_a_push_from_powershell_waits_for_the_review(repo: Repo, command: str) -
 # The hooks of the tools
 
 HERE = Path(__file__).parent.parent
+POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 SHOWN_IN = ("README.md", "skills/home-setup/HOOKS.md", ".claude/settings.json")
 
 
@@ -574,9 +586,7 @@ def find_shown(field: str) -> list[str]:
     """
     Each value that this field has in the settings we show, and in our own.
     """
-    shown = [found for file in SHOWN_IN for found in find_values((HERE / file).read_text(encoding="utf-8"), field)]
-    assert shown
-    return shown
+    return [found for file in SHOWN_IN for found in find_values((HERE / file).read_text(encoding="utf-8"), field)]
 
 
 def find_values(text: str, field: str) -> list[str]:
@@ -587,3 +597,158 @@ def test_each_hook_before_a_command_looks_at_powershell_too() -> None:
     matchers = [matcher for matcher in find_shown("matcher") if "Bash" in matcher]
     assert matchers
     assert {matcher for matcher in matchers if "PowerShell" not in matcher.split("|")} == set()
+
+
+def find_commands(tool: str) -> list[str]:
+    mark = {"claude": "CLAUDE_PROJECT_DIR", "codex": "git rev-parse"}[tool]
+    return list(dict.fromkeys(command for command in find_shown("command") if mark in command))
+
+
+def run_hook(repo: Repo, command: str, *shell: str) -> subprocess.CompletedProcess[str]:
+    """
+    As the tool does before a command that would send a private name.
+    """
+    return subprocess.run(
+        [*(shell or ("/bin/sh", "-c")), command],
+        cwd=repo.path,
+        env={**repo.env, "CLAUDE_PROJECT_DIR": str(repo.path)},
+        input=about_to_run(repo, "gh issue create -t x -b 'Ask Blue Heron'"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.fixture
+def bare_computer(repo: Repo, names: Path) -> Computer:
+    """
+    One with a project that keeps private names in, and without a Python.
+    """
+    repo.keeper("install", ".")
+    return Computer(repo)
+
+
+def test_the_same_command_is_shown_everywhere() -> None:
+    plain, *others = sorted(find_commands("claude"), key=len)
+    assert others == [plain.replace(" hook;", " hook --wake;")]
+    assert len(find_commands("codex")) == 1
+    assert len(set(find_shown("commandWindows"))) == 1
+
+
+@pytest.mark.parametrize(
+    "programs",
+    [
+        {"python3": REAL},
+        {"python": REAL},
+        {"py": ONLY_WITH_3},
+        {"python3": IN_THE_STORE, "python": IN_THE_STORE, "py": ONLY_WITH_3},
+        {"python3": TOO_OLD, "python": REAL},
+    ],
+    ids=["python3", "python", "py", "only the store's", "an old one first"],
+)
+def test_the_hooks_of_claude_code_find_a_python_that_works(bare_computer: Computer, programs: dict[str, str]) -> None:
+    for name, does in programs.items():
+        bare_computer.add(name, does)
+    for command in find_commands("claude"):
+        done = run_hook(bare_computer.repo, command)
+        assert done.returncode == 0, done.stderr
+        assert "of the list: -b line 1" in why_not(json.loads(done.stdout or "{}"))
+        assert not done.stderr
+
+
+def test_without_a_python_the_hooks_of_claude_code_say_that_nothing_was_checked(bare_computer: Computer) -> None:
+    """
+    Any code but 0 and 2 lets the command go on, and shows the person the first line of the error.
+    """
+    bare_computer.add("python3", IN_THE_STORE)
+    for command in find_commands("claude"):
+        done = run_hook(bare_computer.repo, command)
+        assert done.returncode == 1
+        (line,) = done.stderr.splitlines()
+        assert "wasn't checked" in line
+        assert "needs Python 3.9 or newer" in line
+        assert not done.stdout
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_a_hook_says_nothing_on_a_branch_without_home_keeper(bare_computer: Computer, tool: str) -> None:
+    shutil.rmtree(bare_computer.repo.path / ".home-keeper")
+    for command in find_commands(tool):
+        done = run_hook(bare_computer.repo, command)
+        assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_each_command_for_codex_has_one_for_windows_beside_it() -> None:
+    for file in SHOWN_IN[:2]:
+        text = (HERE / file).read_text(encoding="utf-8")
+        for_codex = [command for command in find_values(text, "command") if "git rev-parse" in command]
+        assert len(find_values(text, "commandWindows")) == len(for_codex) > 0
+
+
+@pytest.mark.skipif(not POWERSHELL, reason="this computer has no PowerShell")
+@pytest.mark.parametrize("has_script", [True, False])
+def test_the_command_for_codex_on_windows_runs_in_powershell(bare_computer: Computer, has_script: bool) -> None:
+    bare_computer.add("py", ONLY_WITH_3)
+    if not has_script:
+        shutil.rmtree(bare_computer.repo.path / ".home-keeper")
+    (command,) = set(find_shown("commandWindows"))
+    done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
+    assert done.returncode == 0, done.stderr
+    assert ("of the list: -b line 1" in done.stdout) == has_script
+
+
+@pytest.mark.skipif(not POWERSHELL, reason="this computer has no PowerShell")
+def test_without_a_python_the_command_for_codex_on_windows_fails_aloud(bare_computer: Computer) -> None:
+    (command,) = set(find_shown("commandWindows"))
+    done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
+    assert done.returncode == 1
+    assert "py" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        *find_commands("claude"),
+        *find_shown("commandWindows")[:1],
+        "py -3 (Join-Path $env:CLAUDE_PROJECT_DIR '.home-keeper/home_keeper.py') hook",
+        '& py -3 "$env:CLAUDE_PROJECT_DIR\\.home-keeper\\home_keeper.py" hook',
+    ],
+)
+def test_the_check_of_the_hooks_knows_the_commands_for_windows(repo: Repo, command: str) -> None:
+    person = Person(repo, "claude")
+    try:
+        repo.configure(handoff={"remind": True})
+        file = repo.path / ".claude/settings.json"
+        person.add(file, name_hooks("SessionStart", "UserPromptSubmit", command=command))
+        done = person.look()
+        assert done.returncode == 0, done.stdout
+        assert "The reminder is switched on, and its hooks are there" in done.stdout
+        person.add(file, name_hooks("SessionStart", "UserPromptSubmit", command=command.replace(" hook", " hooks")))
+        assert "Runs a command that home-keeper doesn't have for hooks" in person.look().stdout
+    finally:
+        person.window.close()
+
+
+@pytest.mark.parametrize("command", ["C:\\tools\\ding.cmd", '& "$env:USERPROFILE\\ding.ps1"'])
+def test_a_hook_that_runs_a_script_of_windows_that_is_not_there_is_named(repo: Repo, command: str) -> None:
+    repo.env["USERPROFILE"] = "C:\\Users\\me"
+    person = Person(repo, "claude")
+    try:
+        person.add(person.own / "settings.json", name_hooks("SessionEnd", command=command))
+        assert "Nobody can tell what this one does" in person.look().stdout
+    finally:
+        person.window.close()
+
+
+@pytest.mark.parametrize(("programs", "python"), [(["py", "python"], "py -3"), (["python"], "python")])
+@pytest.mark.parametrize("command", [["review", "done"], ["handoff", "take", "0123"], ["skills", "skip", "1"]])
+def test_the_texts_name_a_python_that_is_there(
+    bare_computer: Computer, programs: list[str], python: str, command: list[str]
+) -> None:
+    for name in programs:
+        bare_computer.add(name, REAL)
+    bare_computer.repo.env["CLAUDECODE"] = "1"
+    done = run_as_on_windows(bare_computer.repo, *command)
+    said = (done.stdout + done.stderr).decode("cp1252")
+    assert f" {python} .home-keeper/home_keeper.py {command[0]}" in said
+    assert "python3" not in said

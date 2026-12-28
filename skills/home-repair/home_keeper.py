@@ -117,6 +117,8 @@ DEFAULTS: dict[str, Any] = {
 GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
+# What to type before the script, in the texts for the person and the agent. Windows often has no python3.
+PYTHON = "python3" if sys.platform != "win32" else "py -3" if shutil.which("py") else "python"
 # What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
 FIND_PYTHON = (
     'for python in python3 python "py -3"; do '
@@ -911,8 +913,8 @@ def explain_yes(said: Iterable[object], project: str = "", thing: str = "") -> s
 
 def explain_command(said: Iterable[object], project: str, thing: str = "") -> str:
     return (
-        f"they run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py {write_yes(said, thing)}"
+        f"they run this in {project or 'the project'}, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py {write_yes(said, thing)}"
     )
 
 
@@ -2885,8 +2887,8 @@ def describe_reader(reader: Reader) -> str:
 
 def explain_model_command(number: int) -> str:
     return (
-        "they run this in the project, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py use-model {number}"
+        "they run this in the project, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py use-model {number}"
     )
 
 
@@ -3720,7 +3722,7 @@ def print_message(
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
             " Any other file is for the person to decide: ask them, and change nothing before their answer."
-            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: python3 {HOME}/home_keeper.py remove FILE"
+            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: {PYTHON} {HOME}/home_keeper.py remove FILE"
             " keeps a copy and deletes the file in one go. Only before you cut a part of a file, use copy FILE."
             + (f"\n{open_work}" if open_work else "")
         )
@@ -4733,7 +4735,7 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
             )
             return False
         try:
-            back = f"python3 {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
+            back = f"{PYTHON} {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
         except OSError as problem:
             print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {problem.strerror}.")
             return False
@@ -4817,8 +4819,8 @@ def undo(root: Path, numbers: list[int], to: str | None) -> int:
         place = Path(to) if to else (folder if folder.is_dir() else root) / one.file
         if os.path.lexists(place):
             raise SetupError(
-                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with: python3"
-                f" {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
+                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with:"
+                f" {PYTHON} {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
             )
         place.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(find_copies(root) / f"{number}.copy", place)
@@ -4830,7 +4832,7 @@ def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
     if not copies:
         print("home-keeper: there is nothing to undo. What Git has a copy of comes back with Git.")
         return
-    print(f"home-keeper: these can come back with python3 {HOME}/home_keeper.py undo and the number")
+    print(f"home-keeper: these can come back with {PYTHON} {HOME}/home_keeper.py undo and the number")
     days = find_days_kept(root)
     for one, when in copies:
         day, until = (time.strftime("%Y-%m-%d", time.localtime(at)) for at in (when, when + days * DAY))
@@ -4851,7 +4853,7 @@ MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_IN_A_SUBJECT = 100  # letters
 MOST_WAITING = 10  # to name in one line
 DAYS_TO_ANSWER = 7  # at least, before one that was never used is deleted
-TAKE = f"python3 {HOME}/home_keeper.py handoff take"
+TAKE = f"{PYTHON} {HOME}/home_keeper.py handoff take"
 # What each way of getting it begins with, and what comes after that for all of them.
 CLEARED = "an earlier session here left this for you, and the person has cleared it."
 SHORTENED = "you saved this in this conversation, before it was shortened."
@@ -5179,8 +5181,8 @@ def name_answer(asked: list[Handoff]) -> str:
 
 def explain_answer_command(number: int) -> str:
     return (
-        "they run this in the project, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py handoff keep {number}, or handoff let-go {number}."
+        "they run this in the project, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py handoff keep {number}, or handoff let-go {number}."
     )
 
 
@@ -5305,7 +5307,7 @@ def take_handoff(root: Path, session: str, environment: Mapping[str, str]) -> in
                 with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
                     change_handoff(root, handoff, handoff._replace(given=reader, used=int(time.time())))
             return 0
-    raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
+    raise SetupError(f"No handoff {session} here. To see them all: {PYTHON} {HOME}/home_keeper.py handoff list")
 
 
 def find_own_session(environment: Mapping[str, str]) -> str:
@@ -5839,8 +5841,9 @@ ABOUT_A_HANDOFF = re.compile(
     re.IGNORECASE,
 )
 IN_A_COMMAND = re.compile(r"""[^\s"'`;|&()<>=]+""")
-# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook
-AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\s+hook(?![\w-])""")
+# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook. PowerShell can put its path
+# together between brackets.
+AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\)?\s+hook(?![\w-])""")
 OF_THE_COMPUTER = ("/bin/", "/usr/", "/sbin/", "/dev/")  # programs and devices that say nothing about a hook
 MOST_OF_A_SCRIPT = 1_000_000  # bytes to read
 TOML_HEADER = re.compile(r"""^\s*\[\[?\s*([\w."'@/ -]+?)\s*\]\]?\s*(?:#.*)?$""", re.MULTILINE)
@@ -6050,8 +6053,10 @@ def is_about_a_handoff(hook: Hook, root: Path, environment: Mapping[str, str]) -
     }
     is_read, is_unseen = False, False
     for word in IN_A_COMMAND.findall(hook.text):
-        path = re.sub(r"\$\{?(\w+)\}?", lambda name: str(folders.get(name[1], environment.get(name[1], ""))), word)
-        path = os.path.expanduser(path.rstrip("\\"))
+        path = re.sub(
+            r"\$\{?(?:env:)?(\w+)\}?", lambda name: str(folders.get(name[1], environment.get(name[1], ""))), word
+        )
+        path = os.path.expanduser(straighten(path.rstrip("\\")))
         if path.startswith(OF_THE_COMPUTER):
             continue
         script = read_script(root / path)
@@ -6349,7 +6354,7 @@ def take_skip(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         if is_typed_by_an_agent(environment):
             raise SetupError(
                 "only the person can say this. They run this in the project, in a new terminal window that no agent"
-                f" started: python3 {HOME}/home_keeper.py skills skip {min(waiting)}"
+                f" started: {PYTHON} {HOME}/home_keeper.py skills skip {min(waiting)}"
             )
         numbers = [int(number) for number in re.findall(r"\d+", said[2])]
         if not numbers and (len(waiting) == 1 or re.search("all|both", said[1], re.IGNORECASE)):
@@ -6384,7 +6389,7 @@ def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, s
         raise SetupError(
             f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you. Without'
             " the hook for that, they run this in the project, in a new terminal window that no agent started:"
-            f" python3 {HOME}/home_keeper.py skills skip {numbers[0]}"
+            f" {PYTHON} {HOME}/home_keeper.py skills skip {numbers[0]}"
         )
     print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
     return 0
@@ -6704,7 +6709,7 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
 
 REVIEWS = f"{WORK}/reviews"
 KEPT_REVIEWS = 90  # days
-REVIEW = f"python3 {HOME}/home_keeper.py review"
+REVIEW = f"{PYTHON} {HOME}/home_keeper.py review"
 RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
 # Before the name of what git does, these take the word after them. -C is the folder that it works in.
 GIT_FLAGS_WITH_A_WORD = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
