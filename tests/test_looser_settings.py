@@ -103,8 +103,8 @@ def test_a_file_that_nothing_would_keep_stays(repo: Repo, command: str) -> None:
     done = repo.keeper(command, "docs/kiln.md")
     assert done.returncode == 1
     assert (repo.path / "docs/kiln.md").read_text(encoding="utf-8") == "# Kiln\n"
-    assert "ask the person" in done.stdout
-    assert "undo" not in done.stdout
+    assert "ask the person" in done.stderr
+    assert "undo" not in done.stdout + done.stderr
 
 
 def test_a_file_that_git_has_goes_also_when_no_copy_is_kept(repo: Repo) -> None:
