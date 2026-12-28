@@ -33,6 +33,7 @@ if settings["does"] == "sleep":  # as the real ones do, leave the work to a seco
     worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid))
     worker.wait()
+time.sleep(settings["after"])
 if settings["does"] == "signed out":
     if tool == "claude":
         print(json.dumps({{"is_error": True, "result": "Not logged in · Please run /login", "usage": {{}}}}))
@@ -74,14 +75,15 @@ class StandIn:
         does: str = "answer",
         says: str = "",
         hook: object = None,
+        after: float = 0,
         provider: str = "firstParty",
         address: str = "",
     ) -> None:
         """
-        Each finding comes with words, and is only reported when what the model is given holds them. The provider and
-        the address are what Claude Code says about where it sends the text.
+        Each finding comes with words, and is only reported when what the model is given holds them. An answer comes
+        after so many seconds. The provider and the address are what Claude Code says about where it sends the text.
         """
-        settings = {"findings": findings, "does": does, "says": says, "hook": hook}
+        settings = {"findings": findings, "does": does, "says": says, "hook": hook, "after": after}
         settings.update(provider=provider, address=address)
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
 

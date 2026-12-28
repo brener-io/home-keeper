@@ -403,6 +403,19 @@ def test_a_line_that_waits_for_something_else_is_left_alone(home: Repo) -> None:
     assert read_row(show_cost(home), "Sweep")[:2] == ["1", "4,000"]
 
 
+def test_how_long_a_commit_waited_is_no_cost(home: Repo) -> None:
+    """
+    It used nothing, and a person's own commit has no tool.
+    """
+    add_run(home, 90, step="commit", tool="", waited=2.7, held=0, unread="")
+    assert "nothing yet" in show_cost(home)
+    add_run(home, 60, tokens=use(4000, 0, 100))
+    add_run(home, 50, step="before a commit", tool="codex", waited=6.4, held=0, unread="")
+    shown = show_cost(home)
+    assert read_row(shown, "Total")[:2] == ["1", "4,000"]
+    assert [word for word in ("ommit", "Codex", "can't be read", "Not in these numbers") if word in shown] == []
+
+
 def test_two_sessions_can_write_at_once(home: Repo, names: Path) -> None:
     command = [sys.executable, str(SCRIPT), "hook"]
     given = {"command": "gh issue create --title 'Ask Blue Heron' --body x"}

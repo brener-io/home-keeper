@@ -446,7 +446,7 @@ def test_the_agent_hears_what_it_may_do_itself(session: Session) -> None:
     assert "can be wrong" in told
     assert "a file you made in this conversation is yours to put right, unless the person wanted it there" in told
     assert "after a look that it really worked" in told
-    assert "any other file, is for the person to decide" in told
+    assert "Any other file is for the person to decide" in told
 
 
 def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Session) -> None:
@@ -459,7 +459,6 @@ def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Sessio
     assert "End your reply with one line for each point" in after
     assert "whatever they asked for, also when that is a short answer" in after
     assert "If you don't agree, or the person wanted it that way, say so in that line" in after
-    assert "without the private words" in after
 
 
 @pytest.mark.parametrize(
@@ -546,7 +545,7 @@ def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> 
     )
     session.ask()
     for file in agreed + stray:
-        session.repo.write(file, "- [ ] x\n")
+        session.repo.write(file, f"- [ ] x {file}\n")
     session.finish()
     told = session.ask()
     for file in agreed:
@@ -590,7 +589,7 @@ def test_what_two_sessions_found_in_the_same_file_is_said_once(session: Session,
     session.repo.write("a.py", "x\n")
     session.finish()
     other.finish()
-    assert len(session.read()) == 2
+    assert len(session.read()) == 1  # the second one knows that it was read
     assert session.ask().count("a.py") == 1
     assert other.ask() == ""
 
@@ -713,7 +712,7 @@ def test_many_findings_come_in_parts(session: Session) -> None:
         ({"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'}, "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, str], words: str) -> None:
+def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, Any], words: str) -> None:
     switch_on(session.repo, seconds=1)
     session.repo.commit()
     session.models.behave(**behaviour)

@@ -44,4 +44,5 @@ reads nothing of theirs before their own yes.
 
 Somebody on the project chose it, and that is no yes from this person. In the question about the sweep in
 [SWEEP.md](SWEEP.md), name this model and its company in place of the usual ones: points 1 and 2 above say how. If they say no,
-nothing of theirs is sent. They hear about it once a day at most, for as long as the setting is there.
+nothing of theirs is sent. They hear about it once a day at most, for as long as the setting is there. With `sweep.at_commit`
+on, each commit with new text also says that it wasn't checked.

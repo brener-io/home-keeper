@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import SCRIPT, Repo
+from conftest import SCRIPT, Repo, start_apart
 from stand_in import StandIn
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
@@ -336,3 +336,76 @@ def test_the_costs_show_the_trial(talk: Talk) -> None:
     one = talk.repo.keeper("cost").stdout
     assert "\nCodex\n" in one
     assert "| Trial | 1 |" in one
+
+
+# Before a commit
+
+
+@pytest.fixture
+def commits(talk: Talk) -> Talk:
+    """
+    The sweep looks at each commit, in a project where somebody chose a model.
+    """
+    talk.repo.configure(mode="warn", sweep={"at_commit": True, "model": "claude haiku"})
+    assert talk.repo.keeper("install", ".").returncode == 0
+    talk.repo.commit()
+    talk.models.behave(("Canal 1", {"file": "club.md", "kind": "private", "words": "Canal 1", "why": "Home."}))
+    return talk
+
+
+def commit(talk: Talk, path: str) -> tuple[int, str]:
+    talk.repo.write(path, "Jo Example lives at Canal 1.\n")
+    done = talk.repo.try_commit()
+    return done.returncode, done.stdout + done.stderr
+
+
+def test_a_commit_goes_through_unread_before_the_persons_yes_and_says_so_each_time(commits: Talk) -> None:
+    code, said = commit(commits, "docs/club.md")
+    assert code == 0
+    assert "this commit wasn't checked for private things: claude haiku hasn't had a yes" in said
+    assert "would see the text: Anthropic" in said
+    assert '"use model 1"' in said
+    code, said = commit(commits, "docs/other.md")
+    assert code == 0
+    assert "this commit wasn't checked for private things: claude haiku hasn't had a yes" in said
+    assert commits.models.calls() == []
+
+
+def test_the_chosen_model_reads_a_commit_after_the_persons_yes(commits: Talk) -> None:
+    commit(commits, "docs/club.md")
+    commits.say("use model 1")
+    code, said = commit(commits, "docs/other.md")
+    assert code == 1
+    assert "finding 1: docs/other.md" in said
+    [call] = commits.models.calls()
+    assert call["args"][call["args"].index("--model") + 1] == "haiku"
+
+
+def test_a_yes_can_be_asked_in_a_worktree_and_given_in_the_main_folder(commits: Talk, tmp_path: Path) -> None:
+    beside = tmp_path / "beside"
+    commits.repo.git("worktree", "add", "-q", str(beside), "-b", "beside")
+    (beside / "club.md").write_text("Jo Example lives at Canal 1.\n", encoding="utf-8")
+    commits.repo.git("-C", str(beside), "add", "club.md")
+    done = commits.repo.run("git", "-C", str(beside), "commit", "-q", "-m", "x")
+    assert '"use model 1"' in done.stdout + done.stderr
+    assert "claude haiku, read by Anthropic" in commits.say("use model 1")
+
+
+def test_a_commit_by_hand_needs_no_agent_before_it_when_the_settings_name_a_model(commits: Talk) -> None:
+    commits.repo.write("docs/club.md", "Jo Example lives at Canal 1.\n")
+    commits.repo.git("add", "-A")
+    done = start_apart(["git", "commit", "-q", "-m", "x"], commits.repo.path, commits.repo.env)
+    assert done.returncode == 0
+    assert '"use model 1"' in done.stdout + done.stderr
+    assert commits.models.calls() == []
+
+
+def test_text_that_an_agent_sends_goes_to_no_model_without_a_yes(commits: Talk) -> None:
+    command = 'gh issue comment 1 --body "Jo Example lives at Canal 1."'
+    told = commits.tell("PreToolUse", tool_name="Bash", tool_input={"command": command})
+    assert told.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+    assert "use model 1" in json.dumps(told)
+    assert commits.models.calls() == []
+    commits.say("use model 1")
+    told = commits.tell("PreToolUse", tool_name="Bash", tool_input={"command": command})
+    assert told["hookSpecificOutput"]["permissionDecision"] == "deny"
