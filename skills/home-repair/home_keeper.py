@@ -657,12 +657,13 @@ def name_place(place: Path) -> PrivateName:
     """
     home, tail, start = Path.home(), place, ""
     if home in place.parents:
-        tail, start = place.relative_to(home), rf"(?:~|\$HOME|\$\{{HOME\}}|{re.escape(tidy(str(home)))})/"
-    parts = tidy(str(tail)).split(" ")
+        variable = r"\$\{?(?:env:)?(?:HOME|USERPROFILE)\}?|%USERPROFILE%"
+        tail, start = place.relative_to(home), rf"(?:~|{variable}|{spell_path(tidy(home.as_posix()))}){SLASH}"
+    path = tidy(tail.as_posix())
     return PrivateName(
         line=0,
-        squashed=squash(max(parts, key=len)),
-        pattern=re.compile(start + r"(?:\\? |%20)".join(map(re.escape, parts))),
+        squashed=squash(max(re.split("[ /]", path), key=len)),
+        pattern=re.compile(start + spell_path(path), re.IGNORECASE),
     )
 
 
@@ -1209,6 +1210,44 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     return settle(root, yes)
 
 
+# Paths as Windows, and the shells on it, write them
+
+ON_A_DRIVE = re.compile(r"[A-Za-z]:(?:[\\/]|$)")
+DRIVE_IN_GIT_BASH = re.compile(r"^/([A-Za-z])(?:/|$)")
+WHOLE_PATH = re.compile(r"[/~]|[A-Za-z]:[\\/]|\\\\")
+SLASH = r"[\\/]+"  # any number, because JSON doubles a "\"
+
+
+def straighten(path: str) -> str:
+    """
+    One way to write a path on a drive, because Windows takes / as well. Any other path stays as it is.
+    """
+    return f"{path[0].upper()}{path[1:]}".replace("\\", "/") if ON_A_DRIVE.match(path) else path
+
+
+def join_path(folder: str, path: str) -> str:
+    """
+    The whole path of a file that a command names, from the folder that the command runs in.
+    """
+    if ON_A_DRIVE.match(folder):
+        path = DRIVE_IN_GIT_BASH.sub(r"\1:/", path.replace("\\", "/"))
+    path = straighten(find_home(path))
+    return posixpath.normpath(path if ON_A_DRIVE.match(path) else posixpath.join(folder, path))
+
+
+def spell_path(path: str) -> str:
+    """
+    A pattern that finds the path however it is written.
+    """
+    drive, rest = (path[0], path[2:]) if ON_A_DRIVE.match(path) else ("", path)
+    start = rf"(?:{drive}:|/(?:mnt/|cygdrive/)?{drive})" if drive else ""
+    return start + SLASH.join(r"(?:\\? |%20)".join(map(re.escape, step.split(" "))) for step in rest.split("/"))
+
+
+def find_program_name(path: str) -> str:
+    return re.sub(r"\.exe$", "", re.split(r"[\\/]", path)[-1], flags=re.IGNORECASE)
+
+
 # Text on its way to a Git server
 
 # Commands go by their shape, "issue create" or "api", so that no list of Git servers is needed.
@@ -1270,7 +1309,8 @@ COUNTS = {  # so do these, when a flag asks for no more than that. The letters b
 }
 GIT_SAYS_LITTLE = ("add", "commit", "push", "rm", "status")
 ONLY_READ = (*COUNTS, "git", "head", "tail")  # and never send, though they may look for words like "issue create"
-AROUND_A_PATH = re.compile(r"^-[A-Za-z]|[\s\"'`=,:;@()\[\]{}<>]+")
+# The ":" of a drive, as in C:/work, stays with its path.
+AROUND_A_PATH = re.compile(r"^-[A-Za-z]|(?:[\s\"'`=,;@()\[\]{}<>]|(?<!\b[A-Za-z]):|:(?![\\/]))+")
 PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 MOST_FILES = 200  # that are read of one folder
@@ -1318,10 +1358,9 @@ class Shell:
         self.text = command
         self.at = 0
         self.after_heredoc = 0  # where the line after this one starts, when it isn't simply the next one
-        self.folder = folder
+        self.folder = self.start = straighten(folder)
         self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
-        self.start = folder
         self.given: dict[str, str] = {}  # what its programs are given in the command itself: where, and the text
         self.around: dict[str, str] = {}  # the files it names: where, and the text
         self.changed: set[str] = set()  # the files that those programs may change
@@ -1538,7 +1577,7 @@ class Shell:
 
     def follow(self, words: list[Text], given: Text | None) -> Text:
         self.ran.append((self.folder, words))
-        name = posixpath.basename(words[0].written)
+        name = find_program_name(words[0].written)
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
         if name == "cd":
@@ -1590,7 +1629,7 @@ class Shell:
         Remember what a program is given. What it does with that isn't followed, so all of it may be in what is sent.
         """
         # A whole path is no text, and often holds the person's own name.
-        own = " ".join(word.written for word in words[1:] if not word.written.startswith(("/", "~")))
+        own = " ".join(word.written for word in words[1:] if not WHOLE_PATH.match(word.written))
         for where, text in ((f"the {who} command", own), (f"the text that goes into {who}", given.written)):
             self.given[where] = f"{self.given[where]}\n{text}" if where in self.given else text
         named = self.read_named([*words, Text(given.written)])
@@ -1625,7 +1664,7 @@ class Shell:
         place = self.locate(path)
         star = PATTERN.search(place)
         folder = posixpath.join(posixpath.dirname(place[: star.start()]) if star else place, "")
-        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, find_home("~")))
+        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, straighten(find_home("~"))))
         try:
             if place in self.saved or Path(place).is_file():
                 return [place]
@@ -1634,7 +1673,8 @@ class Shell:
             pattern = f"{glob.escape(place)}/**" if Path(place).is_dir() else place
             if not PATTERN.search(pattern):
                 return []
-            found = [file for file in islice(glob.iglob(pattern, recursive=True), MOST_FILES) if Path(file).is_file()]
+            files = map(straighten, islice(glob.iglob(pattern, recursive=True), MOST_FILES))
+            found = [file for file in files if Path(file).is_file()]
             return [*found, *(file for file in self.saved if file not in found and fnmatchcase(file, pattern))]
         except (OSError, ValueError, re.error):  # not a path at all
             return []
@@ -1647,7 +1687,7 @@ class Shell:
         script = self.find_script(words, given)
         if script:
             return self.run(script, words[1:])
-        at = next((at for at, word in enumerate(words) if posixpath.basename(word.written) in SHELLS), None)
+        at = next((at for at, word in enumerate(words) if find_program_name(word.written) in SHELLS), None)
         if at is None:
             return None
         letters, rest = split_shell_options(words[at + 1 :])
@@ -1689,13 +1729,13 @@ class Shell:
         return output
 
     def locate(self, path: Text) -> str:
-        return posixpath.normpath(posixpath.join(self.folder, find_home(path.written)))
+        return join_path(self.folder, path.written)
 
     def shorten(self, place: str) -> str:
         """
         How a message names a file.
         """
-        return posixpath.relpath(place, self.start) if place.startswith(f"{self.start}/") else place
+        return place[len(self.start) + 1 :] if place.startswith(f"{self.start}/") else place
 
     def save(self, path: Text, text: Text, adds: bool) -> None:
         place = self.locate(path)
@@ -1791,7 +1831,7 @@ def find_home(path: str) -> str:
     Put the home folder in place of a ~.
     """
     try:
-        return posixpath.expanduser(path)
+        return os.path.expanduser(path)
     except ValueError:  # no name that a person could have
         return path
 
@@ -1808,7 +1848,7 @@ def find_little(name: str, words: list[Text]) -> list[Text] | None:
     """
     The words that may be in what a program writes, if that is no more than numbers and names of files. None if it is.
     """
-    plain = [word for word in words if not FLAG.fullmatch(word.written) and not word.written.startswith(("/", "~"))]
+    plain = [word for word in words if not FLAG.fullmatch(word.written) and not WHOLE_PATH.match(word.written)]
     if name in COUNTS and any(COUNTS[name].fullmatch(word.written) for word in words):
         return plain[1:]  # without what it looks for
     if name == "git":
@@ -1853,7 +1893,7 @@ def fill_in(words: list[Text], given: Text) -> list[Text]:
     """
     The words after xargs, or a program like it, has put its standard input among them.
     """
-    names = [posixpath.basename(word.written) for word in words]
+    names = [find_program_name(word.written) for word in words]
     at = next((at for at, name in enumerate(names) if name in FILLS_IN), None)
     if at is None:
         return words
@@ -3663,7 +3703,7 @@ def find_written_texts(root: Path, command: str, folder: str) -> Notes:
     shell = Shell(command, os.path.realpath(folder), os.environ)
     with suppress(RecursionError):
         shell.read_commands()
-    inside = f"{os.path.realpath(root)}/"
+    inside = f"{straighten(os.path.realpath(root))}/"
     return {
         place[len(inside) :]: "\n".join([*(text for _, text in saved.files), saved.written])
         for place, saved in shell.saved.items()
@@ -6922,7 +6962,7 @@ def find_program(words: list[Text]) -> tuple[str, list[Text]]:
     """
     Git, or a program that pushes with it, and the words after it. Nothing when the command is another one.
     """
-    names = [posixpath.basename(word.written) for word in words]
+    names = [find_program_name(word.written) for word in words]
     first = next((at for at, name in enumerate(names) if name not in SHELL_WORDS and not SETS.match(name)), 0)
     is_wrapped = names[first] in STARTS_ANOTHER
     for at, name in enumerate(names[first:], first):
@@ -6953,7 +6993,7 @@ def read_git(folder: str, words: list[Text]) -> tuple[str, list[Text]]:
     while rest and rest[0].written.startswith("-"):
         flag = rest.popleft().written
         value = rest.popleft().written if flag in GIT_FLAGS_WITH_A_WORD and rest else ""
-        folder = posixpath.normpath(posixpath.join(folder, find_home(value))) if flag == "-C" else folder
+        folder = join_path(folder, value) if flag == "-C" else folder
     return folder, list(rest)
 
 

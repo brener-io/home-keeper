@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
@@ -295,3 +296,87 @@ def test_an_older_line_in_the_hook_of_somebody_else_stays_and_the_new_one_is_pri
     assert (bare_repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8") == mine
     assert "put this line in place of" in told
     assert any("check --staged" in line and "py -3" in line for line in told.splitlines())
+
+
+# Paths of Windows
+#
+# On a Mac "C:" is a folder like any other, so here it is one in the folder that the script runs in.
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        r"C:\Users\Ann\my lists\names.txt",
+        r"c:\users\ann\my lists\names.txt",
+        r"C:\\Users\\Ann\\my lists\\names.txt",
+        "C:/Users/Ann/my lists/names.txt",
+        "/c/Users/Ann/my lists/names.txt",
+        "/mnt/c/Users/Ann/my lists/names.txt",
+        "file:///C:/Users/Ann/my%20lists/names.txt",
+        r"~\my lists\names.txt",
+        "$HOME/my lists/names.txt",
+        r"$env:USERPROFILE\my lists\names.txt",
+        r"${env:UserProfile}\my lists\names.txt",
+        r"%USERPROFILE%\my lists\names.txt",
+    ],
+)
+def test_the_place_of_the_list_stays_out_however_windows_writes_it(repo: Repo, names: Path, place: str) -> None:
+    repo.env["HOME"] = "C:/Users/Ann"
+    repo.write("C:/Users/Ann/my lists/names.txt", "Blue Heron\n")
+    repo.git("config", "home-keeper.names", "C:/Users/Ann/my lists/names.txt")
+    done = repo.keeper("hook", stdin=about_to_run(repo, f"gh issue create -t x -b 'one\nIt is in {place}'"))
+    assert "where the list is kept: -b line 2" in why_not(json.loads(done.stdout or "{}"))
+
+
+def ask_on_windows(repo: Repo, command: str, **more: object) -> dict[str, Any]:
+    """
+    The same command, given in C:\\work\\shed.
+    """
+    repo.write("C:/work/shed/notes/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.env["CLAUDE_PROJECT_DIR"] = str(repo.path)
+    done = repo.keeper("hook", stdin=about_to_run(repo, command, cwd="C:\\work\\shed", **more))
+    assert (done.returncode, done.stderr) == (0, "")
+    assert "heron" not in done.stdout.lower()
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        r'gh issue create -t x -F "C:\work\shed\notes\plan.md"',
+        r"gh issue create -t x -F 'c:\work\shed\notes\plan.md'",
+        "gh issue create -t x -F C:/work/shed/notes/plan.md",
+        "gh issue create -t x -F /c/work/shed/notes/plan.md",
+        r"gh issue create -t x --body-file='notes\plan.md'",
+        "gh issue create -t x -F ./notes/plan.md",
+        "gh issue create -t x -F ~/shed/notes/plan.md",
+        r'cd "C:\work\shed\notes" && gh issue comment 3 -F plan.md',
+        "cd /c/work/shed/notes && gh issue comment 3 -F plan.md",
+        r'cat "C:\work\shed\notes\plan.md" | gh issue comment 3 -F -',
+        r"rewrite --in='C:\work\shed\notes\plan.md' | gh issue comment 3 -F -",
+        r"rewrite --in=C:/work/shed/notes/plan.md | gh issue comment 3 -F -",
+        r"rewrite 'C:\work\shed\notes' | gh issue comment 3 -F -",
+    ],
+)
+def test_text_from_a_file_on_a_drive_is_checked(repo: Repo, names: Path, command: str) -> None:
+    repo.env["HOME"] = "C:/work"
+    reason = why_not(ask_on_windows(repo, command))
+    assert "the name on line 2 of the list: notes/plan.md line 2" in reason
+
+
+def test_a_file_that_the_command_writes_is_the_same_under_each_of_its_names(repo: Repo, names: Path) -> None:
+    write = "cat > 'C:\\work\\shed\\new.md' <<'EOF'\nAsk Blue Heron\nEOF\n"
+    for name in ("new.md", "C:/work/shed/new.md", "/c/work/shed/new.md", r"'.\new.md'"):
+        assert "of the list: -F line 1" in why_not(ask_on_windows(repo, f"{write}gh issue create -t x -F {name}"))
+
+
+def test_a_program_of_windows_goes_by_its_plain_name(repo: Repo, names: Path) -> None:
+    shell = r'"C:\Program Files\Git\bin\bash.exe"'
+    answer = ask_on_windows(repo, f"{shell} -lc \"gh issue comment 3 -b 'Ask Blue Heron'\"")
+    assert "of the list: -b line 1" in why_not(answer)
+
+
+def test_the_name_of_the_person_in_a_whole_path_is_no_text(repo: Repo, names: Path) -> None:
+    answer = ask_on_windows(repo, r"rewrite 'C:\Users\Blue Heron\tool.py' | gh issue comment 3 -F -")
+    assert "permissionDecision" not in answer["hookSpecificOutput"]
+    assert "wasn't checked" in answer["systemMessage"]
