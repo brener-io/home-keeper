@@ -3685,17 +3685,18 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             )
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now), *([place, OUTSIDE] for place in outside)]
-            write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
-            keep_for_next_message(folder, Waiting(later, []), whose.session)
-            for file in files:
-                file.unlink()
-            if running:
-                running.write_text("", encoding="utf-8")
-            for kept in {folder, find_shared_folder(root)}:
-                remove_old_files(kept / "sessions")
-            remove_old_copies(root)
-    except SetupError as reason:
-        print_message([], [f"The sweep can't run: {reason}."], said, reminder)
+            with suppress(OSError):  # the answer is given, and a tool reads only one
+                write_whole(find_session_file(folder, event, "json"), Session(before, True, told))
+                keep_for_next_message(folder, Waiting(later, []), whose.session)
+                for file in files:
+                    file.unlink()
+                if running:
+                    running.write_text("", encoding="utf-8")
+                for kept in {folder, find_shared_folder(root)}:
+                    remove_old_files(kept / "sessions")
+                remove_old_copies(root)
+    except (SetupError, OSError) as reason:
+        print_message([], [f"The sweep can't run: {shorten_line(str(reason))}."], said, reminder)
     return 0
 
 
@@ -7705,7 +7706,27 @@ def list_notes(root: Path) -> int:
 def hook(can_wake: bool) -> int:
     if os.environ.get(IN_A_SWEEP):
         return 0
-    event = json.load(sys.stdin)
+    try:
+        event = json.load(sys.stdin)
+        if not isinstance(event, dict):
+            raise ValueError("no object")
+    except ValueError:
+        return tell_what_failed("it couldn't read what the tool told it")
+    try:
+        return answer_event(event, can_wake)
+    except OSError as reason:  # such as its own folder, when that can't be written in
+        return tell_what_failed(shorten_line(str(reason)))
+
+
+def tell_what_failed(why: str) -> int:
+    """
+    Both tools show this line to the person with every event, and call a hook that ends with an error broken.
+    """
+    print(json.dumps({"systemMessage": f"home-keeper: this step wasn't checked: {why}. Work goes on."}))
+    return 0
+
+
+def answer_event(event: dict[str, Any], can_wake: bool) -> int:
     name = event.get("hook_event_name")
     if name in ("SessionStart", "UserPromptSubmit", "Stop"):
         bring_home(event)
