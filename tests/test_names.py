@@ -634,3 +634,14 @@ def test_a_file_name_that_is_not_utf_8_can_be_shown(repo: Repo, names: Path) -> 
     assert done.returncode == 1
     assert "Traceback" not in done.stderr
     assert "app.py line 1" in done.stdout
+
+
+def test_check_by_hand_says_when_names_are_on_and_there_is_no_list(repo: Repo, names: Path) -> None:
+    repo.configure(mode="warn", rules={"names": True})
+    assert "names weren't checked" not in repo.apart("check").stdout
+    names.unlink()
+    done = repo.apart("check")
+    assert done.returncode == 0
+    assert done.stdout.count("names weren't checked") == 1
+    repo.configure(mode="warn", rules={"names": False})
+    assert "names weren't checked" not in repo.apart("check").stdout

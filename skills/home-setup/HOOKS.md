@@ -29,9 +29,8 @@ terminal. Which commands you may run is theirs to decide.
 **On Windows,** tell the person what the hooks need: "Claude Code runs them in Git Bash, which comes with Git for Windows.
 Without it, it can stop every command of the agent. Codex needs the `py` that comes with Python."
 
-**In Codex,** tell the person this once, when nothing more is added: "Codex skips these hooks without a word until you trust
-them. Trust the project, type `/hooks` and trust each one. Do that again whenever they change. Then close Codex and start it
-again: a session that was open already runs without them."
+**In Codex,** the command ends with what the person has to do. Give them all of it once, when nothing more is added. Until they
+have done it, the hooks wait, so say that and not that they run.
 
 **Done when** the line "all there, for" names every switch that they said yes to, or the person knows which hooks are missing
 and how to add them.

@@ -97,8 +97,8 @@ sent works in Claude Code and Codex, and so do the extras. If you are another ag
 
 ## 2. Show it and ask
 
-One message, in the shape of this one and about as long: 300 words. The person may be new to all of this, so use everyday words.
-This example is for Claude Code, in a project on GitHub:
+One message, about 300 words. Copy this one, fill in what is in [square brackets], and change only what differs here: the
+person may be new to all of this, and its words say what a yes lets you do. This example is for a project on GitHub:
 
 ````markdown
 This is your project now, and what I would add. Nothing changes before you say yes.
@@ -116,17 +116,17 @@ These checks would run by themselves. They are free and use no AI.
 
 | What | When | On from now? |
 | --- | --- | --- |
-| Is a note too long, in the wrong place or not linked? | When a note is saved, and at each commit | Yes |
-| Does a private name slip in? | At each commit, and before I send text to GitHub | Only if you give me names |
+| Is a note too long, in the wrong place or not linked? | At each commit | Yes |
+| Does a private name slip in? | At each commit, and before I send an issue or a pull request | Only if you give me names |
 | Did the skills in this project change? | When a session starts, and at a commit | Yes |
 | I take finished entries out of STATUS.md, once a copy is safe in Git | When it gets too long | Yes. After this yes I don't ask each time. |
 
 They only warn. Only a private name holds up a commit, until it is out or you say that it's fine. To make them run, I also add
-`.claude/settings.json` and two small files in Git's own folder.
+[`.claude/settings.json`, or in Codex `.codex/hooks.json`] and two small files in Git's own folder.
 
 1. **Is this right?** Say which row you don't want, if any.
-2. **Which names must stay out of this project?** A client, for example. Names you type here go to Anthropic. You can also
-   write them in a file yourself. I would keep them in `~/Dropbox/private-names.txt`. "None" is fine.
+2. **Which names must stay out of this project?** A client, for example. Names you type here go to [Anthropic or OpenAI].
+   You can also write them in a file yourself. I would keep them in [`~/Dropbox/private-names.txt`]. "None" is fine.
 
 There are three extras: a note for the next session, a second model that reads along, and a code review before a push. All
 three are off. After this I ask about them one at a time. Say "no extras" to skip them.
@@ -141,18 +141,19 @@ three are off. After this I ask about them one at a time. Say "no extras" to ski
   project keeps already, wherever it is, and the rules for agents get a line that says so. With no list either, `docs/ideas.md`
   is new, and `README.md` gets a link to it.
 
-**The table** has these four rows, each on a line of its own, and changes only for these reasons:
+**The table** has these four rows, in the words above, each on a line of its own. In the last one, "I take finished entries out"
+and "I don't ask each time" have to stay, because a yes gives you exactly that. A row changes only for these reasons:
 
 | Row | Its switch | Changes when |
 | --- | --- | --- |
-| The rules | `rules.on_save`, `rules.on_commit` | You aren't Claude Code: "At each commit" |
-| Private names | `rules.names` | The Git server is another one: name it. There is a list already: "Yes". |
+| The rules | `rules.on_save`, `rules.on_commit` | You are Claude Code: "When a note is saved, and at each commit". No other agent looks when a note is saved. |
+| Private names | `rules.names` | There is a list already: "Yes". You are neither Claude Code nor Codex: "At each commit". |
 | The skills | `setup.notice_skills` | You are neither Claude Code nor Codex: "At a commit" |
 | The working files, by name | `working_files` | The project has none: leave it out. In a project that isn't online, a commit on the computer is the safe copy. |
 
-**Under the table,** in Codex the file is `.codex/hooks.json`. Add a line for each of these that applies:
+**Under the table,** add a line for each of these that applies:
 
-- The skill sets you found, and that their files are left alone.
+- The skill sets you found, and that their files are left alone. That is part of "Is this right?", and no question of its own.
 - How many notes break a rule already: they are listed and never refused, and `home-repair` cleans them up. Write a skill's
   name the way the person types it here, such as `/home-repair` in Claude Code.
 - The root files that setup allows by name.
@@ -168,6 +169,8 @@ only the last paragraph is about them. Then wait.
 
 - **A yes to "Is this right?"** covers the files and the rows that you showed. A yes that names nothing, such as "looks good",
   covers just that.
+- **A question about an extra,** such as what it costs: read that extra's file now, and answer from it in this same reply, with
+  the figures. Change nothing yet, and end with the two questions in one line.
 - **A row they turn down** stays off. If they want something different, change it, show that part again and ask again.
 - **An extra** needs a yes after its own message, because only there they see what it costs and who reads along. So "yes to
   everything" and "the review too" mean here that you send that message in step 5.
@@ -180,16 +183,29 @@ Do only what was shown, and all of it in this one reply, before you say that any
 first, the way [CLEAN-UP.md](CLEAN-UP.md) says. When one point has to wait, such as a skill that needs the internet, do all the
 others and name that one at the end.
 
+**That reply ends with the first extra's question** from step 5, unless they said "no extras" or the names are still open. The
+person can't answer what you only announce, so read the extra's file before you write the reply.
+
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
-2. Run `python3 <the script> install .` and go straight on to point 3. It puts in the script and the commit check.
+2. Run `python3 <the script> install .` by itself, without another command behind it. It puts in the script, the commit check and
+   settings that aren't filled in yet. Points 3 to 7 fill them in, and nothing is set up without them.
    - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
      they have no names to keep out.
    - For somebody else's hook, add the line it prints to that hook file, near the top.
    - For closed rules, keep the line it prints, for the person.
    - If they turned down the look at each commit, leave somebody else's hooks as they were. Delete the hooks that this just
      made, unless private names are on, which need both.
-3. Change `.home-keeper/config.json`, and leave every other setting as it is, the ones of the extras included:
+3. Change `.home-keeper/config.json`. Everything that `install` put in is right as it is, also a file name or a limit that you
+   didn't show. So only these change. In a project with a `STATUS.md` and no skill sets, that is all of it:
+
+   ```text
+   "working_files": ["STATUS.md"]
+   "limits": {"STATUS.md": 700, and then the ones that are there}
+   "setup": {"done": true, "skill_sets": [], and then what is there}
+   ```
+
+   What goes in each one:
    - `ignore`: add the skill sets' folders to the ones already there
    - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
    - `rules`: `false` for a check they turned down
@@ -210,7 +226,8 @@ others and name that one at the end.
 
    Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
 6. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
-7. Add the hooks for all of this. [HOOKS.md](HOOKS.md) has what to do with the answer, and when the command is refused:
+7. Add the hooks for all of this. When it says that something waits for `setup.done`, point 3 isn't done yet: do that, and run
+   it again. [HOOKS.md](HOOKS.md) has the rest of what it can say, and what to do when the command is refused:
 
    ```bash
    python3 .home-keeper/home_keeper.py hooks --write
@@ -220,7 +237,9 @@ others and name that one at the end.
 
 Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 
-- it doesn't stop with a message about the settings, and says nothing about "the hooks of what is switched on"
+- `setup.done` is `true` and `working_files` and `limits` are filled in, as in point 3 of step 3
+- it doesn't stop with a message about the settings, and says nothing about "the hooks of what is switched on" or about names that
+  "weren't checked"
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
 - `python3 .home-keeper/home_keeper.py skills` says that `setup.skill_sets` is right already, with nothing to put right that they
@@ -238,8 +257,14 @@ say that the hooks wait until the person trusts them, and that you say how at th
 | 2. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
 | 3. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
 
-For each one, look up what its file asks for, end your reply with its message, and wait. Send one message at a time, and number
-them by how many you really offer.
+For each one, in this order:
+
+1. Read its file. This table is only a list, and says nothing about what an extra costs.
+2. Do what the file says under "Look" or right above its message.
+3. End your reply with the message from the file, all of its points and its question included, and wait. One message at a time.
+   Number them by how many you really offer.
+
+What their answer does:
 
 - **Yes:** switch it on the way its file says, right away. The same reply ends with the next extra's message.
 - **No, or no clear yes:** it stays `false`. The same reply is only the next extra's message.
@@ -255,7 +280,7 @@ switch that has its hooks. Then say in a few lines:
 
 - what is on: only what that command named, and the commit check. `.home-keeper/config.json` holds the switches.
 - what is off, in one line, and how to ask for it, such as "switch on the reminder"
-- in Codex, how to trust the hooks and start again, in the words of [HOOKS.md](HOOKS.md)
+- in Codex, what they have to do before the hooks run, all three parts of it: that command says them at its end
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
   to clear", then type `/clear`
 - with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they

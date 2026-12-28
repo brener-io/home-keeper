@@ -967,14 +967,23 @@ def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) ->
     return bool(added)
 
 
+def read_private_or_say(root: Path) -> list[PrivateName] | None:
+    """
+    None, and one line about why, when this computer has no list that can be read.
+    """
+    try:
+        return read_private(root)
+    except NoNames as reason:
+        print(f"home-keeper: private names weren't checked: {reason}. home-setup puts that right.")
+        return None
+
+
 def check_names(root: Path) -> list[PrivateName]:
     """
     Returns what the rest of the output has to hide while the commit waits. Nothing if it may go on.
     """
-    try:
-        names = read_private(root)
-    except NoNames as reason:
-        print(f"home-keeper: private names weren't checked: {reason}. home-setup puts that right.")
+    names = read_private_or_say(root)
+    if names is None:
         return []
     changes = [read_change(root, parent) for parent in find_parents(root)]
     place = os.path.realpath(find_list(root))
@@ -5834,7 +5843,11 @@ SWITCHES = {
     "pick_up": ("pick-up", ("SessionStart", "UserPromptSubmit", "Stop")),
     "remind": ("reminder", ("SessionStart", "UserPromptSubmit")),
 }
-TRUST_IN_CODEX = "Codex runs them only after the person trusted each one, with /hooks. That can't be seen from here."
+TRUST_IN_CODEX = """Codex runs none of them until the person has done this, and again whenever a hook changes:
+  1. trust this project, when Codex asks
+  2. type /hooks, and trust each one
+  3. close Codex, and start Codex again
+Whether that was done can't be seen from here."""
 STARTS = ("startup", "clear", "compact")  # when a session begins or goes on without what was said
 # When somebody's own hook can keep a summary of a session, or give one.
 AROUND_A_SESSION = ("SessionStart", "SessionEnd", "PreCompact", "PostCompact", "Stop", "UserPromptSubmit")
@@ -6131,17 +6144,35 @@ def find_events(config: dict[str, Any], tool: str) -> dict[str, Need]:
     For each event, the switches that are on and need a hook for it.
     """
     needs: dict[str, Need] = {}
+    without = explain_no_hook(config, tool)
     for switch, events in NEEDS.items():
-        group, _, name = switch.partition(".")
-        is_told = switch != "rules.on_save" or tool == "claude"  # Codex names no file that was saved
-        is_waiting = switch == "setup.notice_skills" and not config["setup"]["done"]  # it starts once setup is done
-        if not is_in_use(config) or not config[group][name] or not is_told or is_waiting:
+        if not is_switched_on(config, switch) or switch in without:
             continue
         for event, tools in events.items():
             need = needs.setdefault(event, Need([], []))
             need.switches.append(switch)
             need.tools.extend(one for one in tools.split("|") if one and one not in need.tools)
     return needs
+
+
+def is_switched_on(config: dict[str, Any], switch: str) -> bool:
+    group, _, name = switch.partition(".")
+    return is_in_use(config) and bool(config[group][name])
+
+
+def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
+    """
+    The switches that are on and get no hook here, each with the reason.
+    """
+    reasons = {}
+    if tool == "codex":
+        reasons["rules.on_save"] = "rules.on_save does nothing in Codex, which never says that a note was saved"
+    if not config["setup"]["done"]:
+        reasons["setup.notice_skills"] = (
+            f"setup.notice_skills waits: setup.done isn't true in {HOME}/config.json yet. Setup sets it, and then this"
+            " has to run again"
+        )
+    return {switch: reason for switch, reason in reasons.items() if is_switched_on(config, switch)}
 
 
 def write_command(event: str, need: Need, tool: str) -> dict[str, Any]:
@@ -6304,7 +6335,8 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
             f"nobody can tell which agent runs this. Say whose hooks: {command} claude, or {command} codex"
         )
     name = HOOK_FILES[tool]
-    needs = find_events(load_config(root), tool)
+    config = load_config(root)
+    needs = find_events(config, tool)
     file, before, settings = open_settings(root, tool, environment)
     changes, left = fit_hooks(settings, needs, tool)
     if changes and writes:
@@ -6316,7 +6348,7 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     if not changes or writes:
         switches = dict.fromkeys(switch for need in needs.values() for switch in need.switches)
         lines.append(f"all there, for {name_all(switches)}" if needs else "nothing that is switched on needs a hook")
-    show(f"the hooks of {TOOLS[tool]} here, in {name}", [*lines, *left])
+    show(f"the hooks of {TOOLS[tool]} here, in {name}", [*lines, *explain_no_hook(config, tool).values(), *left])
     if changes and not writes:
         print(f"Nothing is written yet. This writes it: {command} {tool} --write")
     elif needs and tool == "codex":
@@ -7785,6 +7817,8 @@ def check(root: Path, staged: bool) -> int:
         show("already there (these may only get better)", old)
         if not now:
             print(f"home-keeper: all clear, {len(notes)} files read")
+        if is_on(config, "names"):
+            read_private_or_say(root)
         show("the hooks of what is switched on", explain_missing_hooks(root, config, os.environ))
     return 1 if refused or is_held else 0
 

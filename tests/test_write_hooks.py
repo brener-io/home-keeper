@@ -105,6 +105,20 @@ def test_it_says_which_switches_have_their_hooks_only_when_they_have_them(shop: 
     assert "all there, for rules.names and handoff.remind\n" in write(shop)
 
 
+def test_it_says_why_a_switch_that_is_on_gets_no_hook(shop: Repo) -> None:
+    switch(shop, "rules.on_save", "setup.notice_skills", setup={"done": False, "notice_skills": True})
+    in_codex = write(shop, "codex")
+    assert "rules.on_save does nothing in Codex" in in_codex
+    for said in (in_codex, write(shop)):
+        assert "setup.notice_skills waits: setup.done isn't true in .home-keeper/config.json yet" in said
+    assert "rules.on_save does nothing" not in write(shop)
+
+
+def test_with_home_keeper_off_no_switch_is_said_to_wait(shop: Repo) -> None:
+    switch(shop, "rules.on_save", mode="off")
+    assert "rules.on_save" not in write(shop, "codex")
+
+
 @pytest.mark.parametrize(
     ("switches", "in_claude", "in_codex"),
     [
@@ -162,6 +176,13 @@ def test_only_the_sweep_can_wake_claude_code(shop: Repo) -> None:
     write(shop)
     commands = {event: groups[0]["hooks"][0]["command"] for event, groups in read(shop)["hooks"].items()}
     assert {event for event, command in commands.items() if " hook --wake;" in command} == {"Stop"}
+
+
+def test_codex_is_told_everything_that_the_person_has_to_do_first(shop: Repo) -> None:
+    switch(shop, "review.before_push")
+    said = write(shop, "codex")
+    for part in ("trust this project", "/hooks", "start Codex again"):
+        assert part in said
 
 
 def test_the_hooks_for_codex_have_a_command_for_windows_too(shop: Repo) -> None:

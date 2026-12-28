@@ -17,10 +17,11 @@ be older.
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 5. **The skills.** Run `python3 <the script> skills`. If it prints a line under "to put right", read
    [SKILL-SETS.md](SKILL-SETS.md). That is all when they only came for that line.
-6. **The working files.** Does the project have some, while `working_files` is empty?
-7. **The extras.** One is new here when one of its switches isn't in the settings: `handoff.pick_up`, `handoff.remind`,
-   `sweep.after_reply`, `sweep.at_commit` or `review.before_push`. One that is there as `false` is off, and they may have said
-   no to it before.
+6. **What is off.** Private names with `rules.names` at `false`, working files that aren't in `working_files`, and each switch of
+   an extra that is `false`. They were asked about those before.
+7. **The extras that are new here.** Look for these five words in the settings: `pick_up`, `remind`, `after_reply`, `at_commit`
+   and `before_push`. The first two are extra 1, the next two are extra 2, the last is extra 3. An extra is new when one of its
+   words isn't there. So an older project that knows `after_reply` and not `at_commit` still gets extra 2, for `at_commit`.
 
 **Done when** each of the seven has an answer from something you saw.
 
@@ -29,18 +30,20 @@ be older.
 At most 300 words, in this order:
 
 - "This project is set up." Then a table with What and When, in the words of step 2 of [SKILL.md](SKILL.md): only the rows that
-  really run here, with the switch on and nothing missing. An extra that runs gets a row too.
-- One line with what is off, and how to ask for it, such as "switch on the reminder".
+  really run here, with the switch on and nothing missing. In Codex, the row of the rules says only "At each commit", because
+  nothing there looks at a note when it is saved. An extra that runs gets a row too.
+- One line with what is off, and how to ask for it, such as "switch on private names". It is no question.
 - What is missing, a line for each: what it does, when, and that it is free. One question covers them all: **"Shall I switch on
-  what is missing?"** Working files belong here too, in the words of their row, because a yes lets you take finished entries
-  out without asking each time.
-- With `rules.names` off, or its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
+  what is missing?"**
+- With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
 - If a note is over its limit: the plan from [CLEAN-UP.md](CLEAN-UP.md), with "Is this right?".
 - If an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no extras"
   skips them.
 
-With nothing to ask, say so and stop. When they ask for an extra that is off, send its message from step 5 of
-[SKILL.md](SKILL.md), and switch it on only after a yes to that.
+The first extra's own message comes after they answered this one. Only when nothing above is a question, end this same reply
+with it, and follow step 5 of [SKILL.md](SKILL.md). With nothing to ask, say so and stop. When they ask for something that is
+off, an extra gets its message from step 5 of [SKILL.md](SKILL.md) first, private names get their question, and working files
+the words of their row. Switch it on after a yes to that.
 
 ## 3. After the answer
 
@@ -57,9 +60,9 @@ With a yes to anything, do all of this in one reply:
    each thing that they turned down to `false`, and say that this counts for everybody on the project.
 4. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
+5. End this same reply with the message of the first extra that is new here. The person waits for that question, because you
+   said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
+   an extra leaves the settings as they are.
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.
-
-**Then the extras,** also when nothing else was missing. Go on with step 5 of [SKILL.md](SKILL.md), only for the extras that are new here, and end with its step 6. A no to an extra
-leaves the settings as they are.
