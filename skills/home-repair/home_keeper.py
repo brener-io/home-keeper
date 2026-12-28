@@ -3982,11 +3982,15 @@ def explain_held(title: str, held: list[Held], project: str) -> str:
     )
 
 
-def find_commit_texts(root: Path, config: dict[str, Any]) -> Notes:
+def read_changes(root: Path) -> list[Change]:
+    return [read_change(root, parent) for parent in find_parents(root)]
+
+
+def find_commit_texts(root: Path, config: dict[str, Any], changes: list[Change]) -> Notes:
     """
-    What is new in it for every parent, so that a merge brings nothing in.
+    What a model reads of it: what is new for every parent, so that a merge brings nothing in.
     """
-    first, *others = (find_added_text(root, read_change(root, parent), config) for parent in find_parents(root))
+    first, *others = (find_added_text(root, change, config) for change in changes)
     for other in others:
         for path in first:
             lines = other.get(path, "").splitlines()
@@ -3999,10 +4003,7 @@ def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes
     New files in full, and what was added to notes and settings. An edit to code that exists isn't in it, nor a line
     that only moves.
     """
-    moved: Counter[str] = Counter()
-    for path, text in change.before.items():
-        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
-    del moved[mark_lines("\n")[0]]
+    moved = find_lines_that_left(change)
     fine = find_fine_files(root, config, change.now)
     added = {
         path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
@@ -4010,6 +4011,43 @@ def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes
         if is_swept(path, config) and (path not in change.before or can_be_added_to(path) or not fine.get(path, True))
     }
     return {path: text for path, text in added.items() if text.strip()}
+
+
+def find_lines_that_left(change: Change) -> Counter[str]:
+    """
+    The fingerprints of what went from its file. The same line in another file is not new.
+    """
+    moved: Counter[str] = Counter()
+    for path, text in change.before.items():
+        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
+    del moved[mark_lines("\n")[0]]
+    return moved
+
+
+def find_everything_new(changes: list[Change]) -> Notes:
+    """
+    Every line that is new for every parent, in any file: a known finding waits in code and in ignored files too. The
+    other lines are left empty, so that each one keeps its number.
+    """
+    first, *others = map(empty_old_lines, changes)
+    for other in others:
+        for path, lines in first.items():
+            first[path] = [line if line == same else "" for line, same in zip(lines, other.get(path, []))]
+    return {path: "\n".join(lines) for path, lines in first.items() if any(lines)}
+
+
+def empty_old_lines(change: Change) -> dict[str, list[str]]:
+    moved = find_lines_that_left(change)
+    new: dict[str, list[str]] = {}
+    for path, text in change.now.items():
+        left = moved + Counter(mark_lines(change.before.get(path, "")))
+        lines = text.splitlines()
+        for at, mark in enumerate(mark_lines(text)):
+            if left[mark]:
+                left[mark] -= 1
+                lines[at] = ""
+        new[path] = lines
+    return new
 
 
 def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
@@ -4020,10 +4058,11 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
     if not is_sweep_on(config):
         return False
     began = time.monotonic()
-    texts = find_commit_texts(root, config)
+    changes = read_changes(root)
+    texts, everything = find_commit_texts(root, config, changes), find_everything_new(changes)
     own_tool, session = find_own_tool(os.environ)
     tool = own_tool or read_last_tool(root)
-    held, reading = find_private(root, config, tool, "commit", texts, session, can_ask=not hidden)
+    held, reading = find_private(root, config, tool, "commit", texts, everything, session, can_ask=not hidden)
     if reading.points:
         points = "\n".join(f"  - {describe_point(point)}" for point in reading.points)
         if any(point.kind == "task-list" for point in reading.points):
@@ -4040,18 +4079,26 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
 
 
 def find_private(
-    root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, session: str, can_ask: bool = True
+    root: Path,
+    config: dict[str, Any],
+    tool: str,
+    step: str,
+    texts: Notes,
+    everything: Notes,
+    session: str,
+    can_ask: bool = True,
 ) -> tuple[list[Held], Reading]:
     """
-    What is known to be in these texts. Only when that is nothing, a model reads what is new to it.
+    What is known to be in everything that is new. Only when that is nothing, a model reads what is new to it of the
+    texts.
     """
     shared = find_shared_folder(root)
-    held, reading = find_held(shared, texts), Reading([], "")
+    held, reading = find_held(shared, everything), Reading([], "")
     is_asked = can_ask and config["sweep"]["at_commit"]
     unread = {} if held or not is_asked else find_unread(root, texts, everywhere=True)
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
-        held = find_held(shared, texts)
+        held = find_held(shared, everything)
     mark_as_told(shared, [one.private for one in held])
     return held, reading
 
@@ -4062,7 +4109,7 @@ def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any],
     """
     began, tool = time.monotonic(), name_tool(event)
     try:
-        held, reading = find_private(root, config, tool, "send", sent, name_session(event))
+        held, reading = find_private(root, config, tool, "send", sent, sent, name_session(event))
         keep_wait(root, "send", tool, began, reading, held)
     except (SetupError, OSError) as problem:
         return [], shorten_line(str(problem))
@@ -4086,7 +4133,7 @@ def read_ahead(event: dict[str, Any]) -> None:
         note = open_work_folder(root) / "ahead"
         note.unlink(missing_ok=True)
         texts = {
-            **find_commit_texts(root, config),
+            **find_commit_texts(root, config, read_changes(root)),
             **find_texts_named_in(root, config, command, event.get("cwd") or ".", is_powershell(event)),
         }
         unread = find_unread(root, texts, everywhere=True)
