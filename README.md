@@ -797,7 +797,8 @@ it back. So the sweep tells your agent to delete and cut files with a command th
 | `undo 3 --to old/plan.md` | Puts it somewhere else |
 
 - **Copies are kept for 30 days,** and then deleted by themselves, at your next message, commit or `undo`. You can
-  [change the number](#settings).
+  [change the number](#settings). With 0 no copy is kept, so a file that Git doesn't have isn't deleted either. Your agent
+  then has to ask you whether it may go for good.
 - **A full Git clean-up deletes them all.** They are in `.home-keeper/work/cleaned/`, which Git ignores, and `git clean -fdx`
   deletes everything that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
 - **A file with a password or a key is never copied.** Nothing is deleted then either. Your agent is told which line it is about,
@@ -1479,9 +1480,10 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 
 It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
 turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
-being allowed to change more. A line under `fine_files` that you didn't say yourself
-[makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the settings file is taken out of Git or can't be
-read. For the rest it never refuses the commit, because the change may be
+being allowed to change more. It also counts a sweep that reads less, waits less long or uses another model, a copy or a
+handoff that is kept for less long, and a review of code that isn't pushed that comes later or never. A line under
+`fine_files` that you didn't say yourself [makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the
+settings file is taken out of Git or can't be read. For the rest it never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
 ## Where ideas and tasks go

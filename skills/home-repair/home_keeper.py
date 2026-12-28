@@ -268,6 +268,8 @@ def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
             kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
             kind = kinds[type(defaults[name])]
             raise SetupError(f"{path}: {group}.{name} must be {kind}")
+        if type(value) is int and value < 0:
+            raise SetupError(f"{path}: {group}.{name} must be 0 or more")
     return {**defaults, **given}
 
 
@@ -2495,7 +2497,47 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     if sweep["ask_again_at_percent"] > was["ask_again_at_percent"]:
         percent = "a file that the person called fine may change by {}%, was {}%"
         found.append(percent.format(sweep["ask_again_at_percent"], was["ask_again_at_percent"]))
+    return found + find_looser_numbers(before, now)
+
+
+def find_looser_numbers(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """
+    The settings with which a part that is on does less, or keeps something for less long.
+    """
+    less = [("sweep", "keep_cleaned_days", "a copy of a cleaned-up file is kept {}", "day")]
+    if is_sweep_on(before):
+        less += [
+            ("sweep", "words", "the sweep reads {} at a time", "word"),
+            ("sweep", "seconds", "the sweep waits {} for the model", "second"),
+        ]
+    if is_pick_up_on(before):
+        less += [
+            ("handoff", "old_after_days", "a used handoff is deleted after {}", "day"),
+            ("handoff", "delete_after_days", "a handoff that was never used is deleted after {}", "day"),
+        ]
+    found = [
+        f"{text.format(count_as(now[group][name], unit))}, was {before[group][name]}"
+        for group, name, text, unit in less
+        if now[group][name] < before[group][name]
+    ]
+    models = [config["sweep"]["model"] or "the usual one" for config in (now, before)]
+    if is_sweep_on(before) and models[0] != models[1]:
+        found.append(f"sweep.model is {models[0]}, was {models[1]}")
+    if not is_review_on(before):
+        return found
+    for name, unit, when, why in (("after_days", "day", "after", "age"), ("after_lines", "line", "at", "size")):
+        was, number = before["review"][name], now["review"][name]
+        if was and not number:
+            found.append(
+                f"code that isn't pushed is never reviewed because of its {why}, was {when} {count_as(was, unit)}"
+            )
+        elif was and number > was:
+            found.append(f"code that isn't pushed is reviewed {when} {count_as(number, unit)}, was {was}")
     return found
+
+
+def count_as(number: int, what: str) -> str:
+    return f"{number} {what}{'s' * (number != 1)}"
 
 
 def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[PrivateName]) -> None:
@@ -2510,7 +2552,7 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
     except SetupError:
         return  # nothing to compare with
     has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
-    if not (has_rules or is_sweep_on(before) or is_review_on(before)):
+    if not (has_rules or is_sweep_on(before) or is_review_on(before) or is_pick_up_on(before)):
         return
     found = find_exceptions(before, on_disk)
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
@@ -4715,6 +4757,12 @@ def clean_up(root: Path, given: list[str], removes: bool) -> int:
     return 0 if all(are_done) else 1
 
 
+ASK_IF_IT_MAY_GO = (
+    "Agents: ask the person whether it may go for good, say why you ask, and end your reply there. An earlier request to"
+    " clean it up is no yes, because they didn't know this. Once they say yes, do it without this command."
+)
+
+
 def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> bool:
     place = Path(name).parent.resolve() / Path(name).name
     path = Path(os.path.relpath(place, root.resolve())).as_posix()
@@ -4728,10 +4776,15 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
         secret = find_secret(place, path)
         if secret:
             print(
-                f"home-keeper: {secret}, so no copy is kept, and it is as it was. Git has no copy either. Agents: ask"
-                " the person whether it may go for good, say why you ask, and end your reply there. An earlier request"
-                " to clean it up is no yes, because they didn't know this. Once they say yes, do it without this"
-                " command."
+                f"home-keeper: {secret}, so no copy is kept, and it is as it was. Git has no copy either."
+                f" {ASK_IF_IT_MAY_GO}"
+            )
+            return False
+        days = find_days_kept(root)
+        if not days:
+            print(
+                f"home-keeper: Git has no copy of {path}, and sweep.keep_cleaned_days is 0, so none would be kept here"
+                f" either. It is as it was. {ASK_IF_IT_MAY_GO}"
             )
             return False
         try:
@@ -4739,7 +4792,7 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
         except OSError as problem:
             print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {problem.strerror}.")
             return False
-        did += f" Git has no copy, so one is kept here for {find_days_kept(root)} days."
+        did += f" Git has no copy, so one is kept here for {count_as(days, 'day')}."
     if removes:
         place.unlink()
     print(f"{did} It can come back with: {back}")
