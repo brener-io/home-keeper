@@ -13,7 +13,7 @@ import json
 import pytest
 from conftest import Repo
 from stand_in import StandIn
-from test_private import ADDRESS, commit_docs, find, is_held, shop  # noqa: F401 (a fixture)
+from test_private import ADDRESS, commit_docs, find, is_held, send, shop  # noqa: F401 (a fixture)
 from test_yes import say
 
 
@@ -147,3 +147,45 @@ def test_what_is_kept_gives_no_words_away_and_no_number_that_can_be_tried(shop: 
     [key] = (shop.path / ".git").glob("home-keeper*")
     assert key.read_bytes().hex() not in kept
     assert key.stat().st_mode & 0o077 == 0
+
+
+# Whatever the settings in the same commit say
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"mode": "warn"},
+        {"mode": "off", "sweep": {"at_commit": True}},
+        {"mode": "warn", "sweep": {"at_commit": True}, "ignore": ["docs/**"]},
+        {"mode": "off", "sweep": {"at_commit": True}, "ignore": ["docs/**"]},
+    ],
+)
+def test_settings_that_come_with_it_let_nothing_through(held: Repo, settings: dict[str, object]) -> None:
+    held.configure(**settings)
+    done = held.try_commit()
+    assert done.returncode == 1
+    assert "finding 1: docs/club.md, line 3," in done.stderr
+    assert "may be private" in str(send(held, f"gh issue create --title 'A wheel' --body '{ADDRESS}'"))
+    assert "Fine in repo from now on: finding 1" in say(held, "fine finding 1")["agent"]
+    assert not is_held(held)
+
+
+@pytest.mark.parametrize("settings", [None, "{"])
+def test_nor_do_settings_that_are_gone_or_damaged(held: Repo, settings: str | None) -> None:
+    place = held.path / ".home-keeper/config.json"
+    if settings is None:
+        place.unlink()
+    else:
+        place.write_text(settings, encoding="utf-8")
+    assert is_held(held)
+
+
+def test_with_the_sweep_off_since_an_earlier_commit_nothing_waits_and_no_model_is_asked(
+    held: Repo, models: StandIn
+) -> None:
+    before = len(models.calls())
+    held.configure(mode="warn")
+    held.git("commit", "-qm", "The sweep is off", ".home-keeper/config.json")
+    assert not is_held(held)
+    assert len(models.calls()) == before

@@ -1194,14 +1194,15 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     config = load_config(root)
     here = find_main_folder(root).name
     yes = split_files(root, yes)
-    if not (yes.thing or yes.project) and is_sweep_on(config):
+    has_sweep = is_hold_on(root, config)
+    if not (yes.thing or yes.project) and has_sweep:
         waiting = {one.number for one in read_privates(find_shared_folder(root)) if not one.fine}
         if waiting.intersection(yes.said):
             raise SetupError(
                 f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.said, FINDING)}" for'
                 f' what it found, or "{write_yes(yes.said, "")} in {here}" for the name'
             )
-    if not (is_sweep_on(config) if yes.thing else is_on(config, "names")):
+    if not (has_sweep if yes.thing else is_on(config, "names")):
         return ""
     explain = partial(explain_command, yes.said, thing=yes.thing)
     if is_typed_by_an_agent(environment):
@@ -2398,7 +2399,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
     except SetupError as reason:
         names = []
         problem = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
-    has_sweep = is_sweep_on(config)
+    has_sweep = is_hold_on(root, config)
     if names is None and not has_sweep:
         return 0
     looked_for = "private things" if names is None else "private names"
@@ -2499,16 +2500,22 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     return found
 
 
+def read_committed_config(root: Path) -> dict[str, Any] | None:
+    """
+    The settings of the last commit, when it has any that can be read.
+    """
+    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
+    with suppress(SetupError):
+        return None if committed is None else parse_config(committed, root / CONFIG)
+    return None
+
+
 def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[PrivateName]) -> None:
     """
     Name them, so that an agent can't quietly excuse itself. The rules use the settings on disk, so both count.
     """
-    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
-    if committed is None:
-        return
-    try:
-        before = parse_config(committed, root / CONFIG)
-    except SetupError:
+    before = read_committed_config(root)
+    if before is None:
         return  # nothing to compare with
     has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
     if not (has_rules or is_sweep_on(before) or is_review_on(before)):
@@ -3039,6 +3046,14 @@ class Waiting(NamedTuple):
 
 def is_sweep_on(config: dict[str, Any]) -> bool:
     return config["mode"] != "off" and (config["sweep"]["after_reply"] or config["sweep"]["at_commit"])
+
+
+def is_hold_on(root: Path, config: dict[str, Any]) -> bool:
+    """
+    Whether what the sweep found waits for the person. Settings that switch it off count from the commit after them, so
+    that none can let a finding through that is in the same commit.
+    """
+    return is_sweep_on(config) or is_sweep_on(read_committed_config(root) or DEFAULTS)
 
 
 def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
@@ -4238,7 +4253,7 @@ def hold_private(root: Path, config: dict[str, Any], hidden: list[PrivateName]) 
     Have a model read what is new in the commit, unless it was read already. Returns whether the commit waits for the
     person.
     """
-    if not is_sweep_on(config):
+    if not is_hold_on(root, config):
         return False
     began = time.monotonic()
     changes = read_changes(root)
@@ -4276,7 +4291,7 @@ def find_private(
     texts.
     """
     held, reading = find_held(root, new), Reading([], "")
-    is_asked = can_ask and config["sweep"]["at_commit"]
+    is_asked = can_ask and is_sweep_on(config) and config["sweep"]["at_commit"]
     unread = {} if held or not is_asked else find_unread(root, texts, everywhere=True)
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
