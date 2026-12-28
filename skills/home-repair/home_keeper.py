@@ -674,7 +674,7 @@ def find_parents(root: Path) -> list[str]:
     if not has_a_commit(root):
         return [git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()]  # nothing at all
     merging = find_in_git_folder(root, "MERGE_HEAD")
-    return ["HEAD", *(merging.read_text().split() if merging.is_file() else [])]
+    return ["HEAD", *(merging.read_text(encoding="utf-8").split() if merging.is_file() else [])]
 
 
 def read_change(root: Path, parent: str) -> Change:
@@ -6368,7 +6368,9 @@ def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), 
             folder = open_work_folder(place) / "reviews"
             folder.mkdir(exist_ok=True)
             for old in folder.glob("*.json"):
-                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text():
+                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text(
+                    encoding="utf-8"
+                ):
                     old.unlink()
             review = [what, time.time(), who, str(root.resolve()), list(tips), list(lines)]
             write_whole(folder / f"{time.time_ns()}.json", review)
@@ -7085,7 +7087,7 @@ def hook(can_wake: bool) -> int:
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"), os.environ)
+        return save_handoff(root, sys.stdin.read(), os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
     if args.do == "hooks":
@@ -7111,10 +7113,11 @@ def add_keep_out(rules: Path, root: Path) -> bool:
     if not rules.is_file() or root.resolve() not in rules.resolve().parents:
         return False
     text = rules.read_text(encoding="utf-8", errors="replace")
+    end = "\r\n" if b"\r\n" in rules.read_bytes() else "\n"  # as the rest of the file, on every system
     if KEEP_OUT in text or len(f"{text} {KEEP_OUT}".split()) > DEFAULTS["limits"][rules.name]:
         return False
     try:
-        with rules.open("a", encoding="utf-8") as file:
+        with rules.open("a", encoding="utf-8", newline=end) as file:
             file.write(f"\n{KEEP_OUT}\n" if text.endswith("\n") else f"\n\n{KEEP_OUT}\n")
     except OSError:
         return False
@@ -7123,7 +7126,7 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
     path = find_in_git_folder(root, f"hooks/{name}")
-    now = path.read_text(errors="replace") if path.exists() else ""
+    now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
     if f"home_keeper.py {command}" in now:
         print(f"The {name} check is already in {path}")
     elif now:
@@ -7132,7 +7135,7 @@ def add_git_hook(root: Path, name: str, command: str, script: str, line: str) ->
         print(f"  {line}")
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(script)
+        path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
         path.chmod(0o755)
         print(f"Added the {name} check: {path}")
 
@@ -7145,7 +7148,7 @@ def install(folder: str) -> int:
         shutil.copyfile(__file__, copy)
     print(f"Copied into {copy.parent}. Settings: {root / CONFIG}")
     if not (root / CONFIG).exists():
-        (root / CONFIG).write_text(json.dumps(DEFAULTS, indent=2) + "\n", encoding="utf-8")
+        (root / CONFIG).write_bytes(f"{json.dumps(DEFAULTS, indent=2)}\n".encode())
         ask_agents_to_keep_private_things_out(root)
 
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
@@ -7159,7 +7162,21 @@ def install(folder: str) -> int:
     return 0
 
 
+def talk_in_utf_8() -> None:
+    """
+    The tools send UTF-8, some with a byte order mark, and read it too. Python on Windows would take another encoding.
+    """
+    if isinstance(sys.stdin, io.TextIOWrapper):
+        sys.stdin.reconfigure(encoding="utf-8-sig", errors="replace")
+    for output in (sys.stdout, sys.stderr):
+        if isinstance(output, io.TextIOWrapper):
+            output.reconfigure(
+                encoding="utf-8", errors="backslashreplace"
+            )  # a file name can hold bytes that are not text
+
+
 def main() -> int:
+    talk_in_utf_8()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     moment = commands.add_parser("check").add_mutually_exclusive_group()
@@ -7197,8 +7214,6 @@ def main() -> int:
         asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
         asked.add_argument("number", type=int, nargs="+")
     args = parser.parse_args()
-    if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text
     try:
         if args.command == "check":
             root = find_root(".")
