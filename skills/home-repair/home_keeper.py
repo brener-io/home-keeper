@@ -2492,14 +2492,15 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         if limit is None:
             found.append(f"{path} has no limit, was {was}")
         elif limit > was:
-            found.append(f"{path} may have {limit} words, was {was}")
+            found.append(f"{path} may have {count_as(limit, 'word')}, was {was}")
     if MODES.index(now["mode"]) < MODES.index(before["mode"]):
         found.append(f"mode is {now['mode']}, was {before['mode']}")
     found += [f"rules.{name} is off" for name, on in now["rules"].items() if before["rules"][name] and not on]
     was, sweep = before["sweep"], now["sweep"]
     found += [f"sweep.{name} is off" for name in ("after_reply", "at_commit") if was[name] and not sweep[name]]
     if was["at_commit"] and sweep["commit_seconds"] < was["commit_seconds"]:
-        found.append(f"a commit waits {sweep['commit_seconds']} seconds for the sweep, was {was['commit_seconds']}")
+        waits = count_as(sweep["commit_seconds"], "second")
+        found.append(f"a commit waits {waits} for the sweep, was {was['commit_seconds']}")
     if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
         found.append("setup.notice_skills is off")
     if before["review"]["before_push"] and not now["review"]["before_push"]:
@@ -2546,7 +2547,7 @@ def find_looser_numbers(before: dict[str, Any], now: dict[str, Any]) -> list[str
     return found
 
 
-def count_as(number: int, what: str) -> str:
+def count_as(number: float, what: str) -> str:
     return f"{number} {what}{'s' * (number != 1)}"
 
 
@@ -2738,7 +2739,7 @@ def run_and_wait(command: list[str], text: str, seconds: float) -> str:
             said, wrong = process.communicate(text.encode(errors="replace"), timeout=seconds)
         except subprocess.TimeoutExpired:
             stop_with_children(process)
-            raise NoAnswer(f"{command[0]} took longer than {seconds:g} seconds") from None
+            raise NoAnswer(f"{command[0]} took longer than {count_as(seconds, 'second')}") from None
     refused = re.search(r"^error: *(.+)", wrong.decode(errors="replace"), re.IGNORECASE | re.MULTILINE)
     if refused and not said.strip():  # such as Codex, when nobody signed in
         raise NoAnswer(f"{command[0]} says: {refused[1]}")
@@ -3557,9 +3558,13 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
             )
     if fresh.unread:
         limit = config["sweep"]["words"]
-        note = f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}."
+        note = f"More than {say_are_new(limit)}, so this wasn't read: {name_files(fresh.unread)}."
         keep_for_next_message(root / WORK, Waiting([], [note]), fresh.session)
     return Reading(points, failed)
+
+
+def say_are_new(words: int) -> str:
+    return f"{count_as(words, 'word')} {'is' if words == 1 else 'are'} new"
 
 
 def name_the_file(finding: Finding, texts: Notes) -> Finding:
@@ -3631,7 +3636,10 @@ def describe_point(point: Point) -> str:
 
 
 def shorten_line(text: str) -> str:
-    line = " ".join(text.split())
+    """
+    Without its own full stop, because most of what it goes in has one.
+    """
+    line = " ".join(text.split()).rstrip(".")
     return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
 
 
@@ -4017,7 +4025,10 @@ def make_findings_fine(root: Path, numbers: list[int]) -> str:
         for number in numbers:
             write_private(shared, known[number]._replace(told=True, fine=True))
     which = ", ".join(f"{FINDING} {number}, in {known[number].file}" for number in dict.fromkeys(numbers))
-    return f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, which)}."
+    return (
+        f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, which)}. This yes also covers"
+        " issues, pull requests and comments with that text."
+    )
 
 
 def list_held(held: list[Held]) -> str:
@@ -4237,7 +4248,7 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
         if count_words(texts[path]) <= left:
             left -= count_words(texts[path])
             asked[path] = texts[path]
-    over = f"more than {limits['words']} words are new, so nobody read {name_files(texts.keys() - asked.keys())}"
+    over = f"more than {say_are_new(limits['words'])}, so nobody read {name_files(texts.keys() - asked.keys())}"
     if not asked:
         return Reading([], over)
     # Without what Git tells its hooks. Some of it is about this commit only, which may be over before the reader is.
@@ -4259,7 +4270,9 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
     except subprocess.TimeoutExpired:
         if reader.stdout:
             reader.stdout.close()  # so that the reader knows that nobody waits
-        late = f"the model needs more than {limits['commit_seconds']:g} seconds, and goes on in the background"
+        late = (
+            f"the model needs more than {count_as(limits['commit_seconds'], 'second')}, and goes on in the background"
+        )
         return Reading([], late)
     except ValueError:
         return Reading([], "the reading broke off")
@@ -5219,7 +5232,8 @@ def ask_once_about_old(root: Path, config: dict[str, Any], room: int, but: str =
 
 def explain_question(asked: list[Handoff], config: dict[str, Any]) -> Told:
     which = "; ".join(f"handoff {one.number}, {name_handoff(one)}, {say_last_day(one, config)}" for one in asked)
-    title = f"home-keeper: never used, and saved more than {config['handoff']['old_after_days']} days ago: {which}."
+    days = count_as(config["handoff"]["old_after_days"], "day")
+    title = f"home-keeper: never used, and saved more than {days} ago: {which}."
     return Told(
         f"{title} At the end of your first reply, whatever it is about, ask the person this once, about each of them:"
         f" keep it, or let it go? That is for them to say, and not for you. {explain_answer(asked)}",
@@ -5967,11 +5981,11 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
 
 
 def explain_clearing_up(config: dict[str, Any]) -> str:
-    old, last = config["handoff"]["old_after_days"], config["handoff"]["delete_after_days"]
+    old, last = (count_as(config["handoff"][name], "day") for name in ("old_after_days", "delete_after_days"))
     return (
-        f"Whatever the switches say, saving a handoff deletes old ones: a used one after {old} days"
+        f"Whatever the switches say, saving a handoff deletes old ones: a used one after {old}"
         " (handoff.old_after_days), or sooner, when the session that got it saves its own. About one that was never"
-        f" used, the person is asked after {old} days. Without an answer it is deleted after {last} days"
+        f" used, the person is asked after {old}. Without an answer it is deleted after {last}"
         f" (handoff.delete_after_days), and never less than {DAYS_TO_ANSWER} days after the question."
     )
 
@@ -6680,7 +6694,7 @@ def explain_missing_records(root: Path, tool: str, start: float, environment: Ma
         kept = next((pick(one, int, "cleanupPeriodDays") for one in settings if "cleanupPeriodDays" in one), 30)
     except (OSError, ValueError):
         return "Claude Code's settings can't be read, and they say how long it keeps its records"
-    return f"Claude Code deletes its records after {kept} days" if start < time.time() - kept * DAY else ""
+    return f"Claude Code deletes its records after {count_as(kept, 'day')}" if start < time.time() - kept * DAY else ""
 
 
 def find_size(root: Path, tool: str, talks: list[Talk], environment: Mapping[str, str]) -> int:
@@ -6714,7 +6728,7 @@ def show_cost(root: Path, days: int, environment: Mapping[str, str]) -> int:
     start = max(time.time() - days * DAY, min((run.since or run.when for run in known), default=0))
     runs = [run for run in known if run.when >= start]
     if not runs:
-        print(f"home-keeper: it used nothing yet that it knows of, in the last {days} days.")
+        print(f"home-keeper: it used nothing yet that it knows of, in the last {count_as(days, 'day')}.")
         show_broken(broken)
         return 0
     since = time.strftime("%Y-%m-%d %H:%M", time.localtime(start))

@@ -705,7 +705,7 @@ def test_many_findings_come_in_parts(session: Session) -> None:
     ("behaviour", "words"),
     [
         ({"does": "fail"}, "model"),
-        ({"does": "sleep"}, "took longer than 1 seconds"),
+        ({"does": "sleep"}, "took longer than 1 second."),
         ({"says": "All is well."}, "can't be read"),
         ({"says": "{}"}, "can't be read"),
         ({"says": '{"findings": [3]}'}, "can't be read"),

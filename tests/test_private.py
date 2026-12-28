@@ -74,7 +74,9 @@ def test_a_commit_with_something_private_waits_for_the_person(shop: Repo) -> Non
     assert 'type "fine finding 1 in repo" as their whole message' in said
     assert "home_keeper.py fine finding 1" in said
     assert "Jo Example" not in said
-    assert "Fine in repo from now on: finding 1" in say(shop, "fine finding 1 in repo")["agent"]
+    told = say(shop, "fine finding 1 in repo")
+    assert "Fine in repo from now on: finding 1" in told["agent"]
+    assert "This yes also covers issues, pull requests and comments with that text" in told["person"]
     assert not is_held(shop)
 
 
@@ -295,6 +297,20 @@ def test_a_sweep_after_a_reply_holds_the_commit_without_reading_again(shop: Repo
     assert len(models.calls()) == 1
 
 
+def test_what_a_tool_says_gets_no_second_full_stop(shop: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    said = shop.try_commit()
+    assert "There's an issue with the selected model.\n" in said.stdout + said.stderr
+
+
+def test_a_limit_of_one_word_is_told_as_one(shop: Repo) -> None:
+    switch_on(shop, words=1)
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    said = shop.try_commit()
+    assert "more than 1 word is new, so nobody read docs/club.md." in said.stdout + said.stderr
+
+
 # A private name in the path
 
 
@@ -376,7 +392,7 @@ def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop
     code, said = commit_docs(shop)
     assert code == 0
     assert said.count("\n") == 1
-    assert "wasn't checked for private things: the model needs more than 1 seconds, and goes on in the backgr" in said
+    assert "wasn't checked for private things: the model needs more than 1 second, and goes on in the backgr" in said
     (waited,) = read_runs(shop, "commit")
     assert 1 <= waited["waited"] < 3
     code, _, told = tell(shop, "Stop", "--wake")  # it waits for the reader
@@ -615,7 +631,7 @@ def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) 
     models.behave(find(), after=3)
     said = send(shop, f"gh pr comment 3 --body '{ADDRESS}'")
     assert "permissionDecision" not in said["hookSpecificOutput"]
-    assert "wasn't checked for private things: the model needs more than 1 seconds" in said["systemMessage"]
+    assert "wasn't checked for private things: the model needs more than 1 second," in said["systemMessage"]
     code, _, told = tell(shop, "Stop", "--wake")
     assert code == 2
     assert "It was sent already." in told

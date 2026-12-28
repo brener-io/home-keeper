@@ -882,7 +882,8 @@ You can choose another one: a smaller model that uses less of your plan, or one 
 `home-setup` doesn't bring this up. Ask your agent for it, such as "use Haiku for the sweep".
 
 1. **You hear which company would see the text.** Nothing is sent yet.
-2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you.
+2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you. What this can't stop is an
+   agent that writes the yes in Git's own settings, or hides where its command comes from.
 3. **It is tried on ten made-up examples.** You hear how many problems it missed and how many false alarms it gave. Nothing of
    your project goes there yet.
 4. **You decide** if it does the sweep from then on. Your agent then puts it in `sweep.model`.
