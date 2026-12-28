@@ -11,9 +11,12 @@ Go straight on with what they asked, without a word about setup, when one of the
 
 Otherwise your whole reply is this question, with their own request in it, and then you wait:
 
-**"home-keeper isn't set up in this project yet. Setup asks you a few questions, and changes nothing before your yes. Shall I
-do that first, or go straight on with (what they asked for)?"**
+**"home-keeper isn't set up in this project yet. To do that first, type `/home-setup`: it asks you a few questions, and changes
+nothing before your yes. Or shall I go straight on with (what they asked for)?"**
 
-- **Set it up:** follow [SKILL.md](SKILL.md). When it is done, go on with what they asked for.
+In Codex, write `$home-setup`.
+
+- **They want setup:** they type that, or you ask them to, because only they can start it. When setup is done, go on with what
+  they asked for.
 - **Any other answer,** such as "no", "not now" or more about their request, is about setup only: do what they asked for now,
   all of it, and leave setup out of the rest of this conversation.

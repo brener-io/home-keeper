@@ -7,9 +7,10 @@ disable-model-invocation: true
 
 # Make it safe to clear
 
-Before anything else, open `.home-keeper/config.json` in the project by its path. Unless `setup.done` is `true` there,
-read `<this skill's folder>/../home-setup/OFFER.md` and ask the person its one question first. Where that file is
-missing, this skill was installed alone and is complete: go straight on, and leave setup out of your reply.
+Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
+`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
+question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
+out of your reply.
 
 The person wants to go on in a new session. That session knows nothing of this one except what is written in the project,
 and what you save here.

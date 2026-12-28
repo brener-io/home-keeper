@@ -6,9 +6,10 @@ disable-model-invocation: true
 
 # Repair a repo's notes
 
-Before anything else, open `.home-keeper/config.json` in the project by its path. Unless `setup.done` is `true` there,
-read `<this skill's folder>/../home-setup/OFFER.md` and ask the person its one question first. Where that file is
-missing, this skill was installed alone and is complete: go straight on, and leave setup out of your reply.
+Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
+`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
+question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
+out of your reply.
 
 Leave the repo with few notes that are short, true and easy to find. The person decides what goes; you do the reading.
 
