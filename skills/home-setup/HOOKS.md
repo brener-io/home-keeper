@@ -5,26 +5,27 @@ A hook makes the agent run home-keeper by itself. Add only the ones for what the
 | For | Event | `matcher` | `async` | Works in |
 | --- | --- | --- | --- | --- |
 | The check on save | `PostToolUse` | `Write\|Edit` | leave out | Claude Code |
-| The check before sending, both | `PreToolUse` | `Bash` | leave out | Claude Code, Codex |
+| The check before sending, both | `PreToolUse` | `Bash\|PowerShell` | leave out | Claude Code, Codex |
 | | `UserPromptSubmit`, for the person's `fine 2` | none | leave out | |
 | The skills, both | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit`, for the person's `skip skills 1` | none | leave out | |
 | The sweep, all of these | `Stop`, in Claude Code with its own command, below | none | `true` in Codex | Claude Code, Codex |
 | | `UserPromptSubmit`, also for the person's `fine finding 1` | none | leave out | |
 | | `PostToolUse`, for `sweep.after_reply` | `Write\|Edit` | leave out | |
-| | `PreToolUse`, for `sweep.at_commit` | `Bash` | leave out | |
+| | `PreToolUse`, for `sweep.at_commit` | `Bash\|PowerShell` | leave out | |
 | The pick-up of a handoff, all three | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
 | | `Stop`, in both tools: it brings home a handoff that was saved in a worktree | none | `true` | |
 | The reminder, both | `SessionStart` | none | leave out | Claude Code, Codex |
 | | `UserPromptSubmit` | none | leave out | |
-| The review, all three | `PreToolUse` | `Bash\|Skill` | leave out | Claude Code, Codex |
+| The review, all three | `PreToolUse` | `Bash\|PowerShell\|Skill` | leave out | Claude Code, Codex |
 | | `UserPromptSubmit`, for a review that the person starts | none | leave out | |
 | | `SessionStart`, for code that waits | none | leave out | |
 
 Merge them into the settings file of the agent you are, next to any hooks already there. One hook with `home_keeper.py`
 in it is enough for each event, whatever it is for. The check on save and the sweep share `PostToolUse`, for example, and
-everything but the check on save shares `UserPromptSubmit`.
+everything but the check on save shares `UserPromptSubmit`. Give a `PreToolUse` hook that has only `Bash` the longer matcher:
+on Windows, Claude Code runs most commands in PowerShell.
 
 The command is the same for every hook but one. It first looks if the script is there, because without it the agent could run no
 command at all on a branch without home-keeper.
@@ -36,7 +37,7 @@ command at all on a branch without home-keeper.
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

@@ -1295,7 +1295,9 @@ ENDS_WITH = {  # what starts commands that count as one, and what ends them. Bra
 AFTER_A_GROUP = (")", *ENDS_WITH.values())
 ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
 SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
-RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
+RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch", "cmd", "wsl")  # as a shell command
+POWERSHELLS = ("powershell", "pwsh")
+STRANGE = "PowerShell-expression"  # stands for a part of a PowerShell command that isn't followed
 SHELLS_DEEP = 5  # a script may start itself
 FILLS_IN = ("xargs", "parallel")  # they put their standard input among the words of another command
 # These write no more than numbers and names of files, and nothing of what is in them. If in doubt, it isn't here.
@@ -1354,8 +1356,9 @@ class Shell:
     Reads a shell command far enough to know what text it sends. It runs nothing.
     """
 
-    def __init__(self, command: str, folder: str, environment: Mapping[str, str]) -> None:
+    def __init__(self, command: str, folder: str, environment: Mapping[str, str], is_powershell: bool = False) -> None:
         self.text = command
+        self.is_powershell = is_powershell
         self.at = 0
         self.after_heredoc = 0  # where the line after this one starts, when it isn't simply the next one
         self.folder = self.start = straighten(folder)
@@ -1372,6 +1375,14 @@ class Shell:
         self.ran: list[tuple[str, list[Text]]] = []  # each command, and the folder that it runs in
 
     # Reading
+
+    def read(self) -> None:
+        """
+        Read the whole command.
+        """
+        if self.is_powershell:
+            self.text = write_as_sh(self.text)
+        self.read_commands()
 
     def read_commands(self, nested: bool = False) -> Text:
         """
@@ -1475,7 +1486,8 @@ class Shell:
         """
         if self.text.startswith("$(", self.at):
             self.at += 2
-            return self.read_inner()
+            inner = self.read_inner()
+            return inner._replace(written=inner.written.rstrip("\n"))
         if self.text[self.at] == "`":
             self.at += 1
             end = self.find("`")
@@ -1616,7 +1628,7 @@ class Shell:
         if little is not None:
             return join([*little, unread._replace(is_from_outside=False)], " ")
         words = fill_in(words, given) if given else words
-        sends = name not in ONLY_READ and self.follow_sending(words, given)
+        sends = name not in (*ONLY_READ, STRANGE) and self.follow_sending(words, given)
         output = self.follow_script(words, given)
         if output:
             return output
@@ -1687,9 +1699,12 @@ class Shell:
         script = self.find_script(words, given)
         if script:
             return self.run(script, words[1:])
-        at = next((at for at, word in enumerate(words) if find_program_name(word.written) in SHELLS), None)
+        names = [find_program_name(word.written).lower() for word in words]
+        at = next((at for at, name in enumerate(names) if name in (*SHELLS, *POWERSHELLS)), None)
         if at is None:
             return None
+        if names[at] in POWERSHELLS:
+            return self.follow_powershell(words[at + 1 :], given)
         letters, rest = split_shell_options(words[at + 1 :])
         if "c" in letters:
             return self.run(rest[0], rest[2:]) if rest else None
@@ -1698,13 +1713,31 @@ class Shell:
         script = self.find_script(rest, given)
         return self.run(script, rest[1:]) if script else None
 
+    def follow_powershell(self, words: list[Text], given: Text | None) -> Text | None:
+        """
+        Follow the commands inside powershell -Command, or those in a script that the same command writes.
+        """
+        at = next((at for at, word in enumerate(words) if re.fullmatch("[-/]c[a-z]*", word.written, re.I)), None)
+        if at is None:
+            at = next((at for at, word in enumerate(words) if self.locate(word) in self.saved), None)
+            script = self.find_script(words[at:], given) if at is not None else None
+        else:
+            script = join(words[at + 1 :], " ")
+            script = given if script.written == "-" else script
+            script = script and script._replace(written=write_as_sh(script.written))
+        return self.run(script, []) if script else None
+
     def find_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
         What is in the script that these words start, when the same command writes it.
         """
         if words and words[0].written == "/dev/stdin":
             return given
-        return self.read_file(words[0]) if words and self.locate(words[0]) in self.saved else None
+        if not words or self.locate(words[0]) not in self.saved:
+            return None
+        script = self.read_file(words[0])
+        is_powershell = words[0].written.lower().endswith(".ps1")
+        return script._replace(written=write_as_sh(script.written)) if is_powershell else script
 
     def run(self, script: Text, arguments: list[Text] | None = None) -> Text:
         """
@@ -1761,6 +1794,13 @@ class Shell:
         return self.saved[place] if place in self.saved else read_text(self.shorten(place), place)
 
     # What is sent
+
+    def may_send_more(self, command: str) -> bool:
+        """
+        True if a PowerShell command seems to send more than was found, and has a part that can't be known.
+        """
+        has_unknown = any(word.missing for _, words in self.ran for word in words)
+        return has_unknown and len(SEEMS_TO_SEND.findall(command)) > self.sendings
 
     def follow_sending(self, words: list[Text], given: Text | None) -> bool:
         """
@@ -1974,6 +2014,356 @@ def pair_flags(words: list[Text]) -> list[tuple[str, Text | None]]:
     return pairs
 
 
+# PowerShell
+
+# It takes curly quotes for straight ones.
+ONE_QUOTE = "['\u2018\u2019\u201a\u201b]"
+TWO_QUOTES = '["\u201c\u201d\u201e]'
+IN_POWERSHELL = {
+    name: re.compile(pattern, re.IGNORECASE)
+    for name, pattern in {
+        "space": r"(?:[^\S\n]|`\n|<#[\s\S]*?(?:#>|\Z)|#[^\n]*|\n\s*(?=\|(?!\|)))+",
+        "end": r"[\n;]|\|\||&&|\|",
+        "call": rf"[&.](?=[\s$({{]|{ONE_QUOTE}|{TWO_QUOTES})\s*",
+        "assignment": r"(?:\[[^\]\n]*\]\s*)*\$(?:\{([^}\n]+)\}|((?:\w+:)?\w+))\s*(\+?)=(?!=)\s*",
+        "expression": rf"[$(!\[]|@[({{]|@?(?:{ONE_QUOTE}|{TWO_QUOTES})|\d[\d.]*(?![\w.\\/-])|-not\b",
+        "opening": r"(?:else|try|do|finally|begin|process|end|return)(?![\w.-])",  # a command can come right after it
+        "clause": r"(?:if|elseif|while|until|switch|for|foreach|catch|param|function|filter|throw|trap)(?![\w.-])",
+        "loop": r"foreach\s*\(\s*\$(\w+)\s+in\b",
+        "literal": rf"{ONE_QUOTE}((?:[^'\u2018\u2019\u201a\u201b]|{ONE_QUOTE}{{2}})*){ONE_QUOTE}?",
+        "literal lines": rf"@{ONE_QUOTE}[^\S\n]*\n([\s\S]*?)(?:(?:\n|(?<=\n)){ONE_QUOTE}@|\Z)",
+        "text": TWO_QUOTES,
+        "end of text": rf"{TWO_QUOTES}(?!{TWO_QUOTES})",
+        "lines": rf"@{TWO_QUOTES}[^\S\n]*(?:\n(?!{TWO_QUOTES}@))?",
+        "end of lines": rf"\n{TWO_QUOTES}@",
+        "doubled": rf"{TWO_QUOTES}{{2}}",
+        "in text": r"[^`$\"\u201c\u201d\u201e\n]+|[\s\S]",
+        "escape": r"`([\s\S]?)",
+        "variable": r"\$(?:\{([^}\n]+)\}|((?:\w+:)?\w+|[?^$]))",
+        "member": r"(?:\.|::)\w+|\[[^\]\n]*\]",
+        "type": r"\[[^\]\n]*\]\s*",
+        "plus": r"\+(?!\+)\s*",
+        "redirect": r"([*1-6]?)(>>?)(&\d)?[^\S\n]*",
+        "comma": r",\s*",
+        "plain": r"(?:[^\s;&|(){}`$,>'\"\u2018-\u201e]|,(?=\w))+",
+        "parameter": r"-([a-z]+):?",
+    }.items()
+}
+ESCAPED = {"n": "\n", "r": " ", "t": " ", "0": "", "\n": ""}
+CMDLETS = {  # and the short names for them: what the same thing is called here
+    **dict.fromkeys(("get-content", "gc", "type", "cat"), "cat"),
+    **dict.fromkeys(("set-location", "sl", "cd", "chdir", "push-location", "pushd"), "cd"),
+    **dict.fromkeys(("write-output", "write", "echo", "write-host"), "echo"),
+    **dict.fromkeys(("set-content", "sc", "out-file"), "save"),
+    **dict.fromkeys(("add-content", "ac"), "add"),
+    **dict.fromkeys(("tee-object", "tee"), "tee"),
+    **dict.fromkeys(("out-string", "out-null"), "pass on"),
+    **dict.fromkeys(("invoke-expression", "iex"), "pwsh -c"),
+    **dict.fromkeys(("start-process", "saps", "start"), "eval"),
+}
+# Their parameters can be shortened, as in -Enc. Of some only the name matters, or nothing at all.
+CMDLET_PLACES = ("path", "filepath", "literalpath")
+CMDLET_VALUES = ("value", "inputobject", "object", "argumentlist", "args", "command")
+CMDLET_SWITCHES = ("append", "force", "nonewline", "raw", "noclobber", "passthru", "wait", "nonewwindow", "noenumerate")
+NO_TEXT = (
+    *("encoding", "width", "totalcount", "tail", "head", "first", "last", "delimiter", "readcount", "erroraction"),
+    *("foregroundcolor", "backgroundcolor", "separator", "windowstyle", "workingdirectory"),
+)
+RUNS_POWERSHELL = re.compile(r"\b(?:powershell|pwsh)\b", re.IGNORECASE)
+# Something that is sent, also when it is a list of words for later.
+SEEMS_TO_SEND = re.compile(
+    rf"\b(?:{'|'.join(THINGS_SENT)})['\",\s]+(?:{'|'.join(SENDING)})\b|\bcomment['\",\s]+\d"
+    r"|\bapi['\",\s]+/?(?:repos|projects|orgs|graphql)\b"
+)
+QUOTED = r"""(?:"[^"\n]*"|'[^'\n]*'|[^\s;|]+)"""
+# Places, and no text: a folder to go to, the repo or branch it is for, and whole paths.
+IS_A_PLACE = re.compile(
+    rf"\b(?:cd|sl|chdir|pushd|set-location|push-location)\s+(?:-\w+\s+)?{QUOTED}"
+    rf"|(?<!\S)(?-i:{'|'.join(PLACE_FLAGS)})[\s=]+{QUOTED}|(?<=[\"'])[A-Za-z]:[\\/][^\"'\n]*|(?<!\w)[A-Za-z]:[\\/]\S*",
+    re.IGNORECASE,
+)
+
+
+def is_powershell(event: dict[str, Any]) -> bool:
+    """
+    Claude Code has a tool of its own for it. Codex calls every shell Bash, and uses PowerShell on Windows.
+    """
+    return event.get("tool_name") == "PowerShell" or ("turn_id" in event and sys.platform == "win32")
+
+
+def write_as_sh(command: str) -> str:
+    """
+    A PowerShell command as the sh command that sends the same text, because Shell reads only that. A part that has no
+    such form becomes a program that Shell doesn't know, so what comes out of it counts as unread.
+    """
+    return PowerShell(command).read_commands()
+
+
+def flatten_powershell(command: str) -> str:
+    """
+    All the text in a PowerShell command, as it reads without the quotes and marks in between.
+    """
+    text = IS_A_PLACE.sub(" ", command.replace("\r\n", "\n"))
+    text = re.sub(r"(['\"])\s*\+\s*['\"]", "", text)
+    return re.sub(r"`([\s\S])", lambda escape: ESCAPED.get(escape[1], escape[1]), text).replace("''", "'")
+
+
+class PowerShell:
+    """
+    Reads a PowerShell command, and writes each part of it as sh.
+    """
+
+    def __init__(self, command: str) -> None:
+        self.text = command.replace("\r\n", "\n")
+        self.at = 0
+
+    def take(self, what: str) -> re.Match[str] | None:
+        """
+        Go past what comes next, if it is this.
+        """
+        match = IN_POWERSHELL[what].match(self.text, self.at)
+        self.at = match.end() if match else self.at
+        return match
+
+    def take_letters(self, *ways: str) -> str:
+        found = next((letters for letters in ways if self.text.startswith(letters, self.at)), "")
+        self.at += len(found)
+        return found
+
+    def is_at_end(self, ends: str = "\n;|&)}") -> bool:
+        return self.at >= len(self.text) or self.text[self.at] in ends
+
+    def read_commands(self, end: str = "") -> str:
+        """
+        Read to the end, or to the bracket that closes them.
+        """
+        written: list[str] = []
+        is_piped = False
+        while self.at < len(self.text):
+            self.take("space")
+            if end and self.take_letters(end):
+                break
+            if ended := self.take("end"):
+                is_piped = ended[0] == "|"
+                written.append(ended[0])
+                while is_piped and self.text[self.at : self.at + 1].isspace():
+                    self.at += 1
+            elif self.take_letters("{"):
+                written.append(f"\n{self.read_commands('}')}\n")
+                self.take("space")
+                written.append(STRANGE if self.text.startswith("|", self.at) else "")
+            elif self.take_letters(")", "}"):  # one that nothing opened
+                continue
+            else:
+                written.append(self.read_statement(is_piped))
+                is_piped = False
+        return " ".join(written)
+
+    def read_inner(self, end: str = ")") -> str:
+        return f'"$({self.read_commands(end)})"'
+
+    def read_statement(self, is_piped: bool) -> str:
+        if self.take("call"):
+            return self.read_command()
+        if assigned := self.take("assignment"):
+            name = name_variable(assigned[1] or assigned[2])
+            value = [self.read_statement(False)]
+            self.take("space")
+            while self.text.startswith("|", self.at) and not self.text.startswith("||", self.at):
+                self.at += 1
+                self.take("space")
+                value.append(self.read_statement(True))
+                self.take("space")
+            return f'{name}{assigned[3]}="$({" | ".join(value)})"'
+        if not is_piped and self.take("opening"):
+            return ""
+        if not is_piped and (loop := self.take("loop")):
+            return f"read {name_variable(loop[1])}\n{STRANGE} {self.read_inner()}"
+        if not is_piped and self.take("clause"):
+            return " ".join((STRANGE, *self.read_words("\n;|&)}{")[0]))
+        if IN_POWERSHELL["expression"].match(self.text, self.at):
+            word, after = self.read_expression()
+            return " ".join(("echo", word, *after))
+        return self.read_command()
+
+    def read_command(self) -> str:
+        words, after = self.read_words()
+        return " ".join((*rename_cmdlet(words), *after))
+
+    def read_words(self, ends: str = "\n;|&)}") -> tuple[list[str], list[str]]:
+        """
+        The words up to the end of a command, and apart from them where its output goes.
+        """
+        words: list[str] = []
+        after: list[str] = []
+        while True:
+            self.take("space")
+            if self.text.startswith("&", self.at) and not self.text.startswith("&&", self.at):
+                self.at += 1  # it goes on in the background
+                break
+            if self.is_at_end(ends):
+                break
+            if redirect := self.take("redirect"):
+                if not redirect[3]:
+                    stream = redirect[1] if redirect[1] not in ("*", "1") else ""
+                    after.append(f"{stream}{redirect[2]} {self.read_word() or '/dev/null'}")
+            elif not self.take("comma"):
+                words.append(self.read_word() or "''")
+        return words, after
+
+    def read_word(self) -> str:
+        parts: list[str] = []
+        if self.text.startswith("@", self.at) and self.text[self.at + 1 : self.at + 2].isalnum():
+            self.take("plain")  # @words stands for all the words in that list
+            return f'"$({STRANGE})"'
+        while not self.is_at_end() and not self.text[self.at].isspace() and self.text[self.at] not in ",>":
+            if self.text.startswith("`\n", self.at):
+                break
+            part = self.read_part()
+            if part is None:
+                plain = self.take("plain")
+                letters = plain[0] if plain else self.take_letters(self.text[self.at])
+                part = letters if re.fullmatch(r"[\w./:=@%+,*?~-]+", letters) else shlex.quote(letters)
+            parts.append(part)
+        return "".join(parts)
+
+    def read_expression(self) -> tuple[str, list[str]]:
+        """
+        A value, such as a text or some that are added up, as one word. And where it goes.
+        """
+        parts: list[str] = []
+        while True:
+            while self.take("type") and not self.text.startswith(("::", "."), self.at):
+                pass
+            part = self.read_part()
+            parts.append(self.read_members(part or "''"))
+            self.take("space")
+            if self.take("plus"):
+                continue
+            words, after = self.read_words()
+            if words:  # not known what happens to it
+                return f'{"".join(parts)}"$({" ".join((STRANGE, *parts, *words))})"', after
+            return "".join(parts), after
+
+    def read_members(self, word: str) -> str:
+        """
+        A value with something of it asked for, as in $issue.body or $text.Trim(), stays known only in part.
+        """
+        given: list[str] = []
+        has_members = False
+        while self.take("member"):
+            has_members = True
+            if self.take_letters("("):
+                given.append(self.read_inner())
+        return f'{word}"$({" ".join((STRANGE, word, *given))})"' if has_members else word
+
+    def read_part(self) -> str | None:
+        """
+        A quoted text, a variable, or something in brackets. None if it is anything else.
+        """
+        if lines := self.take("literal lines"):
+            return shlex.quote(lines[1])
+        if self.take("lines"):
+            return self.read_text("end of lines")
+        if literal := self.take("literal"):
+            return shlex.quote(re.sub(f"({ONE_QUOTE}){ONE_QUOTE}", r"\1", literal[1]))
+        if self.take("text"):
+            return self.read_text("end of text")
+        if self.take_letters("$(", "("):
+            return self.read_members(self.read_inner())
+        if opened := self.take_letters("@(", "@{"):
+            return self.read_members(f'"$({STRANGE} {self.read_inner(")" if opened == "@(" else "}")})"')
+        if self.take_letters("{"):
+            return self.read_inner("}")
+        if variable := self.take("variable"):
+            return self.read_members(write_variable(variable[1] or variable[2]))
+        if escape := self.take("escape"):
+            return shlex.quote(escape[1])
+        return None
+
+    def read_text(self, end: str) -> str:
+        """
+        Text in double quotes, or between @" and "@, where PowerShell fills in variables.
+        """
+        parts: list[str] = []
+        while self.at < len(self.text) and not self.take(end):
+            if escape := self.take("escape"):
+                parts.append(shlex.quote(ESCAPED.get(escape[1], escape[1])))
+            elif self.take_letters("$("):
+                parts.append(self.read_inner())
+            elif variable := self.take("variable"):
+                parts.append(write_variable(variable[1] or variable[2]))
+            elif end == "end of text" and self.take("doubled"):
+                parts.append(shlex.quote('"'))
+            elif plain := self.take("in text"):
+                parts.append(shlex.quote(plain[0]))
+        return "".join(parts) or "''"
+
+
+def name_variable(name: str) -> str:
+    """
+    What a variable of PowerShell is called in sh. There capitals count, and those of Windows itself are all capitals.
+    """
+    scope, _, own = name.lower().rpartition(":")
+    return re.sub(r"\W", "_", own.upper() if scope == "env" or own == "home" else own)
+
+
+def write_variable(name: str) -> str:
+    known = {"true": "True", "false": "False", "null": "", "pwd": "."}
+    if name.lower() in known:
+        return known[name.lower()]
+    if name.lower() in ("_", "?", "^", "$", "psitem", "input", "args"):
+        return f'"$({STRANGE})"'
+    return f'"${{{name_variable(name)}}}"'
+
+
+def rename_cmdlet(words: list[str]) -> list[str]:
+    """
+    A command of PowerShell itself as the one of sh that does the same with text. Any other stays as it is, and so does
+    one with a parameter that isn't known.
+    """
+    name = CMDLETS.get(words[0].lower(), "") if words else ""
+    if not name:
+        return words
+    places: list[str] = []
+    values: list[str] = []
+    others: list[str] = []
+    switches: set[str] = set()
+    left = deque(words[1:])
+    while left:
+        word = left.popleft()
+        parameter = IN_POWERSHELL["parameter"].match(word)
+        if not parameter:
+            others.append(word)
+            continue
+        every = (*CMDLET_PLACES, *CMDLET_VALUES, *CMDLET_SWITCHES, *NO_TEXT)
+        full = next((full for full in every if full.startswith(parameter[1].lower())), "")
+        if not full and name != "eval":
+            return words
+        if word[parameter.end() :]:  # as in -Path:notes.md
+            left.appendleft(word[parameter.end() :])
+        if full in CMDLET_SWITCHES:
+            switches.add(full)
+        elif full and left:
+            value = left.popleft()
+            places += [value] if full in CMDLET_PLACES else []
+            values += [value] if full in CMDLET_VALUES else []
+    if name in ("save", "add"):
+        places = places or others[:1]
+        values += others if places != others[:1] else others[1:]
+        if not places:
+            return words
+        arrow = ">>" if name == "add" or "append" in switches else ">"
+        return ["echo" if values else "cat", *values, arrow, places[0]]
+    if name == "pass on":
+        return ["cat"]
+    if name == "tee":
+        return ["tee", *(["-a"] if "append" in switches else []), *places, *others]
+    if name == "pwsh -c":
+        return ["pwsh", "-c", *(values + others or ["-"])]
+    return [name, *places, *values, *others]
+
+
 def find_project(event: dict[str, Any]) -> Path | None:
     """
     The project the agent works in, also when the command runs somewhere else.
@@ -2010,18 +2400,24 @@ def answer_before_command(event: dict[str, Any]) -> int:
         return 0
     looked_for = "private things" if names is None else "private names"
     names = names or []
-    shell = Shell(command, event.get("cwd") or ".", os.environ)
+    shell = Shell(command, event.get("cwd") or ".", os.environ, is_powershell(event))
     try:
-        shell.read_commands()
+        shell.read()
     except RecursionError:
         shell.missing.append("a command with this many others inside each other")
+    has_powershell = shell.is_powershell or bool(RUNS_POWERSHELL.search(command))
+    if has_powershell and shell.may_send_more(command):
+        shell.missing.append("a command that PowerShell puts together")
     if not (shell.sent or shell.missing):
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
     told = problem or (f"home-keeper: this wasn't checked for {looked_for}: {unread}." if unread else "")
     around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
     now = {**around, **shell.sent}
-    added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
+    added = find_new_names(names, now)
+    if has_powershell and not added:  # it can be put together in more ways than are followed
+        around = {"the whole command": flatten_powershell(command)}
+        added = find_new_names(names, around)
     if added:
         found_in = {place.path for places in added.values() for place in places}
         if found_in & shell.sent.keys():
@@ -2045,6 +2441,10 @@ def answer_before_command(event: dict[str, Any]) -> int:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
         print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
+
+
+def find_new_names(names: list[PrivateName], texts: Notes) -> dict[int, list[Place]]:
+    return find_added_names(names, [Change(before={}, now=texts, hunks={}, came=set(), origins={})])
 
 
 def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> None:
@@ -3685,7 +4085,7 @@ def read_ahead(event: dict[str, Any]) -> None:
         note.unlink(missing_ok=True)
         texts = {
             **find_commit_texts(root, config),
-            **find_texts_named_in(root, config, command, event.get("cwd") or "."),
+            **find_texts_named_in(root, config, command, event.get("cwd") or ".", is_powershell(event)),
         }
         unread = find_unread(root, texts, everywhere=True)
         reading = (
@@ -3695,14 +4095,14 @@ def read_ahead(event: dict[str, Any]) -> None:
         keep_wait(root, "before a commit", "codex", began, reading, [])
 
 
-def find_written_texts(root: Path, command: str, folder: str) -> Notes:
+def find_written_texts(root: Path, command: str, folder: str, is_powershell: bool) -> Notes:
     """
     What the files of the project will hold that a command writes with the shell itself. What a script of its own
     writes can't be known.
     """
-    shell = Shell(command, os.path.realpath(folder), os.environ)
+    shell = Shell(command, os.path.realpath(folder), os.environ, is_powershell)
     with suppress(RecursionError):
-        shell.read_commands()
+        shell.read()
     inside = f"{straighten(os.path.realpath(root))}/"
     return {
         place[len(inside) :]: "\n".join([*(text for _, text in saved.files), saved.written])
@@ -3711,13 +4111,14 @@ def find_written_texts(root: Path, command: str, folder: str) -> Notes:
     }
 
 
-def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder: str) -> Notes:
+def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder: str, is_powershell: bool) -> Notes:
     """
     What is new in the changed files that a command names, or in all of them when it adds everything. Agents often
     write a file in the command that commits it, so what it is about to write counts too.
     """
-    written = find_written_texts(root, command, folder)
+    written = find_written_texts(root, command, folder, is_powershell)
     without_folders = re.sub(r"\bcd\s+[^\s;&|]+", "", command)  # it goes there, and adds nothing yet
+    without_folders = without_folders.replace("\\", "/") if is_powershell else without_folders
     words = {posixpath.normpath(word) for word in re.split(r"[\s;&|()'\"]+", without_folders) if word}
     status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
     changed = {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
@@ -6638,8 +7039,8 @@ def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> B
         project = find_project(event)
         if not project or not is_review_on(load_config(project)):
             return BeforePush()
-        shell = Shell(command, event.get("cwd") or ".", environment)
-        shell.read_commands()
+        shell = Shell(command, event.get("cwd") or ".", environment, is_powershell(event))
+        shell.read()
         answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
     except (SetupError, OSError, ValueError, RecursionError) as reason:
         why = shorten_line(str(reason))

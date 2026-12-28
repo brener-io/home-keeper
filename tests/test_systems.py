@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,18 +15,21 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
+from test_review import switch_on, write_code
 from test_sending import why_not
 
 # Runs the script with what Python does on Windows and a Mac can copy: its own text files, unless they say otherwise,
-# are in the old Windows encoding, and "\n" is written as "\r\n".
+# are in the old Windows encoding, and "\n" is written as "\r\n". It hears that this is Windows only when Python's own
+# modules are there, or those would look for what a Mac doesn't have.
 AS_ON_WINDOWS = """
-import _pyio, builtins, io, os, runpy, sys
+import _pyio, builtins, io, os, runpy, shutil, subprocess, sys, tempfile
 
 def open_as_on_windows(file, mode="r", buffering=-1, encoding=None, *args, **more):
     if "b" not in mode and encoding in (None, "locale"):
         encoding = "cp1252"
     return _pyio.open(file, mode, buffering, encoding, *args, **more)
 
+sys.platform = "win32"
 os.linesep = "\\r\\n"
 io.open = builtins.open = open_as_on_windows
 sys.argv = sys.argv[1:]
@@ -380,3 +384,206 @@ def test_the_name_of_the_person_in_a_whole_path_is_no_text(repo: Repo, names: Pa
     answer = ask_on_windows(repo, r"rewrite 'C:\Users\Blue Heron\tool.py' | gh issue comment 3 -F -")
     assert "permissionDecision" not in answer["hookSpecificOutput"]
     assert "wasn't checked" in answer["systemMessage"]
+
+
+# PowerShell
+
+
+def ask_in_powershell(repo: Repo, command: str) -> dict[str, Any]:
+    return ask_on_windows(repo, command, tool_name="PowerShell")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh issue comment 3 -b "Say `"Ask Blue Heron`" now"',
+        'gh issue comment 3 -b "Say ""Ask Blue Heron"" now"',
+        "gh issue comment 3 -b 'It''s for Blue Heron'",
+        "gh issue comment 3 -b “Ask Blue Heron”",
+        "gh issue comment 3 `\r\n  -b 'Ask Blue Heron'",
+        "gh issue comment 3 -b @'\nIt's \"new\"\nAsk Blue Heron\n'@",
+        'gh issue comment 3 -b @"\r\nIt\'s "new"\r\nAsk Blue Heron\r\n"@',
+        "$Body = 'Ask Blue Heron'\ngh issue comment 3 -b $body",
+        "[string]$who = 'Blue'; gh issue comment 3 -b \"Ask ${who} Heron\"",
+        "$body = 'Ask Blue'; $body += ' Heron'; gh issue comment 3 --body=$body",
+        "$env:BODY = 'Ask Blue Heron'; gh issue comment 3 -b \"$env:body\"",
+        "gh issue comment 3 -b ('Ask ' + 'Blue ' +\n 'Heron')",
+        "'Ask Blue Heron' | gh issue comment 3 -F -",
+        "& 'C:\\Program Files\\GitHub CLI\\gh.exe' issue comment 3 -b 'Ask Blue Heron'",
+        "if ($ok) { gh issue comment 3 -b 'Ask Blue Heron' } else { 'no' }",
+        "Invoke-Expression \"gh issue comment 3 -b 'Ask Blue Heron'\"",
+        "Start-Process gh -ArgumentList 'issue comment 3 -b \"Ask Blue Heron\"' -Wait",
+        "bash -c \"gh issue comment 3 -b 'Ask Blue Heron'\"",
+        "$url = gh issue comment 3 -b 'Ask Blue Heron'",
+    ],
+)
+def test_a_name_in_a_powershell_command_is_not_sent(repo: Repo, names: Path, command: str) -> None:
+    assert "this wasn't sent, because it has private names in it" in why_not(ask_in_powershell(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue comment 3 -b (Get-Content plan.md -Raw)",
+        "gh issue comment 3 -b $(gc .\\plan.md | Out-String)",
+        "$body = Get-Content -Path plan.md -Raw -Encoding utf8; gh issue comment 3 -b $body",
+        "type plan.md | gh issue comment 3 -F -",
+        "Set-Location notes; gh issue comment 3 -F ..\\plan.md",
+        "gh api repos/a/b/issues -F 'body=@plan.md'",
+        "$text = [IO.File]::ReadAllText('plan.md'); gh issue comment 3 -b $text",
+        "Get-Content plan.md | ForEach-Object { $_.Trim() } | gh issue comment 3 -F -",
+    ],
+)
+def test_a_name_in_a_file_that_powershell_reads_is_not_sent(repo: Repo, names: Path, command: str) -> None:
+    repo.write("C:/work/shed/plan.md", "# Plan\nAsk Blue Heron\n")
+    repo.write("C:/work/shed/notes/a.md", "one\n")
+    assert "plan.md line 2" in why_not(ask_in_powershell(repo, command))
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        "Set-Content new.md 'Ask Blue Heron'",
+        "Set-Content -Path new.md -Value 'Ask Blue Heron' -NoNewline",
+        "@'\nAsk Blue Heron\n'@ | Out-File -FilePath .\\new.md -Encoding utf8",
+        "'one' > new.md; Add-Content new.md 'Ask Blue Heron'",
+        "'Ask Blue Heron' | Tee-Object -FilePath new.md",
+    ],
+)
+def test_a_name_in_a_file_that_powershell_writes_is_not_sent(repo: Repo, names: Path, write: str) -> None:
+    repo.write("C:/work/shed/new.md", "what was there before\n")
+    assert "of the list: -F line" in why_not(ask_in_powershell(repo, f"{write}\ngh issue comment 3 -F new.md"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$say = @('issue', 'comment', '3', '-b', 'Ask Blue Heron'); & gh @say",
+        "$say = @{ body = 'Ask Blue Heron' } | ConvertTo-Json; $say | gh api repos/a/b/issues --input -",
+        "gh issue comment 3 -b ('Ask {0}' -f 'Blue Heron')",
+        "[IO.File]::WriteAllText('new.md', 'Ask Blue Heron'); gh issue comment 3 -F new.md",
+        "function Send($text) { gh issue comment 3 -b $text }; Send 'Ask Blue Heron'",
+        "foreach ($who in 'Blue Heron', 'Ann') { gh issue comment 3 -b \"Ask $who\" }",
+        "gh issue comment 3 -b ('Ask Blue' + $gap + 'x'.Replace('x', 'Ask Blue `\n Heron'))",
+        "gh issue comment 3 -b $('Ask Blue' + ' Heron' -replace 'a', 'b')",
+    ],
+)
+def test_a_name_somewhere_in_a_powershell_command_that_can_not_be_followed_is_not_sent(
+    repo: Repo, names: Path, command: str
+) -> None:
+    assert "this wasn't sent, because" in why_not(ask_in_powershell(repo, command))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue comment 3 -b $body",
+        "gh issue comment 3 -b $issue.body",
+        "gh issue comment 3 -b (Get-Date)",
+        'gh issue comment 3 -b "at $(Get-Date)"',
+        "gh issue comment 3 -b ('one' -replace 'one', $two)",
+        "gh issue comment 3 -F nowhere.md",
+        "gh issue comment 3",
+        "$say = 'issue', 'comment', '3', '-b', 'one'; gh $say",
+        "$say = @('issue', 'comment', '3', '-b', 'one'); & gh @say",
+        "$_ | gh issue comment 3 -F -",
+        "foreach ($line in $lines) { gh issue comment 3 -b $line }",
+        "if ($ok) { 'one' } | gh issue comment 3 -F -",
+        "[IO.File]::WriteAllText('new.md', $text); gh issue comment 3 -F new.md",
+        "Get-Content fine.md | % { $_.Trim() } | gh issue comment 3 -F -",
+        "gh issue comment 3 -b " + "(" * 2000,
+    ],
+)
+def test_what_powershell_may_send_unseen_is_said(repo: Repo, names: Path, command: str) -> None:
+    repo.write("C:/work/shed/new.md", "what was there before\n")
+    repo.write("C:/work/shed/fine.md", "one\n")
+    answer = ask_in_powershell(repo, command)
+    assert "wasn't checked for private names" in answer["systemMessage"]
+    assert "permissionDecision" not in answer["hookSpecificOutput"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue list --search 'Blue Heron'",
+        "git commit -m 'Say when an issue comment is Blue Heron'",
+        "Get-Content fine.md | Select-String 'issue create|Blue Heron'",
+        "gh issue comment 3 -b 'one'",
+        'gh issue comment 3 -b "say `"one`" for `$5"',
+        "gh issue comment 3 -b (Get-Content fine.md -Raw)",
+        "$body = @'\nIt's $5 (or \"six\") & more; `x`\n'@\ngh issue comment 3 -b $body # said",
+        "cd 'C:\\work\\Blue Heron'; gh issue comment 3 -b 'one' 2>&1 | Out-Null",
+        "Set-Location ..\\blue-heron; gh pr create -R blue-heron/shed -H blue-heron -t 'one' -b 'two'",
+        'Set-Content -LiteralPath new.md -Value "one`ntwo" -Encoding utf8; gh issue comment 3 -F new.md',
+    ],
+)
+def test_powershell_that_sends_no_name_runs_without_a_word(repo: Repo, names: Path, command: str) -> None:
+    repo.write("C:/work/shed/fine.md", "one\n")
+    assert ask_in_powershell(repo, command) == {}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"gh issue comment 3 -b 'Ask Blue Heron'\"",
+        'pwsh -c \'gh issue comment 3 -b "Say `"Ask Blue Heron`" now"\'',
+        "cat > say.ps1 <<'EOF'\n$body = @'\nAsk Blue Heron\n'@\ngh issue comment 3 -b $body\nEOF\npwsh -File say.ps1",
+        'cmd //c "gh issue comment 3 -b \\"Ask Blue Heron\\""',
+    ],
+)
+def test_powershell_that_another_shell_starts_is_read_too(repo: Repo, names: Path, command: str) -> None:
+    done = repo.keeper("hook", stdin=about_to_run(repo, command))
+    assert "this wasn't sent, because it has private names in it" in why_not(json.loads(done.stdout or "{}"))
+
+
+def test_codex_runs_powershell_on_windows(repo: Repo, names: Path) -> None:
+    event = about_to_run(repo, 'gh issue comment 3 -b "Say `"Ask Blue Heron`" now"', turn_id="t1")
+    done = run_as_on_windows(repo, "hook", stdin=event)
+    assert "of the list: -b line 1" in why_not(json.loads(done.stdout or "{}"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push",
+        "if ($?) { git push }",
+        "$said = git push 2>&1 | Out-String",
+        "& 'C:\\Program Files\\Git\\cmd\\git.exe' push `\n  origin HEAD",
+        "Set-Location .\\; try { git push } catch { $_ }",
+    ],
+)
+def test_a_push_from_powershell_waits_for_the_review(repo: Repo, command: str) -> None:
+    repo.run("git", "init", "-q", "--bare", str(repo.path.parent / "server.git"))
+    switch_on(repo)
+    repo.commit()
+    repo.git("remote", "add", "origin", str(repo.path.parent / "server.git"))
+    repo.git("push", "-q", "-u", "origin", "main")
+    write_code(repo, "shelf.py", 12)
+    repo.commit()
+    done = repo.keeper("hook", stdin=about_to_run(repo, command, tool_name="PowerShell"))
+    assert "12 changed lines of code" in why_not(json.loads(done.stdout or "{}"))
+
+
+# The hooks of the tools
+
+HERE = Path(__file__).parent.parent
+SHOWN_IN = ("README.md", "skills/home-setup/HOOKS.md", ".claude/settings.json")
+
+
+def find_shown(field: str) -> list[str]:
+    """
+    Each value that this field has in the settings we show, and in our own.
+    """
+    shown = [found for file in SHOWN_IN for found in find_values((HERE / file).read_text(encoding="utf-8"), field)]
+    assert shown
+    return shown
+
+
+def find_values(text: str, field: str) -> list[str]:
+    return [json.loads(found) for found in re.findall(rf'"{field}": ("(?:[^"\\]|\\.)*")', text)]
+
+
+def test_each_hook_before_a_command_looks_at_powershell_too() -> None:
+    matchers = [matcher for matcher in find_shown("matcher") if "Bash" in matcher]
+    assert matchers
+    assert {matcher for matcher in matchers if "PowerShell" not in matcher.split("|")} == set()

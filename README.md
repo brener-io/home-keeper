@@ -439,6 +439,8 @@ flowchart TD
 - **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
   includes text from a file, and text that the command itself puts together. It also looks inside a command that starts
   another one, such as `timeout 30 gh ...` or `bash -c "gh ..."`.
+- **It reads PowerShell too,** which Claude Code uses on Windows. A name that is anywhere in such a command stops it, and what
+  can't be followed counts as not checked. This was tried on made-up commands, not on a Windows computer yet.
 - **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
   is, without repeating it:
 
@@ -485,7 +487,7 @@ sees your `fine 2`. To add them by hand, put this in the project. For Claude Cod
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -921,7 +923,7 @@ which also needs the Git hook that [`install`](#how-it-works) adds. For Claude C
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -1120,7 +1122,7 @@ Only code counts. These start no review: notes, settings files such as JSON and 
 
 1. Set `review.before_push` to `true`, and run `install` again. That adds a `pre-push` hook, for when you push by hand.
 2. Add the hooks `PreToolUse`, `UserPromptSubmit` and `SessionStart`, in the same shape and with the same `command` as for
-   [the sweep](#turn-it-on). `PreToolUse` gets the `matcher` `Bash|Skill`, and the others none.
+   [the sweep](#turn-it-on). `PreToolUse` gets the `matcher` `Bash|PowerShell|Skill`, and the others none.
 
 `python3 .home-keeper/home_keeper.py review status` shows if it is on, which skill it would use and what waits.
 
