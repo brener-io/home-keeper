@@ -38,14 +38,16 @@ Something private in one is not reported, because such a file never reaches Git 
 
 ## Switch it on
 
+Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
+
 1. Switch on `sweep.after_reply`, `sweep.at_commit` or both, the way [HOOKS.md](HOOKS.md) says. Leave `sweep.model` as it is:
    empty stands for the model in the table above.
 2. For `sweep.at_commit`, the `pre-commit` hook file has to hold the commit check too.
 3. Tell them two things. It starts with their next message, so you haven't seen it work yet. And with `sweep.after_reply`, you
    also name each file that you wrote outside the project, once: that comes from what your own tools report, nobody opens those
    files, and no model sees them.
-4. If this setup offers the third extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md), and end with its
-   question.
+4. If this setup offers the third extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md) first, because
+   only that file has its message, and end with it.
 
 **Done when** [HOOKS.md](HOOKS.md) is done for each one that they said yes to, the other one is `false`, and your reply ends with
-the next extra's question.
+the next extra's message.

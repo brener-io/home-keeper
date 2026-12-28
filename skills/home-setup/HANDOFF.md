@@ -61,8 +61,8 @@ Only what they said yes to:
    ```
 
    If it fails, say so and go on: `/home-handoff` works without it.
-4. If this setup offers the second extra too, go on with it in this same reply: open [SWEEP.md](SWEEP.md), and end with its
-   question.
+4. If this setup offers the second extra too, go on with it in this same reply: open [SWEEP.md](SWEEP.md) first, because
+   only that file has its message, and end with it.
 
 **Done when** [HOOKS.md](HOOKS.md) is done for each one, `python3 .home-keeper/home_keeper.py handoff hooks` says that its hooks
-are there, and your reply ends with the next extra's question.
+are there, and your reply ends with the next extra's message.

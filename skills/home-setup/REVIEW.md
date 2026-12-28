@@ -26,6 +26,8 @@ way."
 
 ## Switch it on
 
+Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
+
 1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
 2. Run `python3 <the script> install .` after that. With the switch on, it adds the `pre-push` hook file, which reminds a person
    who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
