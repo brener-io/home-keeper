@@ -410,6 +410,12 @@ def test_nothing_is_called_off_when_the_mode_is(shop: Repo) -> None:
     assert "switched off" not in fit(shop)
 
 
+def test_install_says_that_it_is_only_the_first_part_until_setup_is_done(shop: Repo) -> None:
+    assert "this was the first part of home-setup" not in shop.apart("install", ".").stdout
+    switch(shop, setup={"done": False})
+    assert "this was the first part of home-setup" in shop.apart("install", ".").stdout.splitlines()[-1]
+
+
 def look(repo: Repo, *options: str) -> str:
     """
     What check says about hooks, in the person's own terminal.

@@ -7987,6 +7987,8 @@ def install(folder: str) -> int:
     print("For what else can run by itself, see 'Switch a part on yourself' in home-keeper's README.")
     hooks = f"{PYTHON} {HOME}/home_keeper.py hooks"
     print(f"Once its switch is on, {hooks} claude --write adds its hooks. For Codex: {hooks} codex --write")
+    if not load_config(root)["setup"]["done"]:
+        print(f"Agents: this was the first part of home-setup. Fill in {CONFIG} and add the hooks before you reply.")
     return 0
 
 
