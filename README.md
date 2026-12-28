@@ -1621,7 +1621,8 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
   ([issue 34](https://github.com/brener-io/home-keeper/issues/34)).
 
-Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
+Everything so far has been tried on macOS only. On Linux all tests pass, with Python 3.9 and 3.15, but no real agent worked
+there with it yet. On Windows nothing has run. Both are part of issue 13.
 
 ## Working on it
 
