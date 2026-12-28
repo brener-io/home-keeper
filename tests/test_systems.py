@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import SCRIPT, Repo
+from conftest import ROOT, SCRIPT, Repo
 from test_hooks import Person, name_hooks
 from test_review import switch_on, write_code
 from test_sending import why_not
@@ -120,10 +120,9 @@ def test_a_line_added_to_a_file_from_windows_ends_as_the_others_do(bare_repo: Re
 
 
 def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo) -> None:
-    root = SCRIPT.parent
     copied = [".gitattributes", "skills/home-repair/home_keeper.py"]
     for path in copied:
-        repo.write(path, (root / path).read_text(encoding="utf-8"))
+        repo.write(path, (ROOT / path).read_text(encoding="utf-8"))
     repo.commit()
     (repo.path / copied[1]).unlink()
     repo.git("-c", "core.autocrlf=true", "checkout", "--", copied[1])
