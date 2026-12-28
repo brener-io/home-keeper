@@ -63,5 +63,8 @@ With a yes to anything, do all of this in one reply:
    said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
    an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
+**Done when** `check` names no missing hook, and your reply ends with the question from the file of the first extra that is new
+here. Without one, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
+
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.
