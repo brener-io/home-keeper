@@ -12,13 +12,13 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 - [ ] [Ticket 43](https://github.com/brener-io/home-keeper/issues/43): switched on here since 2026-12-28.
       After a few days of use, its figures go on the ticket, and then 43 and 32 can close.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
-      28, 29. With `/implement-spec 13`, on the branch `home-check`. It goes to `main` as a pull request.
-      20 to 25, 27 and what 28 can do without another computer are joined in `join-13`. Both reviews are done. Now
-      running: the fixes, a shorter `home-setup`, and 28 on GitHub's own Windows and Linux. Then a tidy-up and all tests.
+      28, 29. With `/implement-spec 13`, on the branch `home-check`. All but 29 are built, reviewed and joined there, and
+      pass on Linux. Next: the pull request to `main`. Windows was never tried, so 28 stays open.
       Decided on 2026-12-28: a yes for a note asks again for an issue; a new `fine_files` entry holds a commit; GPT 6.2 Sol
       keeps 84%; without Python a commit goes through and offers to install it. Spec 13 has to say so.
-- [ ] Used here for a few days, then a fresh `code-review`
-- [ ] The owner tries it on one or two smaller projects before a big, busy one
+- [ ] Used here with everything on, then a fresh `code-review`
+- [ ] At the same time, the owner uses it on other projects, a big, busy one first. Decided on 2026-12-28, in place of
+      smaller ones first.
 
 ## Trying it on real repos
 

@@ -1,10 +1,11 @@
-# All the tests on the owner's own Linux machines. Other projects use them too, so this takes at most two at a time,
-# and starts only for the branch below.
+# All the tests on the owner's own Linux machines, once for each pull request. Other projects use them too, so this takes
+# at most two at a time, and starts only by hand, or for the branch below.
 name: Own machines
 
 on:
   push:
     branches: [try-systems]
+  workflow_dispatch:
 
 permissions:
   contents: read

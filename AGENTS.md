@@ -69,4 +69,5 @@ python3 .home-keeper/home_keeper.py check                                # its o
 Run every test once on both Pythons, after all the work is joined. It takes long, so split it evenly and run the parts side
 by side: `pytest --part 1/8` to `pytest --part 8/8`.
 
-There is no CI yet.
+The workflow `Own machines` does this on Linux in a few minutes: `gh workflow run boxes.yml --ref <branch>`. Other projects use
+those machines too, so start it once for each pull request.
