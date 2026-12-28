@@ -5,6 +5,8 @@ The script on Windows and Linux, as far as a Mac can show it.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -110,3 +112,186 @@ def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo) -> None:
     (repo.path / copied[1]).unlink()
     repo.git("-c", "core.autocrlf=true", "checkout", "--", copied[1])
     assert b"\r" not in (repo.path / copied[1]).read_bytes()
+
+
+# The Python that the Git hooks find
+
+REAL = f'exec "{sys.executable}" "$@"'
+IN_THE_STORE = "echo 'Python was not found' >&2; exit 49"  # what Windows has in place of a Python that isn't there
+TOO_OLD = f'[ "$1" = -c ] || exit 3; exec "{sys.executable}" -c "import sys; sys.version_info = (3, 8, 1); $2"'
+ONLY_WITH_3 = f'[ "$1" = -3 ] || exit 3; shift; {REAL}'
+
+
+class Computer:
+    """
+    A repo on a computer where only some programs are there.
+    """
+
+    def __init__(self, repo: Repo) -> None:
+        self.repo, self.folder = repo, repo.path.parent / "programs"
+        self.folder.mkdir()
+        for program in ("git", "sh", "grep", "cat"):
+            (self.folder / program).symlink_to(str(shutil.which(program)))
+        repo.env["PATH"] = str(self.folder)
+
+    def add(self, name: str, does: str) -> None:
+        program = self.folder / name
+        program.write_text(f"#!/bin/sh\n{does}\n", encoding="utf-8")
+        program.chmod(0o755)
+
+    def commit(self, message: str = "x") -> subprocess.CompletedProcess[str]:
+        self.repo.git("add", "-A")
+        return self.repo.run("git", "commit", "-q", "-m", message)
+
+    def add_lines_to_hooks_of_its_own(self) -> None:
+        """
+        Hooks that somebody else wrote, which get the lines that install prints for them.
+        """
+        for name in ("pre-commit", "commit-msg", "pre-push"):
+            self.repo.write(f".git/hooks/{name}", "#!/bin/sh\n")
+        printed = self.repo.keeper("install", ".").stdout
+        for name, command in HOOKS.items():
+            line = next(line.strip() for line in printed.splitlines() if f"home_keeper.py {command}" in line)
+            hook = self.repo.path / ".git/hooks" / name
+            hook.write_text(f"#!/bin/sh\n{line}\necho the rest >&2\n", encoding="utf-8")
+            hook.chmod(0o755)
+
+
+HOOKS = {"pre-commit": "check --staged", "commit-msg": "check --message", "pre-push": "check --push"}
+OLDER_HOOKS = {
+    "pre-commit": """#!/bin/sh
+# home-keeper
+[ -f .home-keeper/home_keeper.py ] || exit 0
+exec python3 .home-keeper/home_keeper.py check --staged
+""",
+    "commit-msg": """#!/bin/sh
+# home-keeper
+grep -qs -- --message .home-keeper/home_keeper.py || exit 0
+exec python3 .home-keeper/home_keeper.py check --message "$1"
+""",
+    "pre-push": """#!/bin/sh
+# home-keeper
+grep -qs "check --push" .home-keeper/home_keeper.py || exit 0
+python3 .home-keeper/home_keeper.py check --push
+exit 0
+""",
+}
+
+
+@pytest.fixture(params=["its own files", "lines in the hooks of somebody else"])
+def computer(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Computer:
+    """
+    One where private names and long notes are kept out of commits, and code that nobody reviewed is mentioned.
+    """
+    repo.configure(rules={"names": True}, review={"before_push": True})
+    computer = Computer(repo)
+    if request.param == "its own files":
+        assert repo.keeper("install", ".").returncode == 0
+    else:
+        computer.add_lines_to_hooks_of_its_own()
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "--no-verify", "-m", "x")
+    return computer
+
+
+def push(repo: Repo) -> subprocess.CompletedProcess[str]:
+    server = repo.path.parent / "server.git"
+    repo.git("init", "-q", "--bare", str(server))
+    return repo.run("git", "push", "-q", str(server), "main")
+
+
+@pytest.mark.parametrize(
+    "programs",
+    [
+        {"python3": REAL},
+        {"python": REAL},
+        {"py": ONLY_WITH_3},
+        {"python3": IN_THE_STORE, "python": IN_THE_STORE, "py": ONLY_WITH_3},
+        {"python3": TOO_OLD, "python": REAL},
+    ],
+    ids=["python3", "python", "py", "only the store's", "an old one first"],
+)
+def test_the_git_hooks_find_a_python_that_works(computer: Computer, programs: dict[str, str]) -> None:
+    for name, does in programs.items():
+        computer.add(name, does)
+    computer.repo.write("STATUS.md", "word " * 11)
+    refused = computer.commit()
+    assert refused.returncode == 1
+    assert "STATUS.md is 11 words" in refused.stdout + refused.stderr
+    computer.repo.write("STATUS.md", "word\n")
+    refused = computer.commit("For Blue Heron")
+    assert refused.returncode == 1
+    assert "the name on line 2 of the list" in refused.stdout + refused.stderr
+    computer.repo.write("shelf.py", "a = 1\n" * 600)
+    done = computer.commit()
+    assert done.returncode == 0, done.stderr
+    assert "Python" not in done.stderr
+    pushed = push(computer.repo)
+    assert pushed.returncode == 0
+    assert "600 changed lines of code" in pushed.stdout + pushed.stderr
+
+
+@pytest.mark.parametrize(
+    "programs", [{}, {"python3": IN_THE_STORE, "python": TOO_OLD}], ids=["none", "none that works"]
+)
+def test_without_a_python_a_commit_is_refused_and_says_why_in_one_line(
+    computer: Computer, programs: dict[str, str]
+) -> None:
+    for name, does in programs.items():
+        computer.add(name, does)
+    computer.repo.write("app.py", "a = 1\n")
+    refused = computer.commit()
+    assert refused.returncode == 1
+    (line,) = refused.stderr.splitlines()
+    assert "needs Python 3.9 or newer" in line
+    assert "Install" in line
+    assert not refused.stdout
+
+
+def test_without_a_python_a_push_goes_on_and_says_that_it_was_not_looked_at(computer: Computer) -> None:
+    pushed = push(computer.repo)
+    assert pushed.returncode == 0
+    (line,) = (line for line in pushed.stderr.splitlines() if "home-keeper" in line)
+    assert "wasn't looked at" in line
+    assert "Python 3.9" in line
+
+
+@pytest.mark.parametrize("ends", ["\n", "\r\n"])
+def test_installing_again_renews_the_hooks_from_before(repo: Repo, ends: str) -> None:
+    repo.configure(review={"before_push": True})
+    folder = repo.path / ".git/hooks"
+    for name, script in OLDER_HOOKS.items():
+        (folder / name).write_bytes(script.replace("\n", ends).encode())
+    told = repo.keeper("install", ".").stdout
+    for name, command in HOOKS.items():
+        now = (folder / name).read_bytes().decode()
+        assert now != OLDER_HOOKS[name]
+        assert f"home_keeper.py {command}" in now
+        assert "py -3" in now
+        assert "\r" not in now
+        assert f"Renewed the {name} check" in told
+        assert os.access(folder / name, os.X_OK)
+    again = repo.keeper("install", ".").stdout
+    assert "Renewed" not in again
+    assert "The pre-commit check is already in" in again
+
+
+def test_an_older_hook_that_is_not_renewed_still_works(repo: Repo, names: Path) -> None:
+    repo.keeper("install", ".")
+    for name, script in OLDER_HOOKS.items():
+        repo.write(f".git/hooks/{name}", script)
+        (repo.path / ".git/hooks" / name).chmod(0o755)
+    repo.configure(rules={"names": True})
+    assert repo.try_commit().returncode == 0
+    done = repo.run("git", "commit", "--allow-empty", "-m", "For Blue Heron")
+    assert done.returncode == 1
+    assert "the name on line 2 of the list" in done.stdout + done.stderr
+
+
+def test_an_older_line_in_the_hook_of_somebody_else_stays_and_the_new_one_is_printed(bare_repo: Repo) -> None:
+    mine = "#!/bin/sh\npython3 .home-keeper/home_keeper.py check --staged || exit 1\nnpm test\n"
+    bare_repo.write(".git/hooks/pre-commit", mine)
+    told = bare_repo.keeper("install", ".").stdout
+    assert (bare_repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8") == mine
+    assert "put this line in place of" in told
+    assert any("check --staged" in line and "py -3" in line for line in told.splitlines())

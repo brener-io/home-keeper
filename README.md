@@ -597,6 +597,10 @@ your-repo/
 
 With [the review](#review-before-a-push) on, `pre-push` goes in there too.
 
+Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
+the commit is refused and one line says why. A push always goes on. Hooks from an older home-keeper need `python3`: run
+`install` again to renew them.
+
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 

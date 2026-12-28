@@ -117,32 +117,64 @@ DEFAULTS: dict[str, Any] = {
 GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
+# What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
+FIND_PYTHON = (
+    'for python in python3 python "py -3"; do '
+    '$python -c "import sys; sys.exit(sys.version_info < (3, 9))" >/dev/null 2>&1 </dev/null && exec $python'
+)
+NO_PYTHON = "because home-keeper needs Python 3.9 or newer and found none that works"
+# What happens to a commit when there is no Python to check it with: 1 refuses it, 0 would let it through. The line that
+# the person reads has to say the same.
+CODE_WITHOUT_PYTHON = 1
+SAY_REFUSED = f"home-keeper: this commit is refused, {NO_PYTHON}. Install Python, then commit again."
+REFUSE = f'echo "{SAY_REFUSED}" >&2; exit {CODE_WITHOUT_PYTHON}'
+CHECK_COMMIT = f"{FIND_PYTHON} {HOME}/home_keeper.py check --staged; done"
 PRE_COMMIT = f"""#!/bin/sh
 # home-keeper
 [ -f {HOME}/home_keeper.py ] || exit 0
-exec python3 {HOME}/home_keeper.py check --staged
+{CHECK_COMMIT}
+{REFUSE}
 """
 # For a hook somebody else wrote. A branch without home-keeper can still commit.
-ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1"
+ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || ({CHECK_COMMIT}; {REFUSE}) || exit 1"
 # Git shows the commit message only to this hook. A branch with an older copy of the script, or none, can still commit.
+CHECK_MESSAGE = f'{FIND_PYTHON} {HOME}/home_keeper.py check --message "$1"; done'
 COMMIT_MSG = f"""#!/bin/sh
 # home-keeper
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
-exec python3 {HOME}/home_keeper.py check --message "$1"
+{CHECK_MESSAGE}
+{REFUSE}
 """
+ADD_TO_MESSAGE_HOOK = f"! grep -qs -- --message {HOME}/home_keeper.py || ({CHECK_MESSAGE}; {REFUSE}) || exit 1"
 # A push never waits for this, and never stops because of it.
+SAY_NOT_SEEN = f"home-keeper: this push wasn't looked at, {NO_PYTHON}. It goes on."
+LOOK_AT_PUSH = f'({FIND_PYTHON} {HOME}/home_keeper.py check --push; done; echo "{SAY_NOT_SEEN}" >&2)'
 PRE_PUSH = f"""#!/bin/sh
+# home-keeper
+grep -qs "check --push" {HOME}/home_keeper.py || exit 0
+{LOOK_AT_PUSH}
+exit 0
+"""
+# Git gives a push hook its input only once, so somebody else's hook keeps it.
+ADD_TO_PUSH_HOOK = f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | {LOOK_AT_PUSH} || :'
+# What install wrote before it looked for Python. It puts the new ones in their place, unless somebody changed them.
+HOOKS_FROM_BEFORE = (
+    f"""#!/bin/sh
+# home-keeper
+[ -f {HOME}/home_keeper.py ] || exit 0
+exec python3 {HOME}/home_keeper.py check --staged
+""",
+    f"""#!/bin/sh
+# home-keeper
+grep -qs -- --message {HOME}/home_keeper.py || exit 0
+exec python3 {HOME}/home_keeper.py check --message "$1"
+""",
+    f"""#!/bin/sh
 # home-keeper
 grep -qs "check --push" {HOME}/home_keeper.py || exit 0
 python3 {HOME}/home_keeper.py check --push
 exit 0
-"""
-# Git gives a push hook its input only once, so somebody else's hook keeps it.
-ADD_TO_PUSH_HOOK = (
-    f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | python3 {HOME}/home_keeper.py check --push || :'
-)
-ADD_TO_MESSAGE_HOOK = (
-    f'! grep -qs -- --message {HOME}/home_keeper.py || python3 {HOME}/home_keeper.py check --message "$1" || exit 1'
+""",
 )
 NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
@@ -7127,17 +7159,23 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
     path = find_in_git_folder(root, f"hooks/{name}")
     now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-    if f"home_keeper.py {command}" in now:
-        print(f"The {name} check is already in {path}")
-    elif now:
-        print(f"This repo already has a {name} hook, so I left it alone.")
-        print(f"Add this line near the top of {path}, above any line that starts with exec:")
+    is_older = now in HOOKS_FROM_BEFORE  # with "\r\n" too, because reading turns that into "\n"
+    if now and not is_older:
+        if f"$python {HOME}/home_keeper.py {command}" in now:
+            print(f"The {name} check is already in {path}")
+            return
+        if f"home_keeper.py {command}" in now:
+            print(f"The {name} check is already in {path}, in an older form that needs python3.")
+            print("To let it find another Python, put this line in place of the one that has home_keeper.py in it:")
+        else:
+            print(f"This repo already has a {name} hook, so I left it alone.")
+            print(f"Add this line near the top of {path}, above any line that starts with exec:")
         print(f"  {line}")
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
-        path.chmod(0o755)
-        print(f"Added the {name} check: {path}")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
+    path.chmod(0o755)
+    print(f"{'Renewed' if is_older else 'Added'} the {name} check: {path}")
 
 
 def install(folder: str) -> int:
