@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -15,6 +14,7 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
+from programs import find_plain_path
 from stand_in import StandIn
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
@@ -731,7 +731,7 @@ def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour
 
 
 def test_a_model_that_is_not_installed_is_one_line(session: Session) -> None:
-    session.repo.env["PATH"] = "/usr/bin:/bin"
+    session.repo.env["PATH"] = find_plain_path()
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
@@ -773,7 +773,7 @@ def start_hook(repo: Repo, event: dict[str, str]) -> subprocess.Popen[str]:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
     assert process.stdin
     process.stdin.write(json.dumps(event))
@@ -833,7 +833,7 @@ def test_a_sweep_that_was_killed_is_said(session: Session) -> None:
     running = start_sweep(session)
     wait_for_calls(session, 1)
     assert session.ask() == ""  # it is still at work
-    running.send_signal(signal.SIGKILL)
+    running.kill()
     running.wait()
     assert "stopped before it finished, so this wasn't read: fix_dates.py." in session.ask()
     assert session.ask() == ""

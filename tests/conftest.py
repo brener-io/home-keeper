@@ -4,14 +4,15 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
-import time
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from programs import find_sh, run_apart
 from stand_in import StandIn
 
-SCRIPT = Path(__file__).parent.parent / "home_keeper.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "skills/home-repair/home_keeper.py"  # not a link to it, which is a text file on some computers
 CONFIG = {
     "mode": "block",
     "limits": {"AGENTS.md": 10, "STATUS.md": 10},
@@ -23,40 +24,30 @@ CONFIG = {
 # What the tools put in the environment of an agent's commands. An agent may be running these tests.
 MARKS = ("CLAUDECODE", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
 
-# Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started
-# it, also when an agent runs these tests.
-APART = """
-import os, subprocess, sys, time
-parent = os.getpid()
-if os.fork():
-    os._exit(0)
-while os.getppid() == parent:
-    time.sleep(0.01)
-code = subprocess.call(sys.argv[2:])
-with open(sys.argv[1], "w") as file:
-    file.write(str(code))
-"""
-
 
 def start_apart(
     args: list[str], folder: Path, env: dict[str, str], stdin: str = ""
 ) -> subprocess.CompletedProcess[str]:
-    with tempfile.TemporaryDirectory() as kept:
-        code = Path(kept) / "code"
-        done = subprocess.run(
-            [sys.executable, "-c", APART, str(code), *args],
-            cwd=folder,
-            env={name: value for name, value in env.items() if name not in MARKS},
-            input=stdin,
-            text=True,
-            capture_output=True,  # which also waits until the command has ended
-            check=False,
-        )
-        for _ in range(500):  # it writes the code just after it has closed its output
-            if code.is_file() and code.read_text():
-                break
-            time.sleep(0.01)
-        return subprocess.CompletedProcess(args, int(code.read_text()), done.stdout, done.stderr)
+    """
+    Run it as in the person's own terminal, where no agent started it.
+    """
+    return run_apart(args, folder, {name: value for name, value in env.items() if name not in MARKS}, stdin)
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", metavar="1/4", help="only this part of the tests, so that parts can run side by side")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if not config.getoption("--part"):
+        return
+    number, parts = map(int, config.getoption("--part").split("/"))
+    if not 1 <= number <= parts:
+        raise pytest.UsageError(f"--part {number}/{parts}: there is no such part")
+    left_out = list(items)
+    items[:] = items[number - 1 :: parts]  # by turns, because some files take far longer than others
+    del left_out[number - 1 :: parts]
+    config.hook.pytest_deselected(items=left_out)
 
 
 class Repo:
@@ -76,23 +67,39 @@ class Repo:
             GIT_COMMITTER_EMAIL="t@example.com",
         )
 
-    def run(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def set_home(self, folder: Path) -> None:
+        self.env.update(HOME=str(folder), USERPROFILE=str(folder))
+
+    def run(
+        self, *args: str, stdin: str | None = None, env: Mapping[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """
+        Run it in this repo. What env holds counts for this one command.
+        """
         return subprocess.run(
             args,
             cwd=self.path,
-            env=self.env,
+            env={**self.env, **(env or {})},
             input=stdin,
-            text=True,
+            encoding="utf-8",
             capture_output=True,
             check=False,
         )
+
+    def run_line(self, line: str) -> subprocess.CompletedProcess[str]:
+        """
+        Run a line of a shell, as an agent does.
+        """
+        return self.run(find_sh(), "-c", line)
 
     def git(self, *args: str) -> None:
         done = self.run("git", *args)
         assert done.returncode == 0, done.stderr
 
-    def keeper(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-        return self.run(sys.executable, str(SCRIPT), *args, stdin=stdin)
+    def keeper(
+        self, *args: str, stdin: str | None = None, env: Mapping[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        return self.run(sys.executable, str(SCRIPT), *args, stdin=stdin, env=env)
 
     def apart(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
         """
@@ -106,7 +113,7 @@ class Repo:
     def write(self, path: str, text: str) -> None:
         target = self.path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        target.write_bytes(text.encode())  # with the same line ends on Windows
 
     def commit(self) -> None:
         self.git("add", "-A")

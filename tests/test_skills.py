@@ -22,7 +22,7 @@ def shop(repo: Repo) -> Repo:
     """
     A project where setup is done, on a computer where the person has no skills of their own.
     """
-    repo.env["HOME"] = str(repo.path.parent / "home")
+    repo.set_home(repo.path.parent / "home")
     for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
         repo.env.pop(name, None)
     set_up(repo)
@@ -44,7 +44,9 @@ def lock(repo: Repo, **skills: str) -> None:
 
 def add_skill(folder: Path, name: str, text: str = "Do it well.") -> None:
     (folder / name).mkdir(parents=True, exist_ok=True)
-    (folder / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: It helps.\n---\n\n{text}\n")
+    (folder / name / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: It helps.\n---\n\n{text}\n", encoding="utf-8"
+    )
 
 
 def list_skills(repo: Repo) -> str:
@@ -224,7 +226,8 @@ def test_a_skill_goes_by_the_name_in_its_file_too(shop: Repo) -> None:
     add_to(shop, "bake", 'Call the Skill tool with "knead".')
     add_to(shop, "dough")
     file = shop.path / ".agents/skills/dough/SKILL.md"
-    file.write_text(file.read_text().replace("name: dough", 'name: "knead"'))
+    text = file.read_text(encoding="utf-8")
+    file.write_text(text.replace("name: dough", 'name: "knead"'), encoding="utf-8")
     assert "isn't here" not in list_skills(shop)
 
 

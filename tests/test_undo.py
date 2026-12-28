@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
 from test_yes import say
 
 DAY = 24 * 3600
@@ -143,11 +144,14 @@ def test_a_copy_outlives_its_worktree(repo: Repo) -> None:
     assert os.access(main / "once.sh", os.X_OK)
 
 
-@pytest.mark.parametrize("path", ["gone.py", "scripts", "../names.txt", ".git/config", "link.py"])
+@pytest.mark.parametrize(
+    "path", ["gone.py", "scripts", "../names.txt", ".git/config", pytest.param("link.py", marks=NEEDS_LINKS)]
+)
 def test_what_is_no_file_of_the_project_is_left_alone(repo: Repo, path: str) -> None:
     repo.write("scripts/a.py", "A = 1\n")
     (repo.path.parent / "names.txt").write_text("x\n", encoding="utf-8")
-    (repo.path / "link.py").symlink_to("scripts/a.py")
+    if path == "link.py":
+        (repo.path / path).symlink_to("scripts/a.py")
     done = repo.keeper("remove", "scripts/a.py", path)
     assert done.returncode == 1
     assert f"{path} isn't a file of this project" in done.stdout
@@ -261,6 +265,7 @@ def test_a_damaged_copy_is_left_out(repo: Repo) -> None:
     assert "nothing to undo" in repo.keeper("undo").stdout
 
 
+@NEEDS_CLOSED_FILES
 def test_an_old_copy_that_cannot_be_deleted_stops_nothing(repo: Repo) -> None:
     repo.write("a.py", "A = 1\n")
     repo.keeper("remove", "a.py")
