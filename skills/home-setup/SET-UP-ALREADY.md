@@ -39,10 +39,15 @@ At most 300 words, in this order:
 - Only if an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no
   extras" skips them.
 
-The first extra's own message comes after they answered this one. Only when nothing above is a question, end this same reply
-with it, and follow step 5 of [SKILL.md](SKILL.md). With nothing to ask, say so and stop. When they ask for something that is
-off, an extra gets its message from step 5 of [SKILL.md](SKILL.md) first, private names get their question, and working files
-the words of their row. Switch it on after a yes to that.
+**No extra is new here,** so `hooks` printed no line "off, and new since this project was set up": the person said no to the
+extras before, and asking again is nagging. Send no extra's message, and open no extra's file. With nothing else to ask, say so
+and stop.
+
+**An extra is new here:** its own message comes after they answered this one. Only when nothing above is a question, end this same
+reply with it, and follow step 5 of [SKILL.md](SKILL.md).
+
+When they ask for something that is off, an extra gets its message from step 5 of [SKILL.md](SKILL.md) first, private names get
+their question, and working files the words of their row. Switch it on after a yes to that.
 
 ## 3. After the answer
 
