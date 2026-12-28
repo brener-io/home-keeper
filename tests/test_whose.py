@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import Repo
+from conftest import SCRIPT, Repo
 from stand_in import StandIn
 from windows import Told, Window, add_worktree
 
@@ -213,6 +214,28 @@ def test_something_private_is_heard_when_its_session_is_gone(open_window: Open, 
     assert "finding 1: mine.md, line 1, may hold something private" in yours.ask()
 
 
+@IN_CLAUDE_CODE
+@pytest.mark.parametrize("went_on", [False, True])
+def test_a_session_that_ended_before_it_went_on_never_heard_it(
+    open_window: Open, models: StandIn, went_on: bool
+) -> None:
+    models.behave(find("mine.md", "private"))
+    mine, yours = open_window("s1"), open_window("s2")
+    mine.ask()
+    mine.write("mine.md")
+    end = json.dumps({"hook_event_name": "Stop", "session_id": "s1", "cwd": str(mine.place)})
+    woken = mine.run(f"'{sys.executable}' '{SCRIPT}' hook --wake", end)
+    assert woken.returncode == 2
+    assert "mine.md, line 1, may hold something private" in woken.stderr
+    assert yours.ask() == ""
+    if went_on:
+        mine.finish()
+    mine.close()
+    told = yours.ask()
+    assert ("mine.md, line 1, may hold something private" in told) is not went_on
+    assert yours.ask() == ""
+
+
 def test_something_private_waits_an_hour_at_most_for_its_own_session(open_window: Open, models: StandIn) -> None:
     models.behave(find("mine.md", "private"))
     mine, yours = open_window("s1"), open_window("s2")
@@ -315,7 +338,7 @@ def test_with_a_tracker_open_work_gets_the_suggestion_to_use_tickets(
     window.write(path)
     window.finish()
     told = window.ask()
-    assert f"{path} reads like a list of open work" in told
+    assert f"{path} reads like a list of open work or ideas" in told
     assert "also if they wanted the list" in told
     assert "a ticket for each point that still counts" in told
     assert "made-up" not in told  # an address can have a password in it

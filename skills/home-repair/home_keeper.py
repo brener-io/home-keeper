@@ -1985,7 +1985,7 @@ MODELS = {"claude": "sonnet", "codex": "gpt-6.2-sol"}
 KINDS = {
     "private": "details of a real person, such as a name with an address or health, or a real password or key",
     "other-project": "tells about another project, client or employer, or results from there, also when it isn't named",
-    "task-list": "says that work still has to be done, with or without boxes to tick",
+    "task-list": "says that work still has to be done, or lists ideas for later, with or without boxes to tick",
     "copy": "says again what another file of the project says already",
     "not-needed": "a leftover that nobody needs once the work is done, such as a one-time script or a report",
     "wrong-place": "its folder isn't where the project keeps this sort of file",
@@ -2000,7 +2000,8 @@ from the first line to the last. Look for these problems:
 {chr(10).join(f"- {kind}: {meaning}" for kind, meaning in KINDS.items())}
 
 Point out only what is clearly so. Most files have no problem, and a false alarm costs the person more than it helps.
-- A note that explains how or why the project works is no leftover. It can still be in the wrong place.
+- A note that explains how or why the project works is no leftover, and no task list for saying when to look at it \
+again. It can still be in the wrong place.
 - Made-up people in a test, record numbers and public addresses are not private.
 - Quality, style, mistakes and repetition within one file are not your job.
 
@@ -2217,7 +2218,7 @@ IN_A_PATCH = re.compile(r"^\*\*\* (Add File|Update File|Move to): (.+)$")  # Cod
 MEANS = {
     "private": "may hold something private, such as details of a real person, a password or a key",
     "other-project": "may tell about another project, client or employer",
-    "task-list": "reads like a list of open work",
+    "task-list": "reads like a list of open work or ideas",
     "copy": "may say again what is written elsewhere",
     "not-needed": "may be a leftover that nobody needs",
     "wrong-place": "may be in the wrong folder",
@@ -2659,7 +2660,7 @@ def sweep(event: dict[str, Any], can_wake: bool) -> int:
     if not can_wake:
         return 0
     with take_turn(open_work_folder(root) / "running", wait=True):  # a commit may have left one at work
-        private = take_untold(root, find_whose(root, event))
+        private = take_untold(root, find_whose(root, event), waking=True)
     if private:
         record_run(root, "woken agent", name_tool(event), session=name_session(event), caused="turn")
         print(private, file=sys.stderr)
@@ -2983,6 +2984,8 @@ class Private(NamedTuple):
     told: bool = False
     fine: bool = False  # the person said so
     session: str = ""  # that had it read, or empty when nobody can tell
+    woken: str = ""  # the session that was woken with it, and when
+    at: float = 0.0
 
 
 ANY_PRIVATE = Private(0, "", "", "", [], [])
@@ -3110,10 +3113,22 @@ def mark_as_told(shared: Path, found: Iterable[Private]) -> None:
         now = {one.number: one for one in read_privates(shared)}
         for one in found:
             if one.number in now:
-                write_private(shared, now[one.number]._replace(told=True))
+                write_private(shared, now[one.number]._replace(told=True, woken=""))
 
 
-def take_untold(root: Path, whose: Whose) -> str:
+def was_missed(shared: Path, whose: Whose, one: Private) -> bool:
+    """
+    A session that was closed just then was woken with it, but never went on.
+    """
+    if not one.woken or one.woken in whose.open:
+        return False
+    try:
+        return (shared / "sessions" / f"{one.woken}.seen").stat().st_mtime < one.at
+    except OSError:
+        return True
+
+
+def take_untold(root: Path, whose: Whose, waking: bool = False) -> str:
     """
     What this session has to hear about something private that was written in this worktree, or in one that is gone.
     Another session's own comes here too when that one doesn't go on soon. Each is told once, because the commit waits
@@ -3125,7 +3140,8 @@ def take_untold(root: Path, whose: Whose) -> str:
     with take_turn(shared / "private.lock", wait=True):
         for one in read_privates(shared):
             is_here = one.folder == here or not (find_main_folder(root) / one.folder).is_dir()
-            if one.told or not is_here or len(told) == MOST_FINDINGS:
+            is_told = one.told and not was_missed(shared, whose, one)
+            if is_told or not is_here or len(told) == MOST_FINDINGS:
                 continue
             waited = time.time() - (shared / "private" / f"{one.number}.json").stat().st_mtime
             if waited < QUIET and not is_for(whose, root / one.file, one.session):
@@ -3142,7 +3158,8 @@ def take_untold(root: Path, whose: Whose) -> str:
                     continue  # it is gone, and it is told when it comes back
                 told.append(Held(one, find_private_point(one, one.file, committed if is_in else on_disk)))
                 lines.append(f"{list_held(told[-1:])}." + (" It is in a commit already." if is_in else ""))
-            write_private(shared, one._replace(told=True))
+            woken = whose.session if waking else ""
+            write_private(shared, one._replace(told=True, woken=woken, at=time.time()))
     if not told:
         return ""
     numbers = [one.private.number for one in told]
@@ -3493,15 +3510,15 @@ def explain_open_work(root: Path, config: dict[str, Any]) -> str:
     tracker = find_tracker(root)
     if tracker:
         return (
-            f"Open work and ideas belong in this project's tickets, {tracker}. So your line about a list of open work"
-            " asks the person, also if they wanted the list: shall I make a ticket for each point that still counts,"
-            " and can the file go then? Make no ticket and remove nothing before their yes."
+            f"Open work and ideas belong in this project's tickets, {tracker}. So your line about such a list asks"
+            " the person, also if they wanted the list: shall I make a ticket for each point that still counts, and can"
+            " the file go then? Make no ticket and remove nothing before their yes."
         )
     ideas = find_ideas(root, config)
     is_new = "" if (root / ideas).is_file() else " That is a new kind of file here, so your question says so."
     return (
         f"This project has no issue tracker, so open work and ideas go in one short list, {ideas}.{is_new} Your line"
-        " about a list of open work anywhere else asks the person, also if they wanted the list: shall I move what"
+        " about such a list anywhere else asks the person, also if they wanted the list: shall I move what"
         f" still counts to {ideas}, and can the file go then? Add, move and remove nothing before their yes."
     )
 

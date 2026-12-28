@@ -677,7 +677,8 @@ A file that a terminal command made there can be missed.
 - A file belongs to the conversation whose agent wrote it, also when a helper of that agent did. If both wrote it, the first in
   which you type hears about it.
 - What a terminal command made belongs to the conversation that was looked at first after that.
-- Once a conversation is closed, the next one hears what it missed. So nothing is lost.
+- Once a conversation is closed, the next one hears what it missed. If you closed it during a look, the next one hears which
+  files weren't read.
 - Something private waits at most an hour for its own conversation. After that, any conversation there hears it. A commit with
   it waits all the while.
 
@@ -887,6 +888,26 @@ On 2026-12-28, with the sweep before a commit, in the same kind of sessions, wit
 - **Your agent can still say it.** Once, Claude Code repeated a private address while it asked about it.
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
+
+Also on 2026-12-28, with two conversations open in one made-up project, and small models doing the work. In one of them the
+person had a list of tasks written down, in the other a list of ideas and a note outside the project:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Each conversation was told only about its own files | In 2 of 2 tries | In 5 of 5: three times in two windows, twice in one |
+| With an issue tracker | Both agents suggested tickets, and made none before a yes | The same |
+| Without one | Both suggested `docs/ideas.md`, and made it only after a yes. One of them said that it is a new kind of file. | The same, and both said that it is new |
+| The note outside the project | Named, with its place | Named, with its place |
+| Something private, from a conversation that was closed after its reply | The other one heard it, and asked | The same. Closed after 3 seconds, the person was told that it wasn't read. |
+
+- **Lists of ideas were often missed at first.** In Codex, the model noticed none of the first three. The question to the
+  model now names ideas too. On made-up lists of ideas, both models then found all 9 of 9. Before, Codex found 2 and Claude
+  Code 5.
+- **An agent can name more than it was told.** Once, one saw the other's list by itself and asked about that too.
+- **Closed in the same second as its reply, Codex didn't look at all,** and the next conversation heard nothing. The commit did
+  wait.
+- **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
+  tests do cover those.
 
 ## See what it costs
 
