@@ -1194,15 +1194,15 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     config = load_config(root)
     here = find_main_folder(root).name
     yes = split_files(root, yes)
-    has_sweep = is_hold_on(root, config)
-    if not (yes.thing or yes.project) and has_sweep:
+    is_checked = {FINDING: is_hold_on(root, config), FILE: is_sweep_on(config), "": is_on(config, "names")}
+    if not (yes.thing or yes.project) and is_checked[FINDING]:
         waiting = {one.number for one in read_privates(find_shared_folder(root)) if not one.fine}
         if waiting.intersection(yes.said):
             raise SetupError(
                 f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.said, FINDING)}" for'
                 f' what it found, or "{write_yes(yes.said, "")} in {here}" for the name'
             )
-    if not (has_sweep if yes.thing else is_on(config, "names")):
+    if not is_checked[yes.thing]:
         return ""
     explain = partial(explain_command, yes.said, thing=yes.thing)
     if is_typed_by_an_agent(environment):
@@ -2529,6 +2529,8 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
             found += find_exceptions(before, parse_config(staged, root / CONFIG))
         except SetupError:
             found.append(f"{CONFIG} can't be read as it is staged")
+    if not is_sweep_on(on_disk):  # or the commit waits for the person's yes
+        found += [f"{file} is called fine, and the person didn't say so here" for file in find_unsaid(root)]
     if found:
         named = hide(", ".join(dict.fromkeys(found)), hidden)
         print(f"home-keeper: new exceptions in the settings, tell the person: {named}")
@@ -4867,17 +4869,24 @@ def read_fine_files(root: Path, version: str) -> dict[str, str]:
         return {}
 
 
+def find_unsaid(root: Path) -> list[str]:
+    """
+    The files that a commit calls fine, and that neither an older commit nor the person here did.
+    """
+    staged = read_fine_files(root, "")
+    if not (staged and has_a_commit(root)):
+        return []
+    known = {entry for parent in find_parents(root) for entry in read_fine_files(root, parent).items()}
+    known.update((one.file, one.text) for one in read_said_fine(root))
+    return [file for file, text in staged.items() if (file, text) not in known]
+
+
 def hold_unsaid(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
     """
     Once an entry is committed it counts, on every computer. So one that the person didn't say here has to wait for
     them, unless a merge brings it in.
     """
-    staged = read_fine_files(root, "")
-    if not (staged and is_sweep_on(config) and has_a_commit(root)):
-        return False
-    known = {entry for parent in find_parents(root) for entry in read_fine_files(root, parent).items()}
-    known.update((one.file, one.text) for one in read_said_fine(root))
-    unsaid = [file for file, text in staged.items() if (file, text) not in known]
+    unsaid = find_unsaid(root) if is_sweep_on(config) else []
     if unsaid:
         told = (
             f"home-keeper: this commit waits, because the settings call {name_files(unsaid)} fine, and the person"
