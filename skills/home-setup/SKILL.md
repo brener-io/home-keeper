@@ -48,7 +48,8 @@ it can't tell you that there is none:
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to this one:
 `<this skill's folder>/../home-repair/home_keeper.py`. That one is `<the script>` everywhere below, also when the project has
 a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls` on that path, because `rg` leaves out
-folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be installed too, the same way as this skill, and stop.
+folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be installed too, the same way
+as this skill, and stop.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. That is the whole list: the
@@ -240,6 +241,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 Then say in a few lines:
 
 - what is set up, and that `.home-keeper/config.json` holds the switches
+- with the sweep or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
+  used, and what share of everything that is
 - with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
   to clear", then type `/clear`
 - in Codex, with any hook added: trust the hooks, then start Codex again, in the words of [HOOKS.md](HOOKS.md)
