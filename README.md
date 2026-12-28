@@ -699,7 +699,8 @@ about another project, and is it written somewhere else already?
   hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures. A line of
   yours that the agent changes does count as new.
 - **Files that Git ignores,** such as `.env`: it reads only what your agent wrote in them with its own tool. If that looks
-  private, **you don't hear about it**, because such a file never gets into Git and often holds passwords on purpose.
+  private, **you don't hear about it**, because such a file often holds passwords on purpose. Only when the same words turn up
+  in a commit, that commit [waits for you](#before-a-commit).
 - **You don't wait for it.** It works while you read the reply. When all is well, you hear nothing.
 - **Something private can't wait, so you hear about it at once.** Claude Code comes back to you by itself. Codex can't do that,
   so there it comes with your next message. In both, [a commit with it waits](#before-a-commit) for your answer.
@@ -742,7 +743,8 @@ seconds. More text costs more. [One command shows what it used in your project](
 
 **How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
 each line. That is a short code that shows if a line has changed, without the text. It also notes the path of each file that your agent
-writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days.
+writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days. What is known of
+something private stays for as long as the text is there.
 
 **When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
@@ -782,6 +784,9 @@ home-keeper: this commit waits, because the settings call scripts/once.py fine, 
 It is the same on a second computer, where nobody heard you say it: commit the line on the one where you typed it.
 Once it is committed, it counts everywhere. An agent that is out to cheat can still get past this, with `--no-verify` or by
 changing the files in `.home-keeper/work/`.
+
+With the sweep switched off, the commit doesn't wait. One line then [names the file](#when-an-agent-changes-these-settings) that you didn't say it
+about.
 
 ### Get a cleaned-up file back
 
@@ -838,13 +843,17 @@ home-keeper: this commit waits, because a second model found something in it tha
   gives you in a terminal of your own. "Yes, that's OK" changes nothing. If it isn't fine, tell the agent to take it out.
 - **`fine finding 1` isn't `fine 1`.** The first is about something the sweep found, the second about a name on
   [your list](#keep-private-names-out). When both could be meant, it asks which.
-- **An answer counts for that text, wherever it is:** after you rename the file, and in every worktree of the project.
-- **Without an answer it goes on waiting.** A commit that leaves the file out goes through. When you take the text out, what
-  is left is read again.
+- **An answer counts for that text, wherever it is:** after you rename the file, and in every worktree of the project. When the
+  line has changed since, you can be asked again.
+- **Without an answer it goes on waiting,** however long that takes. It waits in any file, also in code and in paths under
+  `ignore`, and after a small change, such as a word more or another full stop. Switching the sweep off in the same commit
+  doesn't help. A commit that leaves the text out goes through. When you take it out, what is left is read again.
+- **To know it again after a small change,** it keeps a few of the words as codes, in `.home-keeper/work`. They mean
+  nothing without a key, which is in the `.git` folder. Neither of the two gets into a commit.
 - **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings
   for you. A stray script or a list in the wrong place doesn't.
 - **Most commits don't wait at all.** Text that was read before isn't read again, and changes to code you had already aren't
-  read.
+  read. They are only compared with what was found before.
 - **When it can't be read, the commit goes through,** and one line says that it wasn't checked and why: the model was too slow
   or isn't there, or there were more than 8,000 new words. A slow model goes on in the background. If it then finds something
   private, you still hear about it, with the advice not to push yet.
@@ -858,6 +867,8 @@ in the command will write or commit. Then the commit goes through, and one line 
 
 **What it can't do:**
 
+- It knows a text again by its words. When somebody tells the same in other words, it counts as new text, and only a model
+  can see that it is private.
 - It doesn't read the commit message. [Private names](#keep-private-names-out) are looked for there.
 - A push isn't held. If something is found after its commit, the agent is told not to push, and nothing stops it.
 - An agent that is out to cheat can get past it, with `--no-verify` or by changing the files in `.home-keeper/work/`.
@@ -1476,8 +1487,8 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
 turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
 being allowed to change more. A line under `fine_files` that you didn't say yourself
-[makes the commit wait](#say-that-a-file-is-fine). It also speaks up when the settings file is taken out of Git or can't be
-read. For the rest it never refuses the commit, because the change may be
+[makes the commit wait](#say-that-a-file-is-fine), or is named here while the sweep is off. It also speaks up when the
+settings file is taken out of Git or can't be read. For the rest it never refuses the commit, because the change may be
 yours. It says nothing when you add home-keeper for the first time, or while everything stays off.
 
 ## Where ideas and tasks go
