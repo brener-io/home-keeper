@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_LINKS
 
 
 def ask(repo: Repo, command: str, folder: Path | None = None) -> dict[str, Any]:
@@ -587,6 +588,32 @@ def test_many_groups_cost_no_time(repo: Repo, names: Path) -> None:
     started = time.monotonic()
     ask(repo, "echo one\n" + "if true; then ls; fi\n" * 200 + "gh issue comment 3 -b x")
     assert time.monotonic() - started < 5
+
+
+@NEEDS_LINKS
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat maze/**/nothere.sh > all.md; gh issue comment 3 -F all.md",
+        "source maze/**/nothere.sh; gh issue comment 3 -F all.md",
+        "cat maze/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/nothere.sh | gh issue comment 3 -F -",
+    ],
+)
+def test_the_looking_for_files_comes_to_an_end(repo: Repo, names: Path, command: str) -> None:
+    repo.write("maze/one.txt", "one\n")
+    for way in ("left", "right"):  # each leads back to the start, so there are more paths than can ever be tried
+        (repo.path / "maze" / way).symlink_to(repo.path / "maze", target_is_directory=True)
+    started = time.monotonic()
+    assert "wasn't checked for private names" in ask(repo, command)["systemMessage"]
+    assert time.monotonic() - started < 20
+
+
+def test_the_person_is_told_when_there_are_too_many_files_to_read(repo: Repo, names: Path) -> None:
+    for number in range(201):
+        repo.write(f"parts/{number}.md", "one\n")
+    assert "private names: parts/*.md" in ask(repo, "cat parts/*.md | gh issue comment 3 -F -")["systemMessage"]
+    (repo.path / "parts/7.md").unlink()
+    assert ask(repo, "cat parts/*.md | gh issue comment 3 -F -") == {}
 
 
 def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:

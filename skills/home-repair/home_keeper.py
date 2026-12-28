@@ -66,10 +66,10 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Container, Generator, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout, suppress
 from datetime import datetime
-from fnmatch import fnmatchcase
+from fnmatch import fnmatch, fnmatchcase
 from functools import cache, partial
 from itertools import islice
 from pathlib import Path
@@ -1415,6 +1415,7 @@ AROUND_A_PATH = re.compile(r"^-[A-Za-z]|(?:[\s\"'`=,;@()\[\]{}<>]|(?<!\b[A-Za-z]
 PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 MOST_FILES = 200  # that are read of one folder
+MOST_LOOKS = 50_000  # at the files and folders that a path with a * may mean, in a whole command. About half a second
 
 
 class Text(NamedTuple):
@@ -1466,6 +1467,8 @@ class Shell:
         self.given: dict[str, str] = {}  # what its programs are given in the command itself: where, and the text
         self.around: dict[str, str] = {}  # the files it names: where, and the text
         self.changed: set[str] = set()  # the files that those programs may change
+        self.looks = 0  # for the files that a path with a * means
+        self.cut_short: set[str] = set()  # the paths that may mean more files than were found
         self.sent: dict[str, str] = {}  # where the text is, and the text
         self.sends_from_outside = False
         self.missing: list[str] = []
@@ -1781,14 +1784,48 @@ class Shell:
                 return [place]
             if not path.written or (is_around and not (star and path.is_pattern)):
                 return []
-            pattern = f"{glob.escape(place)}/**" if Path(place).is_dir() else place
-            if not PATTERN.search(pattern):
+            rest = place[len(folder) :]
+            if Path(place).is_dir():
+                folder, rest = posixpath.join(place, ""), "**"
+            elif not star:
                 return []
-            files = map(straighten, islice(glob.iglob(pattern, recursive=True), MOST_FILES))
-            found = [file for file in files if Path(file).is_file()]
-            return [*found, *(file for file in self.saved if file not in found and fnmatchcase(file, pattern))]
+            found = list(islice(self.look_for(folder, rest.split("/")), MOST_FILES + 1))
+            if len(found) > MOST_FILES or self.looks == MOST_LOOKS:
+                self.cut_short.add(place)
+            pattern = f"{glob.escape(folder)}{rest}"
+            saved = [file for file in self.saved if file not in found and fnmatchcase(file, pattern)]
+            return [*found[:MOST_FILES], *saved]
         except (OSError, ValueError, re.error):  # not a path at all
             return []
+
+    def look_for(self, folder: str, steps: list[str]) -> Iterator[str]:
+        """
+        The files in a folder that fit the rest of a path with a *, the nearest first. A whole command gets only so many
+        looks, or /**/notes.md would search the whole disk.
+        """
+        left = deque([(folder, steps)])
+        while left and self.looks < MOST_LOOKS:
+            self.looks += 1
+            folder, (step, *rest) = left.popleft()
+            if not PATTERN.search(step):
+                if rest:
+                    left.append((f"{folder}{step}/", rest))
+                elif Path(f"{folder}{step}").is_file():
+                    yield f"{folder}{step}"
+                continue
+            is_deep = step == "**"
+            if is_deep and rest:  # it can stand for no folder at all
+                left.append((folder, rest))
+            with suppress(OSError), os.scandir(folder or ".") as entries:
+                for entry in islice(entries, MOST_LOOKS - self.looks):
+                    self.looks += 1
+                    if not fnmatch(entry.name, step) or (entry.name.startswith(".") and not step.startswith(".")):
+                        continue
+                    further = [step, *rest] if is_deep else rest
+                    if further and os.path.isdir(entry):
+                        left.append((f"{folder}{entry.name}/", further))
+                    elif not rest and os.path.isfile(entry):
+                        yield f"{folder}{entry.name}"
 
     def follow_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
@@ -1883,8 +1920,8 @@ class Shell:
             return Text(missing=path.missing, is_from_outside=True)
         places = self.find_files(path)
         read = [self.read_place(place) for place in places]
-        if not places:
-            read = [Text(missing=(path.written,))]
+        if not places or self.locate(path) in self.cut_short:
+            read.append(Text(missing=(path.written,)))
         elif any(self.shorten(place) in self.changed for place in places):
             read.append(Text(missing=(f"{path.written}, which the same command may change",)))
         return join(read)._replace(is_from_outside=True)
