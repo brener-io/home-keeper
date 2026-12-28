@@ -57,9 +57,15 @@ One glossary, `GLOSSARY.md`, and decision records in `docs/adr/`. See `docs/agen
 ## Before a commit
 
 ```bash
-uv run ruff format . && uv run ruff check . && uv run pyrefly check && uv run pytest
-uv run --isolated --python /usr/bin/python3 pytest   # the oldest Python
-python3 .home-keeper/home_keeper.py check            # its own notes
+uv run ruff format . && uv run ruff check . && uv run pyrefly check
+uv run pytest tests/test_yes.py                                          # each file that tests what you changed
+uv run --isolated --python /usr/bin/python3 pytest tests/test_yes.py     # the same, on the oldest Python
+python3 .home-keeper/home_keeper.py check                                # its own notes
 ```
+
+## Before a pull request
+
+Run every test once on both Pythons, after all the work is joined. It takes long, so split it evenly and run the parts side
+by side: `pytest --part 1/8` to `pytest --part 8/8`.
 
 There is no CI yet.
