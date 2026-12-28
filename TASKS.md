@@ -12,12 +12,12 @@ design lives there, not here. Its tickets are 14 to 31, and each says what it wa
 - [x] The faults that real sessions and reviews found in both are fixed, on `main` since 2026-12-27
 - [ ] `home-handoff`, [issue 32](https://github.com/ashbrener/home-keeper/issues/32), with `/implement-spec 32`, on the
       branch `home-handoff`. 38 to 43 are built and reviewed, and the fixes are in.
-      Next a trial on long conversations, and the owner's yes for `main`.
+      The trial on long conversations showed misses, which are being fixed. Then the owner's yes for `main`.
       After that the owner types `/home-setup` again.
 - [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
       28, 29. With `/implement-spec 13`, on the branch `home-check`, which starts at `home-handoff`.
-      23 is in. 20, 24, 25 and 27 are being built side by side since 2026-12-28. 21 and 22 wait for 20, and 28
-      for all of them and the owner's answers. Then a review of all of it.
+      23 and 20 are in. 27 is fitted to them, and its last full test run is on. 21, 22, 24 and 25 are being built side
+      by side. 28 waits for all of them and the owner's answers. Then a review of all of it.
 - [ ] Used here for a few days, then a fresh `code-review`
 - [ ] The owner tries it on one or two smaller projects before a big, busy one
 
