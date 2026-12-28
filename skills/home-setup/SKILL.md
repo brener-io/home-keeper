@@ -19,8 +19,8 @@ where.
 and their own settings, even in one folder. In a folder that only holds repos, list them and ask which is first. With no
 Git repo at all, say that home-keeper needs one, and offer `git init`.
 
-**Python.** Every command below needs Python 3.9 or newer. Run `python3 --version`, `python --version` and `py -3 --version`, and
-take the first that prints such a version: on Windows, `python3` can be only a pointer to a shop. Type that one wherever you
+**Python.** Every command below needs Python 3.9 or newer. Run `python3 --version; python --version; py -3 --version`, and take
+the first that prints such a version. All three count: on Windows, `python3` can be only a pointer to a shop. Type that one wherever you
 read `python3`. With none, everything else waits, and your reply is only this:
 
 > home-keeper needs Python, which is free, and this computer has none that runs. I would install it with [the command for this
