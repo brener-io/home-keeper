@@ -76,7 +76,7 @@ def test_a_commit_with_something_private_waits_for_the_person(shop: Repo) -> Non
     assert "Jo Example" not in said
     told = say(shop, "fine finding 1 in repo")
     assert "Fine in repo from now on: finding 1" in told["agent"]
-    assert "This yes also covers issues, pull requests and comments with that text" in told["person"]
+    assert "asked again before that text goes into issues, pull requests and comments" in told["person"]
     assert not is_held(shop)
 
 
@@ -614,6 +614,56 @@ def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, 
     say(shop, "fine finding 1")
     assert send(shop, command, tool) == {}
     assert len(models.calls()) == 1
+
+
+def comment(repo: Repo, text: str = ADDRESS) -> str:
+    """
+    Why a comment with this text wasn't sent, or nothing when it was.
+    """
+    answer = send(repo, f"gh pr comment 3 --body {shlex.quote(text)}")
+    return str(answer["hookSpecificOutput"]["permissionDecisionReason"]) if answer else ""
+
+
+def test_a_yes_about_a_note_does_not_let_its_text_out_to_a_git_server(shop: Repo, models: StandIn) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    said = say(shop, "fine finding 1")["agent"]
+    assert (
+        "It counts for the project's files. The person is asked again before that text goes into issues, pull requests"
+        in said
+    )
+    assert not is_held(shop)
+    held = comment(shop)
+    assert "this wasn't sent" in held
+    assert "finding 2: " in held
+    assert "finding 1" not in held
+    assert "said yes to the same text in a file" in held
+    assert "Jo Example" not in held
+    said = say(shop, "fine finding 2")["agent"]
+    assert "It counts for the project's files, and for issues, pull requests and comments with that text" in said
+    assert comment(shop) == ""
+    assert len(models.calls()) == 1  # the text was known all along
+    assert comment(shop, f"The wheel broke.\n\n{ADDRESS}\nAsk there.") == ""
+
+
+def test_a_commit_does_not_wait_for_what_was_only_asked_about_a_comment(shop: Repo) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    say(shop, "fine finding 1")
+    assert "finding 2: " in comment(shop)
+    assert not is_held(shop)
+
+
+def test_a_yes_about_a_comment_settles_the_same_text_in_a_file(shop: Repo) -> None:
+    shop.write("docs/club.md", f"{ADDRESS}\n")
+    assert is_held(shop)
+    held = comment(shop)
+    assert "finding 2: " in held
+    assert "finding 1" not in held
+    assert "said yes" not in held
+    say(shop, "fine finding 2")
+    assert comment(shop) == ""
+    assert not is_held(shop)
 
 
 def test_nothing_else_in_a_sent_text_stops_it(shop: Repo, models: StandIn) -> None:

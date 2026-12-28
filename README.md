@@ -839,7 +839,10 @@ home-keeper: this commit waits, because a second model found something in it tha
   gives you in a terminal of your own. "Yes, that's OK" changes nothing. If it isn't fine, tell the agent to take it out.
 - **`fine finding 1` isn't `fine 1`.** The first is about something the sweep found, the second about a name on
   [your list](#keep-private-names-out). When both could be meant, it asks which.
-- **An answer counts for that text, wherever it is:** after you rename the file, and in every worktree of the project.
+- **An answer counts for that text in every file of the project:** after you rename the file, and in every worktree.
+- **A yes for a file isn't one for an issue.** Others may read what goes to your Git server. So before the same text goes into
+  an issue, a pull or merge request or a comment, you are asked once more, with a number of its own. Your yes to that counts
+  for every later one with that text, and for your files too.
 - **Without an answer it goes on waiting.** A commit that leaves the file out goes through. When you take the text out, what
   is left is read again.
 - **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings

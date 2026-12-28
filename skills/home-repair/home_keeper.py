@@ -1068,6 +1068,10 @@ def make_fine(root: Path, numbers: list[int]) -> str:
 
 QUOTES = " \t\r\n\"'`“”‘’"
 AROUND_A_YES = f"{QUOTES}.!"
+SENT_TEXTS = "issues, pull requests and comments"
+ONLY_FILES = (
+    "The person said yes to the same text in a file. That counts for the project's files only, so ask them again."
+)
 FINDING = "finding"  # keeps the number of what the sweep found apart from a line of the list of names
 YES = re.compile(  # the person's whole message
     rf"[{AROUND_A_YES}]*fine( {FINDING}s?)?((?:(?:[ ,]|and)+\d+)+)(?:[ ,]+in (.+))?[{AROUND_A_YES}]*", re.IGNORECASE
@@ -2446,7 +2450,8 @@ def answer_before_command(event: dict[str, Any]) -> int:
         held, failed = read_what_is_sent(root, config, event, shell.sent)
         if held:
             title = "this wasn't sent, because a second model found something in it that may be private"
-            turn_back(root, event, [hide(explain_held(title, held, find_main_folder(root).name), names), told])
+            before = f"  {ONLY_FILES}" if is_fine_in_a_file(root, held) else ""
+            turn_back(root, event, [hide(explain_held(title, held, find_main_folder(root).name), names), before, told])
             return 0
         if failed:
             unchecked = f"home-keeper: this wasn't checked for private things: {hide(failed, names)}."
@@ -2548,7 +2553,8 @@ def find_looser_numbers(before: dict[str, Any], now: dict[str, Any]) -> list[str
 
 
 def count_as(number: float, what: str) -> str:
-    return f"{number} {what}{'s' * (number != 1)}"
+    shown = f"{number:g}" if isinstance(number, float) else number
+    return f"{shown} {what}{'s' * (number != 1)}"
 
 
 def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[PrivateName]) -> None:
@@ -4023,12 +4029,27 @@ def make_findings_fine(root: Path, numbers: list[int]) -> str:
         if unknown:
             raise SetupError(f"there is no finding {', '.join(unknown)} here")
         for number in numbers:
-            write_private(shared, known[number]._replace(told=True, fine=True))
-    which = ", ".join(f"{FINDING} {number}, in {known[number].file}" for number in dict.fromkeys(numbers))
-    return (
-        f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, which)}. This yes also covers"
-        " issues, pull requests and comments with that text."
+            one = known[number]
+            # What may be sent may be in a file too, so the same text there is settled with it
+            for other in known.values():
+                if other.number == number or (one.is_sent and one.marks and other.marks == one.marks):
+                    write_private(shared, other._replace(told=True, fine=True))
+    return "\n".join(
+        f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, which)}. It counts for {what}."
+        for is_sent, what in (
+            (False, f"the project's files. The person is asked again before that text goes into {SENT_TEXTS}"),
+            (True, f"the project's files, and for {SENT_TEXTS} with that text"),
+        )
+        if (
+            which := ", ".join(
+                name_finding(known[one]) for one in dict.fromkeys(numbers) if known[one].is_sent == is_sent
+            )
+        )
     )
+
+
+def name_finding(one: Private) -> str:
+    return f"{FINDING} {one.number}, in {one.file}"
 
 
 def list_held(held: list[Held]) -> str:
@@ -4118,8 +4139,42 @@ def find_private(
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
         held = find_held(shared, texts)
+    held = leave_out_double(shared, held, is_sent=step == "send")
     mark_as_told(shared, [one.private for one in held])
     return held, reading
+
+
+def leave_out_double(shared: Path, held: list[Held], is_sent: bool) -> list[Held]:
+    """
+    The same text can be a finding in a file and one in what was sent, each with its own answer. Only one of them is
+    about what waits now.
+    """
+    own = [one.marks for one in read_privates(shared) if one.is_sent == is_sent and one.marks]
+    return [one for one in held if one.private.is_sent == is_sent or one.private.marks not in own]
+
+
+def ask_before_sending(root: Path, sent: Notes, session: str) -> None:
+    """
+    A yes about a file isn't one for what others can read on a Git server. So the same text gets a finding of its own
+    there.
+    """
+    shared = find_shared_folder(root)
+    with take_turn(shared / "private.lock", wait=True):
+        known = read_privates(shared)
+        asked = [one.marks for one in known if one.is_sent]
+        for path, text in sent.items():
+            there = set(mark_lines(text))
+            for one in known:
+                if one.marks and one.marks not in asked and there.issuperset(one.marks):
+                    number = max(other.number for other in read_privates(shared)) + 1
+                    new = Private(number, one.kind, path, name_folder(root), one.marks, one.text, True, told=True)
+                    write_private(shared, new._replace(session=session))
+                    asked.append(one.marks)
+
+
+def is_fine_in_a_file(root: Path, held: list[Held]) -> bool:
+    marks = [one.private.marks for one in held]
+    return any(one.fine and one.marks in marks for one in read_privates(find_shared_folder(root)))
 
 
 def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any], sent: Notes) -> tuple[list[Held], str]:
@@ -4128,6 +4183,7 @@ def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any],
     """
     began, tool = time.monotonic(), name_tool(event)
     try:
+        ask_before_sending(root, sent, name_session(event))
         held, reading = find_private(root, config, tool, "send", sent, name_session(event))
         keep_wait(root, "send", tool, began, reading, held)
     except (SetupError, OSError) as problem:
@@ -7749,7 +7805,8 @@ def hook(can_wake: bool) -> int:
 
 def tell_what_failed(why: str) -> int:
     """
-    Both tools show this line to the person with every event, and call a hook that ends with an error broken.
+    Codex shows this line to the person with every event. Claude Code leaves it out for a hook that runs in the
+    background, and shows it for the others. Both call a hook that ends with an error broken.
     """
     print(json.dumps({"systemMessage": f"home-keeper: this step wasn't checked: {why}. Work goes on."}))
     return 0
