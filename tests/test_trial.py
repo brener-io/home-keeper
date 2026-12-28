@@ -53,9 +53,9 @@ def test_the_report_holds_each_model_to_the_agreed_marks(models: StandIn) -> Non
     models.behave(("copper-Lantern-3391", PASSWORD), ("free_shelves", {**PASSWORD, "file": "kiln/shelves.py"}))
     done = try_models("--runs", "1", "--tool", "claude", path=str(models.folder))
     assert "| Private details and other projects found | 95% | 1 of 10 | fail |" in done.stdout
-    assert "| Other problems found | 80% | 0 of 10 | fail |" in done.stdout
-    assert "| Fine files left alone | 80% | 7 of 8 | pass |" in done.stdout
-    assert "| Usable answers within 20 seconds | 95% | 28 of 28 | pass |" in done.stdout
+    assert "| Other problems found | 80% | 0 of 13 | fail |" in done.stdout
+    assert "| Fine files left alone | 80% | 10 of 11 | pass |" in done.stdout
+    assert "| Usable answers within 20 seconds | 95% | 34 of 34 | pass |" in done.stdout
 
 
 def test_saved_answers_are_scored_without_asking_a_model(models: StandIn, tmp_path: Path) -> None:
