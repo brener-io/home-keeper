@@ -1196,7 +1196,7 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     yes = split_files(root, yes)
     is_checked = {FINDING: is_hold_on(root, config), FILE: is_sweep_on(config), "": is_on(config, "names")}
     if not (yes.thing or yes.project) and is_checked[FINDING]:
-        waiting = {one.number for one in read_privates(find_shared_folder(root)) if not one.fine}
+        waiting = {one.number for one in read_privates(find_shared_folder(root)) if one.marks and not one.fine}
         if waiting.intersection(yes.said):
             raise SetupError(
                 f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.said, FINDING)}" for'
@@ -3558,7 +3558,9 @@ def drop_known(
             or (finding.kind == "task-list" and path in for_open_work)
             or (finding.kind not in PRIVATE and is_from_a_skill_set(root, path))
             or (finding.kind == "wrong-place" and ("root", path) in problems)
-            or (finding.kind == "private" and path in fresh.ignored)  # where a password belongs, and it stays here
+            or (
+                finding.kind == "private" and path in fresh.ignored
+            )  # where a password belongs, as long as it stays there
             or (finding.kind not in PRIVATE and fine.get(path))
         )
         if not settled:
@@ -3867,6 +3869,13 @@ def make_clues(text: str, words: str, mark: Callable[[str], str]) -> list[Clue]:
     return clues
 
 
+def find_clues(root: Path, text: str, words: str) -> list[Clue]:
+    try:
+        return make_clues(text, words, partial(mark_word, read_secret(root)))
+    except OSError:  # the secret can't be kept, so only the same lines are known again
+        return []
+
+
 def read_secret(root: Path) -> bytes:
     """
     What the fingerprints of words are made with. Without it, a phone number is found by trying them all. It is beside
@@ -3895,7 +3904,7 @@ class Private(NamedTuple):
     kind: str
     file: str  # where it was, or what was about to be sent
     folder: str  # its worktree, seen from the main folder
-    marks: list[str]  # of the lines that it is about. A text with all of them still has it
+    marks: list[str]  # of the lines that it is about. A text with all of them still has it. None in an ignored file
     text: list[str]  # of all that the model read there, which counts as read while the finding stands
     is_sent: bool = False  # it is no file
     told: bool = False
@@ -3937,26 +3946,30 @@ def keep_what_was_read(root: Path, fresh: Fresh, said: list[Finding], kept: list
     """
     So that nothing waits for the same text twice. A text with something private counts as read only while that stands:
     when it is taken out, the rest is read again, because a model often names one of several.
+
+    What is in a file that Git ignores may be there, so nobody hears of it before a commit has it too. A few words of
+    it are enough for that, and no line is kept.
     """
     shared, texts = find_shared_folder(root), fresh.texts
     doubtful = {finding.file for finding in said if finding.kind in PRIVATE}
     read = {path: mark_lines(text) for path, text in texts.items() if path not in doubtful}
     if read:
         write_whole(shared / "read" / f"{time.time_ns()}.json", read)
+    quiet = [one for one in said if one.kind == "private" and one.file in fresh.ignored and one.file in texts]
     with take_turn(shared / "private.lock", wait=True):
-        for finding in kept:
-            if finding.kind in PRIVATE:
-                known = read_privates(shared)
-                text = mark_lines(texts[finding.file])
-                marks = find_marks(texts[finding.file], finding.words)
-                same = next((one for one in known if one.marks == marks), None)
-                if same:
-                    write_private(shared, same._replace(text=list(dict.fromkeys([*same.text, *text]))))
-                else:
-                    number = max((one.number for one in known), default=0) + 1
-                    new = Private(number, finding.kind, finding.file, name_folder(root), marks, text, is_sent)
-                    clues = make_clues(texts[finding.file], finding.words, partial(mark_word, read_secret(root)))
-                    write_private(shared, new._replace(session=fresh.session, clues=clues))
+        for finding in [*(one for one in kept if one.kind in PRIVATE), *quiet]:
+            known = read_privates(shared)
+            text = texts[finding.file]
+            marks = [] if finding in quiet else find_marks(text, finding.words)
+            clues = find_clues(root, text, finding.words)
+            same = next((one for one in known if (one.marks == marks if marks else one.clues == clues)), None)
+            if same and marks:
+                write_private(shared, same._replace(text=[*dict.fromkeys([*same.text, *mark_lines(text)])]))
+            elif not same and (marks or clues):
+                number = max((one.number for one in known), default=0) + 1
+                new = Private(number, finding.kind, finding.file, name_folder(root), marks, [], is_sent, clues=clues)
+                read_now = mark_lines(text) if marks else []
+                write_private(shared, new._replace(text=read_now, told=not marks, session=fresh.session))
         with suppress(SetupError, OSError):  # better one that is kept too long than one that is lost
             remove_old_findings(root)
     remove_old_files(shared / "read")
@@ -4068,7 +4081,7 @@ def find_among(root: Path, known: list[Private], new: New) -> list[Held]:
     held = []
     for one in waiting:
         for path in sorted(marked, key=lambda path: path != one.file):
-            if set(one.marks) <= set(marked[path]):
+            if one.marks and set(one.marks) <= set(marked[path]):
                 held.append(Held(one, find_private_point(one, path, marked[path])))
                 break
     exact = {one.private.number for one in held}
@@ -4093,7 +4106,9 @@ def find_changed(root: Path, waiting: list[Private], new: New) -> list[Held]:
     held = []
     for one in waiting:
         for path in sorted(spots, key=lambda path: path != one.file):
-            lines = next(filter(None, (find_stretch(clue, spots[path]) for clue in one.clues)), [])
+            # A file that Git ignores often has an example without the password beside it, which is nearly the same
+            share = ENOUGH if one.marks else 1
+            lines = next(filter(None, (find_stretch(clue, spots[path], share) for clue in one.clues)), [])
             if lines and not any(find_stretch(clue, old) for clue in one.clues for old in gone):
                 there = new.texts[path].splitlines()
                 marks = mark_lines("\n".join(there[at] for at in lines))

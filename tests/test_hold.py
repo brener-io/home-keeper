@@ -15,7 +15,7 @@ import time
 import pytest
 from conftest import Repo
 from stand_in import StandIn
-from test_private import ADDRESS, commit_docs, find, is_held, send, shop  # noqa: F401 (a fixture)
+from test_private import ADDRESS, commit_docs, find, is_held, send, shop, tell  # noqa: F401 (a fixture)
 from test_yes import say
 
 
@@ -250,3 +250,46 @@ def test_nothing_is_kept_of_an_old_finding_whose_text_is_gone(held: Repo, models
     (held.path / ".home-keeper/work/private/7.json").write_text("{", encoding="utf-8")
     grow_old(held)
     assert list_known(held) == []
+
+
+# In a file that Git ignores
+
+
+@pytest.fixture
+def ignored(shop: Repo, models: StandIn) -> Repo:
+    """
+    An agent wrote a password in a file that Git ignores, and a model read it after the reply.
+    """
+    shop.configure(mode="warn", sweep={"after_reply": True})
+    shop.write(".gitignore", ".env\n")
+    shop.commit()
+    models.behave(find(words="hunter2kiln", file=".env"))
+    tell(shop, "UserPromptSubmit", prompt="Go on")
+    shop.write(".env", f"{PASSWORD}\n")
+    wrote = {"file_path": str(shop.path / ".env"), "content": f"{PASSWORD}\n"}
+    answer = {"type": "create", "filePath": wrote["file_path"], "originalFile": None}
+    tell(shop, "PostToolUse", tool_name="Write", tool_input=wrote, tool_response=answer)
+    code, _, said = tell(shop, "Stop", "--wake", stop_hook_active=False)
+    assert (code, said, len(models.calls())) == (0, "", 1)  # it belongs there, so nobody hears of it
+    return shop
+
+
+PASSWORD = "DB_PASSWORD=hunter2kiln"
+
+
+@pytest.mark.parametrize("path", [".env", "kiln.py", ".env.example"])
+def test_a_password_from_an_ignored_file_waits_when_a_commit_has_it(ignored: Repo, path: str) -> None:
+    ignored.write(path, f"{PASSWORD}\n")
+    ignored.git("add", "-f", path)
+    assert f"finding 1: {path}, line 1," in ignored.try_commit().stderr
+    say(ignored, "fine finding 1")
+    assert not is_held(ignored)
+
+
+def test_what_stays_in_the_ignored_file_holds_nothing(ignored: Repo) -> None:
+    ignored.write(".env.example", "DB_PASSWORD=\n")
+    ignored.write("kiln.py", 'FIRST = 1\nPASSWORD = os.environ["DB_PASSWORD"]\n')
+    ignored.write("docs/club.md", "# The club\n\nPut `DB_PASSWORD` in `.env`.\n")
+    assert not is_held(ignored)
+    [known] = (json.loads(file.read_text("utf-8")) for file in (ignored.path / ".home-keeper/work/private").iterdir())
+    assert (known["marks"], known["text"]) == ([], [])
