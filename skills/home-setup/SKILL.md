@@ -29,11 +29,12 @@ read `python3`. With none, everything else waits, and your reply is only this:
 - **Yes:** install it, look again whether it prints a version, and go on.
 - **No:** stop. Say that setup needs it, and that commits go through unchecked on this computer until it is installed.
 
-**The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to this one:
-`<this skill's folder>/../home-repair/home_keeper.py`. That one is `<the script>` everywhere below, also when the project has
-a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls` on that path, because `rg` leaves out
-folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be installed too, the same way
-as this skill, and stop.
+**The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to the one that this file is in. You
+opened this file by a path: put `home-repair/home_keeper.py` in place of `home-setup/SKILL.md` at its end. With this file in
+`.agents/skills/home-setup/SKILL.md`, the script is `.agents/skills/home-repair/home_keeper.py`. That one is `<the script>`
+everywhere below, also when the project has a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls`
+on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be
+installed too, the same way as this skill, and stop.
 
 **What is set up already.** Open `.home-keeper/config.json` by its path. A search such as `rg --files` skips hidden folders, so
 it can't tell you that there is none:
