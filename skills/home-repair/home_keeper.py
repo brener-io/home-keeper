@@ -4930,8 +4930,8 @@ def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str,
     no = f'"skip skills {" and ".join(map(str, lines))}"'
     return Told(
         f"home-keeper: about the skills in this project:{listed}\nAt the end of your next reply, whatever it is about,"
-        f" tell the person this once, and leave it to them. To put it right they type {setup}, which changes nothing"
-        f" before their yes. For a no they type {no} as their whole message to you.",
+        f" tell the person this once, with both answers, and leave it to them. To put it right they type {setup}, which"
+        f" changes nothing before their yes. For a no they type {no} as their whole message to you.",
         f"home-keeper: about the skills in this project:{listed}\nType {setup} to put it right, or {no} to leave it.",
     )
 
