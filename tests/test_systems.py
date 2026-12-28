@@ -186,12 +186,6 @@ exec python3 .home-keeper/home_keeper.py check --staged
 grep -qs -- --message .home-keeper/home_keeper.py || exit 0
 exec python3 .home-keeper/home_keeper.py check --message "$1"
 """,
-    "pre-push": """#!/bin/sh
-# home-keeper
-grep -qs "check --push" .home-keeper/home_keeper.py || exit 0
-python3 .home-keeper/home_keeper.py check --push
-exit 0
-""",
 }
 
 
@@ -309,10 +303,10 @@ def test_installing_again_renews_the_hooks_from_before(repo: Repo, ends: str) ->
     for name, script in OLDER_HOOKS.items():
         (folder / name).write_bytes(script.replace("\n", ends).encode())
     told = repo.keeper("install", ".").stdout
-    for name, command in HOOKS.items():
+    for name, older in OLDER_HOOKS.items():
         now = (folder / name).read_bytes().decode()
-        assert now != OLDER_HOOKS[name]
-        assert f"home_keeper.py {command}" in now
+        assert now != older
+        assert f"home_keeper.py {HOOKS[name]}" in now
         assert "py -3" in now
         assert "\r" not in now
         assert f"Renewed the {name} check" in told

@@ -7,7 +7,6 @@ The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 writ
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -85,7 +84,7 @@ def test_the_runs_of_each_step_are_added_up_with_cached_tokens_apart(home: Repo)
 )
 def test_a_real_sweep_is_counted_exactly(home: Repo, models: StandIn, tool: str, numbers: list[str]) -> None:
     switch_on(home)
-    home.env["PATH"] = f"{models.folder}{os.pathsep}{home.env['PATH']}"
+    models.put_first(home.env)
     session = Session(home, models, tool)
     session.ask()
     home.write("fix_dates.py", "import re\n")

@@ -22,10 +22,7 @@ def say(repo: Repo, message: str | None, **changes: object) -> dict[str, str]:
     """
     What the hook answers to a message that reaches the agent.
     """
-    event = {"hook_event_name": "UserPromptSubmit", "cwd": str(repo.path), "prompt": message, **changes}
-    done = repo.apart("hook", stdin=json.dumps(event))
-    assert (done.returncode, done.stderr) == (0, "")
-    answer = json.loads(done.stdout) if done.stdout else {}
+    answer = repo.tell_apart("UserPromptSubmit", prompt=message, **changes)
     told = answer.get("hookSpecificOutput", {}).get("additionalContext", "")
     return {"agent": told, "person": answer.get("systemMessage", "")}
 

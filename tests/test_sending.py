@@ -18,16 +18,10 @@ def ask(repo: Repo, command: str, folder: Path | None = None) -> dict[str, Any]:
     """
     What the hook answers when an agent is about to run this command. Empty when it has nothing to say.
     """
-    event = {
-        "hook_event_name": "PreToolUse",
-        "tool_name": "Bash",
-        "cwd": str(folder or repo.path),
-        "tool_input": {"command": command},
-    }
-    done = repo.keeper("hook", stdin=json.dumps(event))
-    assert (done.returncode, done.stderr) == (0, "")
-    assert "heron" not in done.stdout.lower()
-    return json.loads(done.stdout) if done.stdout else {}
+    place = str(folder or repo.path)
+    answer = repo.tell("PreToolUse", cwd=place, tool_name="Bash", tool_input={"command": command})
+    assert "heron" not in str(answer).lower()
+    return answer
 
 
 def why_not(answer: dict[str, Any]) -> str:

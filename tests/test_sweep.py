@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from conftest import SCRIPT, Repo
 from programs import find_plain_path
-from stand_in import StandIn
+from stand_in import StandIn, find
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
 
@@ -33,10 +33,7 @@ class Session:
 
     def tell(self, event: str, **more: object) -> dict[str, Any]:
         turn = "prompt_id" if self.tool == "claude" else "turn_id"
-        told = {"hook_event_name": event, "session_id": self.name, "cwd": str(self.repo.path), turn: "t1", **more}
-        done = self.repo.keeper("hook", stdin=json.dumps(told))
-        assert (done.returncode, done.stderr) == (0, "")
-        return json.loads(done.stdout) if done.stdout else {}
+        return self.repo.tell(event, **{"session_id": self.name, turn: "t1", **more})
 
     def ask(self) -> str:
         """
@@ -98,7 +95,7 @@ class Session:
 @pytest.fixture(params=["claude", "codex"])
 def session(request: pytest.FixtureRequest, repo: Repo, models: StandIn) -> Session:
     switch_on(repo)
-    repo.env["PATH"] = f"{models.folder}{os.pathsep}{repo.env['PATH']}"
+    models.put_first(repo.env)
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel here.\n")
     repo.commit()
     return Session(repo, models, request.param)
@@ -125,18 +122,6 @@ def test_without_the_setting_nothing_is_read(session: Session) -> None:
     session.finish()
     assert session.read() == []
     assert not (session.repo.path / ".home-keeper/work").exists()
-
-
-def find(file: str, kind: str, words: str = "x", why: str = "Because.") -> tuple[str, dict[str, str]]:
-    """
-    The model reports this each time it reads the file.
-    """
-    return f'path="{file}"', {"file": file, "kind": kind, "words": words, "why": why}
-
-
-def read_runs(repo: Repo) -> list[dict[str, Any]]:
-    lines = (repo.path / ".home-keeper/work/runs.jsonl").read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines]
 
 
 # What it reads
@@ -379,7 +364,7 @@ def test_an_agent_that_goes_on_in_the_background_is_read_later(session: Session)
 
 def test_it_works_before_the_first_commit(bare_repo: Repo, models: StandIn) -> None:
     switch_on(bare_repo)
-    bare_repo.env["PATH"] = f"{models.folder}{os.pathsep}{bare_repo.env['PATH']}"
+    models.put_first(bare_repo.env)
     session = Session(bare_repo, models)
     session.ask()
     bare_repo.write("fix_dates.py", "import re\n")
@@ -726,7 +711,7 @@ def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour
     assert "\n" not in told
     assert session.answer["systemMessage"].startswith("home-keeper: No model read")
     assert session.ask() == ""
-    (run,) = read_runs(session.repo)
+    (run,) = session.repo.read_runs()
     assert words in run["failed"]
     assert bool(run["tokens"]) == ("says" in behaviour)
 
@@ -848,7 +833,7 @@ def test_each_run_leaves_one_line_with_its_tokens(session: Session) -> None:
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
-    (run,) = read_runs(session.repo)
+    (run,) = session.repo.read_runs()
     assert (run["step"], run["tool"], run["files"], run["findings"]) == ("sweep", session.tool, 1, 1)
     used = {"claude": {"new": 1153, "cached": 30, "out": 8}, "codex": {"new": 1226, "cached": 13440, "out": 9}}
     assert run["tokens"] == used[session.tool]

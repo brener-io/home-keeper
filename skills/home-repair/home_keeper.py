@@ -67,7 +67,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Container, Generator, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, redirect_stdout, suppress
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from fnmatch import fnmatch, fnmatchcase
 from functools import cache, partial
@@ -122,6 +122,7 @@ MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 # What to type before the script, in the texts for the person and the agent. Windows often has no python3.
 PYTHON = "python3" if sys.platform != "win32" else "py -3" if shutil.which("py") else "python"
+OWN_COMMAND = f"{PYTHON} {HOME}/home_keeper.py"  # as an agent or a person types it in the project
 # What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
 FIND_PYTHON = (
     'for python in python3 python "py -3"; do '
@@ -181,12 +182,6 @@ exec python3 {HOME}/home_keeper.py check --staged
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
 """,
-    f"""#!/bin/sh
-# home-keeper
-grep -qs "check --push" {HOME}/home_keeper.py || exit 0
-python3 {HOME}/home_keeper.py check --push
-exit 0
-""",
 )
 NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
@@ -230,6 +225,13 @@ def load_config(root: Path) -> dict[str, Any]:
     except ValueError as error:
         raise SetupError(f"{path} is not valid text: {error}") from None
     return parse_config(text, path)
+
+
+def load_config_or_defaults(root: Path | None) -> dict[str, Any]:
+    """
+    For what also works in a project without settings, or outside of any.
+    """
+    return load_config(root) if root and (root / CONFIG).is_file() else DEFAULTS
 
 
 def parse_config(text: str, path: Path) -> dict[str, Any]:
@@ -710,8 +712,17 @@ def find_main_folder(root: Path) -> Path:
     return folder.parent if folder.name == ".git" else folder
 
 
+@cache
 def find_shared_git_folder(root: Path) -> Path:
     return (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
+
+
+def find_places(root: Path) -> list[Path]:
+    """
+    Where something can be kept: the main folder, because a worktree goes one day, and its folder with it. Or else this
+    worktree, because in a sandbox the main folder can be closed.
+    """
+    return list(dict.fromkeys((find_main_folder(root), root.resolve())))
 
 
 def find_parents(root: Path) -> list[str]:
@@ -916,18 +927,29 @@ def explain_yes(said: Iterable[object], project: str = "", thing: str = "") -> s
     How the person says that names are fine, or findings or files, when that is the thing. The project goes with it when
     the agent may be working in another one.
     """
-    typed = write_yes(said, thing) + (f" in {project}" if project else "")
+    yes = write_yes(said, thing)
+    return explain_typing(f"{yes} in {project}" if project else yes, yes, project)
+
+
+def explain_typing(typed: str, command: str, project: str = "") -> str:
     return (
-        f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told, '
-        + explain_command(said, project, thing)
+        f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told,'
+        f" {explain_terminal(command, project)}"
     )
 
 
-def explain_command(said: Iterable[object], project: str, thing: str = "") -> str:
+def explain_terminal(command: str, project: str = "") -> str:
     return (
         f"they run this in {project or 'the project'}, in a new terminal window that no agent started:"
-        f" {PYTHON} {HOME}/home_keeper.py {write_yes(said, thing)}"
+        f" {OWN_COMMAND} {command}"
     )
+
+
+def refuse_an_agent(how: str) -> SetupError:
+    """
+    What an agent gets that answers for the person, with how the person can do it.
+    """
+    return SetupError(f"Only the person can say this. {how[0].upper()}{how[1:]}")
 
 
 def write_yes(said: Iterable[object], thing: str) -> str:
@@ -1028,8 +1050,7 @@ def check_message(root: Path, file: Path, edited: bool) -> int:
     except NoNames:
         return 0  # the check of the files said so
     text = drop_what_git_added(root, text, edited)
-    change = Change(before={}, now={MESSAGE: text}, hunks={}, came=set(), origins={})
-    return 1 if hold(root, names, find_added_names(names, [change])) else 0
+    return 1 if hold(root, names, find_new_names(names, {MESSAGE: text})) else 0
 
 
 def drop_what_git_added(root: Path, message: str, edited: bool) -> str:
@@ -1191,6 +1212,7 @@ def list_programs_on_windows() -> dict[str, tuple[str, Program]]:
     return programs
 
 
+@cache
 def find_agents() -> list[Program]:
     """
     The agents among the programs that started this one, nearest first. One that is made of two programs is there once.
@@ -1205,6 +1227,16 @@ def find_agents() -> list[Program]:
         if name in AGENTS and name != child:
             found.append(program)
     return found
+
+
+def find_nearest_agent() -> Program | None:
+    """
+    The one that this runs for, or nothing when nobody can tell. Codex's sandbox refuses the look.
+    """
+    try:
+        return next(iter(find_agents()), None)
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 
 def count_agents() -> int:
@@ -1236,8 +1268,7 @@ def say_fine(root: Path, yes: Yes, environment: Mapping[str, str]) -> int:
         if yes.thing == FILE and all(fine.get(file) for file in yes.said):
             print(f"home-keeper: the person said this already: {name_files(yes.said)} is fine.")
             return 0
-        how = explain_yes(yes.said, find_main_folder(root).name, yes.thing)
-        raise SetupError(f"Only the person can say this. {how}")
+        raise refuse_an_agent(explain_yes(yes.said, find_main_folder(root).name, yes.thing))
     print(settle(root, yes))
     return 0
 
@@ -1299,9 +1330,9 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
             )
     if not is_checked[yes.thing]:
         return ""
-    explain = partial(explain_command, yes.said, thing=yes.thing)
+    explain = partial(explain_terminal, write_yes(yes.said, yes.thing))
     if is_typed_by_an_agent(environment):
-        raise SetupError(f"Only the person can say this, so {explain(here)}")
+        raise refuse_an_agent(explain(here))
     before, found, after = tidy(yes.project).casefold().partition(tidy(here).casefold())
     if yes.project and (not found or before.strip(QUOTES) or after.strip(AROUND_A_YES)):
         typed = yes.project.strip(QUOTES)
@@ -2224,7 +2255,7 @@ def is_powershell(event: dict[str, Any]) -> bool:
     """
     Claude Code has a tool of its own for it. Codex calls every shell Bash, and uses PowerShell on Windows.
     """
-    return event.get("tool_name") == "PowerShell" or ("turn_id" in event and sys.platform == "win32")
+    return event.get("tool_name") == "PowerShell" or (name_tool(event) == "codex" and sys.platform == "win32")
 
 
 def write_as_sh(command: str) -> str:
@@ -2514,15 +2545,24 @@ def find_project(event: dict[str, Any]) -> Path | None:
     return None
 
 
-def answer_before_command(event: dict[str, Any]) -> int:
+class Verdict(NamedTuple):
     """
-    Turn back a command that sends a private name, or what a second model finds private. Say so when a part of the text
-    can't be checked, and let it run.
+    On a command that an agent is about to run.
+    """
+
+    held: str = ""  # why it isn't run
+    said: str = ""  # when it is
+
+
+def look_before_sending(event: dict[str, Any]) -> Verdict:
+    """
+    Hold a command that sends a private name, or what a second model finds private. Say so when a part of the text can't
+    be checked, and let it run.
     """
     command = event.get("tool_input", {}).get("command") or ""
     root = find_project(event) if MAY_SEND.search(command.replace(LINE_GOES_ON, "")) else None
     if not root:
-        return 0
+        return Verdict()
     problem = ""
     config = DEFAULTS
     try:
@@ -2533,7 +2573,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
         problem = f"home-keeper: this text wasn't checked for private names: {reason}. home-setup puts that right."
     has_sweep = is_hold_on(root, config)
     if names is None and not has_sweep:
-        return 0
+        return Verdict()
     looked_for = "private things" if names is None else "private names"
     names = names or []
     shell = Shell(command, event.get("cwd") or ".", os.environ, is_powershell(event))
@@ -2545,7 +2585,7 @@ def answer_before_command(event: dict[str, Any]) -> int:
     if has_powershell and shell.may_send_more(command):
         shell.missing.append("a command that PowerShell puts together")
     if not (shell.sent or shell.missing):
-        return 0
+        return Verdict()
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
     told = problem or (f"home-keeper: this wasn't checked for {looked_for}: {unread}." if unread else "")
     around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
@@ -2562,36 +2602,27 @@ def answer_before_command(event: dict[str, Any]) -> int:
             reason = list_names(
                 "this wasn't sent, because the command also names what has a private name in it", names, added
             )
-        turn_back(root, event, [reason, TWO_STEPS if found_in & around.keys() else "", told])
-        return 0
+        return turn_back(root, event, [reason, TWO_STEPS if found_in & around.keys() else "", told])
     if has_sweep and shell.sent:
         held, failed = read_what_is_sent(root, config, event, shell.sent)
         if held:
             title = "this wasn't sent, because a second model found something in it that may be private"
             before = f"  {ONLY_FILES}" if is_fine_in_a_file(root, held) else ""
-            turn_back(root, event, [hide(explain_held(title, held, find_main_folder(root).name), names), before, told])
-            return 0
+            why = hide(explain_held(title, held, find_main_folder(root).name), names)
+            return turn_back(root, event, [why, before, told])
         if failed:
             unchecked = f"home-keeper: this wasn't checked for private things: {hide(failed, names)}."
             told = " ".join(filter(None, (told, unchecked)))
-    if told:
-        output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
-        print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
-    return 0
+    return Verdict(said=told)
 
 
 def find_new_names(names: list[PrivateName], texts: Notes) -> dict[int, list[Place]]:
     return find_added_names(names, [Change(before={}, now=texts, hunks={}, came=set(), origins={})])
 
 
-def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> None:
-    output = {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": "\n".join(filter(None, reasons)),
-    }
+def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> Verdict:
     record_held(root, "text", name_tool(event), str(event.get("session_id") or ""))
-    print(json.dumps({"hookSpecificOutput": output}))
+    return Verdict(held="\n".join(filter(None, reasons)))
 
 
 # Exceptions
@@ -2757,6 +2788,7 @@ class NoAnswer(Exception):
 
 
 Picked = TypeVar("Picked")
+Kept = TypeVar("Kept", bound=tuple)  # a NamedTuple
 
 
 class Finding(NamedTuple):
@@ -3056,7 +3088,7 @@ def check_yes(root: Path, choice: Choice) -> None:
         f"{choice} hasn't had a yes from the person on this computer, so nothing was sent. {describe_reader(reader)}"
         " After a yes that goes for the made-up examples of a trial, and for the new text here once the settings name"
         f' this model. To say yes, the person types "use model {number}" as their whole message. If home-keeper'
-        f" doesn't answer that, {explain_model_command(number)}",
+        f" doesn't answer that, {explain_terminal(f'use-model {number}')}",
         is_news,
     )
 
@@ -3067,13 +3099,6 @@ def describe_reader(reader: Reader) -> str:
     return (
         "Which company would see the text can't be known here: the tool sends it to an address that somebody set, or"
         " its version doesn't say where. Whoever set it up can tell."
-    )
-
-
-def explain_model_command(number: int) -> str:
-    return (
-        "they run this in the project, in a new terminal window that no agent started:"
-        f" {PYTHON} {HOME}/home_keeper.py use-model {number}"
     )
 
 
@@ -3101,7 +3126,7 @@ def take_model(event: dict[str, Any], environment: Mapping[str, str]) -> str:
             return ""  # a message like any other
         number = int(said[1])
         if is_typed_by_an_agent(environment):
-            raise SetupError(f"only the person can say this, so {explain_model_command(number)}")
+            raise refuse_an_agent(explain_terminal(f"use-model {number}"))
         return f"home-keeper: done, as the person said: {keep_model(project.root, number)}"
     except (SetupError, OSError) as problem:
         return f"home-keeper: no other model was allowed: {problem}"
@@ -3109,10 +3134,7 @@ def take_model(event: dict[str, Any], environment: Mapping[str, str]) -> str:
 
 def use_model_in_terminal(root: Path, number: int, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
-        raise SetupError(
-            f'Only the person can say this. They type "use model {number}" as their whole message to you, or run this'
-            " command in a new terminal window that no agent started."
-        )
+        raise refuse_an_agent(explain_typing(f"use model {number}", f"use-model {number}"))
     print(keep_model(root, number))
     return 0
 
@@ -3235,7 +3257,7 @@ def is_hold_on(root: Path, config: dict[str, Any]) -> bool:
 
 def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
     root = find_project(event)
-    config = load_config(root) if root else DEFAULTS
+    config = load_config_or_defaults(root)
     return (root, config) if root and is_sweep_on(config) else None
 
 
@@ -3571,6 +3593,16 @@ def read_marked(root: Path, file: Path, kind: type[Picked]) -> Picked:
             write_whole(file, json.loads(now))
             os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))  # how old it is counts
     return pick(json.loads(now), kind)
+
+
+def make_record(example: Kept, kept: object) -> Kept:
+    """
+    One thing that was kept as JSON, or a ValueError or TypeError when its parts are others than those of the example.
+    """
+    one = type(example)(**pick(kept, dict))
+    if [type(part) for part in one] != [type(part) for part in example]:
+        raise ValueError("it has other parts")
+    return one
 
 
 def find_added_lines(root: Path, old: Iterable[str], new: str) -> str:
@@ -3949,10 +3981,14 @@ def read_point(kept: object) -> Point:
     return Point(file, kind, line, elsewhere)
 
 
-def remove_old_files(folder: Path, days: int = KEPT_DAYS) -> None:
+def remove_old_files(folder: Path, days: int = KEPT_DAYS, but: str = "") -> None:
+    """
+    Except those that have the text in `but`.
+    """
     for file in folder.iterdir():
         with suppress(FileNotFoundError, PermissionError):  # another hook was, or is, at work with it
-            if file.stat().st_mtime < time.time() - days * DAY:
+            is_old = file.stat().st_mtime < time.time() - days * DAY
+            if is_old and not (but and but in file.read_text(encoding="utf-8", errors="replace")):
                 file.unlink()
 
 
@@ -3983,7 +4019,7 @@ def print_message(
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
             " Any other file is for the person to decide: ask them, and change nothing before their answer."
-            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: {PYTHON} {HOME}/home_keeper.py remove FILE"
+            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: {OWN_COMMAND} remove FILE"
             " keeps a copy and deletes the file in one go. Only before you cut a part of a file, use copy FILE."
             + (f"\n{open_work}" if open_work else "")
         )
@@ -4178,11 +4214,11 @@ def read_privates(root: Path) -> list[Private]:
     found = []
     for file in (find_shared_folder(root) / "private").glob("*.json"):
         try:
-            one = Private(**read_marked(root, file, dict))
+            one = make_record(ANY_PRIVATE, read_marked(root, file, dict))
             one = one._replace(clues=[Clue(*clue) for clue in one.clues])
         except (OSError, ValueError, TypeError):  # damaged, so its text counts as unread again
             continue
-        if [type(value) for value in one] == [type(value) for value in ANY_PRIVATE] and one.kind in PRIVATE:
+        if one.kind in PRIVATE:
             found.append(one)
     return sorted(found)
 
@@ -4670,7 +4706,7 @@ def read_ahead(event: dict[str, Any]) -> None:
     of it, and has the model read what a command is about to commit.
     """
     command = str(event.get("tool_input", {}).get("command") or "")
-    if "turn_id" not in event or not COMMITS.search(command.replace(LINE_GOES_ON, "")):
+    if name_tool(event) != "codex" or not COMMITS.search(command.replace(LINE_GOES_ON, "")):
         return
     with suppress(SetupError, OSError):  # the Git hook then says that nobody read it
         found = find_swept_project(event)
@@ -4931,10 +4967,7 @@ class Whose(NamedTuple):
 
 
 def keep_sign(root: Path, event: dict[str, Any]) -> None:
-    try:
-        program = next(iter(find_agents()), None)
-    except (OSError, subprocess.CalledProcessError):
-        program = None
+    program = find_nearest_agent()
     sign = Sign(name_program(program) if program else "", name_tool(event), time.time())
     write_whole(find_session_file(find_shared_folder(root), event, "seen"), sign)
 
@@ -5088,6 +5121,9 @@ class Fine(NamedTuple):
     is_ignored: bool  # by Git, so it isn't in the settings
 
 
+ANY_FINE = Fine("", "", [], False)
+
+
 def split_files(root: Path, yes: Yes) -> Yes:
     """
     Which files the person means, and the project when they added one. A path can have spaces, and the word "in".
@@ -5182,9 +5218,7 @@ def read_said_fine(root: Path) -> list[Fine]:
     found = []
     for file in (find_main_folder(root) / WORK / "fine").glob("*.json"):
         with suppress(OSError, ValueError, TypeError):  # damaged, so it is as if nobody said it
-            one = Fine(**read_marked(root, file, dict))
-            if [type(part) for part in one] == [str, str, list, bool]:
-                found.append(one)
+            found.append(make_record(ANY_FINE, read_marked(root, file, dict)))
     return found
 
 
@@ -5320,6 +5354,9 @@ class Copy(NamedTuple):
     is_removed: bool  # or it was only copied, before a part was cut
 
 
+ANY_COPY = Copy(0, "", "", False)
+
+
 def clean_up(root: Path, given: list[str], removes: bool) -> int:
     """
     Remove files, or only make sure that they can come back before a part of them is cut.
@@ -5340,7 +5377,7 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
     place = Path(name).parent.resolve() / Path(name).name
     path = Path(os.path.relpath(place, root.resolve())).as_posix()
     if place.is_symlink() or find_file(root, path) != path:
-        print(f"home-keeper: {name} isn't a file of this project, so nothing was done with it.")
+        print(f"home-keeper: {name} isn't a file of this project, so nothing was done with it.", file=sys.stderr)
         return False
     did = f"home-keeper: {path} is {'removed' if removes else 'as it was'}."
     if commit and is_in_last_commit(root, path):
@@ -5350,20 +5387,23 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
         if secret:
             print(
                 f"home-keeper: {secret}, so no copy is kept, and it is as it was. Git has no copy either."
-                f" {ASK_IF_IT_MAY_GO}"
+                f" {ASK_IF_IT_MAY_GO}",
+                file=sys.stderr,
             )
             return False
         days = find_days_kept(root)
         if not days:
             print(
                 f"home-keeper: Git has no copy of {path}, and sweep.keep_cleaned_days is 0, so none would be kept here"
-                f" either. It is as it was. {ASK_IF_IT_MAY_GO}"
+                f" either. It is as it was. {ASK_IF_IT_MAY_GO}",
+                file=sys.stderr,
             )
             return False
         try:
-            back = f"{PYTHON} {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
+            back = f"{OWN_COMMAND} undo {keep_copy(root, path, removes)}"
         except OSError as problem:
-            print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {problem.strerror}.")
+            why = problem.strerror
+            print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {why}.", file=sys.stderr)
             return False
         did += f" Git has no copy, so one is kept here for {count_as(days, 'day')}."
     if removes:
@@ -5408,7 +5448,7 @@ def keep_copy(root: Path, path: str, is_removed: bool) -> int:
 
 
 def find_days_kept(root: Path) -> int:
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    config = load_config_or_defaults(root)
     return config["sweep"]["keep_cleaned_days"]
 
 
@@ -5424,9 +5464,8 @@ def read_copies(root: Path) -> list[tuple[Copy, float]]:
     found = []
     for file in find_copies(root).glob("*.copy"):
         with suppress(OSError, ValueError, TypeError):  # damaged, or on its way out
-            one = Copy(**json.loads(file.with_suffix(".json").read_text(encoding="utf-8")))
-            if [type(part) for part in one] == [int, str, str, bool]:
-                found.append((one, file.stat().st_mtime))
+            one = make_record(ANY_COPY, json.loads(file.with_suffix(".json").read_text(encoding="utf-8")))
+            found.append((one, file.stat().st_mtime))
     return sorted(found, reverse=True)
 
 
@@ -5446,7 +5485,7 @@ def undo(root: Path, numbers: list[int], to: str | None) -> int:
         if os.path.lexists(place):
             raise SetupError(
                 f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with:"
-                f" {PYTHON} {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
+                f" {OWN_COMMAND} undo {number} --to ANOTHER_PATH"
             )
         place.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(find_copies(root) / f"{number}.copy", place)
@@ -5458,7 +5497,7 @@ def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
     if not copies:
         print("home-keeper: there is nothing to undo. What Git has a copy of comes back with Git.")
         return
-    print(f"home-keeper: these can come back with {PYTHON} {HOME}/home_keeper.py undo and the number")
+    print(f"home-keeper: these can come back with {OWN_COMMAND} undo and the number")
     days = find_days_kept(root)
     for one, when in copies:
         day, until = (time.strftime("%Y-%m-%d", time.localtime(at)) for at in (when, when + days * DAY))
@@ -5479,7 +5518,7 @@ MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_IN_A_SUBJECT = 100  # letters
 MOST_WAITING = 10  # to name in one line
 DAYS_TO_ANSWER = 7  # at least, before one that was never used is deleted
-TAKE = f"{PYTHON} {HOME}/home_keeper.py handoff take"
+TAKE = f"{OWN_COMMAND} handoff take"
 # What each way of getting it begins with, and what comes after that for all of them.
 CLEARED = "an earlier session here left this for you, and the person has cleared it."
 SHORTENED = "you saved this in this conversation, before it was shortened."
@@ -5566,7 +5605,7 @@ def read_handoffs(root: Path) -> list[Handoff]:
     """
     Newest first. One that waits in a worktree for the way to the main folder counts already.
     """
-    places = (find_main_folder(root), root)
+    places = find_places(root)
     sessions = {file.stem for place in places for file in find_handoff_files(place)}
     found = [handoff for session in sessions if (handoff := find_newest(places, session))]
     return sorted(found, key=lambda handoff: (handoff.saved, handoff.session), reverse=True)
@@ -5594,10 +5633,9 @@ def read_handoff(file: Path) -> Handoff | None:
     The file's name counts, and not what it says in it, because an agent in a sandbox can write any text.
     """
     try:
-        handoff = Handoff(**json.loads(file.read_text(encoding="utf-8")))._replace(session=file.stem)
+        return make_record(ANY_HANDOFF, json.loads(file.read_text(encoding="utf-8")))._replace(session=file.stem)
     except (OSError, ValueError, TypeError):  # damaged, or another session was at work with it
         return None
-    return handoff if [type(value) for value in handoff] == [type(value) for value in ANY_HANDOFF] else None
 
 
 def is_newer(handoff: Handoff, other: Handoff | None) -> bool:
@@ -5635,7 +5673,7 @@ def change_handoff(root: Path, before: Handoff, now: Handoff) -> bool:
     """
     Unless another session changed it a moment ago, or saved a new one. Returns whether it was changed.
     """
-    is_same = find_newest((find_main_folder(root), root), before.session) == before
+    is_same = find_newest(find_places(root), before.session) == before
     if is_same:
         write_handoff(root, now)
     return is_same
@@ -5749,7 +5787,7 @@ def drop_handoff(root: Path, handoff: Handoff) -> None:
     """
     Unless another session changed it a moment ago.
     """
-    for place in (find_main_folder(root), root):
+    for place in find_places(root):
         file = name_handoff_file(place, handoff.session)
         if read_handoff(file) == handoff:
             file.unlink(missing_ok=True)
@@ -5807,10 +5845,7 @@ def name_answer(asked: list[Handoff]) -> str:
 
 
 def explain_answer_command(number: int) -> str:
-    return (
-        "they run this in the project, in a new terminal window that no agent started:"
-        f" {PYTHON} {HOME}/home_keeper.py handoff keep {number}, or handoff let-go {number}."
-    )
+    return explain_terminal(f"handoff keep {number}, or handoff let-go {number}.")
 
 
 class Project(NamedTuple):
@@ -5827,7 +5862,7 @@ def find_switched_on(event: dict[str, Any], is_switched_on: Callable[[dict[str, 
     Nothing for a helper that the agent started, because the person talks with the agent itself.
     """
     root = None if event.get("agent_id") else find_project(event)
-    config = load_config(root) if root else DEFAULTS
+    config = load_config_or_defaults(root)
     return Project(root, config) if root and is_switched_on(config) else None
 
 
@@ -5848,7 +5883,7 @@ def take_answer(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         if not project or not asked:
             return ""  # a message like any other
         if is_typed_by_an_agent(environment):
-            raise SetupError(f"only the person can say this, so {explain_answer_command(min(asked))}")
+            raise refuse_an_agent(explain_answer_command(min(asked)))
         done = carry_out(project.root, read_answer(message, project.root, asked))
         return f"home-keeper: done, as the person said: {done}"
     except (SetupError, OSError) as problem:
@@ -5898,10 +5933,8 @@ def check_numbers(numbers: Iterable[int], asked: dict[int, Handoff]) -> None:
 def answer_in_terminal(root: Path, numbers: list[int], keep: bool, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
         check_numbers(numbers, find_asked(root))
-        raise SetupError(
-            f'Only the person can say this. They type "{"keep" if keep else "let go of"} handoff {numbers[0]}" as their'
-            " whole message to you, or run this command in a new terminal window that no agent started."
-        )
+        typed, command = ("keep", "keep") if keep else ("let go of", "let-go")
+        raise refuse_an_agent(explain_typing(f"{typed} handoff {numbers[0]}", f"handoff {command} {numbers[0]}"))
     try:
         print(carry_out(root, dict.fromkeys(numbers, keep)))
     except (SetupError, OSError) as problem:
@@ -5934,7 +5967,7 @@ def take_handoff(root: Path, session: str, environment: Mapping[str, str]) -> in
                 with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
                     change_handoff(root, handoff, handoff._replace(given=reader, used=int(time.time())))
             return 0
-    raise SetupError(f"No handoff {session} here. To see them all: {PYTHON} {HOME}/home_keeper.py handoff list")
+    raise SetupError(f"No handoff {session} here. To see them all: {OWN_COMMAND} handoff list")
 
 
 def find_own_session(environment: Mapping[str, str]) -> str:
@@ -5948,11 +5981,9 @@ def find_own_tool(environment: Mapping[str, str]) -> tuple[str, str]:
     """
     The agent that runs this command, and its session. Both are empty when nobody can tell.
     """
-    try:
-        nearest = [agent.name for agent in find_agents()[:1]]
-    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it
-        nearest = []
-    numbers = {tool: environment.get(SESSION_OF_A_COMMAND[tool]) for tool in nearest or SESSION_OF_A_COMMAND}
+    nearest = find_nearest_agent()
+    tools = [nearest.name] if nearest else SESSION_OF_A_COMMAND
+    numbers = {tool: environment.get(SESSION_OF_A_COMMAND[tool]) for tool in tools}
     return next(((tool, name_session({"session_id": number})) for tool, number in numbers.items() if number), ("", ""))
 
 
@@ -5961,10 +5992,7 @@ def follow_program(root: Path, session: str, starts: bool) -> str:
     Keep which session the agent's program is in now, and say which one it was in before. That is empty when nobody can
     tell.
     """
-    try:
-        program = next(iter(find_agents()), None)
-    except (OSError, subprocess.CalledProcessError):
-        program = None
+    program = find_nearest_agent()
     if not program:
         return ""
     file = find_programs(root) / f"{program.pid}.json"
@@ -6232,7 +6260,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     if not project:
         return ""
     root, config = project
-    in_codex = "turn_id" in event
+    in_codex = name_tool(event) == "codex"
     record = read_record(Path(str(event.get("transcript_path"))))
     if not record.first or not record.last:
         return ""
@@ -6263,7 +6291,7 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     Where the session that runs this command gets shortened. home-setup asks the person whether that is right, before
     anything is installed.
     """
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    config = load_config_or_defaults(root)
     given, percent = config["handoff"]["shortened_at"], config["handoff"]["remind_at_percent"]
     tool, session = find_own_tool(environment)
     record = find_record(tool, session, environment)
@@ -6507,7 +6535,7 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
     Whether the switches have the hooks that they need, and which others seem to be about a handoff. home-setup runs it,
     so that no model has to open a settings file. What a company set isn't seen.
     """
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    config = load_config_or_defaults(root)
     tool, _ = find_own_tool(environment)
     if not tool:
         raise SetupError("only an agent can run this, because it looks at the hooks of the tool that runs it.")
@@ -6515,7 +6543,7 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
     needs, is_well = explain_needs(hooks, config, tool)
     wrong = [
         f"Runs a command that home-keeper doesn't have for hooks: {name_hook(hook)}. It does nothing, and can stop"
-        f" every message of the person. {PYTHON} {HOME}/home_keeper.py hooks {tool} --write puts the right one in"
+        f" every message of the person. {OWN_COMMAND} hooks {tool} --write puts the right one in"
         f" {HOOK_FILES[tool]}."
         for hook in hooks
         if hook.is_ours() and not hook.is_right()
@@ -6815,7 +6843,7 @@ def explain_no_push_file(root: Path, config: dict[str, Any]) -> list[str]:
     there = path.exists() and "home_keeper.py check --push" in path.read_text(encoding="utf-8", errors="replace")
     if there or not is_review_on(config):
         return []
-    run = f"{PYTHON} {HOME}/home_keeper.py install ."
+    run = f"{OWN_COMMAND} install ."
     return [
         f"review.before_push: no reminder for a push by hand in {path}. Run {run} too, unless a hook manager has it"
     ]
@@ -6974,7 +7002,7 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     """
     Show which hooks the switches need, or write them. home-setup runs it, so that no model has to copy one.
     """
-    command = f"{PYTHON} {HOME}/home_keeper.py hooks"
+    command = f"{OWN_COMMAND} hooks"
     tool = tool or find_own_tool(environment)[0]
     if not tool:
         raise SetupError(
@@ -7024,7 +7052,7 @@ def explain_missing_hooks(root: Path, config: dict[str, Any], environment: Mappi
         if missing:
             lines.append(
                 f"no hook on {name_all(missing)} in {HOOK_FILES[tool]}, for {name_all(switches)}. It can be in a file"
-                f" that I don't look in. If it isn't, this adds it: {PYTHON} {HOME}/home_keeper.py hooks {tool} --write"
+                f" that I don't look in. If it isn't, this adds it: {OWN_COMMAND} hooks {tool} --write"
             )
     return lines
 
@@ -7061,7 +7089,7 @@ SKIP = re.compile(  # the person's whole message, such as "skip skills 1 and 2"
 KINDS_OF_NOTICE = {"new": "the skill set", "gone": "the skill set", "missing": "the skill"}
 MATT_POCOCK = "mattpocock/skills"
 HOME_KEEPER = "home-keeper"  # the last part of its own source, and its plugin. It is left out
-LEFT_BEHIND = {".specify": "spec-kit", "docs/agents/issue-tracker.md": MATT_POCOCK}  # by a skill set, in the project
+LEFT_BEHIND = {".specify": "spec-kit", TRACKER: MATT_POCOCK}  # by a skill set, in the project
 AS_A_PLUGIN = {"mattpocock-skills": MATT_POCOCK}  # the ones with another name when npx skills installs them
 # An agent reads it. A path is private, and so can an address be that has a password in it.
 SAFE_NAME = re.compile(r"(?![./]|.*//[^/]*@)[\w.@/:+-]{1,100}")
@@ -7241,7 +7269,7 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     home-setup runs it, so that setup and the hooks give the same answer.
     """
     is_installed = (root / CONFIG).exists()
-    config = load_config(root) if is_installed else DEFAULTS
+    config = load_config_or_defaults(root)
     here = find_changes(root, config, environment).now
     is_right = here == sorted(config["setup"]["skill_sets"])
     found = find_notices(root, config, environment)
@@ -7325,10 +7353,7 @@ def take_skip(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         if not project or not waiting:
             return ""  # a message like any other
         if is_typed_by_an_agent(environment):
-            raise SetupError(
-                "only the person can say this. They run this in the project, in a new terminal window that no agent"
-                f" started: {PYTHON} {HOME}/home_keeper.py skills skip {min(waiting)}"
-            )
+            raise refuse_an_agent(explain_terminal(f"skills skip {min(waiting)}"))
         numbers = [int(number) for number in re.findall(r"\d+", said[2])]
         if not numbers and (len(waiting) == 1 or re.search("all|both", said[1], re.IGNORECASE)):
             numbers = list(waiting)
@@ -7359,21 +7384,15 @@ def skip(root: Path, numbers: list[int], waiting: dict[int, str]) -> str:
 
 def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
-        raise SetupError(
-            f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you. Without'
-            " the hook for that, they run this in the project, in a new terminal window that no agent started:"
-            f" {PYTHON} {HOME}/home_keeper.py skills skip {numbers[0]}"
-        )
+        raise refuse_an_agent(explain_typing(f"skip skills {numbers[0]}", f"skills skip {numbers[0]}"))
     print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
     return 0
 
 
 def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str, str]) -> Told:
     listed = "".join(f"\n- {number}: {line}." for number, line in lines.items())
-    try:
-        in_codex = [agent.name for agent in find_agents()[:1]] == ["codex"]
-    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and Windows has no such list
-        in_codex = "CODEX_THREAD_ID" in environment
+    nearest = find_nearest_agent()
+    in_codex = nearest.name == "codex" if nearest else SESSION_OF_A_COMMAND["codex"] in environment
     setup = name_command(root, in_codex, environment, "home-setup")
     no = f'"skip skills {" and ".join(map(str, lines))}"'
     return Told(
@@ -7415,8 +7434,7 @@ def record_run(root: Path, step: str, tool: str, **more: object) -> None:
     """
     run = {"when": datetime.now().astimezone().isoformat(timespec="milliseconds"), "step": step, "tool": tool, **more}
     line = json.dumps(run) + "\n"
-    # A worktree goes one day, and its folder with it. But in a sandbox the main folder can be closed.
-    for place in (find_main_folder(root), root):
+    for place in find_places(root):
         with suppress(OSError):  # a commit or a message never stops because of this
             open_work_folder(place)
             with (place / RUNS).open("a", encoding="utf-8") as runs:
@@ -7591,7 +7609,7 @@ def find_size(root: Path, tool: str, talks: list[Talk], environment: Mapping[str
     """
     How many tokens the latest conversation here can hold before it gets shortened, or 0 when nobody can say.
     """
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    config = load_config_or_defaults(root)
     last = max((full for talk in talks for full in talk.full), key=lambda full: full[0], default=None)
     given = config["handoff"]["shortened_at"]
     return given or (find_shortening_point(root, last[1], tool == "codex", environment) if last else 0)
@@ -7683,7 +7701,7 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
 REVIEWS = f"{WORK}/reviews"
 KEPT_REVIEWS = 90  # days
 CODEX_TURN = re.compile(r'"type":\s*"(task_started|task_complete|turn_aborted)"')
-REVIEW = f"{PYTHON} {HOME}/home_keeper.py review"
+REVIEW = f"{OWN_COMMAND} review"
 RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
 # Before the name of what git does, these take the word after them. -C is the folder that it works in.
 GIT_FLAGS_WITH_A_WORD = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
@@ -7798,11 +7816,6 @@ class Push(NamedTuple):
     commits: bool  # the same command commits first
 
 
-class BeforePush(NamedTuple):
-    held: str = ""  # why it isn't run
-    said: str = ""  # when it is
-
-
 def is_review_on(config: dict[str, Any]) -> bool:
     return config["mode"] != "off" and config["review"]["before_push"]
 
@@ -7812,7 +7825,7 @@ def is_review_on(config: dict[str, Any]) -> bool:
 
 def read_reviews(root: Path) -> list[Review]:
     found = []
-    for place in dict.fromkeys((find_main_folder(root), root.resolve())):
+    for place in find_places(root):
         for file in sorted((place / REVIEWS).glob("*.json")):
             with suppress(OSError, ValueError, TypeError):  # gone, damaged, or from another home-keeper
                 found.append(Review(*read_marked(root, file, list), file=file))
@@ -7823,15 +7836,11 @@ def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), 
     """
     False when it can't be kept, so that nobody is stopped over and over.
     """
-    for place in (find_main_folder(root), root):  # in a sandbox the main folder can be closed
+    for place in find_places(root):
         with suppress(OSError):
             folder = open_work_folder(place) / "reviews"
             folder.mkdir(exist_ok=True)
-            for old in folder.glob("*.json"):
-                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text(
-                    encoding="utf-8"
-                ):
-                    old.unlink()
+            remove_old_files(folder, KEPT_REVIEWS, but=f'["{BEGUN}"')
             review = [what, time.time(), who, str(root.resolve()), list(tips), list(lines)]
             write_whole(folder / f"{time.time_ns()}.json", review)
             return True
@@ -8089,79 +8098,74 @@ def find_empty_tree(root: Path) -> str:
 # An agent is about to push
 
 
-def answer_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> int:
+def answer_before_command(event: dict[str, Any], environment: Mapping[str, str]) -> int:
     """
-    Turn back a push once, when it has code that nobody reviewed. Then answer for the text that the command sends.
+    Turn back a push once, when it has code that nobody reviewed. Then look at the text that the command sends. A tool
+    reads only one answer, so what both say goes in one.
     """
-    held, said = look_before_push(event, environment)
-    if held:
-        reason = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": held}
-        print(json.dumps({"hookSpecificOutput": reason}))
-        return 0
-    if not said:
-        return answer_before_command(event)
-    with redirect_stdout(io.StringIO()) as written:  # a tool reads only one answer
-        answer_before_command(event)
-    answer = json.loads(written.getvalue() or "{}")
-    output = answer.setdefault("hookSpecificOutput", {"hookEventName": "PreToolUse"})
-    if output.get("permissionDecision") != "deny":  # what isn't run needs no line
-        answer["systemMessage"] = "\n".join(filter(None, (said, answer.get("systemMessage"))))
-        output["additionalContext"] = "\n".join(
-            filter(None, (f"{said} Tell the person.", output.get("additionalContext")))
-        )
-    print(json.dumps(answer))
+    push = look_before_push(event, environment)
+    text = Verdict() if push.held else look_before_sending(event)
+    held = push.held or text.held
+    said = [one for one in (push.said, text.said) if one]
+    if held:  # what isn't run needs no line
+        output = {"permissionDecision": "deny", "permissionDecisionReason": held}
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}))
+    elif said:
+        output = {"additionalContext": "\n".join(f"{one} Tell the person." for one in said)}
+        answer = {"systemMessage": "\n".join(said), "hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}
+        print(json.dumps(answer))
     return 0
 
 
-def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> Verdict:
     command = event.get("tool_input", {}).get("command") or ""
     if not RUNS_GIT.search(command):
-        return BeforePush()
+        return Verdict()
     try:
         project = find_project(event)
         if not project or not is_review_on(load_config(project)):
-            return BeforePush()
+            return Verdict()
         shell = Shell(command, event.get("cwd") or ".", environment, is_powershell(event))
         shell.read()
         answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
     except (SetupError, OSError, ValueError, RecursionError) as reason:
         why = shorten_line(str(reason))
-        return BeforePush(said=f"home-keeper: nobody looked if this has to be reviewed before a push: {why}.")
-    return BeforePush(
+        return Verdict(said=f"home-keeper: nobody looked if this has to be reviewed before a push: {why}.")
+    return Verdict(
         next((answer.held for answer in answers if answer.held), ""),
         " ".join(dict.fromkeys(answer.said for answer in answers if answer.said)),
     )
 
 
-def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, str]) -> BeforePush:
+def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, str]) -> Verdict:
     root = push.root
-    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    config = load_config_or_defaults(root)
     if not is_review_on(config):
-        return BeforePush()
+        return Verdict()
     finish_other_reviews(root, environment)
     uncommitted = read_uncommitted(root) if push.commits else []
     now = find_unreviewed(root, config, push.tips, uncommitted)
     only_said = say_only_said(root, config, push.tips, now, uncommitted)
     if not now:
-        return BeforePush(said=only_said)
+        return Verdict(said=only_said)
     session = name_session(event) if event.get("session_id") else ""
-    tool = "codex" if "turn_id" in event else "claude"
+    tool = name_tool(event)
     tips = [] if push.commits else name_commits(root, push.tips)
     asked = [review for review in read_reviews(root) if review.what == ASKED and is_asked_of(review, session, now)]
     if asked:
         keep_review(root, LEFT, session, tips, now.lines)
         end_reviews(root, asked, tool, session)
         said = f"home-keeper: {count_lines(now.lines)} of code go out without a finished review."
-        return BeforePush(said=" ".join(filter(None, (said, only_said))))
+        return Verdict(said=" ".join(filter(None, (said, only_said))))
     if not keep_review(root, ASKED, session, tips, now.lines):
         why = f"nothing can be kept in {WORK}"
-        return BeforePush(said=f"home-keeper: {count_lines(now.lines)} of code go out without a review, because {why}.")
+        return Verdict(said=f"home-keeper: {count_lines(now.lines)} of code go out without a review, because {why}.")
     record_held(root, "push", tool, session)
     last = find_last(read_reviews(root), session)
     if last in (SEEN, STARTED):
-        return BeforePush((ONLY_FIXES if last == SEEN else ONLY_BEGAN).format(lines=count_lines(now.lines)))
+        return Verdict((ONLY_FIXES if last == SEEN else ONLY_BEGAN).format(lines=count_lines(now.lines)))
     what = f"this wasn't run. It would push {count_lines(now.lines)} of code that nobody reviewed."
-    return BeforePush(f"home-keeper: {what} {explain_review(root, now, push.tips[0], environment)}")
+    return Verdict(f"home-keeper: {what} {explain_review(root, now, push.tips[0], environment)}")
 
 
 def is_asked_of(review: Review, session: str, now: Unreviewed) -> bool:
@@ -8322,7 +8326,7 @@ def see_other_review(event: dict[str, Any]) -> None:
         return
     with suppress(SetupError, OSError):  # then it is reviewed once more
         root = find_project(event)
-        config = load_config(root) if root else DEFAULTS
+        config = load_config_or_defaults(root)
         if not root or not is_review_on(config):
             return
         session = name_session(event)
@@ -8339,7 +8343,7 @@ def is_a_review(event: dict[str, Any]) -> bool:
     elif event.get("tool_name") == "Skill":
         started = f"/{given.get('skill') or ''} {given.get('args') or ''}"
     else:  # Codex has no tool for skills, and reads them with a command
-        return "turn_id" in event and bool(READS_A_REVIEW_SKILL.search(str(given.get("command") or "")))
+        return name_tool(event) == "codex" and bool(READS_A_REVIEW_SKILL.search(str(given.get("command") or "")))
     about = STARTS_A_REVIEW.match(started)
     return bool(about) and not OF_SOMETHING_ELSE.search(about[1])
 
@@ -8368,7 +8372,7 @@ def run_review(root: Path, do: str | None, environment: Mapping[str, str]) -> in
     finish_other_reviews(root, environment)
     if do == "done":
         return finish_review(root, environment)
-    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    config = load_config_or_defaults(root)
     if do == "status":
         return show_review(root, config, environment)
     now = find_unreviewed(root, config, ["HEAD"])
@@ -8393,7 +8397,7 @@ def finish_review(root: Path, environment: Mapping[str, str]) -> int:
     mine = [one for one in asked if one.who == session] or [one for one in asked if one.place == str(root.resolve())]
     if not mine:
         raise SetupError(f"no review was asked for here, so none can be done. To start one: {REVIEW}")
-    config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
+    config = load_config_or_defaults(root)
     there = [tip for one in mine for tip in one.tips if find_commit(root, tip)]
     began = [one for one in reviews if one.what == STARTED and one.who == session]
     start = min(one.when for one in (*mine, *began))
@@ -8611,7 +8615,7 @@ def check(root: Path, staged: bool) -> int:
 
 
 def list_notes(root: Path) -> int:
-    config = load_config(root) if (root / CONFIG).exists() else DEFAULTS
+    config = load_config_or_defaults(root)
     notes = without_ignored(notes_on_disk(root), config)
     links = find_links(notes)
     problems = find_problems(notes, config)
@@ -8659,7 +8663,7 @@ def answer_event(event: dict[str, Any], can_wake: bool) -> int:
         see_other_review(event)
     if name == "PreToolUse":
         read_ahead(event)
-        return answer_before_push(event, os.environ)
+        return answer_before_command(event, os.environ)
     if name == "SessionStart":
         return start(event, os.environ)
     if name == "UserPromptSubmit":
@@ -8776,7 +8780,7 @@ def install(folder: str) -> int:
     if is_review_on(load_config(root)):
         add_git_hook(root, "pre-push", "check --push", PRE_PUSH, ADD_TO_PUSH_HOOK)
     print("For what else can run by itself, see 'Switch a part on yourself' in home-keeper's README.")
-    hooks = f"{PYTHON} {HOME}/home_keeper.py hooks"
+    hooks = f"{OWN_COMMAND} hooks"
     print(f"Once its switch is on, {hooks} claude --write adds its hooks. For Codex: {hooks} codex --write")
     if not load_config(root)["setup"]["done"]:
         print(f"Agents: this was the first part of home-setup. Fill in {CONFIG} and add the hooks before you reply.")
@@ -8796,7 +8800,33 @@ def talk_in_utf_8() -> None:
             )  # a file name can hold bytes that are not text
 
 
-def main() -> int:
+def run_check(root: Path, args: argparse.Namespace, environment: Mapping[str, str]) -> int:
+    if args.push:
+        return look_at_push_by_hand(root, environment)
+    edited = environment.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
+    held = check_message(root, args.message, edited) if args.message else check(root, args.staged)
+    if held and (args.message or args.staged):
+        record_held(root, "commit", *find_own_tool(environment))
+    elif args.staged:
+        say_at_commit(root, environment)
+    return held
+
+
+def run_fine(root: Path, words: list[str], environment: Mapping[str, str]) -> int:
+    yes = read_yes(write_yes(words, ""))
+    yes = yes and split_files(root, yes)
+    if not yes or yes.project:
+        raise SetupError(f"fine needs numbers, or {FINDING} and numbers, or {FILE} and a path")
+    return say_fine(root, yes, environment)
+
+
+def run_undo(root: Path, args: argparse.Namespace) -> int:
+    if args.to and len(args.number) != 1:
+        raise SetupError("--to goes with one number")
+    return undo(root, args.number, args.to)
+
+
+def main(argv: list[str] | None = None) -> int:
     talk_in_utf_8()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -8837,39 +8867,23 @@ def main() -> int:
     for name, does in (("keep", "keep"), ("let-go", "delete")):
         asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
         asked.add_argument("number", type=int, nargs="+")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         if args.command == "check":
-            root = find_root(".")
-            if args.push:
-                return look_at_push_by_hand(root, os.environ)
-            edited = os.environ.get("GIT_EDITOR") != ":"  # git says so when it opened no editor
-            held = check_message(root, args.message, edited) if args.message else check(root, args.staged)
-            if held and (args.message or args.staged):
-                record_held(root, "commit", *find_own_tool(os.environ))
-            elif args.staged:
-                say_at_commit(root, os.environ)
-            return held
+            return run_check(find_root("."), args, os.environ)
         if args.command == "list":
             return list_notes(find_root("."))
         if args.command == "skills":
             root = find_root(".")
             return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
         if args.command == "fine":
-            root = find_root(".")
-            yes = read_yes(write_yes(args.number, ""))
-            yes = yes and split_files(root, yes)
-            if not yes or yes.project:
-                parser.error(f"fine needs numbers, or {FINDING} and numbers, or {FILE} and a path")
-            return say_fine(root, yes, os.environ)
+            return run_fine(find_root("."), args.number, os.environ)
         if args.command == "use-model":
             return use_model_in_terminal(find_root("."), args.number, os.environ)
         if args.command in ("remove", "copy"):
             return clean_up(find_root("."), args.file, removes=args.command == "remove")
         if args.command == "undo":
-            if args.to and len(args.number) != 1:
-                parser.error("--to goes with one number")
-            return undo(find_root("."), args.number, args.to)
+            return run_undo(find_root("."), args)
         if args.command == "hook":
             return hook(args.wake)
         if args.command == "hooks":

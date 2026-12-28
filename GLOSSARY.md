@@ -59,7 +59,7 @@ covered.
 _Avoid_: approved file, whitelist, ignored file
 
 **Kept copy**:
-What stays for 30 days of a cleaned-up file that Git has no copy of.
+What stays for a while of a cleaned-up file that Git has no copy of.
 _Avoid_: backup, trash, archive
 
 **Review**:

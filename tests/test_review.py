@@ -16,10 +16,10 @@ from typing import Any
 
 import pytest
 from conftest import Repo, start_apart
+from programs import NEEDS_LINKS
 from windows import add_worktree
 
 REVIEWS = ".home-keeper/work/reviews"
-RUNS = ".home-keeper/work/runs.jsonl"
 
 
 def write_code(repo: Repo, path: str, lines: int, start: int = 0) -> None:
@@ -39,8 +39,6 @@ def home(repo: Repo) -> Path:
     """
     The home folder of a person who has no skills yet.
     """
-    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-        repo.env.pop(name, None)
     folder = repo.path.parent / "home"
     folder.mkdir()
     repo.set_home(folder)
@@ -64,19 +62,12 @@ def shed(repo: Repo) -> Repo:
     return repo
 
 
-def tell(repo: Repo, event: dict[str, Any]) -> dict[str, Any]:
-    done = repo.keeper("hook", stdin=json.dumps({"cwd": str(repo.path), "session_id": "s1", **event}))
-    assert (done.returncode, done.stderr) == (0, "")
-    return json.loads(done.stdout) if done.stdout else {}
-
-
 def ask(repo: Repo, command: str = "git push -u origin HEAD", **more: object) -> dict[str, Any]:
     """
     What the hook answers when an agent is about to run this command. Empty when it has nothing to say.
     """
-    return tell(
-        repo, {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}, **more}
-    )
+    told = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": command}, **more}
+    return repo.tell("PreToolUse", **told)
 
 
 def why_not(answer: dict[str, Any]) -> str:
@@ -486,6 +477,15 @@ def test_a_review_from_before_the_key_still_counts(reviewed: Repo) -> None:
     assert ask(reviewed) == {}
 
 
+@NEEDS_LINKS
+def test_a_review_is_kept_while_another_hook_removes_an_old_one(shed: Repo) -> None:
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    (shed.path / REVIEWS).mkdir(parents=True, exist_ok=True)
+    (shed.path / REVIEWS / "1.json").symlink_to("gone.json")  # it is listed, and gone once it is looked at
+    assert "code that nobody reviewed" in why_not(ask(shed))
+
+
 def test_a_line_that_comes_back_after_its_push_is_new(reviewed: Repo) -> None:
     reviewed.git("push", "-q", "origin", "shelf")
     with (reviewed.path / "shelf.py").open("a", encoding="utf-8") as file:
@@ -551,7 +551,7 @@ def test_the_status_says_what_waits_and_starts_nothing(shed: Repo) -> None:
 
 
 def test_what_a_review_used_goes_into_the_costs(reviewed: Repo) -> None:
-    runs = [json.loads(line) for line in (reviewed.path / RUNS).read_text(encoding="utf-8").splitlines()]
+    runs = reviewed.read_runs()
     assert [(run["step"], run["session"]) for run in runs] == [("held push", "s1"), ("review", "s1")]
     assert runs[1]["since"] <= runs[0]["when"] <= runs[1]["when"]
 
@@ -658,8 +658,7 @@ def test_a_new_session_hears_nothing_when_all_is_reviewed(reviewed: Repo) -> Non
 
 
 def use_skill(repo: Repo, skill: str, **more: object) -> None:
-    event = {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": skill, **more}}
-    assert tell(repo, event) == {}
+    assert repo.tell("PreToolUse", session_id="s1", tool_name="Skill", tool_input={"skill": skill, **more}) == {}
 
 
 def test_a_review_that_another_skill_just_did_counts(shed: Repo, home: Path) -> None:
@@ -673,7 +672,7 @@ def test_a_review_that_another_skill_just_did_counts(shed: Repo, home: Path) -> 
 def test_a_review_that_the_person_asked_for_counts(shed: Repo, home: Path) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
-    tell(shed, {"hook_event_name": "UserPromptSubmit", "prompt": "/code-review main"})
+    shed.tell("UserPromptSubmit", session_id="s1", prompt="/code-review main")
     let_a_helper_review(home)
     assert ask(shed) == {}
 
@@ -760,26 +759,18 @@ def test_an_agent_from_before_the_review_or_of_another_conversation_finishes_not
 
 
 @pytest.mark.parametrize(
-    "event",
+    ("event", "more"),
     [
-        {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": "tdd"}},
-        {
-            "hook_event_name": "PreToolUse",
-            "tool_name": "Skill",
-            "tool_input": {"skill": "code-review", "args": "pull request 12"},
-        },
-        {"hook_event_name": "UserPromptSubmit", "prompt": "Was the code-review done?"},
-        {
-            "hook_event_name": "PreToolUse",
-            "tool_name": "Bash",
-            "tool_input": {"command": "cat .claude/skills/code-review/SKILL.md"},
-        },
+        ("PreToolUse", {"tool_name": "Skill", "tool_input": {"skill": "tdd"}}),
+        ("PreToolUse", {"tool_name": "Skill", "tool_input": {"skill": "code-review", "args": "pull request 12"}}),
+        ("UserPromptSubmit", {"prompt": "Was the code-review done?"}),
+        ("PreToolUse", {"tool_name": "Bash", "tool_input": {"command": "cat .claude/skills/code-review/SKILL.md"}}),
     ],
 )
-def test_what_only_looks_like_a_review_does_not_count(shed: Repo, event: dict[str, Any]) -> None:
+def test_what_only_looks_like_a_review_does_not_count(shed: Repo, event: str, more: dict[str, Any]) -> None:
     write_code(shed, "shelf.py", 12)
     shed.commit()
-    tell(shed, event)
+    shed.tell(event, session_id="s1", **more)
     why_not(ask(shed))
 
 

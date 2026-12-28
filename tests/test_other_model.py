@@ -5,7 +5,6 @@ Another model for the sweep: nothing goes there before the person was told who s
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -31,10 +30,7 @@ class Talk:
         self.models = models
 
     def tell(self, event: str, **more: object) -> dict[str, Any]:
-        told = {"hook_event_name": event, "session_id": "s1", "cwd": str(self.repo.path), **more}
-        done = self.repo.apart("hook", stdin=json.dumps(told))
-        assert (done.returncode, done.stderr) == (0, "")
-        return json.loads(done.stdout) if done.stdout else {}
+        return self.repo.tell_apart(event, session_id="s1", **more)
 
     def say(self, message: str) -> str:
         """
@@ -56,7 +52,7 @@ class Talk:
 @pytest.fixture
 def talk(repo: Repo, models: StandIn) -> Talk:
     choose(repo, "claude haiku")
-    repo.env["PATH"] = f"{models.folder}{os.pathsep}{repo.env['PATH']}"
+    models.put_first(repo.env)
     repo.commit()
     models.behave(("import re", LEFTOVER))
     return Talk(repo, models)
@@ -84,13 +80,8 @@ def test_the_persons_own_message_lets_the_model_read(talk: Talk) -> None:
     assert "fix_dates.py may be a leftover" in talk.write("fix_dates.py")
     [call] = talk.models.calls()
     assert call["args"][call["args"].index("--model") + 1] == "haiku"
-    [run] = read_runs(talk.repo)
+    [run] = talk.repo.read_runs()
     assert (run["tool"], run["model"], run["failed"]) == ("claude", "haiku", "")
-
-
-def read_runs(repo: Repo) -> list[dict[str, Any]]:
-    lines = (repo.path / ".home-keeper/work/runs.jsonl").read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines]
 
 
 def test_the_model_of_the_other_tool_can_be_chosen(talk: Talk) -> None:
@@ -127,7 +118,7 @@ def test_an_agent_cannot_say_yes(talk: Talk) -> None:
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(talk.repo.path), "prompt": "use model 1"}
     talk.repo.env["CLAUDE_CODE_EXECPATH"] = "claude"
     done = talk.repo.keeper("hook", stdin=json.dumps(event))
-    assert "only the person can say this" in done.stdout
+    assert "Only the person can say this" in done.stdout
     talk.write("two.py")
     assert talk.models.calls() == []
 
@@ -241,7 +232,8 @@ def test_the_reason_is_said_and_work_goes_on(talk: Talk, model: str, does: str, 
 def test_a_tool_that_is_not_installed_is_named(talk: Talk) -> None:
     choose(talk.repo, "codex gpt-6-luna")
     talk.models.remove("codex")
-    talk.repo.env["PATH"] = f"{talk.models.folder}{os.pathsep}{find_plain_path()}"
+    talk.repo.env["PATH"] = find_plain_path()
+    talk.models.put_first(talk.repo.env)
     assert "codex isn't installed here. Work goes on" in talk.write("one.py")
 
 
@@ -331,7 +323,7 @@ def test_the_costs_show_the_trial(talk: Talk) -> None:
     try_model(talk, "codex", "gpt-6-luna")
     talk.say("use model 1")
     try_model(talk, "codex", "gpt-6-luna")
-    [run] = read_runs(talk.repo)
+    [run] = talk.repo.read_runs()
     assert (run["step"], run["tool"], run["model"]) == ("trial", "codex", "gpt-6-luna")
     one = talk.repo.keeper("cost").stdout
     assert "\nCodex\n" in one

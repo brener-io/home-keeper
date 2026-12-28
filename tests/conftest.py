@@ -6,6 +6,7 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 from programs import LIMIT, find_sh, run_apart
@@ -50,6 +51,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     config.hook.pytest_deselected(items=left_out)
 
 
+def read_answer(done: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    assert (done.returncode, done.stderr) == (0, "")
+    return json.loads(done.stdout) if done.stdout else {}
+
+
 class Repo:
     """
     A real, throwaway git repo that the real script runs against.
@@ -68,7 +74,12 @@ class Repo:
         )
 
     def set_home(self, folder: Path) -> None:
+        """
+        Whoever runs these tests may have told the tools to look in other places.
+        """
         self.env.update(HOME=str(folder), USERPROFILE=str(folder))
+        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+            self.env.pop(name, None)
 
     def run(
         self, *args: str, stdin: str | None = None, env: Mapping[str, str] | None = None
@@ -107,6 +118,28 @@ class Repo:
         The same, where no agent started it.
         """
         return start_apart([sys.executable, str(SCRIPT), *args], self.path, self.env, stdin)
+
+    def tell(self, event: str, **more: object) -> dict[str, Any]:
+        """
+        What the hook answers to an event of a tool. Empty when it has nothing to say.
+        """
+        return read_answer(self.keeper("hook", stdin=self.describe(event, more)))
+
+    def tell_apart(self, event: str, **more: object) -> dict[str, Any]:
+        """
+        The same, where no agent started it.
+        """
+        return read_answer(self.apart("hook", stdin=self.describe(event, more)))
+
+    def describe(self, event: str, more: Mapping[str, object]) -> str:
+        return json.dumps({"hook_event_name": event, "cwd": str(self.path), **more})
+
+    def read_runs(self, step: str = "") -> list[dict[str, Any]]:
+        """
+        What home-keeper wrote down about its own use of tokens, of one step or of all.
+        """
+        lines = (self.path / ".home-keeper/work/runs.jsonl").read_text(encoding="utf-8").splitlines()
+        return [run for run in map(json.loads, lines) if step in ("", run["step"])]
 
     def configure(self, **changes: object) -> None:
         self.write(".home-keeper/config.json", json.dumps({**CONFIG, **changes}))

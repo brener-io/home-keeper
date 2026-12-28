@@ -39,8 +39,6 @@ class Person:
         self.own = self.home / f".{tool}"
         self.own.mkdir(parents=True)
         repo.set_home(self.home)
-        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-            repo.env.pop(name, None)
         self.window = Window(repo, tool)
         self.window.session = "s1"
 

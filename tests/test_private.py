@@ -5,7 +5,6 @@ What a model finds that may be private: the commit waits for it, and only the pe
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import sys
 import time
@@ -37,7 +36,7 @@ def shop(repo: Repo, models: StandIn) -> Repo:
     """
     for mark in MARKS:
         repo.env.pop(mark, None)
-    repo.env["PATH"] = f"{models.folder}{os.pathsep}{repo.env['PATH']}"
+    models.put_first(repo.env)
     switch_on(repo)
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel in the [club](docs/club.md).\n")
     repo.write("kiln.py", "FIRST = 1\n")
@@ -51,11 +50,6 @@ def shop(repo: Repo, models: StandIn) -> Repo:
 
 def switch_on(repo: Repo, **more: object) -> None:
     repo.configure(mode="warn", sweep={"at_commit": True, **more})
-
-
-def read_runs(repo: Repo, step: str) -> list[dict[str, Any]]:
-    kept = (repo.path / ".home-keeper/work/runs.jsonl").read_text(encoding="utf-8")
-    return [run for run in map(json.loads, kept.splitlines()) if run["step"] == step]
 
 
 def is_held(repo: Repo) -> bool:
@@ -259,20 +253,20 @@ def test_something_private_wakes_an_agent_that_can_be_woken(shop: Repo) -> None:
 def test_waking_it_is_written_down_for_the_cost(shop: Repo) -> None:
     write_in_a_reply(shop, f"{ADDRESS}\n")
     told = tell(shop, "Stop", "--wake")[2]
-    (woken,) = read_runs(shop, "woken agent")
+    (woken,) = shop.read_runs("woken agent")
     assert (woken["tool"], woken["session"], woken["caused"]) == ("claude", "s1", "turn")
     assert "home-keeper: " in told  # by this, the cost command finds the turn
     tell(shop, "Stop", "--wake")
-    assert len(read_runs(shop, "woken agent")) == 1
+    assert len(shop.read_runs("woken agent")) == 1
 
 
 def test_what_waits_for_the_person_is_counted_once(shop: Repo) -> None:
     shop.write("docs/club.md", f"{ADDRESS}\n")
     assert is_held(shop)
-    assert [(run["session"], run["caused"]) for run in read_runs(shop, "held commit")] == [("s1", "answer")]
+    assert [(run["session"], run["caused"]) for run in shop.read_runs("held commit")] == [("s1", "answer")]
     command = f"gh issue create --title Club --body '{ADDRESS}'"
     assert "wasn't sent" in tell(shop, "PreToolUse", tool_input={"command": command})[1]
-    assert [(run["session"], run["caused"]) for run in read_runs(shop, "held text")] == [("s1", "answer")]
+    assert [(run["session"], run["caused"]) for run in shop.read_runs("held text")] == [("s1", "answer")]
 
 
 def test_nothing_else_wakes_it(shop: Repo, models: StandIn) -> None:
@@ -382,10 +376,10 @@ def commit_docs(repo: Repo, text: str = f"{ADDRESS}\n") -> tuple[int, str]:
 
 def wait_for_run(repo: Repo, step: str) -> dict[str, Any]:
     limit = time.monotonic() + 15
-    while not read_runs(repo, step):
+    while not repo.read_runs(step):
         assert time.monotonic() < limit, "the model never answered"
         time.sleep(0.05)
-    return read_runs(repo, step)[0]
+    return repo.read_runs(step)[0]
 
 
 def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop: Repo, models: StandIn) -> None:
@@ -396,7 +390,7 @@ def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop
     assert code == 0
     assert said.count("\n") == 1
     assert "wasn't checked for private things: the model needs more than 1 second, and goes on in the backgr" in said
-    (waited,) = read_runs(shop, "commit")
+    (waited,) = shop.read_runs("commit")
     assert 1 <= waited["waited"] < 3
     code, _, told = tell(shop, "Stop", "--wake")  # it waits for the reader
     assert code == 2
@@ -460,7 +454,8 @@ def test_a_model_that_fails_or_is_missing_holds_nothing(shop: Repo, models: Stan
     assert (code, said.count("\n")) == (0, 1)
     assert "wasn't checked for private things: Claude Code says" in said
     models.remove("claude")
-    shop.env["PATH"] = f"{models.folder}{os.pathsep}{find_plain_path()}"
+    shop.env["PATH"] = find_plain_path()
+    models.put_first(shop.env)
     code, said = commit_docs(shop, f"{ADDRESS} Too.\n")
     assert (code, said.count("\n")) == (0, 1)
     assert "wasn't checked for private things: claude isn't installed here." in said
@@ -489,7 +484,7 @@ def test_how_long_a_commit_waited_is_recorded(shop: Repo, models: StandIn) -> No
     models.behave(find(), after=1)
     commit_docs(shop)
     commit_docs(shop)
-    first, second = read_runs(shop, "commit")
+    first, second = shop.read_runs("commit")
     assert first["waited"] >= 1
     assert second["waited"] < 1
     assert (first["held"], first["unread"]) == (1, "")
@@ -688,7 +683,7 @@ def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) 
     code, _, told = tell(shop, "Stop", "--wake")
     assert code == 2
     assert "It was sent already." in told
-    assert read_runs(shop, "send")[0]["waited"] >= 1
+    assert shop.read_runs("send")[0]["waited"] >= 1
 
 
 def test_what_a_script_sends_unseen_is_said(shop: Repo) -> None:

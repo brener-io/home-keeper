@@ -154,7 +154,7 @@ def test_what_is_no_file_of_the_project_is_left_alone(repo: Repo, path: str) -> 
         (repo.path / path).symlink_to("scripts/a.py")
     done = repo.keeper("remove", "scripts/a.py", path)
     assert done.returncode == 1
-    assert f"{path} isn't a file of this project" in done.stdout
+    assert f"{path} isn't a file of this project" in done.stderr
     assert not (repo.path / "scripts/a.py").exists()
     assert path in ("gone.py", "scripts") or os.path.lexists(repo.path / path)
 
@@ -173,7 +173,7 @@ def test_without_a_place_for_the_copy_the_file_stays(repo: Repo) -> None:
     repo.write(".home-keeper/work", "in the way\n")
     done = repo.keeper("remove", "a.py")
     assert done.returncode == 1
-    assert "no copy could be kept" in done.stdout
+    assert "no copy could be kept" in done.stderr
     assert (repo.path / "a.py").exists()
 
 
@@ -218,10 +218,10 @@ def test_a_file_with_a_password_or_key_is_never_copied(repo: Repo, path: str, co
     repo.write(path, SECRETS[path])
     done = repo.keeper(command, path)
     assert done.returncode == 1
-    assert f"{path} may hold a password or a key" in done.stdout
-    assert "ask the person" in done.stdout
-    assert "An earlier request to clean it up is no yes" in done.stdout
-    assert "Once they say yes, do it without this command" in done.stdout
+    assert f"{path} may hold a password or a key" in done.stderr
+    assert "ask the person" in done.stderr
+    assert "An earlier request to clean it up is no yes" in done.stderr
+    assert "Once they say yes, do it without this command" in done.stderr
     assert "4711" not in done.stdout + done.stderr
     assert (repo.path / path).exists()
     assert find_copies(repo) == []
@@ -232,7 +232,7 @@ def test_what_nobody_can_look_through_is_not_copied(repo: Repo) -> None:
     repo.write("long.txt", "a line\n" * 800_000)
     done = repo.keeper("remove", "kiln.png", "long.txt")
     assert done.returncode == 1
-    assert done.stdout.count("so nobody can tell whether it holds a password or a key") == 2
+    assert done.stderr.count("so nobody can tell whether it holds a password or a key") == 2
     assert find_copies(repo) == []
 
 

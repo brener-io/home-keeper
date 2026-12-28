@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_PS, stub_ps
-from stand_in import StandIn
+from stand_in import StandIn, find
 from windows import Told, Window, add_worktree
 
 Open = Callable[..., "Talk"]
@@ -72,10 +72,6 @@ def open_window(request: pytest.FixtureRequest, swept: Repo, models: StandIn) ->
     yield open_one
     for talk in opened:
         talk.close()
-
-
-def find(file: str, kind: str = "not-needed", words: str = "x") -> tuple[str, dict[str, str]]:
-    return f'path="{file}"', {"file": file, "kind": kind, "words": words, "why": "Because."}
 
 
 # Several sessions
@@ -458,8 +454,6 @@ def home(swept: Repo) -> Path:
     (folder / "temporary").mkdir(parents=True)
     swept.set_home(folder)
     swept.env.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(folder / "temporary")))
-    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-        swept.env.pop(name, None)
     return folder
 
 

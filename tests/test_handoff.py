@@ -817,7 +817,7 @@ def test_an_agent_cannot_answer(window: Window) -> None:
     told = {"hook_event_name": "UserPromptSubmit", "session_id": "a1", "prompt": "let go of handoff 1"}
     event = json.dumps({**told, "cwd": str(window.repo.path)})
     done = window.keeper("hook", stdin=event, env={"CLAUDE_CODE_EXECPATH": "x"})
-    assert "only the person" in done.stdout
+    assert "Only the person" in done.stdout
     assert "Job 1" in window.handoff("list").stdout
 
 

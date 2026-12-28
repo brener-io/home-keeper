@@ -26,10 +26,11 @@ One script, `home_keeper.py`, that other repos copy in, and five skills in `skil
 ## Python
 
 Follow the `py-*` skills in `.agents/skills`. They come from `ashbrener/opinionated-python-lite`: change them there, then
-run `npx skills update`. Two things differ here:
+run `npx skills update`. Three things differ here:
 
 - The oldest Python is 3.9, not 3.12.
 - Tests run the real script on a real, throwaway git repo.
+- `remove` deletes without `--apply`: the file is in Git, or a copy is kept first.
 
 ## Matt Pocock's skills
 

@@ -5,13 +5,12 @@ The person says once that a file is fine, and isn't asked again unless it change
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
 import pytest
 from conftest import MARKS, Repo
-from stand_in import StandIn
-from test_sweep import Session, find
+from stand_in import StandIn, find
+from test_sweep import Session
 from test_yes import say
 
 SCRIPT_TEXT = "".join(f"STEP_{number} = {number}\n" for number in range(1, 9))  # eight lines, so two are a quarter
@@ -25,7 +24,7 @@ def kiln(repo: Repo, models: StandIn) -> Session:
     """
     for mark in MARKS:
         repo.env.pop(mark, None)
-    repo.env["PATH"] = f"{models.folder}{os.pathsep}{repo.env['PATH']}"
+    models.put_first(repo.env)
     repo.configure(mode="warn", sweep={"after_reply": True})
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel here.\n")
     repo.commit()

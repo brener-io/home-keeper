@@ -23,8 +23,6 @@ def shop(repo: Repo) -> Repo:
     A project where setup is done, on a computer where the person has no skills of their own.
     """
     repo.set_home(repo.path.parent / "home")
-    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-        repo.env.pop(name, None)
     set_up(repo)
     repo.commit()
     return repo
@@ -280,10 +278,7 @@ def say(repo: Repo, message: str, **more: object) -> dict[str, str]:
 
 
 def tell(repo: Repo, event: str, **more: object) -> dict[str, str]:
-    told = {"hook_event_name": event, "session_id": "a1", "cwd": str(repo.path), **more}
-    done = repo.apart("hook", stdin=json.dumps(told))
-    assert (done.returncode, done.stderr) == (0, "")
-    answer = json.loads(done.stdout) if done.stdout else {}
+    answer = repo.tell_apart(event, **{"session_id": "a1", **more})
     output = answer.get("hookSpecificOutput", {})
     return {"agent": output.get("additionalContext", ""), "person": answer.get("systemMessage", "")}
 
@@ -498,7 +493,7 @@ def test_an_agent_cannot_type_it_to_another_one(lacking: Repo) -> None:
     start(lacking)
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(lacking.path), "prompt": "skip skills 1"}
     _, output, _ = run_under(lacking, ["claude", "zsh", "codex"], *HOOK, stdin=json.dumps(event))
-    assert "only the person can say this" in output
+    assert "Only the person can say this" in output
     assert "skills skip 1" in output
     assert "isn't here" in list_skills(lacking)
 

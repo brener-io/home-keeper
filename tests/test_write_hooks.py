@@ -34,8 +34,6 @@ def shop(repo: Repo) -> Repo:
     home = repo.path.parent / "home"
     home.mkdir()
     repo.set_home(home)
-    for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
-        repo.env.pop(name, None)
     switch(repo)
     return repo
 

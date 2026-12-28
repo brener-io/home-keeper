@@ -7,6 +7,7 @@ What they print was copied from real runs of Claude Code 2.1.354 and codex-cli 0
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,13 @@ else:
 """
 
 
+def find(file: str, kind: str = "not-needed", words: str = "x", why: str = "Because.") -> tuple[str, dict[str, str]]:
+    """
+    The model reports this each time it reads the file.
+    """
+    return f'path="{file}"', {"file": file, "kind": kind, "words": words, "why": why}
+
+
 class StandIn:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -69,6 +77,9 @@ class StandIn:
         for tool in ("claude", "codex"):
             add_command(folder, tool, PROGRAM)
         self.behave()
+
+    def put_first(self, env: dict[str, str]) -> None:
+        env["PATH"] = f"{self.folder}{os.pathsep}{env['PATH']}"
 
     def remove(self, tool: str) -> None:
         remove_command(self.folder, tool)
