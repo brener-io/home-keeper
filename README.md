@@ -749,6 +749,38 @@ It uses your own sign-in, so there is no new account and no key. It sees whole n
 passwords, if your agent wrote it. [The list above](#sweep-after-each-reply) says what else it gets. With `sweep.at_commit` on,
 it also sees new text that you typed and commit yourself, and what your agent is about to send.
 
+### Use another model
+
+You can choose another one: a smaller model that uses less of your plan, or one from the other tool if you have both.
+`home-setup` doesn't bring this up. Ask your agent for it, such as "use Haiku for the sweep".
+
+1. **You hear which company would see the text.** Nothing is sent yet.
+2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you.
+3. **It is tried on ten made-up examples.** You hear how many problems it missed and how many false alarms it gave. Nothing of
+   your project goes there yet.
+4. **You decide** if it does the sweep from then on. Your agent then puts it in `sweep.model`.
+
+| You choose | Such as | Who sees the text |
+| --- | --- | --- |
+| A Claude model, through Claude Code | `claude haiku` | The company that your Claude Code uses: Anthropic, or Amazon, Google or Microsoft if you set it up that way |
+| An OpenAI model, through Codex | `codex gpt-6-luna` | OpenAI |
+
+- **It asks Claude Code itself which company that is.** If your Claude Code sends the text to an address of your employer, for
+  example, nobody can tell from your computer who is behind it. Then it says so, and names no company.
+- **Your yes is only yours.** It covers one model at one company, for one project, on your computer. If somebody else on the
+  project puts another model in the shared settings, nothing of yours goes there before your own yes. You are told once a
+  day at most. With [the sweep before a commit](#before-a-commit) on, each commit with new text goes through, and one line
+  says that it wasn't checked.
+- **Ten examples say little.** One answer more or less changes the figures a lot, and a second try can give others. They show
+  that the model works, and not how good it is.
+- **A poor result is a warning.** You can still use the model.
+- **If it isn't installed or signed in, or doesn't exist,** you get one line that says so, and your work goes on.
+
+**It can't use** a model on your own computer, or another company that you set up in Codex: the sweep starts Codex without your
+own settings. If your employer manages Codex from a distance, it can't see an address that they set there.
+
+To take back every yes in a project: `git config --local --unset-all home-keeper.model`.
+
 ### Turn it on
 
 [`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. To do it by hand, set `sweep.after_reply`,
@@ -855,6 +887,12 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 - **Codex often didn't pass it on.** With the older message it told the person in 6 of 12 tries, and in none of the 4 where a
   script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
 - **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
+- **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
+  sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
+  at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
+  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. In 3 of 5 first replies, Luna said that the yes was only
+  for the trial. It is for the sweep too, and the line that you get after your yes says so. The yes itself, and what comes after
+  it, only ran in the script's own tests.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
@@ -969,7 +1007,7 @@ python3 .home-keeper/home_keeper.py cost
 - **A full conversation** is what fits in one before your tool shortens it. It is there to compare with. The sweep reads
   outside your conversation, so it takes no room in it.
 - **What the script starts itself is exact,** because the tool says what it used. That is the sweep, also before a commit or
-  a text that your agent sends.
+  a text that your agent sends, and the trial of [another model](#use-another-model).
 - **A review is what your agent and its helpers used** from the moment that the push was turned back until it was done.
 - **"(about)" is an estimate.** When home-keeper holds a commit or a text, your agent has to read why. That takes one more
   answer, and for each answer it reads the conversation again. The command finds that answer in the record that your tool keeps
@@ -1185,6 +1223,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --push` | The code that a push sends. Prints one line when nobody reviewed it, and never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
 | `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
+| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
 | `cost` | What each step wrote down, and your tool's own records of the conversations in this project. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
 | `handoff save` | Saves one, and says which old ones it deleted | Your agent |
@@ -1192,7 +1231,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
 | `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, a push, or your `fine 2` | Claude Code. Codex for all but the first. |
+| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff when a conversation starts, a push, or your `fine 2` or `use model 1` | Claude Code. Codex for all but the first. |
 | `install REPO` | Copies the script, settings and git hook into `REPO`. Run it again to update. | You |
 
 | Exit code | Meaning |
@@ -1220,6 +1259,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
 | `sweep.commit_seconds` | How long a commit, or text that is sent, waits for it at most | 20 |
+| `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: the small model of the tool you use |
 | `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
 | `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
 | `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
@@ -1375,7 +1415,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
-| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. Before a commit, also new text that you typed yourself, and the issues and comments that your agent sends. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. |
+| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. Before a commit, also new text that you typed yourself, and the issues and comments that your agent sends. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. With [another model](#use-another-model), it goes to the company that you said yes to. |
 | [The review](#review-before-a-push), if you turn it on | Your agent and its helpers read the code, so the company behind its model sees that. home-keeper itself sends nothing. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
@@ -1411,7 +1451,7 @@ skills/home-handoff/       # the skill that makes it safe to clear, and saves a 
 .claude-plugin/            # lets Claude Code and Codex install the skills
 home_keeper.py             # a link to the script, for short commands
 tests/                     # run the real script on real, throwaway git repos
-trials/                    # made-up files that score the AI models
+trials/                    # scores the AI models on the made-up files in skills/home-setup/
 .home-keeper/              # this repo's own settings
 ```
 
@@ -1434,6 +1474,9 @@ A model passes when it reaches all four marks, and the report says so for each o
 | Other problems that it finds | 80% |
 | Fine files that it leaves alone | 80% |
 | Answers that can be used, within 20 seconds | 95% |
+
+The examples and the scoring are in `skills/home-setup/`, because other projects need them too: `try_model.py` there gives ten
+of them to [another model](#use-another-model) that somebody chose.
 
 `--save FILE` keeps the answers. `--saved FILE` scores them again without asking a model.
 

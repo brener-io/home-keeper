@@ -27,6 +27,7 @@ and out of what agents send to a Git server.
   home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
                                    reviewed, and "status" only says what waits and which skill would review it
   home_keeper.py check --push      one line when code goes out that nobody reviewed (git pre-push, never refuses)
+  home_keeper.py use-model NUMBER  the other model that home-keeper asked about may be used (never for an agent)
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
 
@@ -78,7 +79,14 @@ DEFAULTS: dict[str, Any] = {
     "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
     "rules": {"on_save": True, "on_commit": True, "names": False},
     # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it.
-    "sweep": {"after_reply": False, "at_commit": False, "words": 8000, "seconds": 60, "commit_seconds": 20},
+    "sweep": {
+        "after_reply": False,
+        "at_commit": False,
+        "words": 8000,
+        "seconds": 60,
+        "commit_seconds": 20,
+        "model": "",  # the usual one of the tool at work
+    },
     # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
     # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
     "handoff": {
@@ -182,6 +190,10 @@ def parse_config(text: str, path: Path) -> dict[str, Any]:
         config[group] = read_group(path, group, config[group])
     if config["mode"] not in MODES:
         raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
+    model = config["sweep"]["model"]
+    if model and not read_choice(model):
+        example = 'such as "claude haiku" or "codex gpt-6-luna"'
+        raise SetupError(f"{path}: sweep.model must name the tool and then the model, {example}")
     limits = config["limits"]
     if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
         raise SetupError(f"{path}: limits must give each file a whole number of words")
@@ -203,7 +215,8 @@ def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
         raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
     for name, value in given.items():
         if type(value) is not type(defaults[name]):
-            kind = {list: "a list", bool: "true or false", int: "a whole number"}[type(defaults[name])]
+            kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
+            kind = kinds[type(defaults[name])]
             raise SetupError(f"{path}: {group}.{name} must be {kind}")
     return {**defaults, **given}
 
@@ -2108,7 +2121,7 @@ def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[li
     """
     Start the tool's model with its hooks and tools off, in an empty folder, so that it sees only this text.
     """
-    model = model or MODELS[tool]
+    named, model = model, model or MODELS[tool]
     if tool == "claude":
         command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--tools", ""]
         command += ["--output-format", "json", "--system-prompt", QUESTION]
@@ -2116,6 +2129,8 @@ def ask_model(tool: str, text: str, seconds: float, model: str = "") -> tuple[li
         command = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only"]
         command += ["--disable", "hooks", "--disable", "shell_tool", "--disable", "unified_exec", "-m", model]
         command += ["-c", 'approval_policy="never"', "-c", 'model_reasoning_effort="low"', "--json", "-"]
+        if named:  # the person was told that this one is OpenAI's
+            command += ["-c", 'model_provider="openai"']
         text = f"{QUESTION}\n\n{text}"
     said = run_and_wait(command, text, seconds)
     tokens = None
@@ -2137,14 +2152,17 @@ def run_and_wait(command: list[str], text: str, seconds: float) -> str:
             env={**os.environ, IN_A_SWEEP: "1"},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             start_new_session=True,
         )
         try:
-            said, _ = process.communicate(text.encode(errors="replace"), timeout=seconds)
+            said, wrong = process.communicate(text.encode(errors="replace"), timeout=seconds)
         except subprocess.TimeoutExpired:
             stop_with_children(process)
             raise NoAnswer(f"{command[0]} took longer than {seconds:g} seconds") from None
+    refused = re.search(r"^error: *(.+)", wrong.decode(errors="replace"), re.IGNORECASE | re.MULTILINE)
+    if refused and not said.strip():  # such as Codex, when nobody signed in
+        raise NoAnswer(f"{command[0]} says: {refused[1]}")
     return said.decode(errors="replace")
 
 
@@ -2212,6 +2230,193 @@ def read_findings(answer: str) -> list[Finding]:
     if any(finding.kind not in KINDS for finding in findings):
         raise ValueError("a kind of problem that nobody asked about")
     return findings
+
+
+# Another model
+
+# "claude haiku" or "codex gpt-6-luna". The name goes to the tool as a word of a command, so it can't start with a dash.
+CHOICE = re.compile(r"(claude|codex) ([A-Za-z0-9][\w.:/@\[\]-]*)")
+YES_TO_A_MODEL = "home-keeper.model"  # in Git's settings of this project, on this computer only
+MODEL_YES = re.compile(  # the person's whole message
+    rf"[{AROUND_A_YES}]*(?:(?:yes|okay|ok|please),? )?use model (\d+)[{AROUND_A_YES}]*", re.IGNORECASE
+)
+
+
+class Host(NamedTuple):
+    company: str
+    address: str  # its own, as a pattern
+
+
+# Each way to run Claude, by the name that `claude auth status` gives it. From the manual of Claude Code:
+# code.claude.com/docs/en/third-party-integrations
+HOSTS = {
+    "firstParty": Host("Anthropic", r"api\.anthropic\.com"),
+    "bedrock": Host("Amazon", r"bedrock-runtime\.[\w-]+\.amazonaws\.com"),
+    "mantle": Host("Amazon", r"bedrock-mantle\.[\w-]+\.api\.aws"),
+    "vertex": Host("Google", r"([\w-]+-)?aiplatform\.googleapis\.com"),
+    "foundry": Host("Microsoft", r"[\w-]+\.services\.ai\.azure\.com"),
+    "anthropicAws": Host("Anthropic, through Amazon", r"aws-external-anthropic\.[\w-]+\.api\.aws"),
+    "anthropicGoogleCloud": Host("Anthropic, through Google", r"([\w-]+-)?aiplatform\.googleapis\.com"),
+}
+ADDRESS = re.compile(r"\bbase URL: *(\S+)", re.IGNORECASE)
+CODEX_FOR_EVERYBODY = Path("/etc/codex")  # settings for the whole computer. The sweep leaves the person's own out
+
+
+class Choice(NamedTuple):
+    tool: str
+    model: str
+
+    def __str__(self) -> str:
+        return f"{self.tool} {self.model}"
+
+
+class Reader(NamedTuple):
+    """
+    Who gets the text. The company is empty when this computer can't tell, and the address then tells one from another.
+    """
+
+    company: str
+    address: str = ""
+
+
+class NoYes(NoAnswer):
+    """
+    Nothing was sent, because the person hasn't said yes to this model at this company.
+    """
+
+    def __init__(self, reason: str, is_news: bool) -> None:
+        super().__init__(reason)
+        self.is_news = is_news  # or the person was told in the last day
+
+
+def read_choice(named: str) -> Choice | None:
+    found = CHOICE.fullmatch(named)
+    return Choice(found[1], found[2]) if found else None
+
+
+def find_reader(tool: str) -> Reader:
+    """
+    Ask Claude Code itself, because its provider can come from many settings. Codex gets the text to OpenAI, unless
+    settings for the whole computer give it another address.
+    """
+    if tool == "codex":
+        if not shutil.which(tool):
+            raise NoAnswer(f"{tool} isn't installed here")
+        files = CODEX_FOR_EVERYBODY.glob("*.toml")
+        moved = any("base_url" in file.read_text(encoding="utf-8", errors="replace") for file in files)
+        return Reader("" if moved else "OpenAI")
+    said, shown = (run_and_wait([tool, "auth", "status", form], "", 20) for form in ("--json", "--text"))
+    try:
+        status = json.loads(said[said.index("{") :])
+        host = HOSTS.get(pick(status, str, "apiProvider"))
+        signed_in = pick(status, bool, "loggedIn")
+    except ValueError:  # a Claude Code that doesn't know this command
+        return Reader("")
+    if not signed_in:
+        raise NoAnswer("Claude Code isn't signed in here")
+    address = " ".join(ADDRESS.findall(shown))
+    is_own = host and re.fullmatch(rf"https://{host.address}(/\S*)?", address)
+    return Reader(host.company) if host and (is_own or not address) else Reader("", address)
+
+
+def name_yes(choice: Choice, reader: Reader) -> str:
+    """
+    What the person says yes to. Another model, or another company, needs a new yes.
+    """
+    unknown = f"an unknown company {hashlib.sha256(reader.address.encode()).hexdigest()[:12]}"
+    return f"{choice}, read by {reader.company or unknown}"
+
+
+def check_yes(root: Path, choice: Choice) -> None:
+    """
+    Raises NoYes, with who would see the text and what the person has to type.
+    """
+    reader = find_reader(choice.tool)
+    wanted = name_yes(choice, reader)
+    if wanted in read_setting(root, "--local", "--get-all", YES_TO_A_MODEL).splitlines():
+        return
+    asked = read_asked(root)
+    is_news = asked.get(wanted, 0) < time.time() - DAY
+    asked[wanted] = int(time.time()) if is_news else asked[wanted]
+    write_whole(find_shared_folder(root) / "models.json", asked)
+    number = list(asked).index(wanted) + 1
+    raise NoYes(
+        f"{choice} hasn't had a yes from the person on this computer, so nothing was sent. {describe_reader(reader)}"
+        " After a yes that goes for the made-up examples of a trial, and for the new text here once the settings name"
+        f' this model. To say yes, the person types "use model {number}" as their whole message. If home-keeper'
+        f" doesn't answer that, {explain_model_command(number)}",
+        is_news,
+    )
+
+
+def describe_reader(reader: Reader) -> str:
+    if reader.company:
+        return f"The company that would see the text: {reader.company}."
+    return (
+        "Which company would see the text can't be known here: the tool sends it to an address that somebody set, or"
+        " its version doesn't say where. Whoever set it up can tell."
+    )
+
+
+def explain_model_command(number: int) -> str:
+    return (
+        "they run this in the project, in a new terminal window that no agent started: python3"
+        f" {HOME}/home_keeper.py use-model {number}"
+    )
+
+
+def read_asked(root: Path) -> dict[str, int]:
+    """
+    What the person was asked about, and when they were last told. The place in this list is the number that they type.
+    """
+    try:
+        kept = json.loads((find_shared_folder(root) / "models.json").read_text(encoding="utf-8"))
+        return {str(wanted): int(when) for wanted, when in pick(kept, dict).items()}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def take_model(event: dict[str, Any], environment: Mapping[str, str]) -> str:
+    """
+    Remember the yes when the person's message says so. Returns what to tell them.
+    """
+    said = MODEL_YES.fullmatch(str(event.get("prompt")))
+    if not said:
+        return ""
+    try:
+        project = find_switched_on(event, is_in_use)
+        if not project or not read_asked(project.root):
+            return ""  # a message like any other
+        number = int(said[1])
+        if is_typed_by_an_agent(environment):
+            raise SetupError(f"only the person can say this, so {explain_model_command(number)}")
+        return f"home-keeper: done, as the person said: {keep_model(project.root, number)}"
+    except (SetupError, OSError) as problem:
+        return f"home-keeper: no other model was allowed: {problem}"
+
+
+def use_model_in_terminal(root: Path, number: int, environment: Mapping[str, str]) -> int:
+    if is_run_by_an_agent(environment):
+        raise SetupError(
+            f'Only the person can say this. They type "use model {number}" as their whole message to you, or run this'
+            " command in a new terminal window that no agent started."
+        )
+    print(keep_model(root, number))
+    return 0
+
+
+def keep_model(root: Path, number: int) -> str:
+    asked = list(read_asked(root))
+    if not 0 < number <= len(asked):
+        raise SetupError(f"nobody asked about model {number} here.")
+    wanted = asked[number - 1]
+    if wanted not in read_setting(root, "--local", "--get-all", YES_TO_A_MODEL).splitlines():
+        git(root, "config", "--local", "--add", YES_TO_A_MODEL, wanted)
+    return (
+        f"from now on this model may be used in this project, on this computer: {wanted}. That is for made-up examples,"
+        " and for what the sweep reads here once the settings name it. To take that back: git config --local"
+        f" --unset-all {YES_TO_A_MODEL}"
+    )
 
 
 # The sweep
@@ -2704,9 +2909,14 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
         began = time.monotonic()
         agreed = list(dict.fromkeys([*config["root_allow"], *config["working_files"]]))
         findings: list[Finding] = []
+        is_asked = True
+        chosen = read_choice(config["sweep"]["model"])
+        tool, model = chosen or (tool, MODELS[tool])
         try:
+            if chosen:
+                check_yes(root, chosen)
             asked = describe_new_files(fresh.texts, fresh.project, agreed)
-            findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"])
+            findings, tokens = ask_model(tool, asked, config["sweep"]["seconds"], chosen.model if chosen else "")
             named = [name_the_file(finding, fresh.texts) for finding in findings]
             findings = drop_known(root, config, fresh, named, is_on_disk=step == "sweep")
             if step == "send":  # what is sent is no file here, so only what may be private counts
@@ -2715,19 +2925,26 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
             points = [
                 find_point(root, one, [*fresh.project, *fresh.texts]) for one in findings if one.kind not in PRIVATE
             ]
+        except NoYes as reason:
+            is_asked = False
+            if reason.is_news:
+                failed = str(reason)
+            elif step != "sweep":  # each one that goes through unread says so
+                failed = f"{chosen} hasn't had a yes from the person on this computer"
         except NoAnswer as reason:
             failed, tokens = shorten_line(str(reason)), reason.tokens
-        record_run(
-            root,
-            step if step == "sweep" else f"read for a {step}",
-            tool,
-            model=MODELS[tool],
-            seconds=round(time.monotonic() - began, 1),
-            files=len(fresh.texts),
-            findings=len(findings),
-            tokens=tokens._asdict() if tokens else None,
-            failed=failed,
-        )
+        if is_asked:  # or it cost nothing
+            record_run(
+                root,
+                step if step == "sweep" else f"read for a {step}",
+                tool,
+                model=model,
+                seconds=round(time.monotonic() - began, 1),
+                files=len(fresh.texts),
+                findings=len(findings),
+                tokens=tokens._asdict() if tokens else None,
+                failed=failed,
+            )
     if fresh.unread:
         limit = config["sweep"]["words"]
         note = f"More than {limit} words are new, so this wasn't read: {name_files(fresh.unread)}."
@@ -3322,7 +3539,7 @@ def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts
         return Reading([], "the sweep at a commit is off")
     if IN_A_SANDBOX in os.environ:
         return Reading([], find_reason_in_sandbox(root))
-    if tool not in MODELS:
+    if tool not in MODELS and not limits["model"]:
         return Reading([], "no agent worked here before, so it isn't known which model to ask")
     left = limits["words"]
     asked: Notes = {}
@@ -5722,7 +5939,7 @@ def hook(can_wake: bool) -> int:
         return start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
-        said = take_yes(event, os.environ) or take_answer(event, os.environ)
+        said = take_yes(event, os.environ) or take_answer(event, os.environ) or take_model(event, os.environ)
         return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":
         return sweep(event, can_wake)
@@ -5840,6 +6057,7 @@ def main() -> int:
     commands.add_parser("read")
     fine = commands.add_parser("fine")
     fine.add_argument("number", nargs="+", help=f"a line of the list of names, or after the word {FINDING} a finding")
+    commands.add_parser("use-model").add_argument("number", type=int)
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
     commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
     commands.add_parser("install").add_argument("repo")
@@ -5874,6 +6092,8 @@ def main() -> int:
             if not yes or yes.project:
                 parser.error(f"fine needs numbers, or {FINDING} and numbers")
             return say_fine(find_root("."), yes.numbers, yes.thing, os.environ)
+        if args.command == "use-model":
+            return use_model_in_terminal(find_root("."), args.number, os.environ)
         if args.command == "hook":
             return hook(args.wake)
         if args.command == "read":
