@@ -61,6 +61,15 @@ def test_it_names_the_skill_sets_that_are_here(shop: Repo) -> None:
     assert 'setup.skill_sets has to be ["maker/bread", "spec-kit"]' in list_skills(shop)
 
 
+def test_settings_that_are_right_are_not_said_to_need_a_change(shop: Repo) -> None:
+    lock(shop, bake="maker/bread")
+    shop.write(".specify/memory/constitution.md", "x\n")
+    set_up(shop, "spec-kit", "maker/bread")
+    said = list_skills(shop)
+    assert 'setup.skill_sets is right already: ["maker/bread", "spec-kit"]' in said
+    assert "has to be" not in said
+
+
 def enable_plugin(repo: Repo, plugin: str, skill: str = "") -> None:
     """
     In the settings that everybody on the project shares. Its files are on this computer when it has a skill.
@@ -83,7 +92,7 @@ def test_a_plugin_with_skills_is_a_skill_set(shop: Repo) -> None:
 
 def test_a_plugin_that_shows_no_skills_is_not_a_skill_set(shop: Repo) -> None:
     enable_plugin(shop, "ovens@market")
-    assert "has to be []" in list_skills(shop)
+    assert "is right already: []" in list_skills(shop)
 
 
 def test_the_same_skills_from_a_plugin_have_the_same_name(shop: Repo) -> None:
@@ -93,7 +102,7 @@ def test_the_same_skills_from_a_plugin_have_the_same_name(shop: Repo) -> None:
 
 def test_home_keepers_own_plugin_is_left_out(shop: Repo) -> None:
     enable_plugin(shop, "home-keeper@market", skill="home-setup")
-    assert "has to be []" in list_skills(shop)
+    assert "is right already: []" in list_skills(shop)
 
 
 @pytest.mark.parametrize(
@@ -135,7 +144,7 @@ def test_a_name_that_nobody_can_look_for_stays_in_the_settings(shop: Repo) -> No
     enable_plugin(shop, "ovens@market")  # on another computer, so nobody can see here that it has skills
     said = list_skills(shop)
     assert "isn't here any more" not in said
-    assert 'has to be ["grandmas skills", "ovens@market"]' in said
+    assert 'is right already: ["grandmas skills", "ovens@market"]' in said
 
 
 def test_a_skill_set_that_is_only_in_the_main_folder_was_not_removed(shop: Repo) -> None:
@@ -440,7 +449,7 @@ def test_a_no_to_a_skill_set_leaves_the_settings_as_they_are(lacking: Repo) -> N
     start(lacking)
     say(lacking, "skip all skills")
     said = list_skills(lacking)
-    assert 'has to be ["maker/bread", "spec-kit"]' in said
+    assert 'is right already: ["maker/bread", "spec-kit"]' in said
     assert "the person said no to: the skill set maker/ovens, the skill set spec-kit, the skill knead" in said
 
 

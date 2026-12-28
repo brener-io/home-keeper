@@ -6273,12 +6273,16 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     """
     is_installed = (root / CONFIG).exists()
     config = load_config(root) if is_installed else DEFAULTS
-    here = json.dumps(find_changes(root, config, environment).now)
+    here = find_changes(root, config, environment).now
+    is_right = here == sorted(config["setup"]["skill_sets"])
     found = find_notices(root, config, environment)
     numbers: dict[str, int] = {}
     with suppress(OSError):  # without a number, where nothing can be written, nobody can say no to it
         numbers = keep_said(root, found) if is_installed else {}
-    show("the skill sets here", [f"setup.skill_sets has to be {here}."])
+    show(
+        "the skill sets here",
+        [f"setup.skill_sets {'is right already:' if is_right else 'has to be'} {json.dumps(here)}."],
+    )
     show("to put right", [f"{numbers[about]}: {line}" if numbers else line for about, line in found.items()])
     show("to leave alone", [f"the person said no to: {name_notices(read_skipped(root))}"] if read_skipped(root) else [])
     return 0
