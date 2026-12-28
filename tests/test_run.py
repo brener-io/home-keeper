@@ -1,11 +1,13 @@
 """
-How the tests are run, and the links that this repo keeps to its own script.
+How the tests are run, and what must hold for the script's own file and the links to it.
 """
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
+from collections import Counter
 
 import pytest
 from conftest import ROOT, SCRIPT
@@ -32,3 +34,12 @@ def test_the_script_is_there_once_and_the_others_are_links(link: str) -> None:
         assert there.resolve() == SCRIPT
     else:
         assert (there.parent / there.read_text(encoding="utf-8")).resolve() == SCRIPT
+
+
+def test_no_name_in_the_script_is_given_twice() -> None:
+    """
+    The later one would win everywhere, and neither ruff nor pyrefly says anything about it.
+    """
+    parts = ast.parse(SCRIPT.read_text(encoding="utf-8")).body
+    names = [getattr(part, "name", "") or ast.unparse(getattr(part, "target", part)).split(" = ")[0] for part in parts]
+    assert [name for name, count in Counter(names).items() if count > 1] == []

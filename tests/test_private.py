@@ -285,8 +285,11 @@ def test_nothing_else_wakes_it(shop: Repo, models: StandIn) -> None:
 def test_where_the_agent_cant_be_woken_it_comes_with_the_next_message(shop: Repo) -> None:
     write_in_a_reply(shop, f"{ADDRESS}\n")
     assert tell(shop, "Stop", tool="codex") == (0, "", "")
+    told = tell(shop, "UserPromptSubmit", tool="codex", prompt="Go on")[1]
+    assert "finding 1: docs/club.md, line 1, may hold something private" in told
+    assert "Jo Example" not in told
+    assert "finding" not in tell(shop, "UserPromptSubmit", tool="codex", prompt="Go on")[1]  # it is told once
     assert is_held(shop)  # and the commit waits all the same
-    write_in_a_reply(shop, f"{ADDRESS}\nKim Example.\n")
 
 
 def test_a_sweep_after_a_reply_holds_the_commit_without_reading_again(shop: Repo, models: StandIn) -> None:

@@ -6,6 +6,7 @@ Every push here goes to a bare repo in the test's own folder.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import time
@@ -473,6 +474,16 @@ def test_no_copy_of_the_code_is_kept(reviewed: Repo) -> None:
     kept = "".join(file.read_text(encoding="utf-8") for file in (reviewed.path / REVIEWS).iterdir())
     assert "step_" not in kept
     assert "shelf" not in kept
+
+
+def test_a_review_from_before_the_key_still_counts(reviewed: Repo) -> None:
+    lines = [f"shelf.py\0+step_{number} = {number}".encode() for number in range(12)]
+    old = [hashlib.blake2b(line, digest_size=6).hexdigest() for line in lines]
+    for file in (reviewed.path / REVIEWS).iterdir():
+        kept = json.loads(file.read_text(encoding="utf-8"))
+        assert not set(old) & set(kept[-1])  # no line can be guessed from what is kept
+        file.write_text(json.dumps([*kept[:-1], old]), encoding="utf-8")
+    assert ask(reviewed) == {}
 
 
 def test_a_line_that_comes_back_after_its_push_is_new(reviewed: Repo) -> None:

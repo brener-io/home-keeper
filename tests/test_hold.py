@@ -14,8 +14,9 @@ import time
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_CLOSED_FILES
 from stand_in import StandIn
-from test_private import ADDRESS, commit_docs, find, is_held, send, shop, tell  # noqa: F401 (a fixture)
+from test_private import ADDRESS, comment, commit_docs, find, is_held, send, shop, tell  # noqa: F401 (a fixture)
 from test_yes import say
 
 
@@ -87,6 +88,18 @@ def test_a_line_with_a_small_change_still_waits(held: Repo, path: str, changed: 
     assert not is_held(held)
 
 
+def test_a_changed_line_on_its_way_to_a_git_server_is_asked_about_once(held: Repo) -> None:
+    changed = "Jo Example still lives at Canal 1."
+    said = comment(held, changed)
+    assert "finding 2: " in said
+    assert "finding 1" not in said  # a yes to that one counts for the files only
+    say(held, "fine finding 2")
+    assert comment(held, changed) == ""
+    assert "finding 1: docs/club.md, line 3," in held.try_commit().stderr
+    say(held, "fine finding 1")
+    assert not is_held(held)
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -138,17 +151,50 @@ def test_a_yes_is_for_the_line_that_the_person_was_shown(held: Repo, models: Sta
 
 def test_what_is_kept_gives_no_words_away_and_no_number_that_can_be_tried(shop: Repo, models: StandIn) -> None:
     models.behave(find(words="Noor on 06 1234 5678"))
-    assert commit_docs(shop, "# The club\n\nCall Noor on 06 1234 5678.\n")[0] == 1
+    assert commit_docs(shop, "# The club\n\nCall Noor on 06 1234 5678.\n06 1234 5679\n")[0] == 1
     work = shop.path / ".home-keeper/work"
-    kept = "\n".join(file.read_text(encoding="utf-8", errors="replace") for file in work.rglob("*") if file.is_file())
+    kept = read_all_that_is_kept(shop)
     [finding] = (json.loads(file.read_text(encoding="utf-8")) for file in (work / "private").glob("*.json"))
     assert finding["clues"]
-    for word in ("noor", "0612345678", "06 1234 5678"):
+    for word in ("noor", "0612345678", "06 1234 5678", "06 1234 5679"):
         assert word not in kept.casefold()
-        assert hashlib.blake2b(word.encode(), digest_size=5).hexdigest() not in kept
+        for size in (5, 6, 8):
+            assert hashlib.blake2b(word.encode(), digest_size=size).hexdigest() not in kept
     [key] = (shop.path / ".git").glob("home-keeper*")
     assert key.read_bytes().hex() not in kept
     assert key.stat().st_mode & 0o077 == 0
+
+
+def read_all_that_is_kept(repo: Repo) -> str:
+    files = (repo.path / ".home-keeper/work").rglob("*")
+    return "\n".join(file.read_text(encoding="utf-8", errors="replace") for file in files if file.is_file())
+
+
+@pytest.mark.parametrize("answered", [False, True])
+def test_a_finding_from_before_the_key_is_still_known(held: Repo, models: StandIn, answered: bool) -> None:
+    if answered:
+        say(held, "fine finding 1")
+    old = [hashlib.blake2b(line.encode(), digest_size=6).hexdigest() for line in ("# The club", "", ADDRESS)]
+    [file] = (held.path / ".home-keeper/work/private").glob("*.json")
+    finding = json.loads(file.read_text(encoding="utf-8"))
+    file.write_text(json.dumps({**finding, "marks": old[2:], "text": old, "clues": []}), encoding="utf-8")
+    done = held.try_commit()
+    assert ("finding 1: docs/club.md, line 3," in done.stderr, done.returncode) == (not answered, int(not answered))
+    assert len(models.calls()) == 1  # nor is its text read again
+    assert old[2] not in read_all_that_is_kept(held)
+
+
+@NEEDS_CLOSED_FILES
+def test_without_a_key_a_finding_is_known_all_the_same(shop: Repo) -> None:
+    git = shop.path / ".git"
+    git.chmod(0o500)  # as in the sandbox of Codex
+    try:
+        first, second = (str(send(shop, f"gh pr comment 3 --body '{ADDRESS}'")) for _ in range(2))
+    finally:
+        git.chmod(0o700)
+    assert "finding 1: " in first
+    assert "finding 1: " in second
+    assert "finding 1: " in str(send(shop, f"gh pr comment 3 --body '{ADDRESS}'"))  # and with a key again
 
 
 # Whatever the settings in the same commit say

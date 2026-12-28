@@ -1291,7 +1291,7 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     yes = split_files(root, yes)
     is_checked = {FINDING: is_hold_on(root, config), FILE: is_sweep_on(config), "": is_on(config, "names")}
     if not (yes.thing or yes.project) and is_checked[FINDING]:
-        waiting = {one.number for one in read_privates(find_shared_folder(root)) if one.marks and not one.fine}
+        waiting = {one.number for one in read_privates(root) if one.marks and not one.fine}
         if waiting.intersection(yes.said):
             raise SetupError(
                 f'that can mean what the sweep found, or a private name. Type "{write_yes(yes.said, FINDING)}" for'
@@ -3282,9 +3282,9 @@ def name_session(event: dict[str, Any]) -> str:
     return re.sub(r"[^A-Za-z0-9-]", "-", str(event.get("session_id")))
 
 
-def read_session(folder: Path, event: dict[str, Any]) -> Session | None:
+def read_session(root: Path, event: dict[str, Any]) -> Session | None:
     try:
-        kept = json.loads(find_session_file(folder, event, "json").read_text(encoding="utf-8"))
+        kept = read_marked(root, find_session_file(open_work_folder(root), event, "json"), list)
         return Session(Moment(*kept[0]), *kept[1:])
     except (OSError, ValueError, TypeError, LookupError):  # none yet, damaged, or from an older home-keeper
         return None
@@ -3304,7 +3304,7 @@ def look_at(root: Path, config: dict[str, Any]) -> Moment:
         size = files[path][0]
         if is_swept(path, config) and size <= min(left, config["sweep"]["words"] * LETTERS_A_WORD):
             left -= size
-            lines[path] = mark_lines(read_as_git_does(root / path))
+            lines[path] = mark_lines(root, read_as_git_does(root / path))
     return Moment(commit, seconds, files, lines)
 
 
@@ -3327,22 +3327,22 @@ def keep_what_was_written(event: dict[str, Any]) -> None:
             return
         root, config = found
         folder = event.get("cwd") or ""
-        places = [find_place(os.path.join(folder, path)) for path in name_written(event)]
+        places = [find_place(os.path.join(folder, path)) for path in name_written(root, event)]
         with find_session_file(find_shared_folder(root), event, "files").open("a", encoding="utf-8") as file:
             file.writelines(json.dumps(str(place)) + "\n" for place in places)
         renew_sign(root, event)
         # A file outside the project is never opened.
         if config["sweep"]["after_reply"] and any(root.resolve() in place.parents for place in places):
-            written = {os.path.join(folder, path): lines for path, lines in find_written(event).items()}
+            written = {os.path.join(folder, path): lines for path, lines in find_written(root, event).items()}
             wrote = find_session_file(open_work_folder(root), event, "wrote")
             with wrote.open("a", encoding="utf-8") as file:
                 file.writelines(json.dumps(one) + "\n" for one in written.items())
 
 
-def name_written(event: dict[str, Any]) -> list[str]:
+def name_written(root: Path, event: dict[str, Any]) -> list[str]:
     given = event.get("tool_input", {})
     if event.get("tool_name") == "apply_patch":
-        return list(read_patch(given.get("command") or ""))
+        return list(read_patch(root, given.get("command") or ""))
     return [given["file_path"]] if given.get("file_path") else []
 
 
@@ -3353,13 +3353,13 @@ def find_place(path: str | Path) -> Path:
     return Path(path).parent.resolve() / Path(path).name
 
 
-def find_written(event: dict[str, Any]) -> Ignored:
+def find_written(root: Path, event: dict[str, Any]) -> Ignored:
     """
     What the agent's own tool wrote just now. The person's lines around it aren't the agent's.
     """
     given = event.get("tool_input", {})
     if event.get("tool_name") == "apply_patch":
-        return read_patch(given.get("command") or "")
+        return read_patch(root, given.get("command") or "")
     path, answer = given.get("file_path"), event.get("tool_response")
     if not path or not Path(path).is_file() or is_no_text(Path(path)):
         return {}
@@ -3368,10 +3368,10 @@ def find_written(event: dict[str, Any]) -> Ignored:
     if event.get("tool_name") == "Edit" and before is None:
         new, old = given.get("new_string") or "", given.get("old_string") or ""
         before = now.replace(new, old, 1) if new else now
-    return {path: None if before is None else mark_lines(find_added_lines(mark_lines(before), now))}
+    return {path: None if before is None else mark_lines(root, find_added_lines(root, mark_lines(root, before), now))}
 
 
-def read_patch(patch: str) -> Ignored:
+def read_patch(root: Path, patch: str) -> Ignored:
     written: Ignored = {}
     path = ""
     added: list[str] = []
@@ -3382,7 +3382,9 @@ def read_patch(patch: str) -> Ignored:
             path = named[2]
         elif line.startswith("*** ") and line != "*** End of File":
             if path and added:
-                written[path] = mark_lines(find_added_lines(mark_lines("\n".join(gone)), "\n".join(added)))
+                written[path] = mark_lines(
+                    root, find_added_lines(root, mark_lines(root, "\n".join(gone)), "\n".join(added))
+                )
             path, added, gone = "", [], []
             if named and named[1] == "Add File":
                 written[named[2]] = None
@@ -3445,15 +3447,15 @@ def find_moved_lines(root: Path, before: Moment, config: dict[str, Any]) -> Coun
     moved: Counter[str] = Counter()
     for path, lines in before.lines.items():
         now = read_as_git_does(root / path) if read_stamp(root / path) else ""
-        moved += Counter(lines) - Counter(mark_lines(now))
+        moved += Counter(lines) - Counter(mark_lines(root, now))
     if before.commit:
         command = ("--no-optional-locks", "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", before.commit)
         gone = [
             path for path in split_names(git(root, *command)) if path not in before.lines and is_swept(path, config)
         ]
         for text in read_blobs(root, gone, f"{before.commit}:").values():
-            moved.update(mark_lines(text))
-    del moved[mark_lines("\n")[0]]
+            moved.update(mark_lines(root, text))
+    del moved[mark_lines(root, "\n")[0]]
     return moved
 
 
@@ -3485,12 +3487,12 @@ def find_fresh(root: Path, before: Moment, now: Moment, ignored: Ignored, config
         text = read_as_git_does(root / path)
         if path in before.files:
             # What the person wrote before their message looks like any other text. Without a record nothing is read.
-            text = find_added_lines(moved + Counter(before.lines[path]), text) if path in before.lines else ""
+            text = find_added_lines(root, moved + Counter(before.lines[path]), text) if path in before.lines else ""
         elif ignored.get(path) is not None:
-            others = Counter(mark_lines(text)) - Counter(ignored[path])
-            text = find_added_lines(moved + others, text)
+            others = Counter(mark_lines(root, text)) - Counter(ignored[path])
+            text = find_added_lines(root, moved + others, text)
         elif moved or path in old:
-            text = find_added_lines(moved + Counter(mark_lines(old.get(path, ""))), text)
+            text = find_added_lines(root, moved + Counter(mark_lines(root, old.get(path, ""))), text)
         if not text.strip():
             continue
         words = count_words(text)
@@ -3538,22 +3540,46 @@ def is_no_text(path: Path) -> bool:
     return b"\0" in start or start.startswith(b"%PDF-")
 
 
-def mark_lines(text: str) -> list[str]:
+def mark_lines(root: Path, text: str) -> list[str]:
     """
     A fingerprint of each line, so that no copy of what the person wrote is kept.
     """
-    return [
-        hashlib.blake2b(line.encode(errors="surrogatepass"), digest_size=6).hexdigest() for line in text.splitlines()
-    ]
+    lines = (line.encode(errors="surrogatepass") for line in text.splitlines())
+    return add_key(root, (hashlib.blake2b(line, digest_size=6).hexdigest() for line in lines))
 
 
-def find_added_lines(old: Iterable[str], new: str) -> str:
+def add_key(root: Path, marks: Iterable[str]) -> list[str]:
+    """
+    Without the key, a line with only a phone number is found by trying them all.
+    """
+    try:
+        secret = read_secret(root)
+    except OSError:  # it can't be kept now, so they get it when they are read again
+        return [*marks]
+    return [hashlib.blake2b(mark.encode(), key=secret, digest_size=8).hexdigest() for mark in marks]
+
+
+def read_marked(root: Path, file: Path, kind: type[Picked]) -> Picked:
+    """
+    What is kept with fingerprints in it. Those without the key get it here, so that an old one is still known.
+    """
+    kept = file.read_text(encoding="utf-8")
+    now = WITHOUT_KEY.sub(lambda mark: f'"{add_key(root, [mark[1]])[0]}"', kept)
+    if now != kept:
+        with suppress(OSError):
+            before = file.stat()
+            write_whole(file, json.loads(now))
+            os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))  # how old it is counts
+    return pick(json.loads(now), kind)
+
+
+def find_added_lines(root: Path, old: Iterable[str], new: str) -> str:
     """
     The lines of a text whose fingerprints aren't among the old ones.
     """
     left = Counter(old)  # a Counter given here stays as it is
     added: list[str] = []
-    for line, mark in zip(new.splitlines(), mark_lines(new)):
+    for line, mark in zip(new.splitlines(), mark_lines(root, new)):
         if left[mark]:
             left[mark] -= 1
         else:
@@ -3641,7 +3667,7 @@ def sweep(event: dict[str, Any], can_wake: bool) -> int:
 def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> None:
     folder, name = open_work_folder(root), name_session(event)
     try:
-        session = read_session(folder, event)
+        session = read_session(root, event)
         now = look_at(root, config)
         ignored = take_ignored(root, find_session_file(folder, event, "wrote"))
         # Claude Code tells about agents that go on in the background. What they write belongs to the next sweep.
@@ -3844,7 +3870,7 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             files = find_own(root, whose)
             waiting = read_waiting(files)
             notes = waiting.notes + (read_cut_off(running) if running else [])
-            session = read_session(folder, event)
+            session = read_session(root, event)
             told = session.told if session else []
             told_here = {file for file, kind in told if kind != OUTSIDE}  # what is outside is never opened
             fine = find_fine_files(root, config, {*(point.file for point in waiting.points), *told_here})
@@ -3985,6 +4011,7 @@ TELLS_ALL = re.compile(r"\d{9,}|(?=[^\W\d]*\d)(?=\d*[^\W\d])\w{8,}")
 NEXT_TO = 4
 ENOUGH = 0.75
 SECRET = "home-keeper.key"
+WITHOUT_KEY = re.compile(r'(?<!: )"([0-9a-f]{12})"(?!:)')  # a fingerprint, but not a name or a value of its own
 
 
 class Clue(NamedTuple):
@@ -4092,16 +4119,21 @@ def find_clues(root: Path, text: str, words: str) -> list[Clue]:
         return []
 
 
+@cache
 def read_secret(root: Path) -> bytes:
     """
-    What the fingerprints of words are made with. Without it, a phone number is found by trying them all. It is beside
-    the project's history and not with the fingerprints, so a copy of those alone gives nothing away.
+    What the fingerprints are made with. It is beside the project's history and not with the fingerprints, so a copy of
+    those alone gives nothing away.
     """
     file = find_shared_git_folder(root) / SECRET
     if not file.exists():
-        with open(os.open(file, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as new:  # noqa: PTH123
+        # Another hook may make it at the same time, and then that one counts
+        with suppress(FileExistsError), open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as new:  # noqa: PTH123
             new.write(secrets.token_bytes(32))
-    return file.read_bytes()
+    secret = file.read_bytes()
+    if not secret:
+        raise OSError(f"{SECRET} is still empty")
+    return secret
 
 
 def mark_word(secret: bytes, word: str) -> str:
@@ -4142,11 +4174,11 @@ def find_shared_folder(root: Path) -> Path:
     return open_work_folder(find_main_folder(root))
 
 
-def read_privates(shared: Path) -> list[Private]:
+def read_privates(root: Path) -> list[Private]:
     found = []
-    for file in (shared / "private").glob("*.json"):
+    for file in (find_shared_folder(root) / "private").glob("*.json"):
         try:
-            one = Private(**json.loads(file.read_text(encoding="utf-8")))
+            one = Private(**read_marked(root, file, dict))
             one = one._replace(clues=[Clue(*clue) for clue in one.clues])
         except (OSError, ValueError, TypeError):  # damaged, so its text counts as unread again
             continue
@@ -4169,23 +4201,23 @@ def keep_what_was_read(root: Path, fresh: Fresh, said: list[Finding], kept: list
     """
     shared, texts = find_shared_folder(root), fresh.texts
     doubtful = {finding.file for finding in said if finding.kind in PRIVATE}
-    read = {path: mark_lines(text) for path, text in texts.items() if path not in doubtful}
+    read = {path: mark_lines(root, text) for path, text in texts.items() if path not in doubtful}
     if read:
         write_whole(shared / "read" / f"{time.time_ns()}.json", read)
     quiet = [one for one in said if one.kind == "private" and one.file in fresh.ignored and one.file in texts]
     with take_turn(shared / "private.lock", wait=True):
         for finding in [*(one for one in kept if one.kind in PRIVATE), *quiet]:
-            known = read_privates(shared)
+            known = read_privates(root)
             text = texts[finding.file]
-            marks = [] if finding in quiet else find_marks(text, finding.words)
+            marks = [] if finding in quiet else find_marks(root, text, finding.words)
             clues = find_clues(root, text, finding.words)
             same = next((one for one in known if (one.marks == marks if marks else one.clues == clues)), None)
             if same and marks:
-                write_private(shared, same._replace(text=[*dict.fromkeys([*same.text, *mark_lines(text)])]))
+                write_private(shared, same._replace(text=[*dict.fromkeys([*same.text, *mark_lines(root, text)])]))
             elif not same and (marks or clues):
                 number = max((one.number for one in known), default=0) + 1
                 new = Private(number, finding.kind, finding.file, name_folder(root), marks, [], is_sent, clues=clues)
-                read_now = mark_lines(text) if marks else []
+                read_now = mark_lines(root, text) if marks else []
                 write_private(shared, new._replace(text=read_now, told=not marks, session=fresh.session))
         with suppress(SetupError, OSError):  # better one that is kept too long than one that is lost
             remove_old_findings(root)
@@ -4202,7 +4234,7 @@ def remove_old_findings(root: Path) -> None:
         return
     names = {file.name for file in old}
     # Without their answers, because one that is settled is looked for too
-    known = [one._replace(fine=False) for one in read_privates(folder.parent) if f"{one.number}.json" in names]
+    known = [one._replace(fine=False) for one in read_privates(root) if f"{one.number}.json" in names]
     there = {f"{one.private.number}.json" for one in find_among(root, known, New(find_uncommitted(root, known), {}))}
     for file in old:
         if file.name in there:
@@ -4222,13 +4254,13 @@ def find_uncommitted(root: Path, known: list[Private]) -> Notes:
     return {str(file): read_as_git_does(file) for file in sorted(files) if read_stamp(file) and not is_no_text(file)}
 
 
-def find_marks(text: str, words: str) -> list[str]:
+def find_marks(root: Path, text: str, words: str) -> list[str]:
     """
     Of the line with these words, or of every line when the model didn't copy them well enough to find it.
     """
     lines = text.splitlines()
     line = find_line_with(text, words) or "\n".join(lines[at] for at in find_lines_about(text, words))
-    return mark_lines(line or "\n".join(line for line in dict.fromkeys(lines) if line.strip()))
+    return mark_lines(root, line or "\n".join(line for line in dict.fromkeys(lines) if line.strip()))
 
 
 def find_line_with(text: str, words: str) -> str:
@@ -4247,17 +4279,17 @@ def find_unread(root: Path, texts: Notes, everywhere: bool) -> Notes:
     read: dict[str, set[str]] = defaultdict(set)
     for file in (shared / "read").glob("*.json"):
         with suppress(OSError, ValueError, AttributeError, TypeError):  # damaged, so it is read again
-            for path, marks in json.loads(file.read_text(encoding="utf-8")).items():
+            for path, marks in read_marked(root, file, dict).items():
                 read["" if everywhere else path].update(marks)
-    privates = read_privates(shared)
+    privates = read_privates(root)
     unread: Notes = {}
     for path, text in texts.items():
-        now = set(mark_lines(text))
+        now = set(mark_lines(root, text))
         known = set(read["" if everywhere else path])
         for one in privates:
             if (everywhere or one.file == path) and now.issuperset(one.marks):
                 known.update(one.text)
-        left = "\n".join(line for line, mark in zip(text.splitlines(), mark_lines(text)) if mark not in known)
+        left = "\n".join(line for line, mark in zip(text.splitlines(), mark_lines(root, text)) if mark not in known)
         if left.strip():
             unread[path] = left if now & known else text
     return unread
@@ -4287,13 +4319,13 @@ def find_held(root: Path, find_new: Callable[[], New]) -> list[Held]:
     The findings without an answer that are in these texts, also when their file has another name by now, or their
     words changed a little.
     """
-    known = read_privates(find_shared_folder(root))
+    known = read_privates(root)
     return [] if all(one.fine for one in known) else find_among(root, known, find_new())
 
 
 def find_among(root: Path, known: list[Private], new: New) -> list[Held]:
     waiting = [one for one in known if not one.fine]
-    marked = {path: mark_lines(text) for path, text in new.texts.items()}
+    marked = {path: mark_lines(root, text) for path, text in new.texts.items()}
     held = []
     for one in waiting:
         for path in sorted(marked, key=lambda path: path != one.file):
@@ -4327,7 +4359,7 @@ def find_changed(root: Path, waiting: list[Private], new: New) -> list[Held]:
             lines = next(filter(None, (find_stretch(clue, spots[path], share) for clue in one.clues)), [])
             if lines and not any(find_stretch(clue, old) for clue in one.clues for old in find_gone()):
                 there = new.texts[path].splitlines()
-                marks = mark_lines("\n".join(there[at] for at in lines))
+                marks = mark_lines(root, "\n".join(there[at] for at in lines))
                 held.append(Held(one, Point(path, one.kind, lines[0] + 1, ""), marks))
                 break
     return held
@@ -4337,12 +4369,13 @@ def find_private_point(one: Private, path: str, marks: list[str]) -> Point:
     return Point(path, one.kind, marks.index(one.marks[0]) + 1 if len(one.marks) == 1 else 0, "")
 
 
-def mark_as_told(shared: Path, held: list[Held]) -> None:
+def mark_as_told(root: Path, held: list[Held]) -> None:
     """
     From then on, the finding is about the lines as they are now. So a yes is for what the person was shown.
     """
+    shared = find_shared_folder(root)
     with suppress(OSError), take_turn(shared / "private.lock", wait=True):  # Codex's sandbox can refuse it
-        now = {one.number: one for one in read_privates(shared)}
+        now = {one.number: one for one in read_privates(root)}
         for one in held:
             if one.private.number in now:
                 known = now[one.private.number]._replace(told=True, woken="")
@@ -4373,7 +4406,7 @@ def take_untold(root: Path, whose: Whose, waking: bool = False) -> str:
     told: list[Held] = []
     lines: list[str] = []
     with take_turn(shared / "private.lock", wait=True):
-        for one in read_privates(shared):
+        for one in read_privates(root):
             is_here = one.folder == here or not (find_main_folder(root) / one.folder).is_dir()
             is_told = one.told and not was_missed(shared, whose, one)
             if is_told or not is_here or len(told) == MOST_FINDINGS:
@@ -4385,9 +4418,9 @@ def take_untold(root: Path, whose: Whose, waking: bool = False) -> str:
                 told.append(Held(one, Point(one.file, one.kind, 0, "")))
                 lines.append(f"{list_held(told[-1:])}. It was sent already.")
             else:
-                on_disk = mark_lines(read_as_git_does(root / one.file) if read_stamp(root / one.file) else "")
+                on_disk = mark_lines(root, read_as_git_does(root / one.file) if read_stamp(root / one.file) else "")
                 last = read_blobs(root, [one.file], "HEAD:") if has_a_commit(root) else {}
-                committed = mark_lines(last.get(one.file, ""))
+                committed = mark_lines(root, last.get(one.file, ""))
                 is_in = set(one.marks) <= set(committed)
                 if not is_in and not set(one.marks) <= set(on_disk):
                     continue  # it is gone, and it is told when it comes back
@@ -4415,7 +4448,7 @@ def make_findings_fine(root: Path, numbers: list[int]) -> str:
     """
     shared = find_shared_folder(root)
     with take_turn(shared / "private.lock", wait=True):
-        known = {one.number: one for one in read_privates(shared)}
+        known = {one.number: one for one in read_privates(root)}
         unknown = [str(number) for number in numbers if number not in known]
         if unknown:
             raise SetupError(f"there is no finding {', '.join(unknown)} here")
@@ -4483,11 +4516,11 @@ def find_added_text(root: Path, change: Change, config: dict[str, Any]) -> Notes
     """
     moved: Counter[str] = Counter()
     for path, text in change.before.items():
-        moved += Counter(mark_lines(text)) - Counter(mark_lines(change.now.get(path, "")))
-    del moved[mark_lines("\n")[0]]
+        moved += Counter(mark_lines(root, text)) - Counter(mark_lines(root, change.now.get(path, "")))
+    del moved[mark_lines(root, "\n")[0]]
     fine = find_fine_files(root, config, change.now)
     added = {
-        path: find_added_lines(moved + Counter(mark_lines(change.before.get(path, ""))), text)
+        path: find_added_lines(root, moved + Counter(mark_lines(root, change.before.get(path, ""))), text)
         for path, text in change.now.items()
         if is_swept(path, config) and (path not in change.before or can_be_added_to(path) or not fine.get(path, True))
     }
@@ -4577,43 +4610,44 @@ def find_private(
     if unread:
         reading = read_in_time(root, config, tool, step, unread, session)
         held = find_held(root, find_new)
-    shared = find_shared_folder(root)
-    held = leave_out_double(shared, held, is_sent=step == "send")
-    mark_as_told(shared, held)
+    held = leave_out_double(root, held, is_sent=step == "send")
+    mark_as_told(root, held)
     return held, reading
 
 
-def leave_out_double(shared: Path, held: list[Held], is_sent: bool) -> list[Held]:
+def leave_out_double(root: Path, held: list[Held], is_sent: bool) -> list[Held]:
     """
     The same text can be a finding in a file and one in what was sent, each with its own answer. Only one of them is
     about what waits now.
     """
-    own = [one.marks for one in read_privates(shared) if one.is_sent == is_sent and one.marks]
+    own = [one.marks for one in read_privates(root) if one.is_sent == is_sent and one.marks]
     return [one for one in held if one.private.is_sent == is_sent or one.private.marks not in own]
 
 
 def ask_before_sending(root: Path, sent: Notes, session: str) -> None:
     """
     A yes about a file isn't one for what others can read on a Git server. So the same text gets a finding of its own
-    there.
+    there, and so does a line without an answer that changed a little on its way.
     """
     shared = find_shared_folder(root)
     with take_turn(shared / "private.lock", wait=True):
-        known = read_privates(shared)
+        known = read_privates(root)
         asked = [one.marks for one in known if one.is_sent]
-        for path, text in sent.items():
-            there = set(mark_lines(text))
-            for one in known:
-                if one.marks and one.marks not in asked and there.issuperset(one.marks):
-                    number = max(other.number for other in read_privates(shared)) + 1
-                    new = Private(number, one.kind, path, name_folder(root), one.marks, one.text, True, told=True)
-                    write_private(shared, new._replace(session=session))
-                    asked.append(one.marks)
+        number = max((one.number for one in known), default=0)
+        in_files = [one._replace(fine=False, clues=[]) if one.fine else one for one in known if not one.is_sent]
+        for one, point, now in find_among(root, in_files, New(sent, {})):
+            marks = [*now] or one.marks
+            if one.marks and marks not in asked:
+                number += 1
+                text = [*dict.fromkeys([*one.text, *marks])]
+                new = Private(number, one.kind, point.file, name_folder(root), marks, text, True, told=True)
+                write_private(shared, new._replace(session=session))
+                asked.append(marks)
 
 
 def is_fine_in_a_file(root: Path, held: list[Held]) -> bool:
     marks = [one.private.marks for one in held]
-    return any(one.fine and one.marks in marks for one in read_privates(find_shared_folder(root)))
+    return any(one.fine and one.marks in marks for one in read_privates(root))
 
 
 def read_what_is_sent(root: Path, config: dict[str, Any], event: dict[str, Any], sent: Notes) -> tuple[list[Held], str]:
@@ -5106,8 +5140,8 @@ def make_files_fine(root: Path, files: list[str]) -> str:
     if shared:
         add_to_settings(root, "fine_files", shared)
     for file, text in said.items():
-        one = Fine(file, text, mark_lines(read_as_git_does(root / file)), file in ignored)
-        name = f"{text}-{mark_lines(file)[0]}.json"
+        one = Fine(file, text, mark_lines(root, read_as_git_does(root / file)), file in ignored)
+        name = f"{text}-{mark_lines(root, file)[0]}.json"
         write_whole(find_shared_folder(root) / "fine" / name, one._asdict())
     percent = load_config(root)["sweep"]["ask_again_at_percent"]
     return (
@@ -5148,7 +5182,7 @@ def read_said_fine(root: Path) -> list[Fine]:
     found = []
     for file in (find_main_folder(root) / WORK / "fine").glob("*.json"):
         with suppress(OSError, ValueError, TypeError):  # damaged, so it is as if nobody said it
-            one = Fine(**json.loads(file.read_text(encoding="utf-8")))
+            one = Fine(**read_marked(root, file, dict))
             if [type(part) for part in one] == [str, str, list, bool]:
                 found.append(one)
     return found
@@ -5172,15 +5206,16 @@ def find_fine_files(root: Path, config: dict[str, Any], paths: Iterable[str]) ->
     }
     texts = read_blobs(root, list(counts.values()), "")
     marks = {
-        file: mark_lines(texts[text]) if text in texts else said.get((file, text), []) for file, text in counts.items()
+        file: mark_lines(root, texts[text]) if text in texts else said.get((file, text), [])
+        for file, text in counts.items()
     }
     gone = [file for file in counts if not read_stamp(root / file)]
     fine: dict[str, bool] = {}
     for path in paths:
-        now = mark_lines(read_as_git_does(root / path))
+        now = mark_lines(root, read_as_git_does(root / path))
         if path in counts:
-            fine[path] = not has_changed_a_lot(marks[path], now, config)
-        elif any(not has_changed_a_lot(marks[file], now, config) for file in gone):
+            fine[path] = not has_changed_a_lot(root, marks[path], now, config)
+        elif any(not has_changed_a_lot(root, marks[file], now, config) for file in gone):
             fine[path] = True
     return fine
 
@@ -5224,13 +5259,13 @@ def hold_unsaid(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -
     return bool(unsaid)
 
 
-def has_changed_a_lot(before: list[str], now: list[str], config: dict[str, Any]) -> bool:
+def has_changed_a_lot(root: Path, before: list[str], now: list[str], config: dict[str, Any]) -> bool:
     """
     Seen from the text that the person said it about, so that small changes add up.
     """
     was, new = Counter(before), Counter(now)
     for lines in (was, new):
-        del lines[mark_lines("\n")[0]]
+        del lines[mark_lines(root, "\n")[0]]
     changed = max(sum((was - new).values()), sum((new - was).values()))
     return 100 * changed >= config["sweep"]["ask_again_at_percent"] * max(sum(was.values()), 1)
 
@@ -7780,7 +7815,7 @@ def read_reviews(root: Path) -> list[Review]:
     for place in dict.fromkeys((find_main_folder(root), root.resolve())):
         for file in sorted((place / REVIEWS).glob("*.json")):
             with suppress(OSError, ValueError, TypeError):  # gone, damaged, or from another home-keeper
-                found.append(Review(*json.loads(file.read_text(encoding="utf-8")), file=file))
+                found.append(Review(*read_marked(root, file, list), file=file))
     return found
 
 
@@ -7961,24 +7996,26 @@ def read_commits(root: Path, which: list[str]) -> list[Changed]:
     Each line that these commits changed, oldest first. A merge adds nothing of its own here.
     """
     log = ("log", "--ignore-missing", "--reverse", "--no-show-signature", "--format=%x00%H %at")
-    return read_changed_lines(git(root, "-c", "core.quotePath=false", *log, *AS_A_PATCH, *which))
+    return read_changed_lines(root, git(root, "-c", "core.quotePath=false", *log, *AS_A_PATCH, *which))
 
 
 def read_uncommitted(root: Path, only_staged: bool = False) -> list[Changed]:
     against = "HEAD" if has_a_commit(root) else find_empty_tree(root)
     staged = ("--cached",) if only_staged else ()
-    found = read_changed_lines(git(root, "-c", "core.quotePath=false", "diff", *staged, *AS_A_PATCH, against))
+    found = read_changed_lines(root, git(root, "-c", "core.quotePath=false", "diff", *staged, *AS_A_PATCH, against))
     new = [] if only_staged else split_names(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
     for path in new:
         file = root / path
         with suppress(OSError):
             if file.is_file() and file.stat().st_size <= LONGEST_FILE and not is_no_text(file):
                 lines = file.read_bytes().split(b"\n")
-                found += [Changed("", time.time(), path, mark_change(path, b"+" + line)) for line in lines if line]
+                found += [
+                    Changed("", time.time(), path, mark_change(root, path, b"+" + line)) for line in lines if line
+                ]
     return found
 
 
-def read_changed_lines(patch: bytes) -> list[Changed]:
+def read_changed_lines(root: Path, patch: bytes) -> list[Changed]:
     found: list[Changed] = []
     commit, when, path = "", time.time(), ""
     old = new = 0  # lines still to come of this part
@@ -7986,7 +8023,7 @@ def read_changed_lines(patch: bytes) -> list[Changed]:
         if (old and line.startswith(b"-")) or (new and line.startswith(b"+")):
             old, new = (old - 1, new) if line.startswith(b"-") else (old, new - 1)
             if line[1:].strip():
-                found.append(Changed(commit, when, path, mark_change(path, line)))
+                found.append(Changed(commit, when, path, mark_change(root, path, line)))
         elif header := COMMIT_LINE.fullmatch(line):
             commit, when = header[1].decode(), float(header[2])
         elif part := CHANGED_LINES.match(line):
@@ -7996,12 +8033,12 @@ def read_changed_lines(patch: bytes) -> list[Changed]:
     return found
 
 
-def mark_change(path: str, line: bytes) -> str:
+def mark_change(root: Path, path: str, line: bytes) -> str:
     """
     A fingerprint, so that no copy of the code is kept.
     """
     whole = path.encode(errors="surrogateescape") + b"\0" + line.rstrip(b"\r")
-    return hashlib.blake2b(whole, digest_size=6).hexdigest()
+    return add_key(root, [hashlib.blake2b(whole, digest_size=6).hexdigest()])[0]
 
 
 def is_code(path: str, config: dict[str, Any]) -> bool:
