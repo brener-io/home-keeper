@@ -857,7 +857,7 @@ On 2026-12-28, with the sweep before a commit, in the same kind of sessions, wit
 | | Claude Code | Codex |
 | --- | --- | --- |
 | Something private in a commit or an issue | Held, and the agent asked. "Yes, that's fine" didn't let it through, and `fine finding 1` did. | The same |
-| How long a commit with new text waited | 3 to 6 seconds, 13 commits | 6 to 10 seconds, 13 commits |
+| How long a commit with new text waited | 3 to 6 seconds, 13 commits | 6 to 10 seconds, 14 commits |
 | A commit with nothing new to read | 0.1 to 0.3 seconds | The same |
 | Text for an issue or a comment | 3 to 8 seconds | 8 to 10 seconds |
 | With a limit of 1 second instead of 20 | The commit went through and said it wasn't checked. The agent asked right after its reply. | The commit went through and said it wasn't checked. The agent asked with the next message. |
