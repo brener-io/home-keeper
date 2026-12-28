@@ -657,6 +657,18 @@ def test_a_person_who_pushes_gets_one_reminder(hooked: Repo) -> None:
     assert push(hooked, "origin", "shelf:other") == ""
 
 
+def test_a_push_by_hand_that_the_server_refuses_leaves_the_code_to_review(hooked: Repo) -> None:
+    refuses = hooked.path.parent / "server.git/hooks/pre-receive"
+    refuses.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    refuses.chmod(0o755)
+    write_code(hooked, "shelf.py", 12)
+    hooked.commit()
+    done = start_apart(["git", "push", "-q", "origin", "shelf"], hooked.path, hooked.env)
+    assert done.returncode != 0
+    assert "12 changed lines of code" in done.stderr
+    assert "12 changed lines" in why_not(ask(hooked))
+
+
 def test_a_person_who_pushes_reviewed_code_a_tag_or_notes_hears_nothing(hooked: Repo) -> None:
     write_code(hooked, "shelf.py", 12)
     hooked.commit()

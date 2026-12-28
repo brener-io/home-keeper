@@ -4382,9 +4382,9 @@ FINISH = (
     " you changed, and what is theirs to decide."
 )
 ONLY_FIXES = (
-    "home-keeper: this wasn't run. A skill reviewed this code in this conversation, and {lines} of code came after it."
-    f" If they are only what that review asked for, run `{REVIEW} done` and push again. If there is more, run `{REVIEW}`"
-    " and do what it says."
+    "home-keeper: this wasn't run. A skill reviewed this code in this conversation, and {lines} of code came after"
+    f" it. If they are only what that review asked for, run `{REVIEW} done` and push again. If there is more, run"
+    f" `{REVIEW}` and do what it says."
 )
 WAITS = (
     "home-keeper: {lines} of code wait for a review{oldest}. The person switched this on. First do what they asked for."
@@ -4809,8 +4809,7 @@ def look_at_push_by_hand(root: Path, environment: Mapping[str, str]) -> int:
         if is_run_by_an_agent(environment):
             said += " This wasn't known as a push before it ran. Tell the person."
         else:
-            keep_review(root, LEFT, tips=name_commits(root, tips), lines=now.lines)
-            said += " When your agent pushes, it reviews them first."
+            said += " An agent that pushes code has it reviewed first."
     except (SetupError, OSError) as reason:
         said = f"home-keeper: nobody looked if code goes out that wasn't reviewed: {shorten_line(str(reason))}"
     print(said, file=sys.stderr)
