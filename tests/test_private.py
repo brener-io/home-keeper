@@ -9,6 +9,7 @@ import os
 import shlex
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -292,6 +293,63 @@ def test_a_sweep_after_a_reply_holds_the_commit_without_reading_again(shop: Repo
     switch_on(shop)
     assert is_held(shop)
     assert len(models.calls()) == 1
+
+
+# A private name in the path
+
+
+@pytest.fixture
+def heron(shop: Repo, names: Path) -> Repo:
+    """
+    A project in which each path that is written holds a private name.
+    """
+    shop.configure(mode="warn", rules={"names": True}, sweep={"after_reply": True, "at_commit": True})
+    shop.commit()
+    tell(shop, "UserPromptSubmit", prompt="Go on")
+    shop.write("docs/blue-heron.md", f"{ADDRESS}\n")
+    return shop
+
+
+def test_a_private_name_in_the_path_is_told_by_no_hook_and_no_commit(heron: Repo, models: StandIn) -> None:
+    models.behave(find(file="docs/blue-heron.md"))
+    code, said, told = tell(heron, "Stop", "--wake")
+    assert (code, said) == (2, "")
+    assert "finding 1: docs/***.md, line 1, may hold something private" in told
+    held = heron.try_commit()
+    assert "docs/***.md" in held.stdout + held.stderr
+    answer = say(heron, "fine finding 1 in repo")
+    assert "finding 1, in docs/***.md" in answer["person"]
+    for text in (told, held.stdout, held.stderr, *answer.values()):
+        assert "heron" not in text.lower()
+
+
+def test_where_the_agent_cant_be_woken_the_path_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(find(file="docs/blue-heron.md"))
+    tell(heron, "Stop", tool="codex")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on", tool="codex")[1]
+    assert "docs/***.md, line 1, may hold something private" in told
+    assert "heron" not in told.lower()
+
+
+def test_a_leftover_with_a_private_name_in_its_path_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(find(kind="not-needed", file="docs/blue-heron.md"))
+    tell(heron, "Stop", "--wake")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on")[1]
+    assert "docs/***.md may be a leftover" in told
+    answer = say(heron, "fine file docs/blue-heron.md")
+    assert "Fine in repo from now on: docs/***.md." in answer["person"]
+    gone = say(heron, "fine file docs/blue-heron-2.md")
+    assert "there is no file docs/***-2.md here" in gone["person"]
+    for text in (told, *answer.values(), *gone.values()):
+        assert "heron" not in text.lower()
+
+
+def test_a_file_that_wasnt_read_is_told_the_same_way(heron: Repo, models: StandIn) -> None:
+    models.behave(does="fail")
+    tell(heron, "Stop", "--wake")
+    told = tell(heron, "UserPromptSubmit", prompt="Go on")[1]
+    assert "No model read what is new in docs/***.md" in told
+    assert "heron" not in told.lower()
 
 
 # The time limit, and the other reasons to go ahead

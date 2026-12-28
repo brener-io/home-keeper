@@ -967,6 +967,16 @@ def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) ->
     return bool(added)
 
 
+def hide_in_a_hook(root: Path, text: str) -> str:
+    """
+    A path can hold a private name too, and a hook tells it the way a commit does.
+    """
+    try:
+        return hide(text, read_private(root))
+    except SetupError:  # no list on this computer
+        return text
+
+
 def check_names(root: Path) -> list[PrivateName]:
     """
     Returns what the rest of the output has to hide while the commit waits. Nothing if it may go on.
@@ -3675,13 +3685,14 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
             outside = [place for place in find_outside(root, whose) if [place, OUTSIDE] not in told][:MOST_FINDINGS]
             print_message(
                 now,
-                notes,
+                [hide_in_a_hook(root, note) for note in notes],
                 said,
                 reminder,
                 private,
                 explain_open_work(root, config) if open_work else "",
                 explain_outside(root, outside) if outside else "",
                 [file for file, still in fine.items() if not still],
+                partial(hide_in_a_hook, root),
             )
             # Nothing that waited goes before it is said, so a step that fails loses nothing.
             told = [*told, *([point.file, point.kind] for point in now), *([place, OUTSIDE] for place in outside)]
@@ -3748,14 +3759,15 @@ def print_message(
     open_work: str = "",
     outside: str = "",
     changed: Iterable[str] = (),
+    clean: Callable[[str], str] = str,
 ) -> None:
     """
-    The changed files are those that the person called fine before.
+    The changed files are those that the person called fine before. What is told about a file is cleaned first.
     """
     parts = list(filter(None, (said, private)))
     if findings:
         over = " The person called this file fine, and a lot of it has changed since, so ask them again."
-        points = [f"- {describe_point(one)}.{over if one.file in changed else ''}" for one in findings]
+        points = [f"- {clean(describe_point(one))}.{over if one.file in changed else ''}" for one in findings]
         parts.append(
             "home-keeper: a second model read what was written before this message and points at the following:\n"
             + "\n".join(points)
@@ -3983,7 +3995,7 @@ def take_untold(root: Path, whose: Whose, waking: bool = False) -> str:
     numbers = [one.private.number for one in told]
     return (
         "home-keeper: a second model found something that may be private. This can't wait:\n"
-        + "\n".join(lines)
+        + hide_in_a_hook(root, "\n".join(lines))
         + "\n  The person can't see this. Look at it, and ask them now which of the two they want, without the private"
         " words: you take it out, or it is fine. The model can be wrong, and you may say so. Only the person can settle"
         f" it, so change nothing before their answer. {explain_yes(numbers, find_main_folder(root).name, FINDING)}\n"
@@ -4005,7 +4017,7 @@ def make_findings_fine(root: Path, numbers: list[int]) -> str:
         for number in numbers:
             write_private(shared, known[number]._replace(told=True, fine=True))
     which = ", ".join(f"{FINDING} {number}, in {known[number].file}" for number in dict.fromkeys(numbers))
-    return f"Fine in {find_main_folder(root).name} from now on: {which}."
+    return f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, which)}."
 
 
 def list_held(held: list[Held]) -> str:
@@ -4504,14 +4516,12 @@ def explain_outside(root: Path, places: list[str]) -> str:
     """
     home = str(Path.home().resolve())
     shown = [f"~{place[len(home) :]}" if place.startswith(home + os.sep) else place for place in places]
-    names: list[PrivateName] = []
-    with suppress(SetupError):  # no list on this computer
-        names = read_private(root)
     return (
         f"home-keeper: you or a helper of yours wrote outside the project in this conversation:"
-        f" {hide(', '.join(shown), names)}. That comes from what your own tools reported. Nobody looked there or opened"
-        " anything. End your reply with one line for the person that names each of them as it is written here, and ask"
-        " whether it should stay there, unless they asked for it there. Move or remove nothing before their answer."
+        f" {hide_in_a_hook(root, ', '.join(shown))}. That comes from what your own tools reported. Nobody looked"
+        " there or opened anything. End your reply with one line for the person that names each of them as it is"
+        " written here, and ask whether it should stay there, unless they asked for it there. Move or remove nothing"
+        " before their answer."
     )
 
 
@@ -4573,7 +4583,7 @@ def make_files_fine(root: Path, files: list[str]) -> str:
     """
     missing = [file for file in files if not find_file(root, file)]
     if missing:
-        raise SetupError(f"there is no file {', '.join(missing)} here")
+        raise SetupError(f"there is no file {hide_in_a_hook(root, ', '.join(missing))} here")
     said = {file: git(root, "hash-object", "--", file).decode().strip() for file in files}
     listing = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--")
     ignored = split_names(git(root, "--literal-pathspecs", *listing, *files))
@@ -4586,10 +4596,15 @@ def make_files_fine(root: Path, files: list[str]) -> str:
         write_whole(find_shared_folder(root) / "fine" / name, one._asdict())
     percent = load_config(root)["sweep"]["ask_again_at_percent"]
     return (
-        f"Fine in {find_main_folder(root).name} from now on: {name_files(said)}. The sweep asks again once about"
-        f" {percent}% of it has changed. Something private in it needs a yes of its own. Nothing more is needed for it."
+        f"Fine in {find_main_folder(root).name} from now on: {hide_in_a_hook(root, name_files(said))}. The"
+        f" sweep asks again once about {percent}% of it has changed. Something private in it needs a yes of its own."
+        " Nothing more is needed for it."
         + (f" This is in {CONFIG} now, to commit with the rest." if shared else "")
-        + (f" For {name_files(ignored)} it counts only on this computer, because Git ignores it." if ignored else "")
+        + (
+            f" For {hide_in_a_hook(root, name_files(ignored))} it counts only on this computer, because Git ignores it."
+            if ignored
+            else ""
+        )
     )
 
 
