@@ -6171,7 +6171,7 @@ def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
     new = [switch for switch in off if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
     lines = {
         "switched off": [switch for switch in off if switch not in new],
-        "off, and new since this project was set up": new,
+        "off, and new since this project was set up, so nobody was asked yet": new,
     }
     return [f"{what}: {name_all(switches)}" for what, switches in lines.items() if switches]
 

@@ -245,7 +245,7 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
 
 ## 4. Check it
 
-Run `python3 .home-keeper/home_keeper.py check`. **Done when** your reply ends with the first extra's question, as below, and:
+Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 
 - `setup.done` is `true` and `working_files` and `limits` are filled in, as in point 3 of step 3
 - it doesn't stop with a message about the settings, and says nothing about "the hooks of what is switched on" or about names that
@@ -259,9 +259,9 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when** your reply ends w
 Then say in two or three lines what is on now: only what `hooks` named after "all there, for", and the commit check. In Codex,
 say that the hooks wait until the person trusts them, and that you say how at the end.
 
-Now go on with step 5 before you send this reply: open the first extra's file, and end with its message. The person can't
-answer what you only announce, and "I'll offer them later" ends setup half-way. Only after "no extras", or with the names still
-open, does the reply end here.
+With all of that true, go on with step 5 before you send this reply: open the first extra's file, and end with its message. The
+person can't answer what you only announce, and "I'll offer them later" ends setup half-way. Only after "no extras", or with the
+names still open, does the reply end here.
 
 ## 5. The extras, one at a time
 

@@ -402,7 +402,10 @@ def test_what_is_off_is_told_apart_from_what_is_new_in_this_project(shop: Repo) 
         "switched off: rules.on_save, setup.notice_skills, sweep.after_reply, handoff.pick_up and handoff.remind\n"
         in said
     )
-    assert "off, and new since this project was set up: sweep.at_commit and review.before_push\n" in said
+    assert (
+        "off, and new since this project was set up, so nobody was asked yet: sweep.at_commit and review.before_push\n"
+        in said
+    )
 
 
 def test_nothing_is_called_off_when_the_mode_is(shop: Repo) -> None:
