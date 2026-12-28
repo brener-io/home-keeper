@@ -46,7 +46,7 @@ def kept_copy(repo: Repo, said: str) -> str:
     What the agent sees when it runs the command it was given.
     """
     command = next(part for part in said.split("`") if part.startswith("git show"))
-    return repo.run("sh", "-c", command).stdout
+    return repo.run_line(command).stdout
 
 
 def test_the_agent_is_told_which_copy_holds_the_entries_it_may_take_out(agreed: Repo) -> None:
@@ -107,7 +107,7 @@ def test_the_commands_work_as_they_are_written(repo: Repo, path: str) -> None:
     commands = [part for part in told(repo, path).split("`") if part.startswith("git ")]
     assert len(commands) == 4
     for command in commands:
-        done = repo.run("sh", "-c", command)
+        done = repo.run_line(command)
         assert done.returncode == 0, done.stderr
 
 

@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import sys
 import unicodedata
 from pathlib import Path
 
 import pytest
 from conftest import Repo, start_apart
+from programs import NEEDS_ANY_NAME, NEEDS_PS, find_sh, put_under, stub_ps
 
 SEND = "gh issue comment 3 -b 'Ask Blue Heron'"
 
@@ -74,7 +77,13 @@ def test_a_commit_that_waits_asks_for_a_yes_with_the_name_of_its_project(repo: R
     assert repo.check_staged().returncode == 0
 
 
-@pytest.mark.parametrize("folder", [".dotfiles", "shop.", "o'", '"it"', "in shed", "cafe\u0301"])
+@pytest.mark.parametrize(
+    "folder",
+    [
+        *(".dotfiles", "o'", "in shed", "cafe\u0301"),
+        *(pytest.param(name, marks=NEEDS_ANY_NAME) for name in ("shop.", '"it"')),
+    ],
+)
 def test_what_a_commit_asks_for_works_whatever_the_folder_is_called(repo: Repo, names: Path, folder: str) -> None:
     repo.path = repo.path.rename(repo.path.with_name(folder))
     repo.write("plan.md", "Ask Blue Heron\n")
@@ -136,15 +145,19 @@ def run_under(repo: Repo, programs: list[str], *args: str, stdin: str = "") -> t
     """
     folder = repo.path.parent / "programs"
     folder.mkdir(exist_ok=True)
-    for name in programs:
-        if not (folder / name).exists():
-            (folder / name).symlink_to("/bin/sh")
-    shells = [part for name in programs for part in (str(folder / name), "-c", '"$@"; exit $?', name)]
-    done = start_apart([*shells, *args], repo.path, repo.env, stdin)
+    done = start_apart(put_under(folder, programs, *args), repo.path, repo.env, stdin)
     return done.returncode, done.stdout, done.stderr
 
 
-FINE = ("python3", ".home-keeper/home_keeper.py", "fine", "2")
+def put_mark(marks: str, *args: str) -> tuple[str, ...]:
+    """
+    The command with marks in its environment, as an agent puts them there.
+    """
+    return (find_sh(), "-c", f'{marks} exec "$@"', "sh", *args)
+
+
+INSTALLED = (sys.executable, ".home-keeper/home_keeper.py")
+FINE = (*INSTALLED, "fine", "2")
 
 
 @pytest.fixture
@@ -164,17 +177,19 @@ def test_a_person_in_their_own_terminal_is_not_held_up(installed: Repo, names: P
 @pytest.mark.parametrize(
     "command",
     [
-        "python3 .home-keeper/home_keeper.py fine 2",
-        "K=.home-keeper/home_keeper.py; python3 $K fine 2",
-        "cd .home-keeper && python3 -m home_keeper fine 2",
-        "env -i PATH=$PATH HOME=$HOME python3 .home-keeper/home_keeper.py fine 2 && git commit -m x",
+        "{python} .home-keeper/home_keeper.py fine 2",
+        "K=.home-keeper/home_keeper.py; {python} $K fine 2",
+        "cd .home-keeper && {python} -m home_keeper fine 2",
+        "env -i PATH=$PATH HOME=$HOME SYSTEMROOT=$SYSTEMROOT "  # Windows starts little without the last one
+        "{python} .home-keeper/home_keeper.py fine 2 && git commit -m x",
     ],
 )
 def test_an_agent_cant_say_it_however_it_writes_the_command(
     installed: Repo, names: Path, tool: str, command: str
 ) -> None:
     before = names.read_text(encoding="utf-8")
-    code, _, problem = run_under(installed, ["terminal", tool, "zsh"], "sh", "-c", command)
+    line = command.format(python=shlex.quote(sys.executable))
+    code, _, problem = run_under(installed, ["terminal", tool, "zsh"], find_sh(), "-c", line)
     assert code == 2
     assert 'They type "fine 2 in repo" as their whole message' in problem
     assert names.read_text(encoding="utf-8") == before
@@ -182,26 +197,22 @@ def test_an_agent_cant_say_it_however_it_writes_the_command(
 
 @pytest.mark.parametrize("mark", ["CLAUDECODE", "CODEX_THREAD_ID"])
 def test_a_command_that_outlives_its_agent_still_carries_its_mark(installed: Repo, names: Path, mark: str) -> None:
-    code, _, problem = run_under(installed, ["terminal"], "env", f"{mark}=1", *FINE)
+    code, _, problem = run_under(installed, ["terminal"], *put_mark(f"{mark}=1", *FINE))
     assert (code, "Only the person can say this" in problem) == (2, True)
 
 
+@NEEDS_PS
 def test_where_the_parents_cant_be_seen_it_counts_as_an_agent(installed: Repo, names: Path) -> None:
-    ps = installed.path.parent / "refused/ps"
-    ps.parent.mkdir()
-    ps.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # refused, as in Codex's sandbox
-    ps.chmod(0o755)
-    installed.env["PATH"] = f"{ps.parent}{os.pathsep}{installed.env['PATH']}"
+    stub = stub_ps(installed.path.parent / "refused", "exit 1")  # as in Codex's sandbox
+    installed.env["PATH"] = f"{stub}{os.pathsep}{installed.env['PATH']}"
     code, _, problem = run_under(installed, ["terminal"], *FINE)
     assert (code, "Only the person can say this" in problem) == (2, True)
 
 
+@NEEDS_PS
 def test_a_program_with_an_odd_name_among_them_is_no_problem(installed: Repo, names: Path) -> None:
-    ps = installed.path.parent / "odd/ps"
-    ps.parent.mkdir()
-    ps.write_text("#!/bin/sh\nprintf '1 0 caf\\351\\n\\n2 1\\n'\n", encoding="utf-8")
-    ps.chmod(0o755)
-    installed.env["PATH"] = f"{ps.parent}{os.pathsep}{installed.env['PATH']}"
+    stub = stub_ps(installed.path.parent / "odd", "printf '1 0 caf\\351\\n\\n2 1\\n'")
+    installed.env["PATH"] = f"{stub}{os.pathsep}{installed.env['PATH']}"
     code, output, problem = run_under(installed, ["terminal"], *FINE)
     assert (code, problem) == (0, "")
     assert "Fine in repo" in output
@@ -211,7 +222,7 @@ def test_a_program_with_an_odd_name_among_them_is_no_problem(installed: Repo, na
 def test_a_message_that_an_agent_types_to_another_one_is_no_yes(installed: Repo, names: Path, tool: str) -> None:
     before = names.read_text(encoding="utf-8")
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(installed.path), "prompt": "fine 2"}
-    hook = ("python3", ".home-keeper/home_keeper.py", "hook")
+    hook = (*INSTALLED, "hook")
     code, output, problem = run_under(installed, ["claude", "zsh", tool], *hook, stdin=json.dumps(event))
     assert (code, problem) == (0, "")
     assert "wasn't changed: Only the person can say this" in output
@@ -229,7 +240,7 @@ def test_a_message_from_a_command_that_an_agent_ran_is_no_yes(installed: Repo, n
     """
     before = names.read_text(encoding="utf-8")
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(installed.path), "prompt": "fine 2"}
-    hook = ("env", f"{mark}=1", "CLAUDECODE=1", "python3", ".home-keeper/home_keeper.py", "hook")
+    hook = put_mark(f"{mark}=1 CLAUDECODE=1", *INSTALLED, "hook")
     code, output, problem = run_under(installed, ["terminal", "claude"], *hook, stdin=json.dumps(event))
     assert (code, problem) == (0, "")
     assert "wasn't changed: Only the person can say this" in output
@@ -238,6 +249,6 @@ def test_a_message_from_a_command_that_an_agent_ran_is_no_yes(installed: Repo, n
 
 def test_a_hook_that_claude_code_runs_itself_has_another_mark(installed: Repo, names: Path) -> None:
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(installed.path), "prompt": "fine 2"}
-    hook = ("env", "CLAUDECODE=1", "python3", ".home-keeper/home_keeper.py", "hook")
+    hook = put_mark("CLAUDECODE=1", *INSTALLED, "hook")
     _, output, _ = run_under(installed, ["terminal", "claude"], *hook, stdin=json.dumps(event))
     assert "Fine in repo" in output

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo, start_apart
+from programs import find_plain_path
 from stand_in import StandIn
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
@@ -239,9 +240,8 @@ def test_the_reason_is_said_and_work_goes_on(talk: Talk, model: str, does: str, 
 
 def test_a_tool_that_is_not_installed_is_named(talk: Talk) -> None:
     choose(talk.repo, "codex gpt-6-luna")
-    (talk.models.folder / "codex").unlink()
-    git = os.path.dirname(talk.repo.run("which", "git").stdout)
-    talk.repo.env["PATH"] = f"{talk.models.folder}{os.pathsep}{git}{os.pathsep}/bin"
+    talk.models.remove("codex")
+    talk.repo.env["PATH"] = f"{talk.models.folder}{os.pathsep}{find_plain_path()}"
     assert "codex isn't installed here. Work goes on" in talk.write("one.py")
 
 

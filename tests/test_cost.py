@@ -31,8 +31,8 @@ def home(repo: Repo, tmp_path: Path) -> Repo:
     for name in list(repo.env):
         if name.startswith(("CLAUDE", "CODEX", "DISABLE_")):
             del repo.env[name]
-    folders = {"HOME": "home", "CLAUDE_CONFIG_DIR": "claude", "CODEX_HOME": "codex"}
-    repo.env.update({name: str(tmp_path / folder) for name, folder in folders.items()})
+    repo.set_home(tmp_path / "home")
+    repo.env.update(CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
     repo.commit()
     return repo
 
@@ -270,7 +270,7 @@ def test_the_answer_that_reads_why_a_commit_was_held_is_counted(home: Repo, name
     home.git("add", "notes.md")
     window = Window(home, kind.tool)
     mark = "CODEX_THREAD_ID" if kind.tool == "codex" else "CLAUDE_CODE_SESSION_ID"
-    held = window.run(f"{mark}=s1 git commit -qm x")
+    held = window.run("git", "commit", "-qm", "x", env={mark: "s1"})
     window.close()
     assert held.returncode == 1
     talk = kind(home)

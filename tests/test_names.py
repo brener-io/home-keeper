@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_LINKS, NEEDS_READ_ONLY
 
 
 def test_a_commit_that_adds_a_name_waits_in_warn_mode_too(repo: Repo, names: Path) -> None:
@@ -292,7 +293,7 @@ def leave_an_older_script(repo: Repo, script: str | None) -> None:
     copy = repo.path / ".home-keeper/home_keeper.py"
     copy.unlink()
     if script:
-        copy.write_text(script)
+        copy.write_text(script, encoding="utf-8")
 
 
 @pytest.fixture
@@ -300,11 +301,11 @@ def own_hook(repo: Repo, names: Path) -> Repo:
     """
     A repo with a commit-msg hook of its own, which got the line that install prints.
     """
-    hook = repo.path / ".git/hooks/commit-msg"
-    hook.write_text("#!/bin/sh\n")
+    repo.write(".git/hooks/commit-msg", "#!/bin/sh\n")
     printed = repo.keeper("install", ".").stdout
-    hook.write_text(f"#!/bin/sh\n{next(line.strip() for line in printed.splitlines() if '--message' in line)}\n")
-    hook.chmod(0o755)
+    line = next(line.strip() for line in printed.splitlines() if "--message" in line)
+    repo.write(".git/hooks/commit-msg", f"#!/bin/sh\n{line}\n")
+    (repo.path / ".git/hooks/commit-msg").chmod(0o755)
     return repo
 
 
@@ -400,7 +401,7 @@ def test_a_merge_may_keep_the_same_line_from_both_branches(repo: Repo, names: Pa
     repo.write("app.txt", f"# Blue Heron\n{middle}")
     repo.commit()
     repo.git("merge", "-q", "--no-commit", "other")
-    assert (repo.path / "app.txt").read_text() == f"# Blue Heron\n{middle}# Blue Heron\n"
+    assert (repo.path / "app.txt").read_text(encoding="utf-8") == f"# Blue Heron\n{middle}# Blue Heron\n"
     done = repo.check_staged()
     assert done.returncode == 0, done.stdout
 
@@ -419,7 +420,7 @@ def test_a_text_file_that_git_shows_no_changes_for_is_read_too(repo: Repo, names
 
 
 def test_a_new_file_that_is_not_part_of_the_commit_does_not_count(repo: Repo, names: Path) -> None:
-    (repo.path / "blue-heron.txt").write_text("a\n")
+    (repo.path / "blue-heron.txt").write_text("a\n", encoding="utf-8")
     repo.git("add", "-N", "blue-heron.txt")
     done = repo.keeper("check", "--staged")
     assert done.returncode == 0, done.stdout
@@ -456,6 +457,7 @@ def test_a_comment_that_git_keeps_in_the_message_counts(installed: Repo) -> None
     assert done.returncode == 1, done.stdout + done.stderr
 
 
+@NEEDS_LINKS
 def test_a_link_to_the_list_waits(repo: Repo, names: Path) -> None:
     (repo.path / "mine").symlink_to("../names.txt")
     assert "the list of private names itself" in repo.check_staged().stdout
@@ -511,6 +513,7 @@ def test_a_message_file_that_is_not_there_is_a_mistake_not_a_name(repo: Repo, na
     assert "nothing.txt" in done.stderr
 
 
+@NEEDS_READ_ONLY
 def test_a_list_that_can_not_be_written_is_a_mistake_with_a_clear_message(repo: Repo, names: Path) -> None:
     names.chmod(0o444)
     done = repo.apart("fine", "2")
@@ -596,7 +599,7 @@ def test_the_messages_of_a_branch_that_is_squashed_are_not_new(installed: Repo) 
 def test_the_place_of_the_list_waits_however_it_is_written(repo: Repo, names: Path, written: str) -> None:
     home = repo.path.parent / "home"
     (home / "My Files").mkdir(parents=True)
-    repo.env["HOME"] = str(home)
+    repo.set_home(home)
     names.rename(home / "My Files/list.txt")
     repo.git("config", "home-keeper.names", "~/My Files/list.txt")
     repo.write("notes.txt", f"See {written.format(home=home)}\n")
@@ -614,6 +617,7 @@ def test_two_projects_with_the_same_end_to_their_address_stay_apart(repo: Repo, 
     assert repo.check_staged().returncode == 1
 
 
+@NEEDS_LINKS
 def test_a_link_that_points_to_itself_is_let_through(repo: Repo, names: Path) -> None:
     (repo.path / "loop").symlink_to("loop")
     done = repo.check_staged()

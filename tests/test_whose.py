@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import SCRIPT, Repo
+from conftest import Repo
+from programs import NEEDS_CLOSED_FILES, NEEDS_PS, stub_ps
 from stand_in import StandIn
 from windows import Told, Window, add_worktree
 
@@ -39,7 +39,7 @@ class Talk(Window):
         """
         file = self.repo.path / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8")
+        file.write_bytes(text.encode())
         if self.tool == "claude":
             given, name = {"file_path": str(file), "content": text}, "Write"
         else:
@@ -224,7 +224,7 @@ def test_a_session_that_ended_before_it_went_on_never_heard_it(
     mine.ask()
     mine.write("mine.md")
     end = json.dumps({"hook_event_name": "Stop", "session_id": "s1", "cwd": str(mine.place)})
-    woken = mine.run(f"'{sys.executable}' '{SCRIPT}' hook --wake", end)
+    woken = mine.keeper("hook", "--wake", stdin=end)
     assert woken.returncode == 2
     assert "mine.md, line 1, may hold something private" in woken.stderr
     assert yours.ask() == ""
@@ -259,7 +259,7 @@ def test_what_a_commit_points_at_is_for_the_session_that_commits(open_window: Op
     mine.repo.write("made.md", "x\n")  # by a command
     mine.repo.git("add", "-A")
     if mine.tool == "claude":
-        done = mine.run("CLAUDE_CODE_SESSION_ID=s1 git commit -qm 'Add it'")
+        done = mine.run("git", "commit", "-qm", "Add it", env={"CLAUDE_CODE_SESSION_ID": "s1"})
         assert done.returncode == 0, done.stderr
     else:
         mine.tell("PreToolUse", tool_name="Bash", tool_input={"command": "git commit -qm 'Add it'"})
@@ -287,10 +287,10 @@ def test_each_session_hears_only_about_its_own_files_in_a_worktree(
     assert "mine.md" in mine.ask()
 
 
+@NEEDS_PS
 @IN_CLAUDE_CODE
 def test_where_programs_cant_be_listed_a_session_is_open_for_an_hour(open_window: Open, models: StandIn) -> None:
-    (models.folder / "ps").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    (models.folder / "ps").chmod(0o755)
+    stub_ps(models.folder, "exit 1")
     models.behave(find("mine.md"))
     mine, yours = open_window("s1"), open_window("s2")
     mine.ask()
@@ -456,7 +456,8 @@ def home(swept: Repo) -> Path:
     """
     folder = swept.path.parent / "home"
     (folder / "temporary").mkdir(parents=True)
-    swept.env.update(HOME=str(folder), TMPDIR=str(folder / "temporary"))
+    swept.set_home(folder)
+    swept.env.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(folder / "temporary")))
     for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
         swept.env.pop(name, None)
     return folder
@@ -493,6 +494,7 @@ def test_each_session_hears_about_its_own_files_outside(home: Path, open_window:
     assert "~/mine.md" in mine.ask()
 
 
+@NEEDS_CLOSED_FILES
 @IN_CLAUDE_CODE
 def test_a_file_outside_is_never_opened(home: Path, open_window: Open) -> None:
     window = open_window("s1")
@@ -534,6 +536,7 @@ def test_the_main_folder_is_not_outside_a_worktree(home: Path, swept: Repo, open
     assert window.ask() == ""
 
 
+@NEEDS_CLOSED_FILES
 @IN_CLAUDE_CODE
 def test_a_file_outside_stays_closed_when_a_file_inside_is_called_fine(home: Path, open_window: Open) -> None:
     window = open_window("s1")

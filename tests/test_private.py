@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import sys
 import time
 from typing import Any
 
 import pytest
 from conftest import MARKS, Repo, start_apart
+from programs import find_plain_path
 from stand_in import StandIn
 from test_yes import say
 
@@ -379,8 +382,8 @@ def test_a_model_that_fails_or_is_missing_holds_nothing(shop: Repo, models: Stan
     code, said = commit_docs(shop)
     assert (code, said.count("\n")) == (0, 1)
     assert "wasn't checked for private things: Claude Code says" in said
-    (models.folder / "claude").unlink()
-    shop.env["PATH"] = f"{models.folder}{os.pathsep}/usr/bin{os.pathsep}/bin"
+    models.remove("claude")
+    shop.env["PATH"] = f"{models.folder}{os.pathsep}{find_plain_path()}"
     code, said = commit_docs(shop, f"{ADDRESS} Too.\n")
     assert (code, said.count("\n")) == (0, 1)
     assert "wasn't checked for private things: claude isn't installed here." in said
@@ -453,7 +456,7 @@ def commit_in_a_sandbox(repo: Repo, command: str) -> tuple[int, str]:
     asked = {"tool_name": "Bash", "tool_input": {"command": command}}
     assert tell(repo, "PreToolUse", tool="codex", **asked) == (0, "", "")
     repo.env.update(RUN_BY["codex"], CODEX_SANDBOX_NETWORK_DISABLED="1")
-    done = repo.run("sh", "-c", command)
+    done = repo.run_line(command)
     del repo.env["CODEX_SANDBOX_NETWORK_DISABLED"]
     return done.returncode, done.stdout + done.stderr
 
@@ -496,7 +499,8 @@ def test_codex_has_it_read_when_the_same_command_writes_it(shop: Repo, models: S
 
 def test_codex_says_so_when_a_script_writes_a_part_in_the_same_command(shop: Repo, models: StandIn) -> None:
     models.behave()
-    command = 'python3 -c \'open("hours.md", "w").write(chr(65) * 9)\'; git add -A && git commit -q -m x'
+    write = f'{shlex.quote(sys.executable)} -c \'open("hours.md", "w").write(chr(65) * 9)\''
+    command = f"{write}; git add -A && git commit -q -m x"
     code, said = commit_in_a_sandbox(shop, command)
     assert (code, said.count("wasn't checked")) == (0, 1)
     assert "wasn't checked for private things: some of it wasn't there yet when the hook read it" in said

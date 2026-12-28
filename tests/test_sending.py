@@ -431,7 +431,7 @@ def test_a_command_that_may_take_the_name_out_waits_and_says_what_works(
     ],
 )
 def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo, names: Path, command: str) -> None:
-    repo.env["HOME"] = str(repo.path.parent / "home")
+    repo.set_home(repo.path.parent / "home")
     for path in ("PLAN.md", "../home/plan.md"):
         repo.write(path, "Ask Blue Heron\n")
     repo.write("clean.md", "Clean\n")
@@ -455,7 +455,7 @@ def test_a_star_that_is_no_path_and_a_whole_home_folder_name_no_file(repo: Repo,
     ],
 )
 def test_a_star_outside_quotes_or_after_a_folder_stands_for_files(repo: Repo, names: Path, command: str) -> None:
-    repo.env["HOME"] = str(repo.path.parent / "home")
+    repo.set_home(repo.path.parent / "home")
     for path in ("PLAN.md", "notes/plan.md", "../home/plan.md"):
         repo.write(path, "Ask Blue Heron\n")
     repo.write("clean.md", "Clean\n")
@@ -592,7 +592,7 @@ def test_many_groups_cost_no_time(repo: Repo, names: Path) -> None:
 def test_the_clean_text_can_be_sent_with_the_next_command(repo: Repo, names: Path) -> None:
     repo.write("notes/plan.md", "# Plan\nAsk Blue Heron\n")
     assert ask(repo, f"{CLEAN} > clean.md") == {}
-    assert repo.run("sh", "-c", f"{CLEAN} > clean.md").returncode == 0
+    assert repo.run_line(f"{CLEAN} > clean.md").returncode == 0
     assert ask(repo, "gh issue create -t Shelf --body-file clean.md") == {}
 
 

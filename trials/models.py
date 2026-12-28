@@ -12,12 +12,14 @@ It asks real models, so it uses tokens and its answers vary. That is why it isn'
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "home-setup"))
+SKILLS = Path(__file__).resolve().parent.parent / "skills"
+sys.path[:0] = [str(SKILLS / "home-setup"), str(SKILLS / "home-repair")]
 
 # home-setup brings these to other projects, so they are kept there.
 from examples import EXAMPLES, Example  # noqa: E402
@@ -146,6 +148,9 @@ def read_arguments(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for output in (sys.stdout, sys.stderr):
+        if isinstance(output, io.TextIOWrapper):
+            output.reconfigure(encoding="utf-8")  # Windows has another one, which can't write every name
     args = read_arguments(argv)
     if args.saved:
         print("# Models on made-up files\n\nAnswers from earlier")

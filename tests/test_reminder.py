@@ -7,12 +7,11 @@ The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 writ
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import SCRIPT, Repo
+from conftest import Repo
 from windows import NOTHING, Told, Window, add_worktree
 
 # What the person can have set on this computer. A test must not depend on it.
@@ -74,8 +73,8 @@ def on(repo: Repo, tmp_path: Path) -> Repo:
     """
     for name in SET_BY_THE_PERSON:
         repo.env.pop(name, None)
-    home = tmp_path / "home"
-    repo.env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
+    repo.set_home(tmp_path / "home")
+    repo.env.update(CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
     repo.configure(handoff={"remind": True})
     repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
     repo.commit()
@@ -571,8 +570,7 @@ def test_a_message_that_an_agent_typed_does_not_use_it_up(on: Repo, talk: Talk) 
         "transcript_path": str(talk.record),
         "prompt": "go on",
     }
-    command = f"CLAUDE_CODE_EXECPATH=/bin/claude '{sys.executable}' '{SCRIPT}' hook"
-    done = talk.window.run(command, json.dumps(event))
+    done = talk.window.keeper("hook", stdin=json.dumps(event), env={"CLAUDE_CODE_EXECPATH": "/bin/claude"})
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert is_reminder(talk.say())
 
@@ -615,8 +613,8 @@ def test_without_the_switch_nothing_is_offered(on: Repo, talk: Talk, settings: d
 def test_a_helper_and_an_agent_without_a_person_offer_nothing(on: Repo, talk: Talk) -> None:
     assert talk.window.tell("SessionStart", source="startup", agent_id="h1") == NOTHING
     event = {"hook_event_name": "SessionStart", "session_id": "s1", "cwd": str(on.path), "source": "startup"}
-    command = f"CLAUDE_CODE_EXECPATH=/bin/claude '{sys.executable}' '{SCRIPT}' hook"
-    assert talk.window.run(command, json.dumps(event)).stdout == ""
+    mark = {"CLAUDE_CODE_EXECPATH": "/bin/claude"}
+    assert talk.window.keeper("hook", stdin=json.dumps(event), env=mark).stdout == ""
 
 
 def test_the_offer_comes_below_a_handoff(on: Repo, talk: Talk) -> None:

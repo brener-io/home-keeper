@@ -173,6 +173,7 @@ def call_it_fine(kiln: Session, text: str = SCRIPT_TEXT) -> None:
 
 def test_an_agent_that_says_it_again_hears_that_it_was_said(kiln: Session) -> None:
     call_it_fine(kiln)
+    kiln.repo.env["CLAUDECODE"] = "1"  # also when a person runs these tests
     done = kiln.repo.keeper("fine", "file", "scripts/once.py")
     assert (done.returncode, done.stdout) == (
         0,

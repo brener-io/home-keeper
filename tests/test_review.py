@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import SCRIPT, Repo, start_apart
+from conftest import Repo, start_apart
 from windows import add_worktree
 
 REVIEWS = ".home-keeper/work/reviews"
@@ -42,7 +41,7 @@ def home(repo: Repo) -> Path:
         repo.env.pop(name, None)
     folder = repo.path.parent / "home"
     folder.mkdir()
-    repo.env["HOME"] = str(folder)
+    repo.set_home(folder)
     return folder
 
 
@@ -285,7 +284,7 @@ def test_a_merge_of_the_main_branch_brings_no_code_of_its_own(shed: Repo) -> Non
 
 
 def run_as_agent(repo: Repo, *args: str, session: str = "s1") -> subprocess.CompletedProcess[str]:
-    return repo.run("env", f"CLAUDE_CODE_SESSION_ID={session}", sys.executable, str(SCRIPT), *args)
+    return repo.keeper(*args, env={"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": session})
 
 
 def review(repo: Repo, *args: str, session: str = "s1") -> str:
@@ -394,14 +393,14 @@ def test_old_code_in_a_project_without_a_server_never_counts(repo: Repo) -> None
 
 
 def test_no_copy_of_the_code_is_kept(reviewed: Repo) -> None:
-    kept = "".join(file.read_text() for file in (reviewed.path / REVIEWS).iterdir())
+    kept = "".join(file.read_text(encoding="utf-8") for file in (reviewed.path / REVIEWS).iterdir())
     assert "step_" not in kept
     assert "shelf" not in kept
 
 
 def test_a_line_that_comes_back_after_its_push_is_new(reviewed: Repo) -> None:
     reviewed.git("push", "-q", "origin", "shelf")
-    with (reviewed.path / "shelf.py").open("a") as file:
+    with (reviewed.path / "shelf.py").open("a", encoding="utf-8") as file:
         file.write("step_3 = 3\n")
     reviewed.commit()
     assert "1 changed line of code" in why_not(ask(reviewed))
@@ -416,7 +415,7 @@ def read_steps(reason: str) -> list[str]:
 
 def test_the_projects_own_review_skill_goes_first(shed: Repo, home: Path) -> None:
     (home / ".claude/skills/code-review").mkdir(parents=True)
-    (home / ".claude/skills/code-review/SKILL.md").write_text("Review it.\n")
+    (home / ".claude/skills/code-review/SKILL.md").write_text("Review it.\n", encoding="utf-8")
     shed.write(".claude/skills/review/SKILL.md", "Review it.\n")
     write_code(shed, "shelf.py", 12)
     shed.commit()
@@ -431,7 +430,7 @@ def test_the_projects_own_review_skill_goes_first(shed: Repo, home: Path) -> Non
 def test_a_skill_of_the_persons_own_is_used_when_the_project_has_none(shed: Repo, home: Path) -> None:
     skill = home / ".claude/skills/code-review/SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_text("Review it.\n")
+    skill.write_text("Review it.\n", encoding="utf-8")
     write_code(shed, "shelf.py", 12)
     shed.commit()
     assert f"Read {skill} and follow it" in why_not(ask(shed))
@@ -464,7 +463,7 @@ def test_the_status_says_what_waits_and_starts_nothing(shed: Repo) -> None:
 
 
 def test_what_a_review_used_goes_into_the_costs(reviewed: Repo) -> None:
-    runs = [json.loads(line) for line in (reviewed.path / RUNS).read_text().splitlines()]
+    runs = [json.loads(line) for line in (reviewed.path / RUNS).read_text(encoding="utf-8").splitlines()]
     assert [(run["step"], run["session"]) for run in runs] == [("held push", "s1"), ("review", "s1")]
     assert runs[1]["since"] <= runs[0]["when"] <= runs[1]["when"]
 
@@ -541,7 +540,7 @@ def start_session(repo: Repo, **more: object) -> str:
 
 def test_a_session_hears_of_a_missing_skill_and_of_code_that_waits(shed: Repo) -> None:
     switch_on(shed, after_lines=10)
-    settings = json.loads((shed.path / ".home-keeper/config.json").read_text())
+    settings = json.loads((shed.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
     shed.configure(**{**settings, "setup": {"done": True, "skill_sets": []}})
     text = "---\nname: paint\ndescription: It helps.\n---\n\nCall the Skill tool with `sand`.\n"
     shed.write(".agents/skills/paint/SKILL.md", text)
@@ -650,7 +649,7 @@ def push(repo: Repo, *args: str, by_hand: bool = True) -> str:
     A real push, to the bare repo, and what is said with it.
     """
     command = ["git", "push", "-q", *args]
-    done = start_apart(command, repo.path, repo.env) if by_hand else repo.run(*command)
+    done = start_apart(command, repo.path, repo.env) if by_hand else repo.run(*command, env={"CLAUDECODE": "1"})
     assert done.returncode == 0, done.stderr
     return done.stderr
 
@@ -671,9 +670,8 @@ def test_a_person_who_pushes_gets_one_reminder(hooked: Repo) -> None:
 
 
 def test_a_push_by_hand_that_the_server_refuses_leaves_the_code_to_review(hooked: Repo) -> None:
-    refuses = hooked.path.parent / "server.git/hooks/pre-receive"
-    refuses.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    refuses.chmod(0o755)
+    hooked.write("../server.git/hooks/pre-receive", "#!/bin/sh\nexit 1\n")
+    (hooked.path / "../server.git/hooks/pre-receive").chmod(0o755)
     write_code(hooked, "shelf.py", 12)
     hooked.commit()
     done = start_apart(["git", "push", "-q", "origin", "shelf"], hooked.path, hooked.env)
@@ -713,16 +711,16 @@ def test_the_push_goes_on_whatever_happens_to_home_keeper(hooked: Repo) -> None:
 
 def test_somebody_elses_push_hook_stays_and_still_gets_its_input(shed: Repo) -> None:
     hook = shed.path / ".git/hooks/pre-push"
-    hook.write_text("#!/bin/sh\ncat > seen.txt\n")
+    shed.write(".git/hooks/pre-push", "#!/bin/sh\ncat > seen.txt\n")
     hook.chmod(0o755)
     told = shed.keeper("install", str(shed.path)).stdout
-    assert hook.read_text() == "#!/bin/sh\ncat > seen.txt\n"
+    assert hook.read_text(encoding="utf-8") == "#!/bin/sh\ncat > seen.txt\n"
     line = next(line.strip() for line in told.splitlines() if "check --push" in line)
-    hook.write_text(f"#!/bin/sh\n{line}\ncat > seen.txt\n")
+    shed.write(".git/hooks/pre-push", f"#!/bin/sh\n{line}\ncat > seen.txt\n")
     write_code(shed, "shelf.py", 12)
     shed.commit()
     assert "12 changed lines of code" in push(shed, "origin", "shelf")
-    assert "refs/heads/shelf" in (shed.path / "seen.txt").read_text()
+    assert "refs/heads/shelf" in (shed.path / "seen.txt").read_text(encoding="utf-8")
 
 
 def test_the_push_hook_only_comes_with_the_review(repo: Repo) -> None:
