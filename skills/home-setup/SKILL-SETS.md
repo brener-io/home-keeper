@@ -32,4 +32,4 @@ message, and home-keeper won't bring it up again."** It is kept on this computer
 A line has a number once the project is set up.
 
 **Done when** `python3 .home-keeper/home_keeper.py skills` shows nothing under "to put right" except what they said no to, and
-`setup.skill_sets` is the list that it prints. A skill that you just installed can need another one: ask about that too.
+says that `setup.skill_sets` is right already. A skill that you just installed can need another one: ask about that too.
