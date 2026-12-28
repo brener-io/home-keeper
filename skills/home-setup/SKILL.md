@@ -92,8 +92,8 @@ names that must stay out, what to ask about it, and how to set it up. Read it no
 **The agent.** The check on save works only in Claude Code. The check before sending works in Claude Code and Codex. If you
 are another agent, a check that doesn't work in you is not for you: leave out its row, its hook and its settings file.
 
-**The sweep.** After each reply, a second model reads what the agent just wrote. It is off until the person says yes to it by
-itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch it on. Read it now.
+**The sweep.** A second model reads new text after each reply, before each commit, or both. Each is off until the person says
+yes to it by itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch it on. Read it now.
 
 **The handoff.** A session can save a short note for the next one. Two things about it run by themselves, the pick-up and the
 reminder, and each is off until the person says yes to it. [HANDOFF.md](HANDOFF.md) says what to look up, how to offer them
@@ -155,7 +155,8 @@ sending goes with the row above it: both need names to keep out.
 Then a line for each of these that applies:
 
 - The skill sets you found, and that their files are left alone.
-- It only warns, and refuses no commit. Private names are the one exception. If the settings already say otherwise, say
+- It only warns, and refuses no commit. The exceptions are private names and, with the sweep on, something else that may be
+  private. If the settings already say otherwise, say
   what they say.
 - What the row about working files lets the agent do without asking again: take out finished entries, once they are on
   the Git server's main branch, and say in one line what went. In a project that isn't online, a commit on the computer
@@ -231,8 +232,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings
 - it names no file you left alone, and no file you just wrote
 - the hook files hold the commit check, unless they turned it down
-- `sweep.after_reply`, `handoff.pick_up`, `handoff.remind` and `review.before_push` are each `true` only if they said yes
-  to that one
+- `sweep.after_reply`, `sweep.at_commit`, `handoff.pick_up`, `handoff.remind` and `review.before_push` are each `true` only
+  if they said yes to that one
 - the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
   them before, and tell the person that a switch works only when they do.
 - `git status` shows only what you showed the person

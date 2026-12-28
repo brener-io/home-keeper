@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from stand_in import StandIn
@@ -108,7 +109,7 @@ def test_the_time_and_the_tokens_are_reported(models: StandIn) -> None:
         ({"says": '{"findings": [{"file": "a", "kind": "ugly", "words": "b", "why": "c"}]}'}, "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviour: dict[str, str], words: str) -> None:
+def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviour: dict[str, Any], words: str) -> None:
     models.behave(**behaviour)
     done = try_models("--example", "fine-code", "--runs", "1", "--seconds", "2", path=str(models.folder))
     assert done.returncode == 2
