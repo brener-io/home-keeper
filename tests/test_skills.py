@@ -320,6 +320,20 @@ def test_a_commit_speaks_to_the_person_and_asks_an_agent_to_pass_it_on(lacking: 
     assert "Tell the person this at the end of your reply" in said
 
 
+def test_a_commit_that_is_held_leaves_it_to_the_next_one(lacking: Repo, tmp_path: Path) -> None:
+    names = tmp_path / "names.txt"
+    names.write_text("Blue Heron\n", encoding="utf-8")
+    lacking.git("config", "home-keeper.names", str(names))
+    lacking.configure(mode="warn", rules={"names": True}, setup={"done": True, "skill_sets": ["maker/bread"]})
+    lacking.commit()
+    lacking.write("README.md", "# Shop\n\nBread for Blue Heron.\n")
+    held = check_commit(lacking)
+    assert held.returncode == 1
+    assert "knead" not in held.stdout
+    lacking.write("README.md", "# Shop\n\nBread for everyone.\n")
+    assert "the skill knead isn't here" in check_commit(lacking).stdout
+
+
 def test_what_a_commit_said_is_not_said_at_the_next_start(lacking: Repo) -> None:
     assert "knead" in check_commit(lacking).stdout
     assert start(lacking) == SILENT

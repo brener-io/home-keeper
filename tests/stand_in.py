@@ -27,6 +27,7 @@ if settings["does"] == "sleep":  # as the real ones do, leave the work to a seco
     worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid))
     worker.wait()
+time.sleep(settings["after"])
 if settings["does"] == "fail":
     if tool == "claude":
         print(json.dumps({{"is_error": True, "result": "There's an issue with the selected model.", "usage": {{}}}}))
@@ -62,11 +63,13 @@ class StandIn:
         does: str = "answer",
         says: str = "",
         hook: object = None,
+        after: float = 0,
     ) -> None:
         """
-        Each finding comes with words, and is only reported when what the model is given holds them.
+        Each finding comes with words, and is only reported when what the model is given holds them. An answer comes
+        after so many seconds.
         """
-        settings = {"findings": findings, "does": does, "says": says, "hook": hook}
+        settings = {"findings": findings, "does": does, "says": says, "hook": hook, "after": after}
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
 
     def worker_is_running(self) -> bool:

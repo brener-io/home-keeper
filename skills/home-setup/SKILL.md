@@ -95,8 +95,8 @@ names that must stay out, what to ask about it, and how to set it up. Read it no
 **The agent.** The check on save works only in Claude Code. The check before sending works in Claude Code and Codex. If you
 are another agent, a check that doesn't work in you is not for you: leave out its row, its hook and its settings file.
 
-**The sweep.** After each reply, a second model reads what the agent just wrote. It is off until the person says yes to it by
-itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch it on. Read it now.
+**The sweep.** A second model reads new text after each reply, before each commit, or both. Each is off until the person says
+yes to it by itself. [SWEEP.md](SWEEP.md) says how to offer it and how to switch it on. Read it now.
 
 **The handoff.** A session can save a short note for the next one. Two things about it run by themselves, the pick-up and the
 reminder, and each is off until the person says yes to it. [HANDOFF.md](HANDOFF.md) says what to look up, how to offer them
@@ -145,7 +145,7 @@ Then the table: what will run by itself. Leave out a row that doesn't apply.
 | The pick-up, **off until you say yes**: a new session gets the handoff you saved, and hears of one that still waits | When a session starts, such as after `/clear` | Free, no AI. The agent reads the handoff: at most 10,000 bytes, about 2,500 tokens. | `handoff.pick_up` |
 | The reminder, **off until you say yes**: one line that says it is time for a handoff. The agent may also offer one when a piece of work is finished. | Once, with your message, at (figure) tokens: `handoff.remind_at_percent` of the way to where the session gets shortened | Free, no AI. The agent reads one line at the start: about 80 tokens. | `handoff.remind` |
 
-The row about the sweep from [SWEEP.md](SWEEP.md) goes in the same table, off until they say yes to it. Show every row that
+The rows about the sweep from [SWEEP.md](SWEEP.md) go in the same table, off until they say yes to them. Show every row that
 applies in full, the ones that are off too: the person decides from them.
 
 The row about working files needs one of the first two, because that is how the agent hears about it. The check before
@@ -154,7 +154,8 @@ sending goes with the row above it: both need names to keep out.
 Then a line for each of these that applies:
 
 - The skill sets you found, and that their files are left alone.
-- It only warns, and refuses no commit. Private names are the one exception. If the settings already say otherwise, say
+- It only warns, and refuses no commit. The exceptions are private names and, with the sweep on, something else that may be
+  private. If the settings already say otherwise, say
   what they say.
 - What the row about working files lets the agent do without asking again: take out finished entries, once they are on
   the Git server's main branch, and say in one line what went. In a project that isn't online, a commit on the computer
@@ -233,7 +234,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - the hook files hold the commit check, unless they turned it down
 - `python3 .home-keeper/home_keeper.py skills` prints the list that is in `setup.skill_sets`, and nothing to put right that
   they didn't say no to
-- `sweep.after_reply`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to that one
+- `sweep.after_reply`, `sweep.at_commit`, `handoff.pick_up` and `handoff.remind` are each `true` only if they said yes to
+  that one
 - the commands at the end of [HOOKS.md](HOOKS.md) show every hook for each switch that is on. Run them now, even if you ran
   them before, and tell the person that a switch works only when they do.
 - `git status` shows only what you showed the person

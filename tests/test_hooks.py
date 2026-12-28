@@ -77,6 +77,15 @@ def test_all_hooks_are_there(claude: Person) -> None:
     assert "The reminder is switched on, and its hooks are there" in done.stdout
 
 
+def test_the_stop_hook_of_the_sweep_does_for_the_pick_up_too(claude: Person) -> None:
+    claude.repo.configure(handoff={"pick_up": True})
+    stop = name_hooks("Stop", command=f"{OURS} --wake")
+    claude.add(claude.repo.path / ".claude/settings.json", {**name_hooks(*PICK_UP), **stop})
+    done = claude.look()
+    assert done.returncode == 0
+    assert "The pick-up is switched on, and its hooks are there" in done.stdout
+
+
 @pytest.mark.parametrize("missing", PICK_UP)
 def test_a_missing_hook_is_named(claude: Person, missing: str) -> None:
     claude.repo.configure(handoff={"pick_up": True})
