@@ -608,7 +608,8 @@ your-repo/
 With [the review](#review-before-a-push) on, `pre-push` goes in there too.
 
 Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
-the commit is refused and one line says why. A push always goes on. Hooks from an older home-keeper need `python3`: run
+the commit goes through, and one line says that it wasn't checked and where to get Python. That line also tells an agent to
+ask you before it installs anything. A push always goes on too. Hooks from an older home-keeper need `python3`: run
 `install` again to renew them.
 
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
@@ -1642,7 +1643,8 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
   ([issue 34](https://github.com/brener-io/home-keeper/issues/34)).
 
-Everything so far has been tried on macOS only. Linux and Windows are part of issue 13.
+Everything so far has been tried on macOS only. On Linux all tests pass, with Python 3.9 and 3.15, but no real agent worked
+there with it yet. On Windows nothing has run. Both are part of issue 13.
 
 ## Working on it
 

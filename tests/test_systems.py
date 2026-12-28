@@ -196,7 +196,8 @@ exit 0
 @pytest.fixture(params=["its own files", "lines in the hooks of somebody else"])
 def computer(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Computer:
     """
-    One where private names and long notes are kept out of commits, and code that nobody reviewed is mentioned.
+    One where private names and long notes are kept out of commits, and code that nobody reviewed is mentioned. A server
+    has what is there so far. Without one, all code up to the first look is old, and an agent that commits looks sooner.
     """
     repo.configure(rules={"names": True}, review={"before_push": True})
     computer = Computer(repo)
@@ -206,13 +207,15 @@ def computer(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Compute
         computer.add_lines_to_hooks_of_its_own()
     repo.git("add", "-A")
     repo.git("commit", "-q", "--no-verify", "-m", "x")
+    server = str(repo.path.parent / "server.git")
+    repo.git("init", "-q", "--bare", server)
+    repo.git("remote", "add", "origin", server)
+    repo.git("push", "-q", "--no-verify", "origin", "main")
     return computer
 
 
 def push(repo: Repo) -> subprocess.CompletedProcess[str]:
-    server = repo.path.parent / "server.git"
-    repo.git("init", "-q", "--bare", str(server))
-    return repo.run("git", "push", "-q", str(server), "main")
+    return repo.run("git", "push", "-q", "origin", "main")
 
 
 @pytest.mark.parametrize(
@@ -249,18 +252,44 @@ def test_the_git_hooks_find_a_python_that_works(computer: Computer, programs: di
 @pytest.mark.parametrize(
     "programs", [{}, {"python3": IN_THE_STORE, "python": TOO_OLD}], ids=["none", "none that works"]
 )
-def test_without_a_python_a_commit_is_refused_and_says_why_in_one_line(
+def test_without_a_python_a_commit_goes_through_and_says_once_that_it_was_not_checked(
     computer: Computer, programs: dict[str, str]
 ) -> None:
     for name, does in programs.items():
         computer.add(name, does)
-    computer.repo.write("app.py", "a = 1\n")
-    refused = computer.commit()
-    assert refused.returncode == 1
-    (line,) = refused.stderr.splitlines()
+    computer.repo.write("STATUS.md", "word " * 11)
+    done = computer.commit("For Blue Heron")
+    assert done.returncode == 0
+    check_it_says_so_once(done)
+    # Both hooks that somebody else wrote go on after our line.
+    theirs = "echo the rest" in (computer.repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8")
+    assert done.stderr.splitlines().count("the rest") == (2 if theirs else 0)
+
+
+def check_it_says_so_once(done: subprocess.CompletedProcess[str]) -> None:
+    (line,) = (line for line in done.stderr.splitlines() if "home-keeper" in line)
+    assert "this commit wasn't checked" in line
     assert "needs Python 3.9 or newer" in line
-    assert "Install" in line
-    assert not refused.stdout
+    assert "https://www.python.org/downloads/" in line
+    assert "ask the person whether to install it, and install nothing before a yes" in line
+
+
+def test_without_a_python_a_merge_says_it_too(computer: Computer) -> None:
+    repo = computer.repo
+    repo.git("checkout", "-q", "-b", "side", "--no-track")
+    repo.git("commit", "-q", "--no-verify", "--allow-empty", "-m", "x")
+    repo.git("checkout", "-q", "main")
+    merged = repo.run("git", "merge", "-q", "--no-ff", "-m", "x", "side")
+    assert merged.returncode == 0
+    check_it_says_so_once(merged)
+
+
+def test_without_a_python_the_only_hook_that_is_there_says_it(computer: Computer) -> None:
+    (computer.repo.path / ".git/hooks/commit-msg").unlink()
+    computer.repo.write("app.py", "a = 1\n")
+    done = computer.commit()
+    assert done.returncode == 0
+    check_it_says_so_once(done)
 
 
 def test_without_a_python_a_push_goes_on_and_says_that_it_was_not_looked_at(computer: Computer) -> None:

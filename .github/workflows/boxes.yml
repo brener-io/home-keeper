@@ -1,0 +1,67 @@
+# All the tests on the owner's own Linux machines. Other projects use them too, so this takes at most two at a time,
+# and starts only for the branch below.
+name: Own machines
+
+on:
+  push:
+    branches: [try-systems]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-machines
+  cancel-in-progress: true
+
+jobs:
+  all-parts:
+    name: All parts, Python ${{ matrix.python }}
+    runs-on: [self-hosted, hetzner, pr]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        python: ["3.15", "3.9"]
+        parts: ["1 2 3 4 5 6 7 8"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # Files stay on these machines after a job, so everything goes in the job's own temporary folder.
+      - name: Test
+        env:
+          PYTHON: ${{ matrix.python }}
+          PARTS: ${{ matrix.parts }}
+        run: |
+          export HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP/tmp"
+          export UV_CACHE_DIR="$RUNNER_TEMP/uv" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/python"
+          mkdir -p "$HOME" "$TMPDIR" "$RUNNER_TEMP/out"
+          echo "processors: $(nproc), load: $(cut -d' ' -f1-3 /proc/loadavg)"
+          uv sync --managed-python --python "$PYTHON"
+          uv run --no-sync python --version
+          start=$SECONDS
+          for part in $PARTS; do
+            uv run --no-sync pytest -q --tb=short --part "$part/8" --basetemp="$TMPDIR/part-$part" \
+              > "$RUNNER_TEMP/out/$part" 2>&1 &
+          done
+          wait
+          echo "Python $PYTHON, parts $PARTS: $((SECONDS - start)) seconds, load: $(cut -d' ' -f1-3 /proc/loadavg)"
+          bad=0
+          for part in $PARTS; do
+            echo "part $part: $(tail -1 "$RUNNER_TEMP/out/$part")"
+            tail -1 "$RUNNER_TEMP/out/$part" | grep -qE '^[0-9]+ passed' || { bad=1; tail -150 "$RUNNER_TEMP/out/$part"; }
+          done
+          exit "$bad"
+
+      - name: Leave nothing behind
+        if: always()
+        run: |
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 \( -name home -o -name tmp -o -name uv -o -name python -o -name out \) \
+            -exec chmod -R u+w {} + -exec rm -rf {} +
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
