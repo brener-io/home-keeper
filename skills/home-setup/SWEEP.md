@@ -38,6 +38,9 @@ Then ask, with the company's name in it, and with the whole list, because the ye
 **If it finds something that may be private, the commit waits until it is out, or until you type `fine finding 1`. Nothing
 else it finds holds you up. You can also choose only one of the two. Both stay off if you say no."**
 
+Say too that with the first one you name each file you wrote outside the project, once. That comes from what your own tools
+report: nobody opens those files, and no model sees them.
+
 If they ask about files that Git ignores, such as `.env`: the model reads what the agent itself wrote in those too.
 Something private in one is not reported, because such a file never reaches Git and often holds private settings on purpose.
 

@@ -80,11 +80,12 @@ class Window:
         said, wrong = (Path(f"{file}.{end}").read_text(encoding="utf-8") for end in ("out", "err"))
         return subprocess.CompletedProcess(command, int(code.read_text(encoding="utf-8")), said, wrong)
 
-    def tell(self, event: str, **more: str) -> Told:
+    def tell(self, event: str, **more: object) -> Told:
         """
         What the tool tells the hook, and what the hook answers.
         """
-        told = {"hook_event_name": event, "session_id": self.session, "cwd": str(self.place), **more}
+        turn = {"turn_id": "t1"} if self.tool == "codex" else {}
+        told = {"hook_event_name": event, "session_id": self.session, "cwd": str(self.place), **turn, **more}
         done = self.run(f"'{sys.executable}' '{SCRIPT}' hook", json.dumps(told))
         assert (done.returncode, done.stderr) == (0, "")
         answer = json.loads(done.stdout) if done.stdout else {}

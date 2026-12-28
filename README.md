@@ -693,10 +693,29 @@ about another project, and is it written somewhere else already?
 - **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
   A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
   `AGENTS.md` and `CLAUDE.md` are never the place for one.
+- **Any other to-do list or list of ideas is a stray,** whatever the file is called. Your agent then suggests
+  [where it belongs](#where-ideas-and-tasks-go), and moves nothing before your yes.
+- **What Spec-Kit and Matt Pocock's skills write is left alone,** in `specs/`, `.specify/` and `.scratch/`, unless something
+  in it looks private.
 - **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
   with it. For something private and for a copy, it says the line too. The model's own words are thrown away, because they could
   hold a private one.
 - **Your agent is asked to tell you about each one,** at the end of its reply, also when you only asked a short question.
+
+**It also names what your agent wrote outside the project,** such as a note in your home folder: each file once, with your next
+message. It knows this only from what the agent's own tools reported. It doesn't look there, doesn't open the file, and no
+model sees it. Folders for temporary files, other worktrees of the project and the agent's own memory and plans aren't named.
+A file that a terminal command made there can be missed.
+
+**With two conversations open in one project,** each hears only about its own files:
+
+- A file belongs to the conversation whose agent wrote it, also when a helper of that agent did. If both wrote it, the first in
+  which you type hears about it.
+- What a terminal command made belongs to the conversation that was looked at first after that.
+- Once a conversation is closed, the next one hears what it missed. If you closed it during a look, the next one hears which
+  files weren't read.
+- Something private waits at most an hour for its own conversation. After that, any conversation there hears it. A commit with
+  it waits all the while.
 
 **It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
 Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
@@ -706,8 +725,8 @@ seconds. More text costs more. [One command shows what it used in your project](
 [change that number](#settings).
 
 **How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
-each line. That is a short code that shows if a line has changed, without the text. It stays in `.home-keeper/work`, and is
-deleted once a conversation has been quiet for 30 days.
+each line. That is a short code that shows if a line has changed, without the text. It also notes the path of each file that your agent
+writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days.
 
 **When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
 get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
@@ -896,7 +915,8 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
   agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
   letters in one note, or 5 million in everything you haven't committed.
 - **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
-- **In two conversations at once,** the one where you type first hears about both.
+- **After `/clear` in Codex,** the new conversation can hear up to an hour later what the old one missed. Codex can have several
+  conversations open in one program, so nobody can see that the old one is over.
 - **Not on Windows yet.** Nothing was tried there.
 
 ### What was tried
@@ -941,6 +961,29 @@ On 2026-12-28, with the sweep before a commit, in the same kind of sessions, wit
 - **Your agent can still say it.** Once, Claude Code repeated a private address while it asked about it.
 - **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
   step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
+
+Also on 2026-12-28, with two conversations open in one made-up project, and small models doing the work. In one of them the
+person had a list of tasks written down, in the other a list of ideas and a note outside the project:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Each conversation was told only about its own files | In 2 of 2 tries | In 5 of 5: three times in two windows, twice in one |
+| With an issue tracker | Both agents suggested tickets, and made none before a yes | The same |
+| Without one | Both suggested `docs/ideas.md`, and made it only after a yes. One of them said that it is a new kind of file. | The same, and both said that it is new |
+| The note outside the project | Named, with its place | Named, with its place |
+| Something private, from a conversation that was closed after its reply | The other one heard it, and asked | The same. Closed after 3 seconds, the person was told that it wasn't read. |
+
+- **Lists of ideas were often missed at first.** In Codex, the model noticed none of the first three. The question to the
+  model now names ideas too. On made-up lists of ideas, both models then found all 9 of 9. Before, Codex found 2 and Claude
+  Code 5.
+- **With the new question, Sonnet passed all four marks on the made-up examples. GPT 6.2 Sol passed three.** It answered within
+  20 seconds in 86 of 102 tries, and 95% is needed. The old question was as slow in the same night: 88 of 99. The day before,
+  all 84 were in time. When it's too slow, you get a line that says what wasn't read.
+- **An agent can name more than it was told.** Once, one saw the other's list by itself and asked about that too.
+- **Closed in the same second as its reply, Codex didn't look at all,** and the next conversation heard nothing. The commit did
+  wait.
+- **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
+  tests do cover those.
 
 ## Review before a push
 
@@ -1347,6 +1390,13 @@ flowchart TD
     kind -- "none of these" --> ask["Ask the person first"]
 ```
 
+With [the sweep](#sweep-after-each-reply) on, a list of work or ideas anywhere else gets a suggestion that fits your project:
+
+- **With an issue tracker,** a ticket for each point that still counts. A project counts as having one when it is on a Git
+  server, or when `docs/agents/issue-tracker.md` says where its tickets are.
+- **Without one,** the list you have already, or else `docs/ideas.md`. That would be a new kind of file, so your agent asks you
+  before it adds it.
+
 To use `docs/ideas.md`, link it from `AGENTS.md` or `README.md`, and give it a size in `limits`, such as
 `"docs/ideas.md": 400`. When it is full, something has to be done, dropped or moved before the next idea goes in.
 
@@ -1493,7 +1543,7 @@ version being worked on is the one that checks every save and commit. After clon
 once to add the git hook.
 
 The sweep relies on an AI model, so there is a trial that shows what each model misses:
-`python3 -m trials.models`. It gives 28 made-up examples, good and bad, to Sonnet in Claude Code and to GPT 6.2 Sol in
+`python3 -m trials.models`. It gives 34 made-up examples, good and bad, to Sonnet in Claude Code and to GPT 6.2 Sol in
 Codex, and lists what they missed, their false alarms, the time and the tokens. It asks real models, so it uses some of
 your plan. Run it when a model is chosen or changed, or when the question to it changes.
 
