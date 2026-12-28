@@ -1118,8 +1118,10 @@ flowchart TD
 ### What counts as reviewed
 
 home-keeper keeps a fingerprint of each changed line that was reviewed, and no copy of your code. So the same code isn't
-reviewed twice, also not after a rebase, on another branch or in another worktree. When you or your agent just used another
-review skill in the same conversation, that counts too.
+reviewed twice, also not after a rebase, on another branch or in another worktree.
+
+When you or your agent used another review skill in the same conversation, that counts too, once the agents that it started
+are done. If it only began, the push is turned back.
 
 Only code counts. These start no review: notes, settings files such as JSON and YAML, lock files, files that a program made
 (they say so on their first lines, or `.gitattributes` does), what skill sets leave behind, and every path under
@@ -1152,8 +1154,10 @@ weren't tried. [`cost`](#see-what-it-costs) shows what they use in your project.
 
 - **A push from inside a program,** such as a release script, or a short name that only your terminal knows, such as `gp`. The
   `pre-push` hook then says in one line that this code wasn't reviewed.
-- **Whether a review was any good.** Your agent says when it is done, and that counts only after home-keeper asked for it.
-  A review by another skill counts from the moment it starts.
+- **Whether a review was any good.** home-keeper only sees that your agent started agents of its own after the review began,
+  and that all of them are done. It reads that in the records that Claude Code and Codex keep of a conversation, and not
+  what those agents looked at. Your agent can also say that it is done when there is nothing to see. Then the push goes
+  ahead, with one line that tells you so.
 - **How a merge was put together.** Lines that you changed to solve a conflict aren't counted.
 - **A new file that gets another name after its review.** It is reviewed again.
 
@@ -1393,7 +1397,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `fine file PATH...` | The file. Writes in the settings that [it may stay as it is](#say-that-a-file-is-fine). An agent can't run it. | You |
 | `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
 | `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
-| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, and never stops a push. | The git hook |
+| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, or when only your agent says so. It never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
 | `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
 | `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |

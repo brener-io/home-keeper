@@ -5393,7 +5393,7 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
         )
     if event.get("source") != "compact" and not is_typed_by_an_agent(environment):
         room = MOST_BYTES - len(f"{agent}\n\n".encode())
-        agent = "\n\n".join(filter(None, (agent, say_what_waits(root, config, room=room))))
+        agent = "\n\n".join(filter(None, (agent, say_what_waits(root, config, environment, room=room))))
     if agent or person:
         print_at_start(agent, person)
     return 0
@@ -6709,6 +6709,7 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
 
 REVIEWS = f"{WORK}/reviews"
 KEPT_REVIEWS = 90  # days
+CODEX_TURN = re.compile(r'"type":\s*"(task_started|task_complete|turn_aborted)"')
 REVIEW = f"{PYTHON} {HOME}/home_keeper.py review"
 RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
 # Before the name of what git does, these take the word after them. -C is the folder that it works in.
@@ -6765,6 +6766,11 @@ ONLY_FIXES = (
     f" it. If they are only what that review asked for, run `{REVIEW} done` and push again. If there is more, run"
     f" `{REVIEW}` and do what it says."
 )
+ONLY_BEGAN = (
+    "home-keeper: this wasn't run. A review of this code began in this conversation, and nothing shows that it was"
+    f" finished: {{lines}} of code. If it was, run `{REVIEW} done` and push again. If it wasn't, run `{REVIEW}` and do"
+    " what it says."
+)
 WAITS = (
     "home-keeper: {lines} of code wait for a review{oldest}. The person switched this on. First do what they asked for."
     f" Then run `{REVIEW}`, do what it says, and tell them in a few lines."
@@ -6774,12 +6780,15 @@ IF_IT_CANNOT = (
 )
 # What is known about some code. What is settled isn't asked about again.
 ASKED = "asked"  # an agent was told to review it
-DONE = "done"  # it did
-SEEN = "seen"  # by a review that another skill started
+DONE = "done"  # it did, with an agent that finished
+SAID = "said"  # it says that it did, and nothing shows it
+STARTED = "started"  # another skill started a review of it, and nothing shows yet that it was finished
+SEEN = "seen"  # by a review that another skill started, and an agent finished
 LEFT = "left"  # it was pushed without a review
 BEGUN = "begun"  # it was there before the review was, in a project without a server
 TOLD = "told"  # not about code: that some waits
-SETTLED = (DONE, SEEN, LEFT, BEGUN)
+SETTLED = (DONE, SAID, SEEN, LEFT, BEGUN)
+SHOWN = (DONE, SEEN, LEFT, BEGUN)  # without the ones that only the agent's word stands for
 
 
 class Review(NamedTuple):
@@ -6856,16 +6865,87 @@ def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), 
     return False
 
 
+def finish_other_reviews(root: Path, environment: Mapping[str, str]) -> None:
+    """
+    A review that another skill started counts from the moment that an agent finished it.
+    """
+    reviews = read_reviews(root)
+    for review in reviews:
+        if review.what != STARTED or not has_finished(review.who, review.when, environment):
+            continue
+        with suppress(OSError):  # then it is asked about once more
+            write_whole(review.file, [SEEN, *review[1:-1]])
+            for one in reviews:  # it was asked for in between, and there is nothing left to do
+                if one.what == ASKED and one.who == review.who and set(one.lines) <= set(review.lines):
+                    one.file.unlink()
+
+
+def has_finished(session: str, start: float, environment: Mapping[str, str]) -> bool:
+    """
+    If this conversation started agents of its own since then, and all of them are done. Every review here is done by
+    such agents, and their end is the only part of a review that both tools write down. What they looked at isn't known.
+    """
+    if not session:
+        return False
+    claude, codex = find_settings_folders(environment)
+    helpers = [is_claude_done(file, start) for file in claude.glob(f"projects/*/{session}/subagents/**/agent-*.jsonl")]
+    for file in codex.glob("sessions/*/*/*/rollout-*.jsonl"):
+        with suppress(OSError):  # it was deleted just now, or is closed
+            if file.stat().st_mtime >= start:
+                helpers.append(is_codex_done(file, session, start))
+    known = [done for done in helpers if done is not None]
+    return bool(known) and all(known)
+
+
+def is_claude_done(file: Path, start: float) -> bool | None:
+    """
+    None when it was started before. An agent that hands its work back ends in the middle of a tool, so its last answer
+    doesn't say it. An older Claude Code leaves out that it finished, and then its last answer has to do.
+    """
+    try:
+        with file.open(encoding="utf-8", errors="replace") as lines:
+            if read_time(pick(json.loads(next(lines, "")), str, "timestamp")) < start:
+                return None
+            answers = [line for line in lines if '"assistant"' in line]
+        about = file.with_suffix(".meta.json")
+        if about.is_file() and json.loads(about.read_text(encoding="utf-8")).get("finished"):
+            return True
+        return bool(answers) and pick(json.loads(answers[-1]), dict, "message").get("stop_reason") == "end_turn"
+    except (OSError, ValueError):  # gone, half written, or in another shape
+        return False
+
+
+def is_codex_done(file: Path, session: str, start: float) -> bool | None:
+    """
+    None when it isn't an agent of this session, or was started before. It begins with a copy of the conversation, so
+    only its last turn counts.
+    """
+    try:
+        with file.open(encoding="utf-8", errors="replace") as lines:
+            about = pick(json.loads(next(lines, "")), dict, "payload")
+            is_own = session in (about.get("session_id"), about.get("parent_thread_id")) and about.get("id") != session
+            if not is_own or read_time(pick(about, str, "timestamp")) < start:
+                return None
+            turns = CODEX_TURN.findall("".join(line for line in lines if '"event_msg"' in line))
+        return bool(turns) and turns[-1] == "task_complete"
+    except (OSError, ValueError):
+        return None
+
+
 # What changed since
 
 
 def find_unreviewed(
-    root: Path, config: dict[str, Any], tips: list[str], uncommitted: Iterable[Changed] = ()
+    root: Path,
+    config: dict[str, Any],
+    tips: list[str],
+    uncommitted: Iterable[Changed] = (),
+    counts: tuple[str, ...] = SETTLED,
 ) -> Unreviewed | None:
     """
     The code up to these commits that no server has and nobody reviewed. None without any. No model is asked.
     """
-    settled = [review for review in read_reviews(root) if review.what in SETTLED]
+    settled = [review for review in read_reviews(root) if review.what in counts]
     settled += begin(root, settled)
     begun = [tip for review in settled if review.what == BEGUN for tip in review.tips]
     unsent: set[str] = set()
@@ -6892,6 +6972,28 @@ def find_unreviewed(
         return None
     first = next((one.commit for one in left if one.commit), "")
     return Unreviewed([one.mark for one in left], min(one.when for one in left), find_base(root, first, tips))
+
+
+def say_only_said(
+    root: Path,
+    config: dict[str, Any],
+    tips: list[str],
+    now: Unreviewed | None,
+    uncommitted: Iterable[Changed] = (),
+) -> str:
+    """
+    A line about the code that goes out as reviewed on the agent's word alone. Empty without any.
+    """
+    if not any(review.what == SAID for review in read_reviews(root)):
+        return ""
+    everything = find_unreviewed(root, config, tips, uncommitted, SHOWN)
+    lines = Counter(everything.lines if everything else ()) - Counter(now.lines if now else ())
+    if not lines:
+        return ""
+    return (
+        f"home-keeper: {count_lines(list(lines.elements()))} of code go out, and the agent says that they were"
+        " reviewed. Nothing in its conversation shows a review that was finished."
+    )
 
 
 def find_sent(root: Path, tips: set[str]) -> set[str]:
@@ -7061,9 +7163,12 @@ def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, st
     config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
     if not is_review_on(config):
         return BeforePush()
-    now = find_unreviewed(root, config, push.tips, read_uncommitted(root) if push.commits else [])
+    finish_other_reviews(root, environment)
+    uncommitted = read_uncommitted(root) if push.commits else []
+    now = find_unreviewed(root, config, push.tips, uncommitted)
+    only_said = say_only_said(root, config, push.tips, now, uncommitted)
     if not now:
-        return BeforePush()
+        return BeforePush(said=only_said)
     session = name_session(event) if event.get("session_id") else ""
     tool = "codex" if "turn_id" in event else "claude"
     tips = [] if push.commits else name_commits(root, push.tips)
@@ -7071,14 +7176,16 @@ def look_at_push(push: Push, event: dict[str, Any], environment: Mapping[str, st
     if asked:
         keep_review(root, LEFT, session, tips, now.lines)
         end_reviews(root, asked, tool, session)
-        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a finished review.")
+        said = f"home-keeper: {count_lines(now.lines)} of code go out without a finished review."
+        return BeforePush(said=" ".join(filter(None, (said, only_said))))
     if not keep_review(root, ASKED, session, tips, now.lines):
         why = f"nothing can be kept in {WORK}"
-        return BeforePush(said=f"home-keeper: {count_lines(now)} of code go out without a review, because {why}.")
+        return BeforePush(said=f"home-keeper: {count_lines(now.lines)} of code go out without a review, because {why}.")
     record_held(root, "push", tool, session)
-    if is_seen_by(read_reviews(root), session):
-        return BeforePush(ONLY_FIXES.format(lines=count_lines(now)))
-    what = f"this wasn't run. It would push {count_lines(now)} of code that nobody reviewed."
+    last = find_last(read_reviews(root), session)
+    if last in (SEEN, STARTED):
+        return BeforePush((ONLY_FIXES if last == SEEN else ONLY_BEGAN).format(lines=count_lines(now.lines)))
+    what = f"this wasn't run. It would push {count_lines(now.lines)} of code that nobody reviewed."
     return BeforePush(f"home-keeper: {what} {explain_review(root, now, push.tips[0], environment)}")
 
 
@@ -7090,20 +7197,20 @@ def is_asked_of(review: Review, session: str, now: Unreviewed) -> bool:
     return review.who == session and not Counter(review.lines).keys().isdisjoint(now.lines)
 
 
-def is_seen_by(reviews: list[Review], session: str) -> bool:
+def find_last(reviews: list[Review], session: str) -> str:
     """
-    If the last thing that happened to code in this session is a review by another skill.
+    The last thing that happened to code in this session, apart from the question itself.
     """
-    settled = [review for review in reviews if review.who == session and review.what in SETTLED]
-    return bool(settled) and max(settled, key=lambda review: review.when).what == SEEN
+    past = [review for review in reviews if review.who == session and review.what in (*SETTLED, STARTED)]
+    return max(past, key=lambda review: review.when).what if past else ""
 
 
 def name_commits(root: Path, tips: list[str]) -> list[str]:
     return git(root, "rev-parse", *tips).decode().split() if tips and has_a_commit(root) else []
 
 
-def count_lines(now: Unreviewed) -> str:
-    return f"{len(now.lines):,} changed line{'s' * (len(now.lines) != 1)}"
+def count_lines(lines: list[str]) -> str:
+    return f"{len(lines):,} changed line{'s' * (len(lines) != 1)}"
 
 
 # The review itself, which the agent does
@@ -7142,7 +7249,13 @@ def find_review_skill(root: Path, environment: Mapping[str, str]) -> str:
     )
 
 
-def say_what_waits(root: Path, config: dict[str, Any], uncommitted: Iterable[Changed] = (), room: int = 0) -> str:
+def say_what_waits(
+    root: Path,
+    config: dict[str, Any],
+    environment: Mapping[str, str],
+    uncommitted: Iterable[Changed] = (),
+    room: int = 0,
+) -> str:
     """
     A line for the agent when code that isn't pushed waited long enough, or got to be a lot. At most once a day.
     """
@@ -7150,6 +7263,7 @@ def say_what_waits(root: Path, config: dict[str, Any], uncommitted: Iterable[Cha
     if not is_review_on(config) or not (days or lines):
         return ""
     try:
+        finish_other_reviews(root, environment)
         now = find_unreviewed(root, config, ["HEAD"], uncommitted)
         waited = (time.time() - now.since) / DAY if now else 0
         if not now or not ((days and waited >= days) or (lines and len(now.lines) >= lines)):
@@ -7158,7 +7272,7 @@ def say_what_waits(root: Path, config: dict[str, Any], uncommitted: Iterable[Cha
             return ""
         whole = int(waited)
         oldest = f", the oldest for {whole} day{'s' * (whole != 1)}" if whole else ""
-        said = WAITS.format(lines=count_lines(now), oldest=oldest)
+        said = WAITS.format(lines=count_lines(now.lines), oldest=oldest)
         return said if (not room or len(said) < room) and keep_review(root, TOLD) else ""
     except (SetupError, OSError):  # it is only a reminder
         return ""
@@ -7171,7 +7285,7 @@ def say_at_commit(root: Path, environment: Mapping[str, str]) -> None:
     with suppress(SetupError, OSError):  # a commit never stops because of this
         config = load_config(root)
         if is_review_on(config) and is_run_by_an_agent(environment):
-            said = say_what_waits(root, config, read_uncommitted(root, only_staged=True))
+            said = say_what_waits(root, config, environment, read_uncommitted(root, only_staged=True))
             print(said, end="\n" if said else "")
 
 
@@ -7183,10 +7297,16 @@ def look_at_push_by_hand(root: Path, environment: Mapping[str, str]) -> int:
     try:
         config = load_config(root)
         tips = [] if sys.stdin.isatty() else read_pushed(sys.stdin)
-        now = find_unreviewed(root, config, tips) if is_review_on(config) and tips else None
+        if not is_review_on(config) or not tips:
+            return 0
+        finish_other_reviews(root, environment)
+        now = find_unreviewed(root, config, tips)
+        only_said = say_only_said(root, config, tips, now)
+        if only_said:
+            print(only_said, file=sys.stderr)
         if not now:
             return 0
-        said = f"home-keeper: {count_lines(now)} of code go out that nobody reviewed."
+        said = f"home-keeper: {count_lines(now.lines)} of code go out that nobody reviewed."
         if is_run_by_an_agent(environment):
             said += " This wasn't known as a push before it ran. Tell the person."
         else:
@@ -7231,8 +7351,10 @@ def see_other_review(event: dict[str, Any]) -> None:
         if not root or not is_review_on(config):
             return
         session = name_session(event)
-        if not any(review.what == ASKED and review.who == session for review in read_reviews(root)):
-            mark_code(root, config, SEEN, session, ["HEAD"])
+        own = [review for review in read_reviews(root) if review.who == session]
+        if not any(review.what == ASKED for review in own):
+            drop(review for review in own if review.what == STARTED)  # this one is about the same code, and more
+            mark_code(root, config, STARTED, session, ["HEAD"])
 
 
 def is_a_review(event: dict[str, Any]) -> bool:
@@ -7263,11 +7385,12 @@ def show_review(root: Path, config: dict[str, Any], environment: Mapping[str, st
         print("There is no review skill here, so only one question would be asked: is there a clearly better way?")
     if is_on:
         now = find_unreviewed(root, config, ["HEAD"])
-        print(f"Waiting for a review: {f'{count_lines(now)} of code' if now else 'nothing'}.")
+        print(f"Waiting for a review: {f'{count_lines(now.lines)} of code' if now else 'nothing'}.")
     return 0
 
 
 def run_review(root: Path, do: str | None, environment: Mapping[str, str]) -> int:
+    finish_other_reviews(root, environment)
     if do == "done":
         return finish_review(root, environment)
     config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
@@ -7280,25 +7403,35 @@ def run_review(root: Path, do: str | None, environment: Mapping[str, str]) -> in
     _, session = find_own_tool(environment)
     if not any(review.what == ASKED and is_asked_of(review, session, now) for review in read_reviews(root)):
         keep_review(root, ASKED, session, name_commits(root, ["HEAD"]), now.lines)
-    print(f"home-keeper: {count_lines(now)} of code wait. {explain_review(root, now, 'HEAD', environment)}")
+    print(f"home-keeper: {count_lines(now.lines)} of code wait. {explain_review(root, now, 'HEAD', environment)}")
     return 0
 
 
 def finish_review(root: Path, environment: Mapping[str, str]) -> int:
     """
-    Mark how far it got. Only for a review that was asked for, so that a word of the agent alone is never enough.
+    Mark how far it got. Only for a review that was asked for. Without an agent that finished one, a push says so.
     """
     tool, session = find_own_tool(environment)
-    asked = [review for review in read_reviews(root) if review.what == ASKED]
+    reviews = read_reviews(root)
+    asked = [review for review in reviews if review.what == ASKED]
     # A helper can have a session of its own.
     mine = [one for one in asked if one.who == session] or [one for one in asked if one.place == str(root.resolve())]
     if not mine:
         raise SetupError(f"no review was asked for here, so none can be done. To start one: {REVIEW}")
     config = load_config(root) if (root / CONFIG).is_file() else DEFAULTS
     there = [tip for one in mine for tip in one.tips if find_commit(root, tip)]
-    marked = mark_code(root, config, DONE, session, ["HEAD", *there])
+    began = [one for one in reviews if one.what == STARTED and one.who == session]
+    start = min(one.when for one in (*mine, *began))
+    # After a review that was seen, only its fixes are left.
+    is_shown = find_last(reviews, session) == SEEN or any(
+        has_finished(who, start, environment) for who in {session, *(one.who for one in mine)}
+    )
+    marked = mark_code(root, config, DONE if is_shown else SAID, session, ["HEAD", *there])
     end_reviews(root, mine, tool, session)
+    drop(began)
     print(f"home-keeper: marked as reviewed: {marked:,} changed line{'s' * (marked != 1)} of code. You can push now.")
+    if not is_shown:
+        print("Nothing in this conversation shows an agent that finished a review, so the push will say so.")
     return 0
 
 
@@ -7324,7 +7457,11 @@ def end_reviews(root: Path, asked: list[Review], tool: str, session: str) -> Non
     if session:
         since = datetime.fromtimestamp(min(review.when for review in asked)).astimezone()
         record_run(root, "review", tool, session=session, since=since.isoformat(timespec="milliseconds"))
-    for review in asked:
+    drop(asked)
+
+
+def drop(reviews: Iterable[Review]) -> None:
+    for review in reviews:
         with suppress(OSError):
             review.file.unlink()
 
