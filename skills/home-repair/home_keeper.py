@@ -117,32 +117,66 @@ DEFAULTS: dict[str, Any] = {
 GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
 MODES = ("off", "warn", "block")  # loosest first
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
+# What to type before the script, in the texts for the person and the agent. Windows often has no python3.
+PYTHON = "python3" if sys.platform != "win32" else "py -3" if shutil.which("py") else "python"
+# What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
+FIND_PYTHON = (
+    'for python in python3 python "py -3"; do '
+    '$python -c "import sys; sys.exit(sys.version_info < (3, 9))" >/dev/null 2>&1 </dev/null && exec $python'
+)
+NO_PYTHON = "because home-keeper needs Python 3.9 or newer and found none that works"
+# What happens to a commit when there is no Python to check it with: 1 refuses it, 0 would let it through. The line that
+# the person reads has to say the same.
+CODE_WITHOUT_PYTHON = 1
+SAY_REFUSED = f"home-keeper: this commit is refused, {NO_PYTHON}. Install Python, then commit again."
+REFUSE = f'echo "{SAY_REFUSED}" >&2; exit {CODE_WITHOUT_PYTHON}'
+CHECK_COMMIT = f"{FIND_PYTHON} {HOME}/home_keeper.py check --staged; done"
 PRE_COMMIT = f"""#!/bin/sh
 # home-keeper
 [ -f {HOME}/home_keeper.py ] || exit 0
-exec python3 {HOME}/home_keeper.py check --staged
+{CHECK_COMMIT}
+{REFUSE}
 """
 # For a hook somebody else wrote. A branch without home-keeper can still commit.
-ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1"
+ADD_TO_HOOK = f"[ ! -f {HOME}/home_keeper.py ] || ({CHECK_COMMIT}; {REFUSE}) || exit 1"
 # Git shows the commit message only to this hook. A branch with an older copy of the script, or none, can still commit.
+CHECK_MESSAGE = f'{FIND_PYTHON} {HOME}/home_keeper.py check --message "$1"; done'
 COMMIT_MSG = f"""#!/bin/sh
 # home-keeper
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
-exec python3 {HOME}/home_keeper.py check --message "$1"
+{CHECK_MESSAGE}
+{REFUSE}
 """
+ADD_TO_MESSAGE_HOOK = f"! grep -qs -- --message {HOME}/home_keeper.py || ({CHECK_MESSAGE}; {REFUSE}) || exit 1"
 # A push never waits for this, and never stops because of it.
+SAY_NOT_SEEN = f"home-keeper: this push wasn't looked at, {NO_PYTHON}. It goes on."
+LOOK_AT_PUSH = f'({FIND_PYTHON} {HOME}/home_keeper.py check --push; done; echo "{SAY_NOT_SEEN}" >&2)'
 PRE_PUSH = f"""#!/bin/sh
+# home-keeper
+grep -qs "check --push" {HOME}/home_keeper.py || exit 0
+{LOOK_AT_PUSH}
+exit 0
+"""
+# Git gives a push hook its input only once, so somebody else's hook keeps it.
+ADD_TO_PUSH_HOOK = f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | {LOOK_AT_PUSH} || :'
+# What install wrote before it looked for Python. It puts the new ones in their place, unless somebody changed them.
+HOOKS_FROM_BEFORE = (
+    f"""#!/bin/sh
+# home-keeper
+[ -f {HOME}/home_keeper.py ] || exit 0
+exec python3 {HOME}/home_keeper.py check --staged
+""",
+    f"""#!/bin/sh
+# home-keeper
+grep -qs -- --message {HOME}/home_keeper.py || exit 0
+exec python3 {HOME}/home_keeper.py check --message "$1"
+""",
+    f"""#!/bin/sh
 # home-keeper
 grep -qs "check --push" {HOME}/home_keeper.py || exit 0
 python3 {HOME}/home_keeper.py check --push
 exit 0
-"""
-# Git gives a push hook its input only once, so somebody else's hook keeps it.
-ADD_TO_PUSH_HOOK = (
-    f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | python3 {HOME}/home_keeper.py check --push || :'
-)
-ADD_TO_MESSAGE_HOOK = (
-    f'! grep -qs -- --message {HOME}/home_keeper.py || python3 {HOME}/home_keeper.py check --message "$1" || exit 1'
+""",
 )
 NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
@@ -625,12 +659,13 @@ def name_place(place: Path) -> PrivateName:
     """
     home, tail, start = Path.home(), place, ""
     if home in place.parents:
-        tail, start = place.relative_to(home), rf"(?:~|\$HOME|\$\{{HOME\}}|{re.escape(tidy(str(home)))})/"
-    parts = tidy(str(tail)).split(" ")
+        variable = r"\$\{?(?:env:)?(?:HOME|USERPROFILE)\}?|%USERPROFILE%"
+        tail, start = place.relative_to(home), rf"(?:~|{variable}|{spell_path(tidy(home.as_posix()))}){SLASH}"
+    path = tidy(tail.as_posix())
     return PrivateName(
         line=0,
-        squashed=squash(max(parts, key=len)),
-        pattern=re.compile(start + r"(?:\\? |%20)".join(map(re.escape, parts))),
+        squashed=squash(max(re.split("[ /]", path), key=len)),
+        pattern=re.compile(start + spell_path(path), re.IGNORECASE),
     )
 
 
@@ -674,7 +709,7 @@ def find_parents(root: Path) -> list[str]:
     if not has_a_commit(root):
         return [git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()]  # nothing at all
     merging = find_in_git_folder(root, "MERGE_HEAD")
-    return ["HEAD", *(merging.read_text().split() if merging.is_file() else [])]
+    return ["HEAD", *(merging.read_text(encoding="utf-8").split() if merging.is_file() else [])]
 
 
 def read_change(root: Path, parent: str) -> Change:
@@ -878,8 +913,8 @@ def explain_yes(said: Iterable[object], project: str = "", thing: str = "") -> s
 
 def explain_command(said: Iterable[object], project: str, thing: str = "") -> str:
     return (
-        f"they run this in {project or 'the project'}, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py {write_yes(said, thing)}"
+        f"they run this in {project or 'the project'}, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py {write_yes(said, thing)}"
     )
 
 
@@ -1177,6 +1212,44 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     return settle(root, yes)
 
 
+# Paths as Windows, and the shells on it, write them
+
+ON_A_DRIVE = re.compile(r"[A-Za-z]:(?:[\\/]|$)")
+DRIVE_IN_GIT_BASH = re.compile(r"^/([A-Za-z])(?:/|$)")
+WHOLE_PATH = re.compile(r"[/~]|[A-Za-z]:[\\/]|\\\\")
+SLASH = r"[\\/]+"  # any number, because JSON doubles a "\"
+
+
+def straighten(path: str) -> str:
+    """
+    One way to write a path on a drive, because Windows takes / as well. Any other path stays as it is.
+    """
+    return f"{path[0].upper()}{path[1:]}".replace("\\", "/") if ON_A_DRIVE.match(path) else path
+
+
+def join_path(folder: str, path: str) -> str:
+    """
+    The whole path of a file that a command names, from the folder that the command runs in.
+    """
+    if ON_A_DRIVE.match(folder):
+        path = DRIVE_IN_GIT_BASH.sub(r"\1:/", path.replace("\\", "/"))
+    path = straighten(find_home(path))
+    return posixpath.normpath(path if ON_A_DRIVE.match(path) else posixpath.join(folder, path))
+
+
+def spell_path(path: str) -> str:
+    """
+    A pattern that finds the path however it is written.
+    """
+    drive, rest = (path[0], path[2:]) if ON_A_DRIVE.match(path) else ("", path)
+    start = rf"(?:{drive}:|/(?:mnt/|cygdrive/)?{drive})" if drive else ""
+    return start + SLASH.join(r"(?:\\? |%20)".join(map(re.escape, step.split(" "))) for step in rest.split("/"))
+
+
+def find_program_name(path: str) -> str:
+    return re.sub(r"\.exe$", "", re.split(r"[\\/]", path)[-1], flags=re.IGNORECASE)
+
+
 # Text on its way to a Git server
 
 # Commands go by their shape, "issue create" or "api", so that no list of Git servers is needed.
@@ -1224,7 +1297,9 @@ ENDS_WITH = {  # what starts commands that count as one, and what ends them. Bra
 AFTER_A_GROUP = (")", *ENDS_WITH.values())
 ECHO_FLAGS = ("-n", "-e", "-E", "-ne", "-en")
 SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
-RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch")  # as a shell command
+RUNS_ITS_WORDS = ("eval", "ssh", "su", "watch", "cmd", "wsl")  # as a shell command
+POWERSHELLS = ("powershell", "pwsh")
+STRANGE = "PowerShell-expression"  # stands for a part of a PowerShell command that isn't followed
 SHELLS_DEEP = 5  # a script may start itself
 FILLS_IN = ("xargs", "parallel")  # they put their standard input among the words of another command
 # These write no more than numbers and names of files, and nothing of what is in them. If in doubt, it isn't here.
@@ -1238,7 +1313,8 @@ COUNTS = {  # so do these, when a flag asks for no more than that. The letters b
 }
 GIT_SAYS_LITTLE = ("add", "commit", "push", "rm", "status")
 ONLY_READ = (*COUNTS, "git", "head", "tail")  # and never send, though they may look for words like "issue create"
-AROUND_A_PATH = re.compile(r"^-[A-Za-z]|[\s\"'`=,:;@()\[\]{}<>]+")
+# The ":" of a drive, as in C:/work, stays with its path.
+AROUND_A_PATH = re.compile(r"^-[A-Za-z]|(?:[\s\"'`=,;@()\[\]{}<>]|(?<!\b[A-Za-z]):|:(?![\\/]))+")
 PATTERN = re.compile(r"[*?\[]")  # it can stand for more than one file
 LONGEST_FILE = 1_000_000  # letters. More than any text that is sent
 MOST_FILES = 200  # that are read of one folder
@@ -1282,14 +1358,14 @@ class Shell:
     Reads a shell command far enough to know what text it sends. It runs nothing.
     """
 
-    def __init__(self, command: str, folder: str, environment: Mapping[str, str]) -> None:
+    def __init__(self, command: str, folder: str, environment: Mapping[str, str], is_powershell: bool = False) -> None:
         self.text = command
+        self.is_powershell = is_powershell
         self.at = 0
         self.after_heredoc = 0  # where the line after this one starts, when it isn't simply the next one
-        self.folder = folder
+        self.folder = self.start = straighten(folder)
         self.variables = {name: Text(value) for name, value in environment.items()}
         self.saved: dict[str, Text] = {}  # files that the command writes before it reads them
-        self.start = folder
         self.given: dict[str, str] = {}  # what its programs are given in the command itself: where, and the text
         self.around: dict[str, str] = {}  # the files it names: where, and the text
         self.changed: set[str] = set()  # the files that those programs may change
@@ -1301,6 +1377,14 @@ class Shell:
         self.ran: list[tuple[str, list[Text]]] = []  # each command, and the folder that it runs in
 
     # Reading
+
+    def read(self) -> None:
+        """
+        Read the whole command.
+        """
+        if self.is_powershell:
+            self.text = write_as_sh(self.text)
+        self.read_commands()
 
     def read_commands(self, nested: bool = False) -> Text:
         """
@@ -1404,7 +1488,8 @@ class Shell:
         """
         if self.text.startswith("$(", self.at):
             self.at += 2
-            return self.read_inner()
+            inner = self.read_inner()
+            return inner._replace(written=inner.written.rstrip("\n"))
         if self.text[self.at] == "`":
             self.at += 1
             end = self.find("`")
@@ -1506,7 +1591,7 @@ class Shell:
 
     def follow(self, words: list[Text], given: Text | None) -> Text:
         self.ran.append((self.folder, words))
-        name = posixpath.basename(words[0].written)
+        name = find_program_name(words[0].written)
         flags = [word.written for word in words[1:] if FLAG.fullmatch(word.written)]
         others = [word for word in words[1:] if not FLAG.fullmatch(word.written)]
         if name == "cd":
@@ -1545,7 +1630,7 @@ class Shell:
         if little is not None:
             return join([*little, unread._replace(is_from_outside=False)], " ")
         words = fill_in(words, given) if given else words
-        sends = name not in ONLY_READ and self.follow_sending(words, given)
+        sends = name not in (*ONLY_READ, STRANGE) and self.follow_sending(words, given)
         output = self.follow_script(words, given)
         if output:
             return output
@@ -1558,7 +1643,7 @@ class Shell:
         Remember what a program is given. What it does with that isn't followed, so all of it may be in what is sent.
         """
         # A whole path is no text, and often holds the person's own name.
-        own = " ".join(word.written for word in words[1:] if not word.written.startswith(("/", "~")))
+        own = " ".join(word.written for word in words[1:] if not WHOLE_PATH.match(word.written))
         for where, text in ((f"the {who} command", own), (f"the text that goes into {who}", given.written)):
             self.given[where] = f"{self.given[where]}\n{text}" if where in self.given else text
         named = self.read_named([*words, Text(given.written)])
@@ -1593,7 +1678,7 @@ class Shell:
         place = self.locate(path)
         star = PATTERN.search(place)
         folder = posixpath.join(posixpath.dirname(place[: star.start()]) if star else place, "")
-        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, find_home("~")))
+        is_around = any(posixpath.join(own, "").startswith(folder) for own in (self.folder, straighten(find_home("~"))))
         try:
             if place in self.saved or Path(place).is_file():
                 return [place]
@@ -1602,7 +1687,8 @@ class Shell:
             pattern = f"{glob.escape(place)}/**" if Path(place).is_dir() else place
             if not PATTERN.search(pattern):
                 return []
-            found = [file for file in islice(glob.iglob(pattern, recursive=True), MOST_FILES) if Path(file).is_file()]
+            files = map(straighten, islice(glob.iglob(pattern, recursive=True), MOST_FILES))
+            found = [file for file in files if Path(file).is_file()]
             return [*found, *(file for file in self.saved if file not in found and fnmatchcase(file, pattern))]
         except (OSError, ValueError, re.error):  # not a path at all
             return []
@@ -1615,9 +1701,12 @@ class Shell:
         script = self.find_script(words, given)
         if script:
             return self.run(script, words[1:])
-        at = next((at for at, word in enumerate(words) if posixpath.basename(word.written) in SHELLS), None)
+        names = [find_program_name(word.written).lower() for word in words]
+        at = next((at for at, name in enumerate(names) if name in (*SHELLS, *POWERSHELLS)), None)
         if at is None:
             return None
+        if names[at] in POWERSHELLS:
+            return self.follow_powershell(words[at + 1 :], given)
         letters, rest = split_shell_options(words[at + 1 :])
         if "c" in letters:
             return self.run(rest[0], rest[2:]) if rest else None
@@ -1626,13 +1715,31 @@ class Shell:
         script = self.find_script(rest, given)
         return self.run(script, rest[1:]) if script else None
 
+    def follow_powershell(self, words: list[Text], given: Text | None) -> Text | None:
+        """
+        Follow the commands inside powershell -Command, or those in a script that the same command writes.
+        """
+        at = next((at for at, word in enumerate(words) if re.fullmatch("[-/]c[a-z]*", word.written, re.I)), None)
+        if at is None:
+            at = next((at for at, word in enumerate(words) if self.locate(word) in self.saved), None)
+            script = self.find_script(words[at:], given) if at is not None else None
+        else:
+            script = join(words[at + 1 :], " ")
+            script = given if script.written == "-" else script
+            script = script and script._replace(written=write_as_sh(script.written))
+        return self.run(script, []) if script else None
+
     def find_script(self, words: list[Text], given: Text | None) -> Text | None:
         """
         What is in the script that these words start, when the same command writes it.
         """
         if words and words[0].written == "/dev/stdin":
             return given
-        return self.read_file(words[0]) if words and self.locate(words[0]) in self.saved else None
+        if not words or self.locate(words[0]) not in self.saved:
+            return None
+        script = self.read_file(words[0])
+        is_powershell = words[0].written.lower().endswith(".ps1")
+        return script._replace(written=write_as_sh(script.written)) if is_powershell else script
 
     def run(self, script: Text, arguments: list[Text] | None = None) -> Text:
         """
@@ -1657,13 +1764,13 @@ class Shell:
         return output
 
     def locate(self, path: Text) -> str:
-        return posixpath.normpath(posixpath.join(self.folder, find_home(path.written)))
+        return join_path(self.folder, path.written)
 
     def shorten(self, place: str) -> str:
         """
         How a message names a file.
         """
-        return posixpath.relpath(place, self.start) if place.startswith(f"{self.start}/") else place
+        return place[len(self.start) + 1 :] if place.startswith(f"{self.start}/") else place
 
     def save(self, path: Text, text: Text, adds: bool) -> None:
         place = self.locate(path)
@@ -1689,6 +1796,13 @@ class Shell:
         return self.saved[place] if place in self.saved else read_text(self.shorten(place), place)
 
     # What is sent
+
+    def may_send_more(self, command: str) -> bool:
+        """
+        True if a PowerShell command seems to send more than was found, and has a part that can't be known.
+        """
+        has_unknown = any(word.missing for _, words in self.ran for word in words)
+        return has_unknown and len(SEEMS_TO_SEND.findall(command)) > self.sendings
 
     def follow_sending(self, words: list[Text], given: Text | None) -> bool:
         """
@@ -1759,7 +1873,7 @@ def find_home(path: str) -> str:
     Put the home folder in place of a ~.
     """
     try:
-        return posixpath.expanduser(path)
+        return os.path.expanduser(path)
     except ValueError:  # no name that a person could have
         return path
 
@@ -1776,7 +1890,7 @@ def find_little(name: str, words: list[Text]) -> list[Text] | None:
     """
     The words that may be in what a program writes, if that is no more than numbers and names of files. None if it is.
     """
-    plain = [word for word in words if not FLAG.fullmatch(word.written) and not word.written.startswith(("/", "~"))]
+    plain = [word for word in words if not FLAG.fullmatch(word.written) and not WHOLE_PATH.match(word.written)]
     if name in COUNTS and any(COUNTS[name].fullmatch(word.written) for word in words):
         return plain[1:]  # without what it looks for
     if name == "git":
@@ -1821,7 +1935,7 @@ def fill_in(words: list[Text], given: Text) -> list[Text]:
     """
     The words after xargs, or a program like it, has put its standard input among them.
     """
-    names = [posixpath.basename(word.written) for word in words]
+    names = [find_program_name(word.written) for word in words]
     at = next((at for at, name in enumerate(names) if name in FILLS_IN), None)
     if at is None:
         return words
@@ -1902,6 +2016,356 @@ def pair_flags(words: list[Text]) -> list[tuple[str, Text | None]]:
     return pairs
 
 
+# PowerShell
+
+# It takes curly quotes for straight ones.
+ONE_QUOTE = "['\u2018\u2019\u201a\u201b]"
+TWO_QUOTES = '["\u201c\u201d\u201e]'
+IN_POWERSHELL = {
+    name: re.compile(pattern, re.IGNORECASE)
+    for name, pattern in {
+        "space": r"(?:[^\S\n]|`\n|<#[\s\S]*?(?:#>|\Z)|#[^\n]*|\n\s*(?=\|(?!\|)))+",
+        "end": r"[\n;]|\|\||&&|\|",
+        "call": rf"[&.](?=[\s$({{]|{ONE_QUOTE}|{TWO_QUOTES})\s*",
+        "assignment": r"(?:\[[^\]\n]*\]\s*)*\$(?:\{([^}\n]+)\}|((?:\w+:)?\w+))\s*(\+?)=(?!=)\s*",
+        "expression": rf"[$(!\[]|@[({{]|@?(?:{ONE_QUOTE}|{TWO_QUOTES})|\d[\d.]*(?![\w.\\/-])|-not\b",
+        "opening": r"(?:else|try|do|finally|begin|process|end|return)(?![\w.-])",  # a command can come right after it
+        "clause": r"(?:if|elseif|while|until|switch|for|foreach|catch|param|function|filter|throw|trap)(?![\w.-])",
+        "loop": r"foreach\s*\(\s*\$(\w+)\s+in\b",
+        "literal": rf"{ONE_QUOTE}((?:[^'\u2018\u2019\u201a\u201b]|{ONE_QUOTE}{{2}})*){ONE_QUOTE}?",
+        "literal lines": rf"@{ONE_QUOTE}[^\S\n]*\n([\s\S]*?)(?:(?:\n|(?<=\n)){ONE_QUOTE}@|\Z)",
+        "text": TWO_QUOTES,
+        "end of text": rf"{TWO_QUOTES}(?!{TWO_QUOTES})",
+        "lines": rf"@{TWO_QUOTES}[^\S\n]*(?:\n(?!{TWO_QUOTES}@))?",
+        "end of lines": rf"\n{TWO_QUOTES}@",
+        "doubled": rf"{TWO_QUOTES}{{2}}",
+        "in text": r"[^`$\"\u201c\u201d\u201e\n]+|[\s\S]",
+        "escape": r"`([\s\S]?)",
+        "variable": r"\$(?:\{([^}\n]+)\}|((?:\w+:)?\w+|[?^$]))",
+        "member": r"(?:\.|::)\w+|\[[^\]\n]*\]",
+        "type": r"\[[^\]\n]*\]\s*",
+        "plus": r"\+(?!\+)\s*",
+        "redirect": r"([*1-6]?)(>>?)(&\d)?[^\S\n]*",
+        "comma": r",\s*",
+        "plain": r"(?:[^\s;&|(){}`$,>'\"\u2018-\u201e]|,(?=\w))+",
+        "parameter": r"-([a-z]+):?",
+    }.items()
+}
+ESCAPED = {"n": "\n", "r": " ", "t": " ", "0": "", "\n": ""}
+CMDLETS = {  # and the short names for them: what the same thing is called here
+    **dict.fromkeys(("get-content", "gc", "type", "cat"), "cat"),
+    **dict.fromkeys(("set-location", "sl", "cd", "chdir", "push-location", "pushd"), "cd"),
+    **dict.fromkeys(("write-output", "write", "echo", "write-host"), "echo"),
+    **dict.fromkeys(("set-content", "sc", "out-file"), "save"),
+    **dict.fromkeys(("add-content", "ac"), "add"),
+    **dict.fromkeys(("tee-object", "tee"), "tee"),
+    **dict.fromkeys(("out-string", "out-null"), "pass on"),
+    **dict.fromkeys(("invoke-expression", "iex"), "pwsh -c"),
+    **dict.fromkeys(("start-process", "saps", "start"), "eval"),
+}
+# Their parameters can be shortened, as in -Enc. Of some only the name matters, or nothing at all.
+CMDLET_PLACES = ("path", "filepath", "literalpath")
+CMDLET_VALUES = ("value", "inputobject", "object", "argumentlist", "args", "command")
+CMDLET_SWITCHES = ("append", "force", "nonewline", "raw", "noclobber", "passthru", "wait", "nonewwindow", "noenumerate")
+NO_TEXT = (
+    *("encoding", "width", "totalcount", "tail", "head", "first", "last", "delimiter", "readcount", "erroraction"),
+    *("foregroundcolor", "backgroundcolor", "separator", "windowstyle", "workingdirectory"),
+)
+RUNS_POWERSHELL = re.compile(r"\b(?:powershell|pwsh)\b", re.IGNORECASE)
+# Something that is sent, also when it is a list of words for later.
+SEEMS_TO_SEND = re.compile(
+    rf"\b(?:{'|'.join(THINGS_SENT)})['\",\s]+(?:{'|'.join(SENDING)})\b|\bcomment['\",\s]+\d"
+    r"|\bapi['\",\s]+/?(?:repos|projects|orgs|graphql)\b"
+)
+QUOTED = r"""(?:"[^"\n]*"|'[^'\n]*'|[^\s;|]+)"""
+# Places, and no text: a folder to go to, the repo or branch it is for, and whole paths.
+IS_A_PLACE = re.compile(
+    rf"\b(?:cd|sl|chdir|pushd|set-location|push-location)\s+(?:-\w+\s+)?{QUOTED}"
+    rf"|(?<!\S)(?-i:{'|'.join(PLACE_FLAGS)})[\s=]+{QUOTED}|(?<=[\"'])[A-Za-z]:[\\/][^\"'\n]*|(?<!\w)[A-Za-z]:[\\/]\S*",
+    re.IGNORECASE,
+)
+
+
+def is_powershell(event: dict[str, Any]) -> bool:
+    """
+    Claude Code has a tool of its own for it. Codex calls every shell Bash, and uses PowerShell on Windows.
+    """
+    return event.get("tool_name") == "PowerShell" or ("turn_id" in event and sys.platform == "win32")
+
+
+def write_as_sh(command: str) -> str:
+    """
+    A PowerShell command as the sh command that sends the same text, because Shell reads only that. A part that has no
+    such form becomes a program that Shell doesn't know, so what comes out of it counts as unread.
+    """
+    return PowerShell(command).read_commands()
+
+
+def flatten_powershell(command: str) -> str:
+    """
+    All the text in a PowerShell command, as it reads without the quotes and marks in between.
+    """
+    text = IS_A_PLACE.sub(" ", command.replace("\r\n", "\n"))
+    text = re.sub(r"(['\"])\s*\+\s*['\"]", "", text)
+    return re.sub(r"`([\s\S])", lambda escape: ESCAPED.get(escape[1], escape[1]), text).replace("''", "'")
+
+
+class PowerShell:
+    """
+    Reads a PowerShell command, and writes each part of it as sh.
+    """
+
+    def __init__(self, command: str) -> None:
+        self.text = command.replace("\r\n", "\n")
+        self.at = 0
+
+    def take(self, what: str) -> re.Match[str] | None:
+        """
+        Go past what comes next, if it is this.
+        """
+        match = IN_POWERSHELL[what].match(self.text, self.at)
+        self.at = match.end() if match else self.at
+        return match
+
+    def take_letters(self, *ways: str) -> str:
+        found = next((letters for letters in ways if self.text.startswith(letters, self.at)), "")
+        self.at += len(found)
+        return found
+
+    def is_at_end(self, ends: str = "\n;|&)}") -> bool:
+        return self.at >= len(self.text) or self.text[self.at] in ends
+
+    def read_commands(self, end: str = "") -> str:
+        """
+        Read to the end, or to the bracket that closes them.
+        """
+        written: list[str] = []
+        is_piped = False
+        while self.at < len(self.text):
+            self.take("space")
+            if end and self.take_letters(end):
+                break
+            if ended := self.take("end"):
+                is_piped = ended[0] == "|"
+                written.append(ended[0])
+                while is_piped and self.text[self.at : self.at + 1].isspace():
+                    self.at += 1
+            elif self.take_letters("{"):
+                written.append(f"\n{self.read_commands('}')}\n")
+                self.take("space")
+                written.append(STRANGE if self.text.startswith("|", self.at) else "")
+            elif self.take_letters(")", "}"):  # one that nothing opened
+                continue
+            else:
+                written.append(self.read_statement(is_piped))
+                is_piped = False
+        return " ".join(written)
+
+    def read_inner(self, end: str = ")") -> str:
+        return f'"$({self.read_commands(end)})"'
+
+    def read_statement(self, is_piped: bool) -> str:
+        if self.take("call"):
+            return self.read_command()
+        if assigned := self.take("assignment"):
+            name = name_variable(assigned[1] or assigned[2])
+            value = [self.read_statement(False)]
+            self.take("space")
+            while self.text.startswith("|", self.at) and not self.text.startswith("||", self.at):
+                self.at += 1
+                self.take("space")
+                value.append(self.read_statement(True))
+                self.take("space")
+            return f'{name}{assigned[3]}="$({" | ".join(value)})"'
+        if not is_piped and self.take("opening"):
+            return ""
+        if not is_piped and (loop := self.take("loop")):
+            return f"read {name_variable(loop[1])}\n{STRANGE} {self.read_inner()}"
+        if not is_piped and self.take("clause"):
+            return " ".join((STRANGE, *self.read_words("\n;|&)}{")[0]))
+        if IN_POWERSHELL["expression"].match(self.text, self.at):
+            word, after = self.read_expression()
+            return " ".join(("echo", word, *after))
+        return self.read_command()
+
+    def read_command(self) -> str:
+        words, after = self.read_words()
+        return " ".join((*rename_cmdlet(words), *after))
+
+    def read_words(self, ends: str = "\n;|&)}") -> tuple[list[str], list[str]]:
+        """
+        The words up to the end of a command, and apart from them where its output goes.
+        """
+        words: list[str] = []
+        after: list[str] = []
+        while True:
+            self.take("space")
+            if self.text.startswith("&", self.at) and not self.text.startswith("&&", self.at):
+                self.at += 1  # it goes on in the background
+                break
+            if self.is_at_end(ends):
+                break
+            if redirect := self.take("redirect"):
+                if not redirect[3]:
+                    stream = redirect[1] if redirect[1] not in ("*", "1") else ""
+                    after.append(f"{stream}{redirect[2]} {self.read_word() or '/dev/null'}")
+            elif not self.take("comma"):
+                words.append(self.read_word() or "''")
+        return words, after
+
+    def read_word(self) -> str:
+        parts: list[str] = []
+        if self.text.startswith("@", self.at) and self.text[self.at + 1 : self.at + 2].isalnum():
+            self.take("plain")  # @words stands for all the words in that list
+            return f'"$({STRANGE})"'
+        while not self.is_at_end() and not self.text[self.at].isspace() and self.text[self.at] not in ",>":
+            if self.text.startswith("`\n", self.at):
+                break
+            part = self.read_part()
+            if part is None:
+                plain = self.take("plain")
+                letters = plain[0] if plain else self.take_letters(self.text[self.at])
+                part = letters if re.fullmatch(r"[\w./:=@%+,*?~-]+", letters) else shlex.quote(letters)
+            parts.append(part)
+        return "".join(parts)
+
+    def read_expression(self) -> tuple[str, list[str]]:
+        """
+        A value, such as a text or some that are added up, as one word. And where it goes.
+        """
+        parts: list[str] = []
+        while True:
+            while self.take("type") and not self.text.startswith(("::", "."), self.at):
+                pass
+            part = self.read_part()
+            parts.append(self.read_members(part or "''"))
+            self.take("space")
+            if self.take("plus"):
+                continue
+            words, after = self.read_words()
+            if words:  # not known what happens to it
+                return f'{"".join(parts)}"$({" ".join((STRANGE, *parts, *words))})"', after
+            return "".join(parts), after
+
+    def read_members(self, word: str) -> str:
+        """
+        A value with something of it asked for, as in $issue.body or $text.Trim(), stays known only in part.
+        """
+        given: list[str] = []
+        has_members = False
+        while self.take("member"):
+            has_members = True
+            if self.take_letters("("):
+                given.append(self.read_inner())
+        return f'{word}"$({" ".join((STRANGE, word, *given))})"' if has_members else word
+
+    def read_part(self) -> str | None:
+        """
+        A quoted text, a variable, or something in brackets. None if it is anything else.
+        """
+        if lines := self.take("literal lines"):
+            return shlex.quote(lines[1])
+        if self.take("lines"):
+            return self.read_text("end of lines")
+        if literal := self.take("literal"):
+            return shlex.quote(re.sub(f"({ONE_QUOTE}){ONE_QUOTE}", r"\1", literal[1]))
+        if self.take("text"):
+            return self.read_text("end of text")
+        if self.take_letters("$(", "("):
+            return self.read_members(self.read_inner())
+        if opened := self.take_letters("@(", "@{"):
+            return self.read_members(f'"$({STRANGE} {self.read_inner(")" if opened == "@(" else "}")})"')
+        if self.take_letters("{"):
+            return self.read_inner("}")
+        if variable := self.take("variable"):
+            return self.read_members(write_variable(variable[1] or variable[2]))
+        if escape := self.take("escape"):
+            return shlex.quote(escape[1])
+        return None
+
+    def read_text(self, end: str) -> str:
+        """
+        Text in double quotes, or between @" and "@, where PowerShell fills in variables.
+        """
+        parts: list[str] = []
+        while self.at < len(self.text) and not self.take(end):
+            if escape := self.take("escape"):
+                parts.append(shlex.quote(ESCAPED.get(escape[1], escape[1])))
+            elif self.take_letters("$("):
+                parts.append(self.read_inner())
+            elif variable := self.take("variable"):
+                parts.append(write_variable(variable[1] or variable[2]))
+            elif end == "end of text" and self.take("doubled"):
+                parts.append(shlex.quote('"'))
+            elif plain := self.take("in text"):
+                parts.append(shlex.quote(plain[0]))
+        return "".join(parts) or "''"
+
+
+def name_variable(name: str) -> str:
+    """
+    What a variable of PowerShell is called in sh. There capitals count, and those of Windows itself are all capitals.
+    """
+    scope, _, own = name.lower().rpartition(":")
+    return re.sub(r"\W", "_", own.upper() if scope == "env" or own == "home" else own)
+
+
+def write_variable(name: str) -> str:
+    known = {"true": "True", "false": "False", "null": "", "pwd": "."}
+    if name.lower() in known:
+        return known[name.lower()]
+    if name.lower() in ("_", "?", "^", "$", "psitem", "input", "args"):
+        return f'"$({STRANGE})"'
+    return f'"${{{name_variable(name)}}}"'
+
+
+def rename_cmdlet(words: list[str]) -> list[str]:
+    """
+    A command of PowerShell itself as the one of sh that does the same with text. Any other stays as it is, and so does
+    one with a parameter that isn't known.
+    """
+    name = CMDLETS.get(words[0].lower(), "") if words else ""
+    if not name:
+        return words
+    places: list[str] = []
+    values: list[str] = []
+    others: list[str] = []
+    switches: set[str] = set()
+    left = deque(words[1:])
+    while left:
+        word = left.popleft()
+        parameter = IN_POWERSHELL["parameter"].match(word)
+        if not parameter:
+            others.append(word)
+            continue
+        every = (*CMDLET_PLACES, *CMDLET_VALUES, *CMDLET_SWITCHES, *NO_TEXT)
+        full = next((full for full in every if full.startswith(parameter[1].lower())), "")
+        if not full and name != "eval":
+            return words
+        if word[parameter.end() :]:  # as in -Path:notes.md
+            left.appendleft(word[parameter.end() :])
+        if full in CMDLET_SWITCHES:
+            switches.add(full)
+        elif full and left:
+            value = left.popleft()
+            places += [value] if full in CMDLET_PLACES else []
+            values += [value] if full in CMDLET_VALUES else []
+    if name in ("save", "add"):
+        places = places or others[:1]
+        values += others if places != others[:1] else others[1:]
+        if not places:
+            return words
+        arrow = ">>" if name == "add" or "append" in switches else ">"
+        return ["echo" if values else "cat", *values, arrow, places[0]]
+    if name == "pass on":
+        return ["cat"]
+    if name == "tee":
+        return ["tee", *(["-a"] if "append" in switches else []), *places, *others]
+    if name == "pwsh -c":
+        return ["pwsh", "-c", *(values + others or ["-"])]
+    return [name, *places, *values, *others]
+
+
 def find_project(event: dict[str, Any]) -> Path | None:
     """
     The project the agent works in, also when the command runs somewhere else.
@@ -1938,18 +2402,24 @@ def answer_before_command(event: dict[str, Any]) -> int:
         return 0
     looked_for = "private things" if names is None else "private names"
     names = names or []
-    shell = Shell(command, event.get("cwd") or ".", os.environ)
+    shell = Shell(command, event.get("cwd") or ".", os.environ, is_powershell(event))
     try:
-        shell.read_commands()
+        shell.read()
     except RecursionError:
         shell.missing.append("a command with this many others inside each other")
+    has_powershell = shell.is_powershell or bool(RUNS_POWERSHELL.search(command))
+    if has_powershell and shell.may_send_more(command):
+        shell.missing.append("a command that PowerShell puts together")
     if not (shell.sent or shell.missing):
         return 0
     unread = hide(", ".join(dict.fromkeys(shell.missing)), names)
     told = problem or (f"home-keeper: this wasn't checked for {looked_for}: {unread}." if unread else "")
     around = {**shell.given, **shell.around} if shell.sends_from_outside else {}
     now = {**around, **shell.sent}
-    added = find_added_names(names, [Change(before={}, now=now, hunks={}, came=set(), origins={})])
+    added = find_new_names(names, now)
+    if has_powershell and not added:  # it can be put together in more ways than are followed
+        around = {"the whole command": flatten_powershell(command)}
+        added = find_new_names(names, around)
     if added:
         found_in = {place.path for places in added.values() for place in places}
         if found_in & shell.sent.keys():
@@ -1973,6 +2443,10 @@ def answer_before_command(event: dict[str, Any]) -> int:
         output = {"hookEventName": "PreToolUse", "additionalContext": f"{told} Tell the person."}
         print(json.dumps({"systemMessage": told, "hookSpecificOutput": output}))
     return 0
+
+
+def find_new_names(names: list[PrivateName], texts: Notes) -> dict[int, list[Place]]:
+    return find_added_names(names, [Change(before={}, now=texts, hunks={}, came=set(), origins={})])
 
 
 def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> None:
@@ -2413,8 +2887,8 @@ def describe_reader(reader: Reader) -> str:
 
 def explain_model_command(number: int) -> str:
     return (
-        "they run this in the project, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py use-model {number}"
+        "they run this in the project, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py use-model {number}"
     )
 
 
@@ -3248,7 +3722,7 @@ def print_message(
             "\nWhat is clearly right about a file you made in this conversation is yours to put right, unless the"
             " person wanted it there. The line then says what you did, after a look that it really worked."
             " Any other file is for the person to decide: ask them, and change nothing before their answer."
-            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: python3 {HOME}/home_keeper.py remove FILE"
+            f"\n{KEEP_A_FILE} What you clean up has to be able to come back: {PYTHON} {HOME}/home_keeper.py remove FILE"
             " keeps a copy and deletes the file in one go. Only before you cut a part of a file, use copy FILE."
             + (f"\n{open_work}" if open_work else "")
         )
@@ -3613,7 +4087,7 @@ def read_ahead(event: dict[str, Any]) -> None:
         note.unlink(missing_ok=True)
         texts = {
             **find_commit_texts(root, config),
-            **find_texts_named_in(root, config, command, event.get("cwd") or "."),
+            **find_texts_named_in(root, config, command, event.get("cwd") or ".", is_powershell(event)),
         }
         unread = find_unread(root, texts, everywhere=True)
         reading = (
@@ -3623,15 +4097,15 @@ def read_ahead(event: dict[str, Any]) -> None:
         keep_wait(root, "before a commit", "codex", began, reading, [])
 
 
-def find_written_texts(root: Path, command: str, folder: str) -> Notes:
+def find_written_texts(root: Path, command: str, folder: str, is_powershell: bool) -> Notes:
     """
     What the files of the project will hold that a command writes with the shell itself. What a script of its own
     writes can't be known.
     """
-    shell = Shell(command, os.path.realpath(folder), os.environ)
+    shell = Shell(command, os.path.realpath(folder), os.environ, is_powershell)
     with suppress(RecursionError):
-        shell.read_commands()
-    inside = f"{os.path.realpath(root)}/"
+        shell.read()
+    inside = f"{straighten(os.path.realpath(root))}/"
     return {
         place[len(inside) :]: "\n".join([*(text for _, text in saved.files), saved.written])
         for place, saved in shell.saved.items()
@@ -3639,13 +4113,14 @@ def find_written_texts(root: Path, command: str, folder: str) -> Notes:
     }
 
 
-def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder: str) -> Notes:
+def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder: str, is_powershell: bool) -> Notes:
     """
     What is new in the changed files that a command names, or in all of them when it adds everything. Agents often
     write a file in the command that commits it, so what it is about to write counts too.
     """
-    written = find_written_texts(root, command, folder)
+    written = find_written_texts(root, command, folder, is_powershell)
     without_folders = re.sub(r"\bcd\s+[^\s;&|]+", "", command)  # it goes there, and adds nothing yet
+    without_folders = without_folders.replace("\\", "/") if is_powershell else without_folders
     words = {posixpath.normpath(word) for word in re.split(r"[\s;&|()'\"]+", without_folders) if word}
     status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
     changed = {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
@@ -4260,7 +4735,7 @@ def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> b
             )
             return False
         try:
-            back = f"python3 {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
+            back = f"{PYTHON} {HOME}/home_keeper.py undo {keep_copy(root, path, removes)}"
         except OSError as problem:
             print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {problem.strerror}.")
             return False
@@ -4344,8 +4819,8 @@ def undo(root: Path, numbers: list[int], to: str | None) -> int:
         place = Path(to) if to else (folder if folder.is_dir() else root) / one.file
         if os.path.lexists(place):
             raise SetupError(
-                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with: python3"
-                f" {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
+                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with:"
+                f" {PYTHON} {HOME}/home_keeper.py undo {number} --to ANOTHER_PATH"
             )
         place.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(find_copies(root) / f"{number}.copy", place)
@@ -4357,7 +4832,7 @@ def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
     if not copies:
         print("home-keeper: there is nothing to undo. What Git has a copy of comes back with Git.")
         return
-    print(f"home-keeper: these can come back with python3 {HOME}/home_keeper.py undo and the number")
+    print(f"home-keeper: these can come back with {PYTHON} {HOME}/home_keeper.py undo and the number")
     days = find_days_kept(root)
     for one, when in copies:
         day, until = (time.strftime("%Y-%m-%d", time.localtime(at)) for at in (when, when + days * DAY))
@@ -4378,7 +4853,7 @@ MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_IN_A_SUBJECT = 100  # letters
 MOST_WAITING = 10  # to name in one line
 DAYS_TO_ANSWER = 7  # at least, before one that was never used is deleted
-TAKE = f"python3 {HOME}/home_keeper.py handoff take"
+TAKE = f"{PYTHON} {HOME}/home_keeper.py handoff take"
 # What each way of getting it begins with, and what comes after that for all of them.
 CLEARED = "an earlier session here left this for you, and the person has cleared it."
 SHORTENED = "you saved this in this conversation, before it was shortened."
@@ -4706,8 +5181,8 @@ def name_answer(asked: list[Handoff]) -> str:
 
 def explain_answer_command(number: int) -> str:
     return (
-        "they run this in the project, in a new terminal window that no agent started: python3"
-        f" {HOME}/home_keeper.py handoff keep {number}, or handoff let-go {number}."
+        "they run this in the project, in a new terminal window that no agent started:"
+        f" {PYTHON} {HOME}/home_keeper.py handoff keep {number}, or handoff let-go {number}."
     )
 
 
@@ -4832,7 +5307,7 @@ def take_handoff(root: Path, session: str, environment: Mapping[str, str]) -> in
                 with suppress(OSError):  # an agent that may only read gets it too, and then it goes on waiting
                     change_handoff(root, handoff, handoff._replace(given=reader, used=int(time.time())))
             return 0
-    raise SetupError(f"No handoff {session} here. To see them all: python3 {HOME}/home_keeper.py handoff list")
+    raise SetupError(f"No handoff {session} here. To see them all: {PYTHON} {HOME}/home_keeper.py handoff list")
 
 
 def find_own_session(environment: Mapping[str, str]) -> str:
@@ -5366,8 +5841,9 @@ ABOUT_A_HANDOFF = re.compile(
     re.IGNORECASE,
 )
 IN_A_COMMAND = re.compile(r"""[^\s"'`;|&()<>=]+""")
-# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook
-AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\s+hook(?![\w-])""")
+# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook. PowerShell can put its path
+# together between brackets.
+AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\)?\s+hook(?![\w-])""")
 OF_THE_COMPUTER = ("/bin/", "/usr/", "/sbin/", "/dev/")  # programs and devices that say nothing about a hook
 MOST_OF_A_SCRIPT = 1_000_000  # bytes to read
 TOML_HEADER = re.compile(r"""^\s*\[\[?\s*([\w."'@/ -]+?)\s*\]\]?\s*(?:#.*)?$""", re.MULTILINE)
@@ -5577,8 +6053,10 @@ def is_about_a_handoff(hook: Hook, root: Path, environment: Mapping[str, str]) -
     }
     is_read, is_unseen = False, False
     for word in IN_A_COMMAND.findall(hook.text):
-        path = re.sub(r"\$\{?(\w+)\}?", lambda name: str(folders.get(name[1], environment.get(name[1], ""))), word)
-        path = os.path.expanduser(path.rstrip("\\"))
+        path = re.sub(
+            r"\$\{?(?:env:)?(\w+)\}?", lambda name: str(folders.get(name[1], environment.get(name[1], ""))), word
+        )
+        path = os.path.expanduser(straighten(path.rstrip("\\")))
         if path.startswith(OF_THE_COMPUTER):
             continue
         script = read_script(root / path)
@@ -5876,7 +6354,7 @@ def take_skip(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         if is_typed_by_an_agent(environment):
             raise SetupError(
                 "only the person can say this. They run this in the project, in a new terminal window that no agent"
-                f" started: python3 {HOME}/home_keeper.py skills skip {min(waiting)}"
+                f" started: {PYTHON} {HOME}/home_keeper.py skills skip {min(waiting)}"
             )
         numbers = [int(number) for number in re.findall(r"\d+", said[2])]
         if not numbers and (len(waiting) == 1 or re.search("all|both", said[1], re.IGNORECASE)):
@@ -5911,7 +6389,7 @@ def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, s
         raise SetupError(
             f'Only the person can say this. They type "skip skills {numbers[0]}" as their whole message to you. Without'
             " the hook for that, they run this in the project, in a new terminal window that no agent started:"
-            f" python3 {HOME}/home_keeper.py skills skip {numbers[0]}"
+            f" {PYTHON} {HOME}/home_keeper.py skills skip {numbers[0]}"
         )
     print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
     return 0
@@ -6231,7 +6709,7 @@ def show_cost_in(tool: str, runs: list[Run], root: Path, start: float, environme
 
 REVIEWS = f"{WORK}/reviews"
 KEPT_REVIEWS = 90  # days
-REVIEW = f"python3 {HOME}/home_keeper.py review"
+REVIEW = f"{PYTHON} {HOME}/home_keeper.py review"
 RUNS_GIT = re.compile(r"\b(?:git|gh|glab)\b")  # most commands stop here
 # Before the name of what git does, these take the word after them. -C is the folder that it works in.
 GIT_FLAGS_WITH_A_WORD = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
@@ -6368,7 +6846,9 @@ def keep_review(root: Path, what: str, who: str = "", tips: Iterable[str] = (), 
             folder = open_work_folder(place) / "reviews"
             folder.mkdir(exist_ok=True)
             for old in folder.glob("*.json"):
-                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text():
+                if old.stat().st_mtime < time.time() - KEPT_REVIEWS * DAY and f'["{BEGUN}"' not in old.read_text(
+                    encoding="utf-8"
+                ):
                     old.unlink()
             review = [what, time.time(), who, str(root.resolve()), list(tips), list(lines)]
             write_whole(folder / f"{time.time_ns()}.json", review)
@@ -6564,8 +7044,8 @@ def look_before_push(event: dict[str, Any], environment: Mapping[str, str]) -> B
         project = find_project(event)
         if not project or not is_review_on(load_config(project)):
             return BeforePush()
-        shell = Shell(command, event.get("cwd") or ".", environment)
-        shell.read_commands()
+        shell = Shell(command, event.get("cwd") or ".", environment, is_powershell(event))
+        shell.read()
         answers = [look_at_push(push, event, environment) for push in find_pushes(shell, environment)]
     except (SetupError, OSError, ValueError, RecursionError) as reason:
         why = shorten_line(str(reason))
@@ -6888,7 +7368,7 @@ def find_program(words: list[Text]) -> tuple[str, list[Text]]:
     """
     Git, or a program that pushes with it, and the words after it. Nothing when the command is another one.
     """
-    names = [posixpath.basename(word.written) for word in words]
+    names = [find_program_name(word.written) for word in words]
     first = next((at for at, name in enumerate(names) if name not in SHELL_WORDS and not SETS.match(name)), 0)
     is_wrapped = names[first] in STARTS_ANOTHER
     for at, name in enumerate(names[first:], first):
@@ -6919,7 +7399,7 @@ def read_git(folder: str, words: list[Text]) -> tuple[str, list[Text]]:
     while rest and rest[0].written.startswith("-"):
         flag = rest.popleft().written
         value = rest.popleft().written if flag in GIT_FLAGS_WITH_A_WORD and rest else ""
-        folder = posixpath.normpath(posixpath.join(folder, find_home(value))) if flag == "-C" else folder
+        folder = join_path(folder, value) if flag == "-C" else folder
     return folder, list(rest)
 
 
@@ -7085,7 +7565,7 @@ def hook(can_wake: bool) -> int:
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, sys.stdin.buffer.read().decode("utf-8", errors="replace"), os.environ)
+        return save_handoff(root, sys.stdin.read(), os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
     if args.do == "hooks":
@@ -7111,10 +7591,11 @@ def add_keep_out(rules: Path, root: Path) -> bool:
     if not rules.is_file() or root.resolve() not in rules.resolve().parents:
         return False
     text = rules.read_text(encoding="utf-8", errors="replace")
+    end = "\r\n" if b"\r\n" in rules.read_bytes() else "\n"  # as the rest of the file, on every system
     if KEEP_OUT in text or len(f"{text} {KEEP_OUT}".split()) > DEFAULTS["limits"][rules.name]:
         return False
     try:
-        with rules.open("a", encoding="utf-8") as file:
+        with rules.open("a", encoding="utf-8", newline=end) as file:
             file.write(f"\n{KEEP_OUT}\n" if text.endswith("\n") else f"\n\n{KEEP_OUT}\n")
     except OSError:
         return False
@@ -7123,18 +7604,24 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
     path = find_in_git_folder(root, f"hooks/{name}")
-    now = path.read_text(errors="replace") if path.exists() else ""
-    if f"home_keeper.py {command}" in now:
-        print(f"The {name} check is already in {path}")
-    elif now:
-        print(f"This repo already has a {name} hook, so I left it alone.")
-        print(f"Add this line near the top of {path}, above any line that starts with exec:")
+    now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    is_older = now in HOOKS_FROM_BEFORE  # with "\r\n" too, because reading turns that into "\n"
+    if now and not is_older:
+        if f"$python {HOME}/home_keeper.py {command}" in now:
+            print(f"The {name} check is already in {path}")
+            return
+        if f"home_keeper.py {command}" in now:
+            print(f"The {name} check is already in {path}, in an older form that needs python3.")
+            print("To let it find another Python, put this line in place of the one that has home_keeper.py in it:")
+        else:
+            print(f"This repo already has a {name} hook, so I left it alone.")
+            print(f"Add this line near the top of {path}, above any line that starts with exec:")
         print(f"  {line}")
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(script)
-        path.chmod(0o755)
-        print(f"Added the {name} check: {path}")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
+    path.chmod(0o755)
+    print(f"{'Renewed' if is_older else 'Added'} the {name} check: {path}")
 
 
 def install(folder: str) -> int:
@@ -7145,7 +7632,7 @@ def install(folder: str) -> int:
         shutil.copyfile(__file__, copy)
     print(f"Copied into {copy.parent}. Settings: {root / CONFIG}")
     if not (root / CONFIG).exists():
-        (root / CONFIG).write_text(json.dumps(DEFAULTS, indent=2) + "\n", encoding="utf-8")
+        (root / CONFIG).write_bytes(f"{json.dumps(DEFAULTS, indent=2)}\n".encode())
         ask_agents_to_keep_private_things_out(root)
 
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
@@ -7159,7 +7646,21 @@ def install(folder: str) -> int:
     return 0
 
 
+def talk_in_utf_8() -> None:
+    """
+    The tools send UTF-8, some with a byte order mark, and read it too. Python on Windows would take another encoding.
+    """
+    if isinstance(sys.stdin, io.TextIOWrapper):
+        sys.stdin.reconfigure(encoding="utf-8-sig", errors="replace")
+    for output in (sys.stdout, sys.stderr):
+        if isinstance(output, io.TextIOWrapper):
+            output.reconfigure(
+                encoding="utf-8", errors="backslashreplace"
+            )  # a file name can hold bytes that are not text
+
+
 def main() -> int:
+    talk_in_utf_8()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     moment = commands.add_parser("check").add_mutually_exclusive_group()
@@ -7197,8 +7698,6 @@ def main() -> int:
         asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
         asked.add_argument("number", type=int, nargs="+")
     args = parser.parse_args()
-    if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(errors="backslashreplace")  # a file name can hold bytes that are not text
     try:
         if args.command == "check":
             root = find_root(".")

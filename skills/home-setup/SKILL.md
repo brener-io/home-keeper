@@ -50,7 +50,7 @@ it can't tell you that there is none:
 `<this skill's folder>/../home-repair/home_keeper.py`. That one is `<the script>` everywhere below, also when the project has
 a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls` on that path, because `rg` leaves out
 folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be installed too, the same way
-as this skill, and stop.
+as this skill, and stop. On Windows, type `py -3` in the place of `python3` in every command, or `python` if there is no `py`.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. That is the whole list: the

@@ -2,11 +2,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook",
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1",
             "async": true
           }
         ]

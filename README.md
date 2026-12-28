@@ -193,7 +193,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 ## Quick start
 
-You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both.
+You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both. On Windows, type `py -3` where it says
+`python3` here, or `python` if there is no `py`.
 
 **1. Add the skills to your agent.** Find it in the table. Pick one way for each agent, because two ways give you every
 skill twice:
@@ -439,6 +440,8 @@ flowchart TD
 - **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
   includes text from a file, and text that the command itself puts together. It also looks inside a command that starts
   another one, such as `timeout 30 gh ...` or `bash -c "gh ..."`.
+- **It reads PowerShell too,** which Claude Code uses on Windows. A name that is anywhere in such a command stops it, and what
+  can't be followed counts as not checked. This was tried on made-up commands, not on a Windows computer yet.
 - **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
   is, without repeating it:
 
@@ -485,11 +488,11 @@ sees your `fine 2`. To add them by hand, put this in the project. For Claude Cod
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -499,7 +502,7 @@ sees your `fine 2`. To add them by hand, put this in the project. For Claude Cod
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -508,10 +511,17 @@ sees your `fine 2`. To add them by hand, put this in the project. For Claude Cod
 }
 ```
 
-For Codex, in `.codex/hooks.json`, it has the same shape, with this as the `command` of both:
+The command looks for a Python that works, so that one settings file does for a Mac, Linux and Windows. When there is none, it
+says that nothing was checked. **On Windows,** Claude Code runs it in Git Bash, which comes with Git for Windows. Without Git
+Bash, Claude Code can stop every command of your agent, and says why. The commands for Windows weren't tried on a Windows
+computer yet.
+
+For Codex, in `.codex/hooks.json`, it has the same shape, with these in both. The second is for Windows, and needs the `py` that
+comes with Python:
 
 ```json
-"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook",
+"commandWindows": "$ErrorActionPreference = 'Stop'; $keeper = \"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; if (Test-Path $keeper) { py -3 $keeper hook; exit $LASTEXITCODE }"
 ```
 
 **Set it up before, with only the first hook?** Run [`home-setup`](#set-up-a-project) again, and it adds the second. Until then
@@ -597,6 +607,10 @@ your-repo/
 
 With [the review](#review-before-a-push) on, `pre-push` goes in there too.
 
+Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
+the commit is refused and one line says why. A push always goes on. Hooks from an older home-keeper need `python3`: run
+`install` again to renew them.
+
 The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
 gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
 
@@ -641,7 +655,7 @@ sequenceDiagram
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -909,7 +923,7 @@ which also needs the Git hook that [`install`](#how-it-works) adds. For Claude C
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook --wake",
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook --wake; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1",
             "asyncRewake": true
           }
         ]
@@ -917,11 +931,11 @@ which also needs the Git hook that [`install`](#how-it-works) adds. For Claude C
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -931,7 +945,7 @@ which also needs the Git hook that [`install`](#how-it-works) adds. For Claude C
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -942,7 +956,7 @@ which also needs the Git hook that [`install`](#how-it-works) adds. For Claude C
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\" hook"
+            "command": "keeper=\"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py\"; [ -f \"$keeper\" ] || exit 0; for python in python3 python \"py -3\"; do $python -c \"import sys; sys.exit(sys.version_info < (3, 9))\" >/dev/null 2>&1 </dev/null && exec $python \"$keeper\" hook; done; echo \"home-keeper: this wasn't checked, because home-keeper needs Python 3.9 or newer and found none that works.\" >&2; exit 1"
           }
         ]
       }
@@ -957,10 +971,11 @@ already, and [the check before sending](#before-your-agent-sends-text) has the s
 **Set it up before, with `"async": true` for `Stop`?** That still works, but something private then waits for your next message.
 Run [`home-setup`](#set-up-a-project) again for the newer hook.
 
-For Codex, put the same four in `.codex/hooks.json`. `Stop` has `"async": true` there, and this is the `command` of each:
+For Codex, put the same four in `.codex/hooks.json`. `Stop` has `"async": true` there, and each has these two:
 
 ```json
-"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook"
+"command": "keeper=\"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; [ ! -f \"$keeper\" ] || python3 \"$keeper\" hook",
+"commandWindows": "$ErrorActionPreference = 'Stop'; $keeper = \"$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py\"; if (Test-Path $keeper) { py -3 $keeper hook; exit $LASTEXITCODE }"
 ```
 
 **Codex skips these without a word until you trust them.** Trust the project, then type `/hooks` and trust each one. Do that
@@ -1116,7 +1131,7 @@ Only code counts. These start no review: notes, settings files such as JSON and 
 
 1. Set `review.before_push` to `true`, and run `install` again. That adds a `pre-push` hook, for when you push by hand.
 2. Add the hooks `PreToolUse`, `UserPromptSubmit` and `SessionStart`, in the same shape and with the same `command` as for
-   [the sweep](#turn-it-on). `PreToolUse` gets the `matcher` `Bash|Skill`, and the others none.
+   [the sweep](#turn-it-on). `PreToolUse` gets the `matcher` `Bash|PowerShell|Skill`, and the others none.
 
 `python3 .home-keeper/home_keeper.py review status` shows if it is on, which skill it would use and what waits.
 

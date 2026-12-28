@@ -39,7 +39,7 @@ Only after that yes:
    by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file, such as
    `.husky/pre-push`.
 3. Add those of the review's three hooks that aren't there yet, the way [HOOKS.md](HOOKS.md) says. A `PreToolUse` hook that
-   is there already for `Bash` gets the matcher `Bash|Skill`.
+   is there already gets the matcher `Bash|PowerShell|Skill`.
 
 **Done when** the switch is `true`, the settings file holds all three hooks once, the `pre-push` file holds
 `home_keeper.py check --push`, and `python3 .home-keeper/home_keeper.py review status` says that the review is on. It starts
