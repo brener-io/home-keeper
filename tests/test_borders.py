@@ -23,13 +23,15 @@ SHARED = {
     "kinds",
     "marks",
     "person",
+    "programs",
     "agent",
     "event",
     "paths",
 }
-# What a command is about to do. These import only what is beside them here, so no settings and no other job.
+# What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
+# they import only what is beside them here.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "agent", "model", "outgoing"}
+MAY_START_PROGRAMS = {"git", "programs", "model", "background"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -40,9 +42,11 @@ STARTED = {
         "importlib.machinery.SourceFileLoader",
     },
     "keeper.git": {"['git', '-C', str(root), *args]"},
-    "keeper.agent": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
+    "keeper.programs": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
     "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
-    "keeper.outgoing": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through sweep
+    "keeper.background": {
+        "[sys.executable, str(STARTER), 'read']"
+    },  # home-keeper itself, which then asks through sweep
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
@@ -50,10 +54,11 @@ MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": 
 # about private names, a yes or the sweep. A new module has to come on this list.
 MAY_ALSO_IMPORT = {
     **READ_COMMANDS,
-    "yes": set(),
+    "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "notes": set(),
     "cleanup": set(),
     "model": set(),
+    "model_yes": {"model"},
     "window": set(),
     "cost": {"model", "window"},
     "names": {"yes"},
@@ -66,6 +71,7 @@ MAY_ALSO_IMPORT = {
     "private": {"yes", "names", "clues", "model", "findings", "whose"},
     "sweep": {
         "model",
+        "model_yes",
         "cost",
         "notes",
         "cleanup",
@@ -79,44 +85,48 @@ MAY_ALSO_IMPORT = {
         "outside",
         "private",
     },
+    "background": {"model", "findings", "sweep", "written"},
     "outgoing": {
+        "background",
         "shell",
-        "model",
         "cost",
         "yes",
         "names",
         "findings",
         "open_work",
-        "written",
         "private",
-        "sweep",
     },
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
-    "review": {"shell", "pushes", "cost"},
+    "known_reviews": set(),
+    "unreviewed": {"known_reviews", "shell"},
+    "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
     "handoff": set(),
     "reminder": {"window"},
-    "hooks": {"handoff"},
-    "skills": {"hooks", "open_work"},
-    "install": {"hooks"},
+    "install": set(),
+    "read_hooks": set(),
+    "write_hooks": {"install", "read_hooks"},
+    "handoff_hooks": {"handoff", "read_hooks", "write_hooks"},
+    "skills": {"open_work", "read_hooks"},
     "exceptions": {"names", "notes", "yes"},
     "check": {
         "answers",
         "cleanup",
         "cost",
         "exceptions",
-        "hooks",
         "names",
         "notes",
         "outgoing",
         "review",
         "skills",
+        "write_hooks",
     },
     # These two put the jobs together
     "hook": {
         "answers",
+        "check",
         "handoff",
         "model",
-        "notes",
+        "model_yes",
         "outgoing",
         "reminder",
         "review",
@@ -126,25 +136,26 @@ MAY_ALSO_IMPORT = {
     },
     "commands": {
         "answers",
+        "background",
         "check",
         "cleanup",
         "cost",
         "handoff",
+        "handoff_hooks",
         "hook",
-        "hooks",
         "install",
-        "model",
-        "outgoing",
+        "model_yes",
         "reminder",
         "review",
         "skills",
+        "write_hooks",
         "yes",
     },
 }
-# The handoff and its reminder. Only what puts the jobs together imports them, and hooks, which says how long an old
-# handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it in what is
-# shared.
-MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "hooks", "commands"}, "reminder": {"hook", "commands"}}
+# The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
+# long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
+# in what is shared.
+MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "handoff_hooks", "commands"}, "reminder": {"hook", "commands"}}
 # All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
 # Without the settings, Git and the files it can't decide anything itself.
 MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
@@ -223,15 +234,6 @@ def find_shared_that_use_a_job(home: Path) -> set[str]:
     return {name for name, neighbours in find_neighbours(home).items() if name in SHARED and neighbours - SHARED}
 
 
-def find_jobs_that_the_yes_uses(home: Path) -> set[str]:
-    return find_neighbours(home)["yes"] - SHARED
-
-
-def find_command_readers_that_know_more(home: Path) -> set[str]:
-    neighbours = find_neighbours(home)
-    return {name for name, known in READ_COMMANDS.items() if neighbours[name] - known}
-
-
 def find_that_start_programs(home: Path) -> set[str]:
     return {name for name, code in read_modules(home).items() if starts_programs(code)}
 
@@ -300,7 +302,8 @@ def find_wrong_users(home: Path) -> bool:
 
 def find_jobs_that_import_too_much(home: Path) -> set[str]:
     neighbours = find_neighbours(home)
-    return {name for name, more in MAY_ALSO_IMPORT.items() if neighbours.get(name, set()) - SHARED - more}
+    may = {name: more if name in READ_COMMANDS else SHARED | more for name, more in MAY_ALSO_IMPORT.items()}
+    return {name for name, those in may.items() if neighbours.get(name, set()) - those}
 
 
 def find_wrong_users_of_a_handoff(home: Path) -> set[str]:
@@ -370,17 +373,6 @@ def test_what_is_shared_imports_no_job() -> None:
     assert find_shared_that_use_a_job(MODULES) == set()
 
 
-def test_the_yes_imports_no_job() -> None:
-    """
-    Private names, the sweep and the handoff ask it whether something is agreed, and it asks them nothing.
-    """
-    assert find_jobs_that_the_yes_uses(MODULES) == set()
-
-
-def test_what_reads_a_command_knows_no_settings_and_no_other_job() -> None:
-    assert find_command_readers_that_know_more(MODULES) == set()
-
-
 def test_only_these_modules_start_programs() -> None:
     assert find_that_start_programs(MODULES) == MAY_START_PROGRAMS
 
@@ -442,11 +434,11 @@ def test_every_import_can_be_followed() -> None:
         (find_without_one_line_about_their_job, "late", '"""\nOne thing.\nAnd another.\n"""'),
         (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.commands import main"),
-        (find_jobs_that_the_yes_uses, "yes", "from keeper.notes import find"),
-        (find_jobs_that_the_yes_uses, "yes", "def late():\n    from keeper import cost"),
-        (find_command_readers_that_know_more, "shell", "from keeper.notes import find"),
-        (find_command_readers_that_know_more, "shell", "from keeper.git import git"),
-        (find_command_readers_that_know_more, "pushes", "from keeper.settings import load_config"),
+        (find_jobs_that_import_too_much, "yes", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "yes", "def late():\n    from keeper import cost"),
+        (find_jobs_that_import_too_much, "shell", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "shell", "from keeper.git import git"),
+        (find_jobs_that_import_too_much, "pushes", "from keeper.settings import load_config"),
         (find_that_start_programs, "notes", "import subprocess"),
         (find_that_start_programs, "notes", "from subprocess import run"),
         (find_that_start_programs, "notes", "import os\nos.execvp('git', ['git'])"),
@@ -465,9 +457,9 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users_of_a_handoff, "notes", "from keeper.handoff import find_own_session"),
         (find_wrong_users_of_a_handoff, "notes", "from keeper import reminder"),
         (find_wrong_users_of_a_handoff, "reminder", "def late():\n    from keeper import handoff"),
-        (find_wrong_users_of_a_handoff, "hooks", "from keeper.reminder import remind"),
+        (find_wrong_users_of_a_handoff, "handoff_hooks", "from keeper.reminder import remind"),
         (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
-        (find_jobs_that_import_too_much, "hooks", "from keeper.install import install"),
+        (find_jobs_that_import_too_much, "handoff_hooks", "from keeper.install import install"),
         (find_jobs_that_import_too_much, "commands", "from keeper.names import read_names"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
@@ -502,7 +494,7 @@ def test_a_border_that_is_crossed_is_found(
         "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         "check": "from keeper.notes import find",
-        "hooks": "from keeper.handoff import DAYS_TO_ANSWER",
+        "handoff_hooks": "from keeper.handoff import explain_clearing_up",
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
         "jobs/__init__": "",

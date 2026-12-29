@@ -15,6 +15,9 @@ from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.settings import CONFIG, is_sweep_on, load_config_or_defaults
 
+MOST_BYTES = 10_000  # that both tools give to an agent whole
+MOST_WAITING = 10  # to name in one line
+
 
 def is_powershell(event: dict[str, Any]) -> bool:
     """
@@ -54,11 +57,6 @@ def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | N
 
 def name_tool(event: dict[str, Any]) -> str:
     return "codex" if "turn_id" in event else "claude"
-
-
-MOST_BYTES = 10_000  # that both tools give to an agent whole
-
-MOST_WAITING = 10  # to name in one line
 
 
 class Told(NamedTuple):

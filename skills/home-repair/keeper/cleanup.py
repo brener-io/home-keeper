@@ -20,6 +20,7 @@ from keeper.files import (
     DAY,
     MOST_REMEMBERED,
     find_file,
+    find_place,
     find_shared_folder,
     is_no_text,
     read_as_git_does,
@@ -100,7 +101,7 @@ ASK_IF_IT_MAY_GO = (
 
 
 def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> bool:
-    place = Path(name).parent.resolve() / Path(name).name
+    place = find_place(name)
     path = Path(os.path.relpath(place, root.resolve())).as_posix()
     if place.is_symlink() or find_file(root, path) != path:
         print(f"home-keeper: {name} isn't a file of this project, so nothing was done with it.", file=sys.stderr)

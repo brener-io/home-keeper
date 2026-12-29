@@ -1,5 +1,5 @@
 """
-The only place that starts Git, and what a repo, a commit and a change are.
+Starting Git, which no other module does, and what a repo, a commit and a change are.
 """
 
 from __future__ import annotations

@@ -11,36 +11,16 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
-from functools import cache
 from pathlib import Path
 
 import pytest
-from conftest import MODULES, ROOT, SCRIPT, Repo
+from before_the_split import COPY, install_the_single_file, read_the_single_file
+from conftest import MODULES, SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
 from windows import SESSION_OF_A_COMMAND, Window
 
-BEFORE_THE_SPLIT = "1c404a982e5d"  # the last commit in which the script was a single file
-COPY = ".home-keeper/home_keeper.py"
 COPIED_MODULES = ".home-keeper/keeper"
 NEEDS_CACHE = pytest.mark.skipif(WINDOWS, reason="There is no cache on Windows, so nothing is left open")
-
-
-@cache
-def read_the_single_file() -> bytes:
-    asked = ["git", "show", f"{BEFORE_THE_SPLIT}:skills/home-repair/home_keeper.py"]
-    done = subprocess.run(asked, cwd=ROOT, capture_output=True, check=False)
-    assert done.returncode == 0, f"This needs the whole history, not a shallow clone: {done.stderr.decode()}"
-    return done.stdout
-
-
-def install_the_single_file(repo: Repo) -> str:
-    script = repo.path.parent / "before" / "home_keeper.py"
-    script.parent.mkdir(exist_ok=True)
-    script.write_bytes(read_the_single_file())
-    done = repo.run(sys.executable, str(script), "install", ".")
-    assert done.returncode == 0, done.stderr
-    assert (repo.path / COPY).read_bytes() == read_the_single_file()
-    return done.stdout
 
 
 def list_modules(repo: Repo) -> list[str]:
@@ -163,11 +143,15 @@ def test_a_package_among_the_modules_comes_along_without_a_cache(bare_repo: Repo
     assert "jobs/__pycache__" not in list_modules(bare_repo)
 
 
-def test_an_install_from_its_own_copy_changes_nothing(bare_repo: Repo) -> None:
+def test_an_install_from_its_own_copy_changes_nothing_and_says_so(bare_repo: Repo) -> None:
     bare_repo.keeper("install", ".")
     first = read_copy(bare_repo)
-    assert bare_repo.run(sys.executable, COPY, "install", ".").returncode == 0
+    done = bare_repo.run(sys.executable, COPY, "install", ".")
+    assert done.returncode == 0
     assert read_copy(bare_repo) == first
+    assert "Copied" not in done.stdout
+    assert "Nothing was copied" in done.stdout
+    assert str(bare_repo.path / ".home-keeper/config.json") in done.stdout
 
 
 @pytest.mark.skipif(WINDOWS, reason="Windows has no such mode")
@@ -462,3 +446,21 @@ def test_without_a_safe_place_there_is_no_cache(
     assert bare_repo.keeper("install", ".").returncode == 0
     assert bare_repo.run(sys.executable, COPY, "list").returncode == 0
     assert not find_cached(bare_repo.path.parent)
+
+
+@NEEDS_CACHE
+@pytest.mark.parametrize(("start", "command"), [("deep/er", ["check"]), ("../temporary", ["install", "../repo"])])
+def test_the_cache_is_never_in_the_project_that_a_command_is_about(
+    bare_repo: Repo, temporary: Path, start: str, command: list[str]
+) -> None:
+    """
+    Started with the script of the skill, so neither its own folder nor the one that the person is in says it.
+    """
+    bare_repo.configure()
+    bare_repo.write("deep/er/shelf.py", "a = 1\n")
+    bare_repo.env["TMPDIR"] = str(in_the_project(bare_repo, temporary))
+    there = Repo(bare_repo.path / start)
+    there.env = bare_repo.env
+    done = there.keeper(*command)
+    assert done.returncode == 0, done.stderr
+    assert not list((bare_repo.path / "tmp").iterdir())

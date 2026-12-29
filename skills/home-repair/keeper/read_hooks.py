@@ -1,0 +1,139 @@
+"""
+Which hooks and plugins an agent's tool has here.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import re
+from collections.abc import Generator, Iterable, Mapping
+from pathlib import Path
+from typing import NamedTuple
+
+from keeper.agent import find_settings_folders, name_claude_settings
+from keeper.records import pick
+
+STARTS = ("startup", "clear", "compact")  # when a session begins or goes on without what was said
+# How a hook runs this script, by its name or by a variable that holds it: "$keeper" hook. PowerShell can put its path
+# together between brackets.
+AS_A_HOOK = re.compile(r"""(?:home_keeper\.py|\$\{?\w+\}?)["'\\]*\)?\s+hook(?![\w-])""")
+TOML_HEADER = re.compile(r"""^\s*\[\[?\s*([\w."'@/ -]+?)\s*\]\]?\s*(?:#.*)?$""", re.MULTILINE)
+TOML_NAME = re.compile(r""""[^"]*"|'[^']*'|[\w-]+""")
+TOML_EVENT = re.compile(r"^\s*([A-Z]\w+)\s*=", re.MULTILINE)
+TOML_MATCHER = re.compile(r"""\bmatcher\s*=\s*["']([^"']*)["']""")
+
+
+class Hook(NamedTuple):
+    file: Path
+    event: str
+    matcher: str
+    text: str  # all that was set for it. It can hold a key, so it is never shown
+
+    def is_ours(self) -> bool:
+        return "home_keeper.py" in self.text
+
+    def is_right(self) -> bool:
+        return bool(AS_A_HOOK.search(self.text))
+
+
+class HookFile(NamedTuple):
+    hooks: list[Hook]
+    plugins: dict[str, bool]  # whether each is switched on
+
+
+def find_hooks(root: Path, tool: str, environment: Mapping[str, str]) -> tuple[list[Hook], list[Path]]:
+    """
+    Every hook that this tool runs here, and the files that can't be read.
+    """
+    claude, codex = find_settings_folders(environment)
+    if tool == "claude":
+        own, files = claude, list(name_claude_settings(root, environment))
+    else:
+        own, files = (
+            codex,
+            [place / name for place in (root / ".codex", codex) for name in ("hooks.json", "config.toml")],
+        )
+    hooks: list[Hook] = []
+    closed: list[Path] = []
+    plugins: dict[str, bool] = {}
+
+    def look_in(file: Path) -> None:
+        try:
+            found = read_hook_file(file)
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except (OSError, ValueError):
+            closed.append(file)
+            return
+        hooks.extend(found.hooks)
+        plugins.update({name: is_on for name, is_on in found.plugins.items() if name not in plugins})
+
+    for file in files:  # the first one that has a plugin decides about it
+        look_in(file)
+    for name in [name for name, on in plugins.items() if on]:
+        plugin, _, market = map(glob.escape, name.partition("@"))
+        versions = list(own.glob(f"plugins/cache/{market}/{plugin}/*"))
+        if versions:  # an older one can still be there
+            look_in(max(versions, key=lambda folder: folder.stat().st_mtime) / "hooks/hooks.json")
+    return hooks, closed
+
+
+def read_hook_file(file: Path) -> HookFile:
+    text = file.read_text(encoding="utf-8")
+    if file.suffix == ".toml":
+        return read_toml_hooks(file, text)
+    settings = pick(json.loads(text), dict)
+    hooks = [
+        Hook(file, event, str(pick(group, dict).get("matcher") or ""), "\n".join(find_texts(hook)))
+        for event, groups in pick(settings.get("hooks") or {}, dict).items()
+        for group in pick(groups, list)
+        for hook in pick(group, list, "hooks")
+    ]
+    return HookFile(hooks, pick(settings.get("enabledPlugins") or {}, dict))
+
+
+def find_texts(data: object) -> Generator[str]:
+    if isinstance(data, str):
+        yield data
+    elif isinstance(data, (dict, list)):
+        for part in data.values() if isinstance(data, dict) else data:
+            yield from find_texts(part)
+
+
+def read_toml_hooks(file: Path, text: str) -> HookFile:
+    """
+    From Codex's config.toml. Python 3.9 can't read TOML by itself, so this knows only the ways in which hooks and
+    plugins are written there.
+    """
+    top, *parts = TOML_HEADER.split(re.sub(r"^\s*#.*$", "", text, flags=re.MULTILINE))
+    if re.search(r"^\s*hooks\s*[.=]", top, re.MULTILINE):
+        raise ValueError("hooks in a form that isn't known here")
+    hooks, plugins, matcher = [], {}, ""
+    for header, body in zip(parts[::2], parts[1::2]):
+        names = [name.strip("\"'") for name in TOML_NAME.findall(header)]
+        if names[0] == "plugins" and len(names) == 2:
+            plugins[names[1]] = not re.search(r"^\s*enabled\s*=\s*false", body, re.MULTILINE)
+        elif names == ["hooks"]:
+            _, *events = TOML_EVENT.split(body)
+            hooks += [Hook(file, event, find_matcher(own), own) for event, own in zip(events[::2], events[1::2])]
+        elif names[0] == "hooks" and len(names) == 2:
+            matcher = find_matcher(body)
+            hooks += [Hook(file, names[1], matcher, body)] if "command" in body else []
+        elif names[0] == "hooks" and names[2:] == ["hooks"]:
+            hooks.append(Hook(file, names[1], matcher, body))
+    return HookFile(hooks, plugins)
+
+
+def find_matcher(text: str) -> str:
+    found = TOML_MATCHER.search(text)
+    return found[1] if found else ""
+
+
+def fits_each(matcher: str, names: Iterable[str]) -> bool:
+    if matcher in ("", "*"):
+        return True
+    try:
+        return all(re.fullmatch(matcher, name) for name in names)
+    except re.error:
+        return False

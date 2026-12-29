@@ -14,7 +14,6 @@ from pathlib import Path
 from keeper.errors import SetupError
 from keeper.files import DAY, insist
 from keeper.git import find_in_git_folder, find_root, git
-from keeper.hooks import FIND_PYTHON, NO_PYTHON
 from keeper.settings import (
     CONFIG,
     DEFAULTS,
@@ -26,6 +25,13 @@ from keeper.settings import (
     is_review_on,
     load_config,
 )
+
+# What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
+FIND_PYTHON = (
+    'for python in python3 python "py -3"; do '
+    '$python -c "import sys; sys.exit(sys.version_info < (3, 9))" >/dev/null 2>&1 </dev/null && exec $python'
+)
+NO_PYTHON = "because home-keeper needs Python 3.9 or newer and found none that works"
 
 # What happens to a commit when there is no Python to check it with: 0 lets it through, because who commits may never
 # have chosen home-keeper, and 1 would refuse it. The line that the person reads has to say the same. It asks nothing,
@@ -185,12 +191,11 @@ def put_copy(root: Path) -> None:
     if link:
         print(f"Left {link} as it is: a link to {os.readlink(link)}. Nothing was copied. Settings: {root / CONFIG}")
         return
-    is_itself = (root / starter).resolve() == STARTER
-    if not is_itself:
-        copy_into(home)
-    print(f"Copied into {home}. Settings: {root / CONFIG}")
-    if is_itself:
+    if (root / starter).resolve() == STARTER:
+        print(f"Left {home} as it is: this is the copy that was started. Nothing was copied. Settings: {root / CONFIG}")
         return
+    copy_into(home)
+    print(f"Copied into {home}. Settings: {root / CONFIG}")
     print(f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}")
     if is_left_out_by_git(root, f"{modules}/__init__.py") and not is_left_out_by_git(root, starter):
         print(f"Git ignores that folder here. Add it with: git add --force {modules}")

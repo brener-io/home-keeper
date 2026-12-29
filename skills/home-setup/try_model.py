@@ -34,9 +34,9 @@ from keeper.model import (  # noqa: E402
     NoAnswer,
     Tokens,
     ask_model,
-    check_yes,
     describe_new_files,
 )
+from keeper.model_yes import check_yes  # noqa: E402
 from keeper.settings import CONFIG, Choice, load_config, read_choice  # noqa: E402
 
 SOON_ENOUGH = 20  # seconds

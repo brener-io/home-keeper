@@ -23,6 +23,10 @@ try:
 except ImportError:  # Windows
     fcntl: Any = None
 
+MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
+KEPT_DAYS = 30  # for what is known about a session, and about text that was read
+DAY = 24 * 3600  # seconds
+
 
 def read_as_git_does(path: Path) -> str:
     """
@@ -31,13 +35,6 @@ def read_as_git_does(path: Path) -> str:
     if path.is_symlink():
         return os.readlink(path)
     return path.read_text(encoding="utf-8", errors="replace")
-
-
-MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
-
-KEPT_DAYS = 30  # for what is known about a session, and about text that was read
-
-DAY = 24 * 3600  # seconds
 
 
 def open_work_folder(root: Path) -> Path:

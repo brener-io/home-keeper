@@ -8,22 +8,20 @@ import json
 import os
 import sys
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.answers import take_yes
+from keeper.check import check_saved_note
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Verdict, find_switched_on, print_at_start
-from keeper.git import find_root
 from keeper.handoff import OFFER, bring_home, pick_up, take_answer, use_handoff
-from keeper.model import IN_A_SWEEP, take_model
-from keeper.notes import explain_working_files, find_problems, notes_in_last_commit, notes_on_disk, split_new_from_old
+from keeper.model import IN_A_SWEEP
+from keeper.model_yes import take_model
 from keeper.outgoing import look_before_sending, read_ahead
-from keeper.paths import is_note
 from keeper.reminder import remind
 from keeper.review import look_before_push, say_what_waits, see_other_review
-from keeper.settings import CONFIG, is_in_use, is_on, is_pick_up_on, is_reminder_on, load_config
+from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on
 from keeper.skills import notice_skills, take_skip
 from keeper.sweep import pass_findings_on, sweep
 from keeper.wording import shorten_line
@@ -44,7 +42,8 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
         return 0
     # A session that goes on from an earlier one has it already, and in one that an agent started nobody can answer.
-    skill = find_skill(root, environment) if is_reminder_on(config) and event.get("source") != "resume" else ""
+    is_offered = is_reminder_on(config) and event.get("source") != "resume"
+    skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_offered else ""
     if skill and not is_typed_by_an_agent(environment):
         with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent
@@ -129,26 +128,4 @@ def answer_event(event: dict[str, Any], can_wake: bool) -> int:
     if name == "Stop":
         return sweep(event, can_wake)
     keep_what_was_written(event)
-    saved = Path(event.get("tool_input", {}).get("file_path") or "")
-    if not is_note(saved.name) or not saved.is_file():
-        return 0
-    try:
-        root = find_root(saved.parent)
-    except SetupError:
-        return 0  # not in a git repo
-    if not (root / CONFIG).is_file():
-        return 0
-    config = load_config(root)
-    if not is_on(config, "on_save"):
-        return 0
-    path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
-    now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}
-    now = explain_working_files(root, now, config)
-    new, _ = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
-    if new:
-        output = {
-            "hookEventName": "PostToolUse",
-            "additionalContext": "home-keeper: " + " ".join(new),
-        }
-        print(json.dumps({"hookSpecificOutput": output}))
-    return 0
+    return check_saved_note(event)
