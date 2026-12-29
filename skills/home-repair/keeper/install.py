@@ -155,9 +155,9 @@ def explain_commit(root: Path) -> None:
 
 def install(folder: str) -> int:
     root = find_root(folder)
-    is_new, said = put_copy(root)
-    print(f"{said} Settings: {root / CONFIG}")
-    if is_new:
+    copied = put_copy(root)
+    print(f"{copied.said} Settings: {root / CONFIG}")
+    if copied.is_new:
         explain_commit(root)
     if not (root / CONFIG).exists():
         (root / CONFIG).write_bytes(f"{json.dumps(DEFAULTS, indent=2)}\n".encode())

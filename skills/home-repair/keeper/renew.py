@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 
 from keeper.about import explain
 from keeper.cleanup import find_days_kept, is_in_last_commit, keep_copy
@@ -32,24 +33,34 @@ STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
 YES_TO_CHANGED = "--replace-changed"
 
 
+class Outcome(NamedTuple):
+    said: str  # one line for the person
+    is_new: bool = False  # whether there is a new copy now
+    needs_a_yes: bool = False  # somebody changed the old one, so it stays until the person says yes
+
+
 def renew(folder: str, replaces_changed: bool) -> int:
+    """
+    What this ends with can't change any more: home_keeper.py says why.
+    """
     root = find_root(folder)
     if look_at_copy(root).state == State.NONE:
         raise SetupError(
             f"there is no copy of home-keeper in {root}. Put one there with: home_keeper.py install {root}"
         )
-    print(put_copy(root, replaces_changed)[1])
-    return 0
+    outcome = put_copy(root, replaces_changed)
+    print(outcome.said)
+    return 1 if outcome.needs_a_yes else 0
 
 
-def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
+def put_copy(root: Path, replaces_changed: bool = False) -> Outcome:
     """
-    Whether there is a new copy now, and one line about it for the person. When it can't be done, the old one is as it
-    was, and the error says so. Killed at any moment it leaves a copy that works, and the next one finishes it.
+    When it can't be done, the old one is as it was, and the error says so. Killed at any moment it leaves a copy that
+    works, and the next one finishes it.
     """
     copy = look_at_copy(root)
     if copy.state in (State.LINK, State.OWN):  # not even a lock in there
-        return False, f"{explain(root, copy)} Nothing was copied."
+        return Outcome(f"{explain(root, copy)} Nothing was copied.")
     try:
         with take_turn(open_work_folder(root) / "renewing", wait=True):
             if copy.state != State.NONE and look_at_copy(root).state == State.NONE:
@@ -60,7 +71,7 @@ def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
         raise SetupError(f"no new copy in {root / HOME}: {' '.join(str(problem).split()).rstrip('.')}.{old}") from None
 
 
-def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:
+def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
     home = root / HOME
     modules, waiting = home / MODULES.name, home / NEXT
     if is_between(home):
@@ -68,10 +79,10 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:
     copy = look_at_copy(root)
     if copy.state == State.CHANGED and not replaces_changed:
         yes = f"After the person's yes to losing exactly that: renew {root} {YES_TO_CHANGED}"
-        return False, f"{explain(root, copy)} Nothing was copied. {yes}"
+        return Outcome(f"{explain(root, copy)} Nothing was copied. {yes}", needs_a_yes=True)
     if copy.state in STAYS:
         shutil.rmtree(waiting, ignore_errors=True)
-        return False, f"{explain(root, copy)} Nothing was copied."
+        return Outcome(f"{explain(root, copy)} Nothing was copied.")
     kept = keep_changes(root, copy)
     shutil.rmtree(waiting, ignore_errors=True)
     try:
@@ -80,7 +91,7 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:
         take_the_place(home, waiting)
     finally:
         shutil.rmtree(waiting, ignore_errors=True)
-    return True, f"{explain_new(home, copy)}{kept}"
+    return Outcome(f"{explain_new(home, copy)}{kept}", is_new=True)
 
 
 def explain_new(home: Path, copy: Copy) -> str:

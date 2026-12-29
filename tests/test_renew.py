@@ -182,13 +182,16 @@ def test_a_copy_that_lost_a_file_is_repaired(repo: Repo, gone: str) -> None:
 # A copy that somebody changed
 
 
-@pytest.mark.parametrize("command", ["renew", "install"])
-def test_a_changed_copy_is_named_and_left(repo: Repo, command: str) -> None:
+@pytest.mark.parametrize(("command", "code"), [("renew", 1), ("install", 0)])
+def test_a_changed_copy_is_named_and_left(repo: Repo, command: str, code: int) -> None:
+    """
+    To renew it is all that `renew` was asked for. `install` did the rest of its work.
+    """
     install_this_one(repo)
     repo.write(MODULE, "x = 1\n")
     first = read_copy(repo)
     done = repo.run(sys.executable, str(make_version(repo)), command, ".")
-    assert done.returncode == 0
+    assert (done.returncode, done.stderr) == (code, "")
     assert f"Somebody changed it since it was put there: {MODULE}." in done.stdout
     assert "--replace-changed" in done.stdout
     assert read_copy(repo) == first

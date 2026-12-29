@@ -264,6 +264,28 @@ def test_a_newer_version_that_does_not_work_here_leaves_the_old_one(shop: Repo) 
     assert "is version 12 now" in start(shop)["person"]
 
 
+def answer_with(repo: Repo, code: str) -> None:
+    """
+    A newer version that does only this when it is asked to renew the copy.
+    """
+    put_skills(repo, 12).write_text(f"VERSION = 12\n{code}\n", encoding="utf-8")
+
+
+def test_a_newer_version_that_breaks_is_no_question(shop: Repo) -> None:
+    """
+    Python ends with 1 too when a program breaks, so only what it says tells that the person has to say yes.
+    """
+    answer_with(shop, "raise KeyError('oven')")
+    line = start(shop)["person"]
+    assert "stays as it is: KeyError: 'oven'" in line
+    assert "May it" not in line
+
+
+def test_a_copy_that_only_the_newer_version_sees_as_a_link_is_left_in_silence(shop: Repo) -> None:
+    answer_with(shop, "print('It is a link in Git, so it is no copy.')")
+    check_nothing_happens(shop)
+
+
 @NEEDS_READ_ONLY
 def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
     put_skills(shop, 12)

@@ -112,10 +112,14 @@ def have_it_renewed(root: Path, newest: Arrived) -> str:
             f"{came}. To put it in takes longer than {count_as(SECONDS, 'second')}, so that goes on in the background."
             " After it the change is there to commit."
         )
-    if renewal.returncode:  # and when there is nothing left to renew, somebody took the copy out meanwhile
-        return explain_failure(newest, wrong) if is_older(root, newest) else ""
-    return said if not is_older(root, newest) else f"{came}. May it take the place of the copy here? {said}"
+    if not renewal.returncode:
+        return said if not is_older(root, newest) else ""  # only the newer one sees that it is no copy, such as a link
+    if renewal.returncode == 1 and said:
+        return f"{came}. May it take the place of the copy here? {said}"
+    # When there is nothing left to renew, somebody took the copy out meanwhile.
+    return explain_failure(newest, wrong) if is_older(root, newest) else ""
 
 
 def explain_failure(newest: Arrived, why: str) -> str:
-    return f"version {newest.version} came with the skills, but the copy here stays as it is: {shorten_line(why)}"
+    last = why.splitlines()[-1] if why else "it didn't say why"
+    return f"version {newest.version} came with the skills, but the copy here stays as it is: {shorten_line(last)}"
