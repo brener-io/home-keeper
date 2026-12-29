@@ -75,6 +75,7 @@ Everything reaches `main` through a pull request, small things too, and each one
 
 Join all the work first, then mark the pull request as ready for review. From then on the workflow `Own machines` runs the
 checks and every test on both Pythons by itself, now and after each push. Other projects use those machines too, so keep it
-a draft while you still push often. Nothing started? Then it is a draft, or it has a conflict with `main`.
+a draft while you still push often. Nothing started? Then it is a draft, or it has a conflict with `main`. GitHub cancels a
+job that waited 24 hours for a machine: start that run again with `gh run rerun <number>`.
 
 By hand, for a branch: `gh workflow run boxes.yml --ref <branch>`. That run doesn't count for the pull request.

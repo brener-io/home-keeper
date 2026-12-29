@@ -19,7 +19,9 @@ jobs:
   checks:
     name: Checks
     # Nothing from a fork runs here, because GitHub starts nothing for a fork of a private project unless a setting allows
-    # it. Keep that setting off: a fork can change this file, so the condition below is only a second lock.
+    # it. Keep that setting off: a fork can change this file, so the condition below is only a second lock. A public project
+    # has no such setting. Before this one is public, its pull requests stop using these machines, or each run from a fork
+    # waits for approval.
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
@@ -66,8 +68,8 @@ jobs:
           find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
   all-parts:
-    # The main branch asks for these two names. They exist only when the tests really ran: a skipped job counts as passed,
-    # but keeps "${{ matrix.python }}" in its name.
+    # These are the two names for the main branch to require. They exist only when the tests really ran: a skipped job
+    # counts as passed, but keeps "${{ matrix.python }}" in its name.
     name: All parts, Python ${{ matrix.python }}
     needs: checks
     runs-on: [self-hosted, hetzner, pr]

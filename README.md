@@ -283,8 +283,8 @@ flowchart TD
 - **It can [keep your working files short](#keep-working-files-short)**.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
-- **In a project with tests,** it offers a rule for agents: at a commit, run only the tests of what changed, and all of them
-  once before a pull request.
+- **The first time, if there are tests,** it offers a rule for agents: at a commit, run only the tests of what changed, and
+  all once before a pull request.
 - **On a new computer,** type it again. Git doesn't copy the commit check, so it offers to switch that on. It also asks
   where your list of private names is.
 - **In a project that was set up earlier,** type it again for what is missing, and for new extras.
