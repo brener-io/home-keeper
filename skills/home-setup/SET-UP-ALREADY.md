@@ -74,8 +74,8 @@ message, "no thanks" is a no to that offer as well: do "After a no" in [TASK-LIS
 With a yes to anything, do all of this in one reply:
 
 1. **A yes to renewing the copy:** run `python3 <the script> renew .`, and with a yes to replacing what somebody changed,
-   `python3 <the script> renew . --replace-changed`. It changes only the copy. Pass on what it prints. If it fails, the old copy is as
-   it was: go on with the other points.
+   `python3 <the script> renew . --replace-changed`. It changes only the copy. Pass on what it prints. If it fails or asks for a
+   yes, the old copy is as it was: go on with the other points.
 2. **A yes to what is missing:** write the switches that they said yes to into `.home-keeper/config.json`. If the commit check is
    missing, run `python3 .home-keeper/home_keeper.py install .`: started from the copy, it copies nothing, and adds Git's hooks. If
    somebody else's hook is there, add the line it prints to that hook file. When the copy stayed older, it can stop at a

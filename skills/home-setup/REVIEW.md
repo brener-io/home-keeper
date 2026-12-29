@@ -34,8 +34,8 @@ Only after a yes to the message above. If you asked in other words, that yes doe
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
 4. If this setup offers the fourth extra too, go on with it in this same reply: open [RENEWAL.md](RENEWAL.md) first,
-   because only that file has its message, and end with it.
+   because only that file has its message, and end with it. If not, go on with step 6 of [SKILL.md](SKILL.md).
 
 **Done when** [HOOKS.md](HOOKS.md) is done for it, the `pre-push` file holds `home_keeper.py check --push`, and
-`python3 .home-keeper/home_keeper.py review status` says that the review is on, and your reply ends with the next
-extra's message.
+`python3 .home-keeper/home_keeper.py review status` says that the review is on, and your reply ends with the
+fourth extra's message, or with step 6 when that extra isn't offered.

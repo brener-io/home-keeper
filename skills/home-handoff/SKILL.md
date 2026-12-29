@@ -46,7 +46,9 @@ Two things stay off the list, and go only in the handoff:
 - a question that waits, or something they still think about or have to find out
 - what ends with this session, such as "no code yet" or "start the server". A permission for later goes on the list.
 
-Then look at the project as it is now, whatever was said about it before:
+Then look at the project as it is now, whatever was said about it before. **Run each command by itself**, here and in step 2,
+because a guard can refuse a long or joined one. When one is refused, go on with the next, save the handoff all the same, and
+name in your reply what didn't run:
 
 ```bash
 git status --short -uall                            # not committed
@@ -86,7 +88,7 @@ changes, because the script does these:
 - Don't save the text where his skill says.
 - Leave out the date, the time and the warning that things may have changed.
 
-**If his isn't there**, tell the person so in one line, and write only the parts below.
+**If his isn't there**, or the search was refused, tell the person so in one line, and write only the parts below.
 
 These parts are always in it, each under its own heading:
 

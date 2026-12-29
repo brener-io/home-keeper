@@ -5,7 +5,7 @@ An agent writes the text of a handoff in a file that the script names, and the s
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -104,25 +104,29 @@ def test_without_a_text_it_says_where_that_belongs(window: Window) -> None:
 
 
 @NEEDS_LINKS
-@pytest.mark.parametrize("kind", ["file", "hard", "folder"])
-def test_a_link_to_somewhere_else_is_refused(window: Window, tmp_path: Path, kind: str) -> None:
-    place = ask_place(window)
-    other = tmp_path / "other"
-    other.mkdir()
-    secret = other / place.name
+@pytest.mark.parametrize("link", [os.symlink, os.link])
+def test_a_link_to_another_file_is_refused_and_only_the_link_makes_room(
+    window: Window, tmp_path: Path, link: Callable[[Path, Path], None]
+) -> None:
+    place, secret = ask_place(window), tmp_path / "secret.txt"
     secret.write_text(TEXT, encoding="utf-8")
-    if kind == "file":
-        place.symlink_to(secret)
-    elif kind == "hard":
-        os.link(secret, place)
-    else:
-        place.parent.rmdir()
-        place.parent.symlink_to(other, target_is_directory=True)
+    link(secret, place)
     assert "link" in refuse(window)
-    asked = window.handoff("place")
-    assert asked.returncode == (2 if kind == "folder" else 0)  # a link at the file itself makes room, and only the link
-    assert not place.is_symlink()
+    assert window.handoff("place").returncode == 0
+    assert not place.exists()
     assert secret.read_text(encoding="utf-8") == TEXT
+
+
+@NEEDS_LINKS
+def test_a_link_to_another_folder_is_refused_and_nothing_in_there_goes(window: Window, tmp_path: Path) -> None:
+    place, other = ask_place(window), tmp_path / "other"
+    other.mkdir()
+    (other / place.name).write_text(TEXT, encoding="utf-8")
+    place.parent.rmdir()
+    place.parent.symlink_to(other, target_is_directory=True)
+    assert "link" in refuse(window)
+    assert window.handoff("place").returncode == 2
+    assert (other / place.name).read_text(encoding="utf-8") == TEXT
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="No pipes with a name here, so nothing is left open")
@@ -152,8 +156,15 @@ def test_a_text_of_a_day_ago_is_not_taken(window: Window) -> None:
     place = ask_place(window)
     place.write_text(TEXT, encoding="utf-8")
     os.utime(place, (days_ago(1.1), days_ago(1.1)))
-    assert "no text" in refuse(window)
+    assert f"The text in {place} was more than a day old" in refuse(window)
     assert not place.exists()
+
+
+def test_a_text_of_a_day_ago_that_makes_room_is_named(window: Window) -> None:
+    place = ask_place(window)
+    place.write_text(TEXT, encoding="utf-8")
+    os.utime(place, (days_ago(1.1), days_ago(1.1)))
+    assert "never saved was still there" in window.handoff("place").stdout
 
 
 def test_what_other_sessions_left_behind_does_not_pile_up(window: Window) -> None:

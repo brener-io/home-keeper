@@ -42,8 +42,8 @@ class Record(NamedTuple):
 
 def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
-    With the person's message: say once that the session gets shortened soon, and once more each time after it was.
-    Nothing is said where that can't be known.
+    With the person's message: say once that the session gets shortened soon, and once more each time after it was, also
+    when it is nearly full again at once. Nothing is said where that can't be known.
     """
     try:
         project = find_switched_on(event, is_reminder_on)
@@ -60,8 +60,12 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     if not point:
         return ""
     first, now = (100 * reply.tokens // point for reply in (record.first, record.last))
+    percent = config["handoff"]["remind_at_percent"]
     # One that is past the point is shortened somewhere else.
-    if not first < config["handoff"]["remind_at_percent"] <= now < 100 or is_typed_by_an_agent(environment):
+    if not percent <= now < 100 or is_typed_by_an_agent(environment):
+        return ""
+    started_full = first >= percent
+    if started_full and not record.shortened:  # another new one would be just as full
         return ""
     try:
         file = find_session_file(open_work_folder(find_main_folder(root)), event, "reminded")
@@ -71,8 +75,13 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         return ""
     if "home-handoff" in str(event.get("prompt")):
         return ""  # the person does it already
+    how_full = (
+        f"was just shortened and is already {now}% of the way to the next time"
+        if started_full
+        else f"is {now}% of the way to where it gets shortened"
+    )
     return (
-        f"home-keeper: this session is {now}% of the way to where it gets shortened."
+        f"home-keeper: this session {how_full}."
         f" To go on in a new one without losing anything, type"
         f" {name_command(root, in_codex, environment, 'home-handoff')}"
     )

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.files import insist, open_work_folder, remove_old_files
+from keeper.files import TEXTS, insist, open_work_folder, remove_old_files
 from keeper.settings import WORK
 
 DAYS_LEFT = 1  # before a text that nobody saved goes. Its session can still be waiting for the person until then
@@ -26,8 +26,10 @@ def open_place(root: Path, session: str) -> Place:
     It isn't there yet, because a tool that writes files can refuse one that it never read.
     """
     try:
-        place = find_place_without_old_ones(root, session)
-        return Place(place, close_place(root, session))
+        place = name_place(root, session)
+        had_text = close_place(root, session)
+        remove_old_texts(root)
+        return Place(place, had_text)
     except OSError as reason:
         raise SetupError(
             f"There is no place for the text: {reason}. Give it to handoff save on its standard input."
@@ -39,16 +41,18 @@ def read_place(root: Path, session: str) -> str:
     A new text, or an error that says why there is none.
     """
     try:
-        return read_text(find_place_without_old_ones(root, session))
+        place = name_place(root, session)
+        was_there = os.path.lexists(place)
+        remove_old_texts(root)
+        if was_there and not os.path.lexists(place):
+            raise SetupError(f"The text in {place} was more than a day old, so it is deleted. Nothing was saved.")
+        return read_text(place)
     except OSError as reason:
         raise SetupError(f"The text can't be read: {reason}. Nothing was saved.") from None
 
 
-def find_place_without_old_ones(root: Path, session: str) -> Path:
-    place = name_place(root, session)
-    open_work_folder(root)
-    remove_old_files(place.parent, DAYS_LEFT)
-    return place
+def remove_old_texts(root: Path) -> None:
+    remove_old_files(open_work_folder(root) / TEXTS, DAYS_LEFT)
 
 
 def read_text(place: Path) -> str:
@@ -76,7 +80,7 @@ def close_place(root: Path, session: str) -> bool:
 
 
 def name_place(root: Path, session: str) -> Path:
-    folder = root.resolve() / WORK / "texts"
+    folder = root.resolve() / WORK / TEXTS
     if folder.resolve() != folder:
         raise SetupError(f"{folder} is reached through a link, so no text is read there. Nothing was saved.")
     return folder / f"{session}.txt"
