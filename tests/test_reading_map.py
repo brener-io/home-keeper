@@ -1,3 +1,7 @@
+"""
+What an agent can be sent to read, as the command shows it.
+"""
+
 from __future__ import annotations
 
 import os

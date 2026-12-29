@@ -488,7 +488,9 @@ def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
         window.say()
     there.session = "w1"
     with refuse_to_write(window.repo.path / closed):
-        assert "Where home-keeper's hooks for the agent run, they move it" in there.save("The shed", "Next: paint the door.")
+        assert "Where home-keeper's hooks for the agent run, they move it" in there.save(
+            "The shed", "Next: paint the door."
+        )
         assert "waiting" in there.handoff("list").stdout
         there.session = "w0"
         assert there.handoff("take", "w1").returncode == 0

@@ -1,5 +1,5 @@
 """
-Says which version this is, and how the copy in a project compares with it.
+The answer of `version`: which one this is, how the copy in a project compares, and how newer ones get here.
 """
 
 from __future__ import annotations
