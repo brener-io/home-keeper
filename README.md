@@ -1105,8 +1105,8 @@ your conversations in this project. It prints only numbers, and sends nothing.
 ## Go on in a new conversation
 
 A conversation with your agent costs more as it grows, because the agent reads all of it again each time. When it is nearly full,
-Claude Code and Codex shorten it by themselves: they replace it with a summary, and you don't choose what gets lost. A new
-conversation is small again, but it knows nothing of the old one.
+Claude Code and Codex replace it with a summary by themselves, and you don't choose what gets lost. A new conversation is small
+again, but it knows nothing of the old one.
 
 So you say when, and you see first what would be lost:
 
@@ -1126,9 +1126,8 @@ flowchart TD
     clear --> fresh["The new conversation gets it,<br/>and goes on where you were"]
 ```
 
-**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, type
-`/resume` and choose it from the list. Claude Code deletes old ones only after a number of days, which is
-`cleanupPeriodDays` in its settings.
+**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, choose
+it with `/resume`. Claude Code deletes it only after the number of days in its setting `cleanupPeriodDays`.
 
 ### What can run by itself
 
@@ -1149,13 +1148,13 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
   About one that was never used, you are asked after 14 days, when you save one or start a conversation. Type `keep handoff 1`
   or `let go of handoff 1` as your whole message to the agent, with the number that it names. If you don't answer, it is deleted
   after 30 days, and never less than a week after the question.
-- **A full Git clean-up deletes waiting handoffs.** Git ignores the folder they are in, and `git clean -fdx` deletes everything
-  that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
-- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. The switches are in the project's settings, so
-  you share those with everyone on the project.
+- **A full Git clean-up deletes waiting handoffs.** `git clean -fdx` deletes everything that Git ignores, and so these
+  too. Without the `x`, it leaves them alone.
+- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. Your agent writes the text in a file there, so a
+  guard on long commands can't stop it. The switches are in the project's settings, which everyone on the project shares.
 - **You have a handoff hook of your own already?** Then a new conversation can get two handoffs. `home-setup` tells you when it
-  sees such a hook, and leaves it as it is. Keep the one you like best. It looks with a command that says only in which file
-  a hook is, because such a file can hold passwords.
+  sees such a hook, and leaves it as it is. Keep the one you like best. It only learns in which file a hook is, because such a
+  file can hold passwords.
 
 ### When the reminder comes
 
@@ -1200,7 +1199,7 @@ isn't.
 `/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
 for the list.
 
-You can also [switch both on yourself](#switch-a-part-on-yourself), with `handoff.pick_up` and `handoff.remind`.
+You can also [switch both on yourself](#switch-a-part-on-yourself).
 
 ## Repair a messy repo
 
@@ -1303,7 +1302,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
 | `cost` | What each step wrote down, and your tool's own records of the conversations in this project. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
-| `handoff save` | Saves one, and says which old ones it deleted | Your agent |
+| `handoff place`, `handoff save` | The file in which your agent writes one, and saving it. Says which old ones it deleted. | Your agent |
 | `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
 | `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
