@@ -95,7 +95,9 @@ MAY_ALSO_IMPORT = {
         "sweep",
     },
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
-    "review": {"shell", "pushes", "cost"},
+    "known_reviews": set(),
+    "unreviewed": {"known_reviews", "shell"},
+    "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
     "handoff": set(),
     "reminder": {"window"},
     "install": set(),
