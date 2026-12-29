@@ -58,6 +58,10 @@ MAY_ALSO_IMPORT = {
     "findings": {"model"},
     "whose": {"findings"},
     "open_work": set(),
+    "written": {"notes", "findings", "whose"},
+    "outside": {"names", "whose"},
+    "private": {"yes", "names", "clues", "model", "findings", "whose"},
+    "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
 }
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
