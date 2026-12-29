@@ -1,12 +1,14 @@
 """
-What is wrong on disk or in a commit, for the commands check and list.
+What is wrong with the notes: on disk, in a commit, or in the one that an agent just saved.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from keeper.agent import find_own_tool
 from keeper.answers import hold_unsaid
@@ -14,6 +16,7 @@ from keeper.cleanup import remove_old_copies
 from keeper.cost import record_held
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
+from keeper.git import find_root
 from keeper.names import check_message, check_names, hide, read_private_or_say
 from keeper.notes import (
     explain_working_files,
@@ -29,8 +32,9 @@ from keeper.notes import (
     without_ignored,
 )
 from keeper.outgoing import hold_private
+from keeper.paths import is_note
 from keeper.review import say_at_commit
-from keeper.settings import is_on, load_config, load_config_or_defaults
+from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
 from keeper.wording import shorten_line, show
 from keeper.write_hooks import explain_missing_hooks
@@ -87,6 +91,35 @@ def check_message_of_commit(root: Path, message: Path, environment: Mapping[str,
     if held:
         record_held(root, "commit", *find_own_tool(environment))
     return held
+
+
+def check_saved_note(event: dict[str, Any]) -> int:
+    """
+    Tell the agent what its own change to a note made worse.
+    """
+    saved = Path(event.get("tool_input", {}).get("file_path") or "")
+    if not is_note(saved.name) or not saved.is_file():
+        return 0
+    try:
+        root = find_root(saved.parent)
+    except SetupError:
+        return 0  # not in a git repo
+    if not (root / CONFIG).is_file():
+        return 0
+    config = load_config(root)
+    if not is_on(config, "on_save"):
+        return 0
+    path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
+    now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}
+    now = explain_working_files(root, now, config)
+    new, _ = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
+    if new:
+        output = {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "home-keeper: " + " ".join(new),
+        }
+        print(json.dumps({"hookSpecificOutput": output}))
+    return 0
 
 
 def list_notes(root: Path) -> int:

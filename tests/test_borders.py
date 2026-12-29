@@ -119,10 +119,10 @@ MAY_ALSO_IMPORT = {
     # These two put the jobs together
     "hook": {
         "answers",
+        "check",
         "handoff",
         "model",
         "model_yes",
-        "notes",
         "outgoing",
         "reminder",
         "review",
