@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -445,6 +446,24 @@ def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
     assert "has the same version" in told[0]
     assert "is version 12 now" in told[1]
     assert is_from(repo, 12)
+
+
+def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Repo) -> None:
+    fcntl = pytest.importorskip("fcntl", reason="Windows doesn't delete a folder with a file that is open")
+    install_this_one(repo)
+    asked = [sys.executable, str(make_version(repo, 12)), "renew", "."]
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    with (repo.path / HOME / "work/renewing").open("a") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        with subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) as waiting:
+            time.sleep(1.5)  # it waits by then
+            assert waiting.poll() is None
+            shutil.rmtree(repo.path / HOME)
+            fcntl.flock(turn, fcntl.LOCK_UN)
+            _, wrong = waiting.communicate(timeout=60)
+    assert waiting.returncode == 2
+    assert "taken out" in wrong
+    assert not (repo.path / HOME).exists()
 
 
 # What comes with it

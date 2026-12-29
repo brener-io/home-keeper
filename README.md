@@ -202,8 +202,8 @@ skill twice:
 
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
-| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | `codex plugin marketplace upgrade home-keeper` |
+| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, [once you turn that on](#how-updates-reach-you) |
+| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | By themselves |
 | Any other, or to keep the files in your project | `npx skills add brener-io/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
 
 **2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
@@ -267,7 +267,7 @@ flowchart TD
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
     clean --> write["Add home-check, its settings<br/>and its hooks, and run it once"]
-    write --> extras{"Three extras, one at a time:<br/>do you want this one?"}
+    write --> extras{"Four extras, one at a time:<br/>do you want this one?"}
     extras -- "yes" --> on["Switch that one on"] --> extras
     extras -- "no" --> extras
     extras -- "no extras, or all asked" --> done["Done"]
@@ -292,7 +292,8 @@ It adds [these files](#how-it-works), and the hooks for [what you switched on](#
 project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
 The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
-that would see the text, and [the review](#review-before-a-push), which costs the most.
+that would see the text, [the review](#review-before-a-push), which costs the most, and
+[a copy that stays up to date](#how-updates-reach-you).
 
 ### When your skills change
 
@@ -930,15 +931,12 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 
 - **The agent can get the last step wrong.** In one try, Codex said that it had deleted the script, and it hadn't. Since then
   the message asks the agent to look first. A small model was doing the work.
-- **Codex often didn't pass it on.** With the older message it told the person in 6 of 12 tries, and in none of the 4 where a
-  script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
-- **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
+- **Both tools pass it on,** since the message was changed: in 6 of 6 tries.
 - **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
   sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
   at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
-  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. In 3 of 5 first replies, Luna said that the yes was only
-  for the trial. It is for the sweep too, and the line that you get after your yes says so. The yes itself, and what comes after
-  it, only ran in the script's own tests.
+  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. The yes itself, and what comes
+  after it, only ran in the script's own tests.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
@@ -975,9 +973,7 @@ person had a list of tasks written down, in the other a list of ideas and a note
   model now names ideas too. On made-up lists of ideas, both models then found all 9 of 9. Before, Codex found 2 and Claude
   Code 5.
 - **With the new question, Sonnet passed all four marks on the made-up examples. GPT 6.2 Sol passed three.** It answered within
-  20 seconds in 86 of 102 tries, and 95% is needed. The old question was as slow in the same night: 88 of 99. The day before,
-  all 84 were in time. When it's too slow, you get a line that says what wasn't read.
-- **An agent can name more than it was told.** Once, one saw the other's list by itself and asked about that too.
+  20 seconds in 86 of 102 tries, and 95% is needed. When it's too slow, you get a line that says what wasn't read.
 - **Closed in the same second as its reply, Codex didn't look at all,** and the next conversation heard nothing. The commit did
   wait.
 - **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
@@ -998,9 +994,6 @@ On the same day, with `fine file` and the copies of cleaned-up files, in three s
   message says that this doesn't count, and in the next session it asked.
 - **When the sweep had told it nothing,** Codex cleaned up with `rm`, twice, and wrote the script again from memory. No copy was
   kept.
-- **In a second worktree,** Codex couldn't keep a copy. The file stayed where it was, and the agent said why.
-- In Codex, the trial waited for the look after each reply before it went on. In its normal window that look runs beside your
-  work.
 
 ## Review before a push
 
@@ -1325,7 +1318,9 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). | Only you |
 | `hooks`, `hooks --write` | The settings, and the project's `.claude/settings.json` or `.codex/hooks.json`. Shows what is off or missing, and [adds it](#switch-a-part-on-yourself). In a terminal, say `hooks claude` or `hooks codex`. | `home-setup`, or you |
 | `hook` | The note just saved, text about to be sent, what is new after a reply, a handoff or changed skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
-| `install REPO` | Copies the script, settings and git hooks into `REPO`, or updates them | You |
+| `version` | The project's copy, and how [newer ones](#how-updates-reach-you) get to this computer | You, and `home-setup` |
+| `renew REPO` | The copy in `REPO`. Puts this version in its place, unless somebody changed it. | `home-setup`, or you |
+| `install REPO` | Copies the script, settings and git hooks into `REPO` | You |
 
 **Only you:** in a window that no agent started.
 
@@ -1370,6 +1365,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 | `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
+| `setup.renew_copy` | `true` or `false`: let a newer version [take the place of the copy here](#how-updates-reach-you) by itself. It also needs the hook `SessionStart`. | `false` |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
@@ -1509,16 +1505,33 @@ Your skills come first, then the copy in each project:
 ```mermaid
 flowchart LR
     repo["A new version<br/>of home-keeper"] -- "your agent's plugin update,<br/>or npx skills update" --> skills["The skills"]
-    skills -- "type home-setup there,<br/>and say yes" --> check["The check<br/>in that repo"]
+    skills -- "by itself after one yes,<br/>or each time you say yes" --> check["The check<br/>in that repo"]
     check -- "commit .home-keeper/" --> team["Everyone who<br/>uses that repo"]
 ```
 
-`home-setup` says when the copy or a hook is older, and renews it after your yes. By hand:
-`python3 home_keeper.py renew` and your project's folder.
+**The skills:**
 
+- **Claude Code** updates them once you turn that on: type `/plugin`, choose Marketplaces, then home-keeper, then
+  "Turn on auto-update", and start Claude Code again. Some minutes into a conversation it fetches a newer version,
+  for the next one.
+- **Codex** updates the plugin when it starts after a restart of the computer.
+- **Added with `npx skills`?** Only by hand: `npx skills update`.
+
+Neither tool tells you when it can't fetch them. This repo is private, so Git has to remember your sign-in:
+`gh auth setup-git`.
+
+**The copy:** `home-setup` asks once for each project if it may stay up to date by itself. Then the start of a
+conversation renews it, and you see one line:
+
+```text
+home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
+```
+
+Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.py renew` and your project's folder.
+
+- **It never commits,** and changes no settings, hooks or rules.
 - **The new copy is tried there first.** If it doesn't work, the old one stays.
 - **Did somebody change the copy?** Then it needs your yes to exactly that.
-- **It changes no settings, hooks or rules.** Anything new is off.
 
 ## Everyday jobs
 

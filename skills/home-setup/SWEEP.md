@@ -21,7 +21,7 @@ Send this, with the company and the figure from your column, and with the whole 
 names:
 
 ```markdown
-**Extra 2 of 3: a second model reads what I write.** It looks for private details, and for things that don't belong, such as a
+**Extra 2 of 4: a second model reads what I write.** It looks for private details, and for things that don't belong, such as a
 leftover script or a stray list. It is off until you say yes.
 
 - **After each reply**, or **before each commit** and before I send text. The second can take up to 20 seconds.

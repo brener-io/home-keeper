@@ -21,6 +21,11 @@ from programs import NEEDS_LINKS
 A_MODULE = ".home-keeper/keeper/notes.py"
 
 
+@pytest.fixture(autouse=True)
+def without_skills(bare_repo: Repo) -> None:
+    bare_repo.set_home(bare_repo.path.parent / "home")
+
+
 def ask(repo: Repo, start: str | Path = SCRIPT) -> str:
     done = repo.run(sys.executable, str(start), "version")
     assert (done.returncode, done.stderr) == (0, "")
