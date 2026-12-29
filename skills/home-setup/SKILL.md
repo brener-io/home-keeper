@@ -7,7 +7,7 @@ disable-model-invocation: true
 # Set up home-keeper in a project
 
 The person answers two questions: "Is this right?", and which names must stay out. After that comes a question about a task
-list, only if the project has one beside its tickets, and then three **extras**. Each has a message, and a yes or a no, of its own.
+list, only if the project has one beside its tickets, and then four **extras**. Each has a message, and a yes or a no, of its own.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project and the computer stay exactly as they
 are until a yes.
 
@@ -146,8 +146,8 @@ They only warn. Only a private name holds up a commit, until it is out or you sa
 2. **Which names must stay out of this project?** A client, for example. Names you type here go to [Anthropic or OpenAI].
    You can also write them in a file yourself. I would keep them in [`~/Dropbox/private-names.txt`]. "None" is fine.
 
-There are three extras: a note for the next session, a second model that reads along, and a code review before a push. All
-three are off. After this I ask about them one at a time. Say "no extras" to skip them.
+There are four extras: a note for the next session, a second model that reads along, a code review before a push, and
+home-keeper keeping itself up to date. All are off. After this I ask about them one at a time. Say "no extras" to skip them.
 ````
 
 **The tree** has only what fits this project, with `new` at what doesn't exist yet:
@@ -292,6 +292,7 @@ doesn't answer it. The reply that settles it ends with the first extra's message
 | 1. A note for the next session | [HANDOFF.md](HANDOFF.md) | `handoff.pick_up`, `handoff.remind` |
 | 2. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
 | 3. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
+| 4. A copy that stays up to date | [RENEWAL.md](RENEWAL.md) | `setup.renew_copy` |
 
 For each one, in this order:
 
@@ -307,7 +308,7 @@ What their answer does:
 - **A question:** answer it in plain words, and ask that extra's question again.
 - **"No extras",** "stop" or a no to all of them: leave out the rest and go to step 6.
 
-**Done when** the question about a task list has an answer, if there was one, and each of the three extras has one or was skipped.
+**Done when** the question about a task list has an answer, if there was one, and each of the four extras has one or was skipped.
 
 ## 6. Say what is on
 

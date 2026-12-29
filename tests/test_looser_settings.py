@@ -54,6 +54,17 @@ def test_a_looser_setting_is_named(repo: Repo, setting: str, value: object, said
     ]
 
 
+def test_a_copy_that_may_be_renewed_by_itself_is_named_and_switching_that_off_is_not(repo: Repo) -> None:
+    repo.configure(setup={"done": True})
+    repo.commit()
+    repo.configure(setup={"done": True, "renew_copy": True})
+    said = repo.check_staged().stdout
+    assert "tell the person: setup.renew_copy is on, so a newer home-keeper takes the place of the copy here" in said
+    repo.commit()
+    repo.configure(setup={"done": True, "renew_copy": False})
+    assert "new exceptions" not in repo.check_staged().stdout
+
+
 @pytest.mark.parametrize(
     ("setting", "value"),
     [

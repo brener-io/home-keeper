@@ -38,6 +38,7 @@ NEEDS = {
     "rules.on_save": {"PostToolUse": SAVES},
     "rules.names": {"PreToolUse": COMMANDS, "UserPromptSubmit": ""},
     "setup.notice_skills": {"SessionStart": "", "UserPromptSubmit": ""},
+    "setup.renew_copy": {"SessionStart": ""},
     "sweep.after_reply": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES},
     "sweep.at_commit": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES, "PreToolUse": COMMANDS},
     **{f"handoff.{switch}": dict.fromkeys(events, "") for switch, (_, events) in SWITCHES.items()},

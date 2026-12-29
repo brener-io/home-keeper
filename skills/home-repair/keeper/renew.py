@@ -52,9 +52,11 @@ def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
         return False, f"{explain(root, copy)} Nothing was copied."
     try:
         with take_turn(open_work_folder(root) / "renewing", wait=True):
+            if copy.state != State.NONE and look_at_copy(root).state == State.NONE:
+                raise SetupError("it was taken out of the project at that moment, so it stays out")
             return put_copy_in_turn(root, replaces_changed)
     except (OSError, SetupError) as problem:
-        old = "" if copy.state == State.NONE else " The old one is as it was."
+        old = "" if look_at_copy(root).state == State.NONE else " The old one is as it was."
         raise SetupError(f"no new copy in {root / HOME}: {' '.join(str(problem).split()).rstrip('.')}.{old}") from None
 
 
