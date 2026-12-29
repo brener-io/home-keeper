@@ -28,6 +28,9 @@ class Program(NamedTuple):
     name: str
 
 
+NO_LIST_OF_PROGRAMS = (OSError, subprocess.CalledProcessError)  # what list_programs raises when it can't look
+
+
 def list_programs() -> dict[str, tuple[str, Program]]:
     """
     All that runs now, by number, with the number of what started it.

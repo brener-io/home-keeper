@@ -30,7 +30,7 @@ SHARED = {
 }
 # What a command is about to do. These import only what is beside them here, so no settings and no other job.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "agent", "model", BIG}
+MAY_START_PROGRAMS = {"git", "agent", "model", "outgoing"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -43,15 +43,52 @@ STARTED = {
     "keeper.git": {"['git', '-C', str(root), *args]"},
     "keeper.agent": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
     "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
-    f"keeper.{BIG}": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through model
+    "keeper.outgoing": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through sweep
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
-MAY_USE = {"ask_model": {BIG}, "run_and_wait": set(), "stop_with_children": set()}
-# What these jobs may import besides what is shared. So nothing about private names, a yes or the sweep.
+MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
+# What these jobs may import besides what is shared. So the models, the cost, the review and the handoff know
+# nothing about private names, a yes or the sweep.
 MAY_ALSO_IMPORT = {
     "model": set(),
     "window": set(),
     "cost": {"model", "window"},
+    "names": {"yes"},
+    "clues": set(),
+    "findings": {"model"},
+    "whose": {"findings"},
+    "open_work": set(),
+    "written": {"notes", "yes", "findings", "whose"},
+    "outside": {"names", "whose"},
+    "private": {"yes", "names", "clues", "model", "findings", "whose"},
+    "sweep": {
+        "model",
+        "cost",
+        "notes",
+        "cleanup",
+        "yes",
+        "names",
+        "clues",
+        "findings",
+        "whose",
+        "open_work",
+        "written",
+        "outside",
+        "private",
+    },
+    "outgoing": {
+        "shell",
+        "model",
+        "cost",
+        "yes",
+        "names",
+        "findings",
+        "open_work",
+        "written",
+        "private",
+        "sweep",
+    },
+    "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
     "review": {"shell", "pushes", "cost"},
     "handoff": set(),
     "reminder": {"window"},
@@ -246,7 +283,8 @@ def test_the_modules_are_found() -> None:
     Or everything below would pass on nothing.
     """
     assert {"", BIG, *SHARED, *READ_COMMANDS} <= set(read_modules(MODULES))
-    assert SHARED <= find_neighbours(MODULES)[BIG]
+    neighbours = find_neighbours(MODULES)
+    assert SHARED <= set().union(*(neighbours[job] for job in neighbours.keys() - SHARED))
     assert MAY_ALSO_IMPORT.keys() <= set(read_modules(MODULES))
 
 
@@ -346,6 +384,7 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users, "notes", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
         (find_wrong_users, BIG, "from keeper.model import run_and_wait"),
         (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
         (find_jobs_that_import_too_much, "handoff", "from keeper.window import find_shortening_point"),
         (find_jobs_that_import_too_much, "reminder", "from keeper.handoff import name_handoff"),
         (find_wrong_users_of_a_handoff, "notes", "from keeper.handoff import find_own_session"),
@@ -377,6 +416,8 @@ def test_a_border_that_is_crossed_is_found(
         "reminder": "from keeper.window import find_shortening_point",
         "yes": "from keeper.git import git",
         "settings": "",
+        "private": "",
+        "sweep": "from keeper.private import find_unread",
         "paths": "",
         "shell": "from keeper.paths import join_path",
         "pushes": "from keeper.shell import Shell",
