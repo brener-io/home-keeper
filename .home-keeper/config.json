@@ -1,6 +1,7 @@
 {
   "mode": "block",
   "limits": {
+    "README.md": 18830,
     "TASKS.md": 700,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,

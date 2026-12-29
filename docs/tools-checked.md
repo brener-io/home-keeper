@@ -9,7 +9,7 @@ repo with any agent.
 
 | Piece | Decision | Owner agreed | Why |
 | --- | --- | --- | --- |
-| `home_keeper.py` | Keep, frozen: only bug fixes and default settings change | 2026-12-24 | Nothing found replaces it |
+| `home_keeper.py` | Keep. A new part comes only from a spec that the owner agreed | 2026-12-25 | Nothing found replaces it |
 | `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs says more about proving nothing was lost. See [the comparison](#home-repair-and-docs-cleaner-compared). |
 | Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
 | The architecture layout that `home-architecture` writes | Keep | 2026-12-24 | One place for people and agents to start. See [the reasons](#the-architecture-layout). |
@@ -67,7 +67,8 @@ of them decides for somebody who can't judge the question and explains it in pla
 
 - **promptfoo** (`promptfoo/promptfoo`, MIT) runs examples against models, several times if asked, and can start a program
   such as `claude` or `codex`. It needs Node.js, and we would still write the examples, the start of each tool and the
-  scoring of misses and false alarms. So `trials/models.py` is our own, in about 270 lines.
+  scoring of misses and false alarms. So `trials/models.py` is our own, with the examples and the scoring in
+  `skills/home-setup/`.
 
 **For the sweep**, one web search on 2026-12-27, results only. None of them asks whether a new file belongs in the project:
 

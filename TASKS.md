@@ -44,12 +44,13 @@ The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
 - [ ] Make the repo public, with a licence, when it is ready: after `home-repair` has worked on the second real repo and one
       more. Before that, read every file and the git history for anything private, and ask the owner which licence. Matt
       Pocock's skills use MIT.
+- [ ] Before it is public: no pull requests on the owner's machines, or approval for each run from a fork. A fork can change
+      the workflow file.
 
 ## Needs the owner's yes before any work
 
 - From the retro of 2026-12-25: one script in the repo that runs every check, about 12 seconds, and a git hook that runs
-  it before a push when code changed. Today only the notes are checked automatically. The rest depends on the agent
-  remembering.
+  it before a push when code changed. A ready pull request runs them, but later.
 - A fifth rule: warn when an area's code changes and its page doesn't. See how Repowise does it first.
 - An automatic check that compares a repo's architecture page with what is really deployed, and fails if something is
   missing.
