@@ -22,7 +22,7 @@ to type next. Don't start it yet.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. The old text is kept: ask for it any time. Later, it warns you about long or misplaced notes.
+**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. The old text is kept: ask to get it back. Later, it warns you about long or misplaced notes.
 
 That's all. Or install it yourself. A terminal is a window for typed commands.
 
