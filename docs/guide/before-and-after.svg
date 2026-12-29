@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="t" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">Long, messy notes. One setup. Short, true notes. Your AI helper reads less and knows more.</title>
+  <rect width="360" height="250" rx="16" fill="#f6f3ec"/>
+
+  <!-- before: a pile of long notes -->
+  <g fill="#fff" stroke="#b9573f" stroke-width="2" stroke-linecap="round">
+    <g transform="rotate(-14 60 88)"><rect x="28" y="36" width="58" height="96" rx="4"/></g>
+    <g transform="rotate(12 96 88)"><rect x="66" y="34" width="58" height="96" rx="4"/></g>
+    <g transform="rotate(-3 78 90)">
+      <rect x="46" y="34" width="62" height="106" rx="4"/>
+      <path d="M55 48h44M55 58h40M55 68h44M55 78h34M55 88h44M55 98h42M55 108h44M55 118h30M55 128h38" stroke-width="2.5"/>
+    </g>
+  </g>
+
+  <!-- one setup -->
+  <path d="M148 90h56m-11-10 11 10-11 10" fill="none" stroke="#3b3a36" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="176" y="72" text-anchor="middle" font-size="15" fill="#3b3a36">one setup</text>
+
+  <!-- after: three short notes -->
+  <g fill="#fff" stroke="#2f7d5b" stroke-width="2" stroke-linecap="round">
+    <rect x="228" y="42" width="100" height="26" rx="4"/>
+    <rect x="228" y="76" width="100" height="26" rx="4"/>
+    <rect x="228" y="110" width="100" height="26" rx="4"/>
+    <path d="M240 55h48M240 89h60M240 123h40" stroke-width="3"/>
+    <path d="m308 55 4 4 8-9M308 89l4 4 8-9M308 123l4 4 8-9" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+  </g>
+
+  <g text-anchor="middle" font-size="16" font-weight="600">
+    <text x="82" y="172" fill="#a0452f">Long, messy notes</text>
+    <text x="278" y="172" fill="#24694b">Short, true notes</text>
+  </g>
+  <text x="180" y="219" text-anchor="middle" font-size="16" fill="#3b3a36">Your AI helper reads less and knows more</text>
+</svg>
