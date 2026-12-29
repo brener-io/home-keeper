@@ -1,5 +1,7 @@
 # home-keeper
 
+[Back to the front page](../../README.md)
+
 **Keeps the notes in your project short, tidy and true, so your AI coding agent has good instructions to work from.**
 
 ## The problem
@@ -254,7 +256,7 @@ home-check itself is copied into each project, so updating a skill doesn't updat
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can. You answer two questions, and one for
+[`/home-setup`](../../skills/home-setup/SKILL.md) finds out for itself what it can. You answer two questions, and one for
 each extra that you want to hear about.
 
 ```mermaid
@@ -1204,7 +1206,7 @@ You can also [switch both on yourself](#switch-a-part-on-yourself), with `handof
 
 ## Repair a messy repo
 
-The check stops things getting worse. [`/home-repair`](skills/home-repair/SKILL.md) deals with what is already there.
+The check stops things getting worse. [`/home-repair`](../../skills/home-repair/SKILL.md) deals with what is already there.
 
 ```mermaid
 flowchart TD
@@ -1228,7 +1230,7 @@ note doesn't take it out of git history.
 
 ## Write the architecture down
 
-[`/home-architecture`](skills/home-architecture/SKILL.md) works backwards from the code and the live platform to a few
+[`/home-architecture`](../../skills/home-architecture/SKILL.md) works backwards from the code and the live platform to a few
 short pages with diagrams. Run it again when the system has changed, and it redoes only the pages whose code has moved.
 
 ```text
@@ -1254,7 +1256,7 @@ skill offers to add word limits for these files, so the root file stays at one l
 
 ## Let the agent decide
 
-Type [`/home-best`](skills/home-best/SKILL.md) when you can't answer what your agent asks, or with a question of your own:
+Type [`/home-best`](../../skills/home-best/SKILL.md) when you can't answer what your agent asks, or with a question of your own:
 
 ```text
 /home-best Should the order email go out during the order, through a queue, or through an email service?
@@ -1561,7 +1563,7 @@ there with it yet. On Windows nothing has run. Both are part of issue 13.
 
 ## Working on it
 
-[`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](TASKS.md) says what is next.
+[`AGENTS.md`](../../AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](../../TASKS.md) says what is next.
 
 ```text
 skills/home-repair/        # the skill, and the script: home_keeper.py and keeper/
@@ -1625,4 +1627,4 @@ Specs and tickets are GitHub issues. `docs/agents/` tells the skills that, and w
 | All of [Matt Pocock's](https://github.com/mattpocock/skills) | A plugin that updates itself. Once on each computer: `claude plugin install mattpocock-skills@claude-plugins-official --scope project` | From an idea to a reviewed ticket |
 | `py-setup`, `py-style`, `py-cli`, `py-test` | `.agents/skills/`, from [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite) | How the Python is written and tested |
 
-[`docs/tools-checked.md`](docs/tools-checked.md) lists the other tools that were looked at, and why each was used or not.
+[`docs/tools-checked.md`](../tools-checked.md) lists the other tools that were looked at, and why each was used or not.
