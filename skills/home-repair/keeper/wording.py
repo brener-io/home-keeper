@@ -19,14 +19,12 @@ def tidy(text: str) -> str:
 
 QUOTES = " \t\r\n\"'`“”‘’"
 AROUND_A_YES = f"{QUOTES}.!"
+MOST_LETTERS = 200  # of an error, or of what a model says about one finding
 
 
 def count_as(number: float, what: str) -> str:
     shown = f"{number:g}" if isinstance(number, float) else number
     return f"{shown} {what}{'s' * (number != 1)}"
-
-
-MOST_LETTERS = 200  # of what a model says about one finding
 
 
 def count_words(text: str) -> int:

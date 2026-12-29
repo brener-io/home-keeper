@@ -21,6 +21,7 @@ MODULES = Path(__file__).resolve().parent
 STARTER = MODULES.parent / "home_keeper.py"  # what hooks and people run, and what starts the modules
 HOME = ".home-keeper"
 CONFIG = f"{HOME}/config.json"
+WORK = f"{HOME}/work"  # Git ignores it, and a full Git clean-up empties it
 DEFAULTS: dict[str, Any] = {
     "mode": "warn",
     "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
@@ -165,9 +166,6 @@ class Choice(NamedTuple):
 def read_choice(named: str) -> Choice | None:
     found = CHOICE.fullmatch(named)
     return Choice(found[1], found[2]) if found else None
-
-
-WORK = f"{HOME}/work"  # Git ignores it, and a full Git clean-up empties it
 
 
 def is_sweep_on(config: dict[str, Any]) -> bool:

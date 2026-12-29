@@ -48,12 +48,11 @@ from keeper.yes import find_fine_files
 ONLY_FILES = (
     "The person said yes to the same text in a file. That counts for the project's files only, so ask them again."
 )
-
-
 TWO_STEPS = (
     "  Agents: what this command sends can't be known before it runs. What works: save the clean text in a file with"
     " one command, and send that file with the next."
 )
+COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 
 
 def look_before_sending(event: dict[str, Any]) -> Verdict:
@@ -121,9 +120,6 @@ def look_before_sending(event: dict[str, Any]) -> Verdict:
 def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> Verdict:
     record_held(root, "text", name_tool(event), str(event.get("session_id") or ""))
     return Verdict(held="\n".join(filter(None, reasons)))
-
-
-COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 
 
 def find_commit_texts(root: Path, config: dict[str, Any], changes: list[Change]) -> Notes:

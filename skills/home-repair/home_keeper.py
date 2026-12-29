@@ -82,7 +82,7 @@ class KeptApart(SourceFileLoader):
     second one for them would take longer than all the rest.
     """
 
-    cache = ""
+    cache = ""  # for all of them, because Python makes the loaders itself and passes nothing else on
 
     def get_code(self, fullname: str) -> CodeType | None:
         if not self.cache:
