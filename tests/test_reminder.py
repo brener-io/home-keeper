@@ -103,6 +103,17 @@ def is_reminder(told: Told, percent: int = 76, typed: str = "/home-handoff") -> 
     return told == Told("", line)
 
 
+def is_full_again(told: Told, percent: int, typed: str = "/home-handoff") -> bool:
+    """
+    The other line, for a session that was shortened and has hardly any room.
+    """
+    line = (
+        f"home-keeper: this session was just shortened and is already {percent}% of the way to the next time."
+        f" To go on in a new one without losing anything, type {typed}"
+    )
+    return told == Told("", line)
+
+
 def test_the_reminder_comes_above_the_point(talk: Talk) -> None:
     talk.answer(40_000)
     talk.answer(125_249)
@@ -128,17 +139,26 @@ def test_it_comes_once_and_once_more_after_the_session_was_shortened(talk: Talk)
     assert talk.say() == NOTHING
 
 
-def test_it_stays_away_when_the_first_answer_was_already_above(talk: Talk) -> None:
+def test_a_new_session_that_starts_above_the_point_hears_nothing(talk: Talk) -> None:
+    """
+    Another new one would be just as full.
+    """
     talk.answer(127_000)
     assert talk.say() == NOTHING
     talk.answer(150_000)
     assert talk.say() == NOTHING
-    # Shortened, and as full again at once.
-    talk.shorten()
-    talk.answer(126_000)
+
+
+def test_a_session_that_is_full_again_right_after_it_was_shortened_hears_that_once_each_time(talk: Talk) -> None:
     talk.answer(127_000)
-    assert talk.say() == NOTHING
-    # Only the next time is there room to say it in time.
+    for _ in range(2):
+        talk.shorten()
+        assert talk.say() == NOTHING  # nobody knows yet how full it is
+        talk.answer(125_250)
+        assert is_full_again(talk.say(), percent=75)
+        talk.answer(150_000)
+        assert talk.say() == NOTHING
+    # With room again, it is the ordinary one.
     talk.shorten()
     talk.answer(60_000)
     talk.answer(127_000)
@@ -476,8 +496,18 @@ def test_in_codex_it_comes_once_and_once_more_after_shortening(codex: CodexTalk)
     assert codex.say() == NOTHING
 
 
-def test_in_codex_it_stays_away_when_the_first_answer_was_already_above(codex: CodexTalk) -> None:
+def test_in_codex_a_new_session_that_starts_above_the_point_hears_nothing(codex: CodexTalk) -> None:
     codex.answer(190_000)
+    codex.answer(200_000)
+    assert codex.say() == NOTHING
+
+
+def test_in_codex_a_session_that_is_full_again_right_after_it_was_shortened_hears_that_once(codex: CodexTalk) -> None:
+    codex.answer(20_000)
+    codex.shorten()
+    assert codex.say() == NOTHING
+    codex.answer(190_955)
+    assert is_full_again(codex.say(), percent=78, typed="$home-handoff")
     codex.answer(200_000)
     assert codex.say() == NOTHING
 

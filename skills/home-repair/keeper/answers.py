@@ -14,9 +14,10 @@ from typing import Any
 from keeper.agent import is_run_by_an_agent, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import find_project
-from keeper.files import find_file, find_shared_folder, read_as_git_does, write_whole
+from keeper.files import find_shared_folder, read_as_git_does, write_whole
 from keeper.git import find_main_folder, git, split_names
 from keeper.marks import mark_lines
+from keeper.named_file import find_file
 from keeper.names import PrivateName, hide, hide_in_a_hook, make_fine
 from keeper.person import explain_terminal, refuse_an_agent
 from keeper.private import make_findings_fine, read_privates

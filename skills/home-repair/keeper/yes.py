@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
-from keeper.files import find_file, read_as_git_does, read_stamp
+from keeper.files import read_as_git_does, read_stamp
 from keeper.git import find_main_folder, find_parents, has_a_commit, read_blobs
 from keeper.marks import mark_lines, read_marked
+from keeper.named_file import find_file
 from keeper.person import explain_typing
 from keeper.records import make_record
 from keeper.settings import CONFIG, WORK, parse_config

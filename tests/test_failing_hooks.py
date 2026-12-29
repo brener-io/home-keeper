@@ -76,3 +76,13 @@ def test_an_event_that_cant_be_read_is_told_in_one_line(repo: Repo, told: str) -
     line = read_line((done.returncode, done.stdout, done.stderr))
     assert "couldn't read what the tool told it" in line
     assert "Work goes on." in line
+
+
+def test_settings_that_cant_be_read_are_not_told_as_a_handoff(repo: Repo) -> None:
+    repo.configure(handoff={"pick_up": True})
+    repo.write(".home-keeper/config.json", "{")
+    done = repo.keeper("hook", stdin=repo.describe("SessionStart", {"session_id": "a1", "source": "startup"}))
+    line = read_line((done.returncode, done.stdout, done.stderr))
+    assert "nothing could be done for this session" in line
+    assert "config.json" in line
+    assert "handoff" not in line
