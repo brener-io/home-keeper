@@ -52,6 +52,7 @@ MAY_ALSO_IMPORT = {
     "model": set(),
     "window": set(),
     "cost": {"model", "window"},
+    "review": {"shell", "pushes", "cost"},
     "handoff": set(),
     "reminder": {"window"},
 }
@@ -284,7 +285,7 @@ def test_only_one_module_can_start_a_model() -> None:
     assert find_users(MODULES) == MAY_USE
 
 
-def test_the_models_the_cost_and_the_handoff_import_no_other_job() -> None:
+def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
     assert find_jobs_that_import_too_much(MODULES) == set()
 
 
@@ -350,6 +351,7 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users_of_a_handoff, "notes", "from keeper.handoff import find_own_session"),
         (find_wrong_users_of_a_handoff, "notes", "from keeper import reminder"),
         (find_wrong_users_of_a_handoff, "reminder", "def late():\n    from keeper import handoff"),
+        (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
         (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
@@ -378,6 +380,7 @@ def test_a_border_that_is_crossed_is_found(
         "paths": "",
         "shell": "from keeper.paths import join_path",
         "pushes": "from keeper.shell import Shell",
+        "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         BIG: "from keeper.notes import find",
         "jobs/__init__": "",
