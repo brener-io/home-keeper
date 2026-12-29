@@ -59,9 +59,10 @@ def last_changes(root: Path) -> dict[str, str]:
     return {path: day for path, day in days.items() if path not in note_names(unsaved)}
 
 
-# A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one.
+# A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one. It keeps
+# the ~ or the <project> that it starts with, because that is another folder than the root of this one.
 MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
-PLAIN_PATH = re.compile(r"[\w./%-]+")
+PLAIN_PATH = re.compile(r"(?:(?:~|<[^<>\s]+>)(?=/))?[\w./%-]+")
 
 
 def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:

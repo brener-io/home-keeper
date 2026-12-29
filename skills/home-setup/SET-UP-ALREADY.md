@@ -1,7 +1,8 @@
 # A project that is set up already
 
 You are here because `setup.done` is `true` in the settings. The person gets the same short treatment as in a new project: what
-runs, one question about what is older, one about what is missing, and then the extras that are new here, one at a time.
+runs, one question about what is older, one about what is missing, one about a task list beside the tickets, and then the
+extras that are new here, one at a time.
 
 ## 1. Look
 
@@ -28,8 +29,10 @@ be older.
    Working files that aren't in `working_files` belong with those. Only what it calls "off, and new since this project was set
    up" was never asked, and the table in step 5 of [SKILL.md](SKILL.md) says which extra each of those belongs to. When it has
    no such line, no extra is new here.
+9. **Task lists beside the tickets.** With a tracker, as step 1 of [SKILL.md](SKILL.md) finds it, do "Look" in
+   [TASK-LISTS.md](TASK-LISTS.md). A list that is in `working_files` counts too.
 
-**Done when** each of the eight has an answer from something you saw, or `mode` is `off`.
+**Done when** each of the nine has an answer from something you saw, or `mode` is `off`.
 
 ## 2. Show it and ask
 
@@ -49,6 +52,7 @@ At most 300 words, in this order:
   what is missing?"**
 - With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
 - If a note is over its limit: the plan from [CLEAN-UP.md](CLEAN-UP.md), with "Is this right?".
+- With a task list beside the tickets: the offer from [TASK-LISTS.md](TASK-LISTS.md), word for word, as the last question.
 - Only if an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no
   extras" skips them.
 
@@ -64,13 +68,14 @@ their question, and working files the words of their row. Switch it on after a y
 
 ## 3. After the answer
 
-**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop.
+**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop. With a task list in your
+message, "no thanks" is a no to that offer as well: do "After a no" in [TASK-LISTS.md](TASK-LISTS.md) first. "Not now" isn't one.
 
 With a yes to anything, do all of this in one reply:
 
 1. **A yes to renewing the copy:** run `python3 <the script> renew .`, and with a yes to replacing what somebody changed,
-   `python3 <the script> renew . --replace-changed`. It changes only the copy. Pass on what it prints. If it fails, the old copy is as
-   it was: go on with the other points.
+   `python3 <the script> renew . --replace-changed`. It changes only the copy. Pass on what it prints. If it fails or asks for a
+   yes, the old copy is as it was: go on with the other points.
 2. **A yes to what is missing:** write the switches that they said yes to into `.home-keeper/config.json`. If the commit check is
    missing, run `python3 .home-keeper/home_keeper.py install .`: started from the copy, it copies nothing, and adds Git's hooks. If
    somebody else's hook is there, add the line it prints to that hook file. When the copy stayed older, it can stop at a
@@ -84,12 +89,14 @@ With a yes to anything, do all of this in one reply:
    hooks stay too: say that.
 5. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
-6. End this same reply with the message of the first extra that is new here. The person waits for that question, because you
-   said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
-   an extra goes in the settings as `false`, so that setup doesn't ask about it again.
+6. Do what [TASK-LISTS.md](TASK-LISTS.md) says about their answer to its offer. After a yes, end this same reply with "Show
+   the tickets". Without that yes, or once the list is settled, end it with the message of the first extra that is new here. The
+   person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
+   new here, and its step 6. A no to an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
 **Done when** `python3 <the script> version` and `hooks` name nothing older that they said yes to, `check` names no missing hook
-that they said yes to, and your reply ends with the question from the file of the first extra that is new here. Without one, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
+that they said yes to, and your reply ends with the next question: about the tickets, or from the file of the first extra that
+is new here. With none left, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.

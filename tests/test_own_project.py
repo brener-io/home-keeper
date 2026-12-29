@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_LINKS
+from windows import add_worktree
 
 SOURCE = "skills/home-repair"
 HOOKS = ("pre-commit", "commit-msg")
@@ -32,9 +33,12 @@ def link(repo: Repo, path: str, to: str) -> None:
     place.symlink_to(to)
 
 
+def put_skill(repo: Repo, folder: str) -> None:
+    shutil.copytree(SCRIPT.parent, repo.path / folder, ignore=shutil.ignore_patterns("__pycache__"))
+
+
 def add_tree(repo: Repo) -> Repo:
-    repo.git("worktree", "add", "-q", "../tree", "-b", "side")
-    tree = Repo(repo.path.parent / "tree")
+    tree = Repo(add_worktree(repo, "../tree"))
     tree.env = repo.env
     return tree
 
@@ -47,7 +51,7 @@ def own(repo: Repo, request: pytest.FixtureRequest) -> Repo:
     home = repo.path.parent / "home"
     home.mkdir()
     repo.set_home(home)
-    shutil.copytree(SCRIPT.parent, repo.path / SOURCE, ignore=shutil.ignore_patterns("__pycache__"))
+    put_skill(repo, SOURCE)
     link(repo, "home_keeper.py", f"{SOURCE}/home_keeper.py")
     link(repo, ".home-keeper/home_keeper.py", "../home_keeper.py")
     repo.configure(rules={"names": True}, setup={"done": True})
@@ -98,6 +102,25 @@ def test_install_with_the_half_finished_version_of_the_worktree_changes_nothing(
     check_it_changes_nothing(tree, "install", SOURCE, script=tree.path / SOURCE / SCRIPT.name)
 
 
+UNFINISHED = {
+    "the skill has another name": ("mv", SOURCE, "skills/home-fix"),
+    "no script in the root": ("rm", "-q", "home_keeper.py"),
+    "no link in place of a copy": ("rm", "-q", ".home-keeper/home_keeper.py"),
+}
+
+
+@pytest.mark.parametrize("is_committed", [False, True])
+@pytest.mark.parametrize("change", UNFINISHED.values(), ids=UNFINISHED)
+def test_a_worktree_where_a_part_was_moved_or_taken_out_is_still_one_of_this_project(
+    tree: Repo, change: tuple[str, ...], is_committed: bool
+) -> None:
+    tree.git(*change)
+    if is_committed:
+        tree.git("commit", "-q", "--no-verify", "-m", "Half of it")
+    check_it_changes_nothing(tree, "install", ".")
+    check_it_changes_nothing(tree, "hooks", "claude", "--write")
+
+
 @pytest.mark.parametrize("tool", ["claude", "codex"])
 def test_the_hooks_of_an_agent_are_shown_in_a_worktree_and_not_written(tree: Repo, tool: str) -> None:
     check_it_changes_nothing(tree, "hooks", tool, "--write")
@@ -106,19 +129,33 @@ def test_the_hooks_of_an_agent_are_shown_in_a_worktree_and_not_written(tree: Rep
     assert "would add PreToolUse" in done.stdout
 
 
-def test_in_the_main_folder_install_adds_only_a_hook_that_is_missing(own: Repo) -> None:
+def test_in_the_main_folder_install_adds_the_hooks_that_are_missing(own: Repo) -> None:
     hooks = own.path / ".git/hooks"
-    for there in ("", FROM_BEFORE, THEIRS):
-        shutil.rmtree(hooks, ignore_errors=True)
-        hooks.mkdir()
-        if there:
-            (hooks / "pre-commit").write_bytes(there.encode())
-        done = own.keeper("install", ".")
-        assert done.returncode == 0, done.stderr
-        now = {name: (hooks / name).read_text(encoding="utf-8") for name in HOOKS}
-        assert "check --message" in now["commit-msg"]
-        assert now["pre-commit"] == there if there else "check --staged" in now["pre-commit"]
-        assert "Renewed" not in done.stdout
+    shutil.rmtree(hooks, ignore_errors=True)
+    done = own.keeper("install", ".")
+    assert done.returncode == 0, done.stderr
+    assert "check --staged" in (hooks / "pre-commit").read_text(encoding="utf-8")
+    assert "check --message" in (hooks / "commit-msg").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("there", [FROM_BEFORE, THEIRS, ""], ids=["from before", "theirs", "emptied"])
+def test_in_the_main_folder_install_leaves_a_hook_that_is_there(own: Repo, there: str) -> None:
+    hook = own.path / ".git/hooks/pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_bytes(there.encode())
+    done = own.keeper("install", ".")
+    assert done.returncode == 0, done.stderr
+    assert hook.read_bytes() == there.encode()
+    assert "put this line" in done.stdout or "Add this line" in done.stdout
+
+
+def test_in_the_main_folder_a_hook_stays_also_while_the_skill_is_being_moved(own: Repo) -> None:
+    hook = own.path / ".git/hooks/pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_bytes(FROM_BEFORE.encode())
+    own.git("mv", SOURCE, "skills/home-fix")
+    own.keeper("install", ".")
+    assert hook.read_bytes() == FROM_BEFORE.encode()
 
 
 def test_in_the_main_folder_the_hooks_of_an_agent_are_still_written(own: Repo) -> None:
@@ -140,15 +177,24 @@ def test_a_worktree_of_another_project_is_set_up_as_before(repo: Repo) -> None:
     assert "Copied into" in install_in(tree).stdout
 
 
+def test_an_empty_hook_of_another_project_is_filled_as_before(repo: Repo) -> None:
+    repo.commit()
+    hook = repo.path / ".git/hooks/pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.touch()
+    assert "Added the pre-commit check" in repo.keeper("install", ".").stdout
+    assert "check --staged" in hook.read_text(encoding="utf-8")
+
+
 def test_a_project_that_links_to_the_skill_among_its_own_skills_is_another_project(repo: Repo) -> None:
     skill = ".agents/skills/home-repair"
-    shutil.copytree(SCRIPT.parent, repo.path / skill, ignore=shutil.ignore_patterns("__pycache__"))
+    put_skill(repo, skill)
     link(repo, ".home-keeper/home_keeper.py", f"../{skill}/home_keeper.py")
     repo.commit()
     assert "is a link to" in install_in(add_tree(repo)).stdout
 
 
 def test_a_project_that_keeps_the_skill_in_the_same_place_is_another_project(repo: Repo) -> None:
-    shutil.copytree(SCRIPT.parent, repo.path / SOURCE, ignore=shutil.ignore_patterns("__pycache__"))
+    put_skill(repo, SOURCE)
     repo.commit()
     assert "Copied into" in install_in(add_tree(repo)).stdout

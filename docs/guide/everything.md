@@ -377,7 +377,8 @@ Short notes can be a lot together. This adds them up, biggest first, without tok
 python3 .home-keeper/home_keeper.py reading-map
 ```
 
-It starts at `AGENTS.md` and `CLAUDE.md` in the root. Their imports, such as `@path`, load by themselves too. The rest is one link away, or further.
+It starts at `AGENTS.md` and `CLAUDE.md` in the root. Their imports, such as `@path`, load by themselves too. Other files
+that a tool loads, such as `.claude/rules/`, aren't counted.
 
 - **It shows what an agent can reach,** not what it really read.
 - **Left out:** paths in blocks of code, folders, and notes outside the project.
@@ -905,8 +906,7 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
 
 ### What it can't do yet
 
-- **It can be wrong,** both ways. It is a model's judgement. That is why the agent looks at the file first, and why it asks you
-  about any file that it didn't just make.
+- **It can be wrong,** both ways, so the agent looks at the file first, and asks you about any file that it didn't just make.
 - **It needs one message first.** It compares with how the project looked when you sent your message, so it can't look at a
   reply that was under way when you turned it on.
 - **It can take your words for the agent's.** That happens with what you type in a file while the agent works. It also
@@ -914,10 +914,10 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
 - **It skips a long note that you hadn't committed.** Without a fingerprint of each line, it can't tell your lines from the
   agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
   letters in one note, or 5 million in everything you haven't committed.
-- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
+- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in.
 - **After `/clear` in Codex,** the new conversation can hear up to an hour later what the old one missed. Codex can have several
   conversations open in one program, so nobody can see that the old one is over.
-- **Not tried on Windows yet.** The commands for it are there, but nobody ran them on a Windows computer.
+- **Nobody tried it on Windows yet.**
 
 ### What was tried
 
@@ -930,9 +930,9 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 | A harmless new note | Nothing was said | Nothing was said |
 | An entry added to the agreed `TASKS.md` | Nothing was said | Nothing was said |
 
-- **The agent can get the last step wrong.** In one try, Codex said that it had deleted the script, and it hadn't. Since then
-  the message asks the agent to look first. A small model was doing the work.
-- **Both tools pass it on,** since the message was changed: in 6 of 6 tries.
+- **The agent can get the last step wrong.** In one try, a small model in Codex said that it had deleted the script, and it
+  hadn't.
+- **Both tools pass it on:** in 6 of 6 tries.
 - **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
   sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
   at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
@@ -942,7 +942,7 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
 
-On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models doing the work:
+On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models:
 
 | | Claude Code | Codex |
 | --- | --- | --- |
@@ -1165,9 +1165,11 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
 
 ### When the reminder comes
 
-It comes at 75% of the way to the point where your tool shortens a conversation. home-keeper finds that point in the settings of
-Claude Code and Codex, and `home-setup` asks you if it is right. To see it later, ask your agent to run
-`python3 .home-keeper/home_keeper.py handoff point`.
+It comes at 75% of the way to the point where your tool shortens a conversation. If one is over that again right after it was
+shortened, you read: "this session was just shortened and is already 78% of the way".
+
+home-keeper finds that point in your tool's settings, and `home-setup` asks if it is right. To see it later, ask
+your agent to run `python3 .home-keeper/home_keeper.py handoff point`.
 
 **It says nothing when it can't know the point.** Then set [`handoff.shortened_at`](#settings) yourself. You need that:
 
@@ -1176,8 +1178,8 @@ Claude Code and Codex, and `home-setup` asks you if it is right. To see it later
 - when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
   company sets for its computers
 
-You can miss it in two cases. It comes with a message of yours, so one very long job can go past the point without it. And it
-doesn't come in a conversation that is over the 75% at its first answer already.
+It comes with your message, so one very long job can miss it. A new conversation that starts over the
+75% gets none.
 
 ### What works where
 
@@ -1518,7 +1520,7 @@ flowchart LR
 - **Codex** updates the plugin when it starts after a restart of the computer.
 - **Added with `npx skills`?** Only by hand: `npx skills update`.
 
-Neither tool tells you when it can't fetch them. This repo is private, so Git has to remember your sign-in:
+Neither tool tells you when it can't fetch them, but `version` says what switches that off. This repo is private, so Git has to remember your sign-in:
 `gh auth setup-git`.
 
 **The copy:** `home-setup` asks once for each project if it may stay up to date by itself. Then the start of a
@@ -1530,7 +1532,9 @@ home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. I
 
 Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.py renew` and your project's folder.
 
-- **It never commits,** and changes no settings, hooks or rules.
+- **It never commits,** and changes no settings, hooks or rules. If it blocks a pull, its line says how to undo it.
+- **It does nothing** when the branch that you pull from has a newer copy, in an added worktree, or for a version that you
+  undid.
 - **The new copy is tried there first.** If it doesn't work, the old one stays.
 - **Did somebody change the copy?** Then it needs your yes to exactly that.
 

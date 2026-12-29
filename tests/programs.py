@@ -46,6 +46,7 @@ NEEDS_READ_ONLY = pytest.mark.skipif(
 )
 NEEDS_LINKS = pytest.mark.skipif(not can_link(), reason="This user can't make links: unproven what happens to one")
 NEEDS_ANY_NAME = pytest.mark.skipif(WINDOWS, reason="No folder can have this name here, so nothing is left open")
+NEEDS_LONG_PATHS = pytest.mark.skipif(WINDOWS, reason="A path can't be this long here, so nothing is left open")
 
 
 # Starts a command as a program of its own, as in the person's terminal: with no agent among the programs that started

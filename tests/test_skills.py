@@ -197,6 +197,9 @@ def test_a_skill_that_an_installed_one_calls_and_is_not_here_is_named(shop: Repo
         'Name the skills that the next agent has to call the Skill tool for: "knead".',
         'Call the Skill tool with "maker:knead".',
         "```\nCall the Skill tool with `knead`.\n```",
+        "- ```\n  Call the Skill tool with `knead`.\n  ```",
+        "> ```\n> Call the Skill tool with `knead`.\n> ```",
+        "```\nCall the Skill tool with `knead`.",
         'A good line is `call the Skill tool with "knead"`, and nothing more.',
         'Call the Skill tool with "code-review".',  # Claude Code has that one by itself
         'Call the Skill tool with "bake" again.',

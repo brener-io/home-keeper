@@ -5,77 +5,29 @@ A copy in a project that is renewed when a session starts, from the skills on th
 from __future__ import annotations
 
 import json
+import os
 import re
-import shutil
 import sys
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 from before_the_split import COPY
-from conftest import SCRIPT, Repo, start_apart
-from newer import NOW, install_from, make_version
+from conftest import Repo
+from newer import install_from, make_version, read_now
 from programs import NEEDS_LINKS, NEEDS_READ_ONLY
 from windows import Window
-
-SILENT = {"agent": "", "person": ""}
-IN_THE_PROJECT = ".agents/skills"
-
-
-@pytest.fixture
-def shop(repo: Repo) -> Repo:
-    """
-    A project with a copy of this version and the switch on, on a computer without any skills.
-    """
-    home = repo.path.parent / "home"
-    home.mkdir()
-    repo.set_home(home)
-    install_from(repo, SCRIPT)
-    switch(repo, on=True)
-    repo.commit()
-    return repo
-
-
-def switch(repo: Repo, *, on: bool) -> None:
-    repo.configure(setup={"done": True, "renew_copy": on})
-
-
-def put_skills(repo: Repo, version: int = 12, folder: str | Path = IN_THE_PROJECT) -> Path:
-    """
-    The skill that has the script, as another version of the skills would bring it.
-    """
-    place = repo.path / folder / "home-repair"
-    shutil.rmtree(place, ignore_errors=True)
-    shutil.copytree(make_version(repo, version).parent, place)
-    return place / SCRIPT.name
-
-
-def start(repo: Repo, source: str = "startup", **more: object) -> dict[str, str]:
-    """
-    What the copy in the project answers when a session starts.
-    """
-    event = repo.describe("SessionStart", {"session_id": "a1", "source": source, **more})
-    done = start_apart([sys.executable, COPY, "hook"], repo.path, repo.env, event)
-    assert (done.returncode, done.stderr) == (0, "")
-    answer = json.loads(done.stdout) if done.stdout else {}
-    output = answer.get("hookSpecificOutput", {})
-    return {"agent": output.get("additionalContext", ""), "person": answer.get("systemMessage", "")}
-
-
-def read_version(repo: Repo) -> int:
-    """
-    Of every part of the copy.
-    """
-    (start_file,) = [
-        line for line in (repo.path / COPY).read_text(encoding="utf-8").splitlines() if "VERSION =" in line
-    ]
-    version = int(start_file.split()[-1])
-    modules = (repo.path / ".home-keeper/keeper").glob("*.py")
-    mark = f"# from version {version}\n".encode()
-    assert version == NOW or all(module.read_bytes().endswith(mark) for module in modules)
-    return version
+from with_skills import (
+    IN_THE_PROJECT,
+    SILENT,
+    check_nothing_happens,
+    install_in_claude,
+    put_skills,
+    read_version,
+    start,
+    switch,
+)
 
 
 def test_a_newer_version_among_the_skills_renews_the_copy_and_one_line_says_so(shop: Repo) -> None:
@@ -85,7 +37,7 @@ def test_a_newer_version_among_the_skills_renews_the_copy_and_one_line_says_so(s
     assert read_version(shop) == 12
     (line,) = told["person"].splitlines()
     assert "is version 12 now" in line
-    assert f"It was version {NOW}." in line
+    assert f"It was version {read_now()}." in line
     assert "The change is there to commit." in line
     assert line.removeprefix("home-keeper: ") in told["agent"]
     assert "only when the person asks" in told["agent"]
@@ -96,12 +48,6 @@ def test_a_newer_version_among_the_skills_renews_the_copy_and_one_line_says_so(s
 
 
 # When it does nothing
-
-
-def check_nothing_happens(repo: Repo, source: str = "startup", **more: object) -> None:
-    before = read_version(repo)
-    assert start(repo, source, **more) == SILENT
-    assert read_version(repo) == before
 
 
 def test_it_is_off_until_somebody_switches_it_on(shop: Repo) -> None:
@@ -116,7 +62,7 @@ def test_it_is_off_until_somebody_switches_it_on(shop: Repo) -> None:
 
 def test_without_skills_or_a_newer_version_it_says_nothing(shop: Repo) -> None:
     check_nothing_happens(shop)
-    put_skills(shop, NOW)
+    put_skills(shop, read_now())
     check_nothing_happens(shop)
     install_from(shop, make_version(shop, 13))
     put_skills(shop, 12)
@@ -155,7 +101,7 @@ def test_a_helper_or_an_agent_that_an_agent_started_renews_nothing(shop: Repo) -
     event = shop.describe("SessionStart", {"session_id": "a1", "source": "startup"})
     done = shop.run(sys.executable, COPY, "hook", stdin=event, env={"CODEX_THREAD_ID": "s1"})
     assert (done.returncode, done.stdout) == (0, "")
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
 
 
 @pytest.mark.parametrize("parts", [["home_keeper.py", "keeper"], ["keeper"], ["."]])
@@ -199,17 +145,6 @@ def test_while_a_merge_or_the_like_is_half_done_it_waits(shop: Repo, step: str) 
     assert read_version(shop) == 12
 
 
-def test_a_worktree_renews_its_own_copy_also_while_the_other_one_merges(shop: Repo) -> None:
-    make_two_sides(shop)
-    shop.git("worktree", "add", "-q", "--detach", "../tree")
-    assert shop.run("git", "merge", "side").returncode != 0
-    tree = Repo(shop.path.parent / "tree")
-    tree.env = shop.env
-    put_skills(tree)
-    assert "is version 12 now" in start(tree)["person"]
-    assert (read_version(tree), read_version(shop)) == (12, NOW)
-
-
 # When it may not, or can't
 
 
@@ -222,7 +157,7 @@ def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: R
     newer = put_skills(shop, 12)
     change(shop, "notes.py")
     told = start(shop)
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
     assert "# mine" in (shop.path / ".home-keeper/keeper/notes.py").read_text(encoding="utf-8")
     (line,) = told["person"].splitlines()
     assert "version 12 came with the skills. May it take the place of the copy here?" in line
@@ -258,10 +193,32 @@ def test_a_newer_version_that_does_not_work_here_leaves_the_old_one(shop: Repo) 
     told = start(shop)
     (line,) = told["person"].splitlines()
     assert "version 12 came with the skills, but the copy here stays as it is:" in line
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
     assert start(shop) == SILENT
     put_skills(shop, 12)
     assert "is version 12 now" in start(shop)["person"]
+
+
+def answer_with(repo: Repo, code: str) -> None:
+    """
+    A newer version that does only this when it is asked to renew the copy.
+    """
+    put_skills(repo, 12).write_text(f"VERSION = 12\n{code}\n", encoding="utf-8")
+
+
+def test_a_newer_version_that_breaks_is_no_question(shop: Repo) -> None:
+    """
+    Python ends with 1 too when a program breaks, so only what it says tells that the person has to say yes.
+    """
+    answer_with(shop, "raise KeyError('oven')")
+    line = start(shop)["person"]
+    assert "stays as it is: KeyError: 'oven'" in line
+    assert "May it" not in line
+
+
+def test_a_copy_that_only_the_newer_version_sees_as_a_link_is_left_in_silence(shop: Repo) -> None:
+    answer_with(shop, "print('It is a link in Git, so it is no copy.')")
+    check_nothing_happens(shop)
 
 
 @NEEDS_READ_ONLY
@@ -275,13 +232,15 @@ def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
     finally:
         home.chmod(0o755)
     assert "stays as it is" in line
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
 
 
 def wait_only(repo: Repo, seconds: int) -> None:
-    module = repo.path / ".home-keeper/keeper/newest.py"
+    module = repo.path / ".home-keeper/keeper/renew_at_start.py"
     text = module.read_text(encoding="utf-8")
-    module.write_text(re.sub(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE), encoding="utf-8")
+    shorter, times = re.subn(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE)
+    assert times == 1
+    module.write_text(shorter, encoding="utf-8")
 
 
 def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
@@ -301,13 +260,66 @@ def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
         time.sleep(0.05)
 
 
+def test_one_that_took_too_long_is_not_waited_for_again(shop: Repo) -> None:
+    answer_with(shop, "import time\ntime.sleep(8)")
+    wait_only(shop, 3)
+    assert "isn't tried again by itself" in start(shop)["person"]
+    began = time.monotonic()
+    assert start(shop) == SILENT
+    assert time.monotonic() - began < 3
+    put_skills(shop, 13)
+    assert "13" in start(shop)["person"]
+
+
+def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo) -> None:
+    broken = put_skills(shop, 14, "../home/.claude/skills")
+    (broken.parent / "keeper/version.py").unlink()
+    put_skills(shop, 12)
+    assert "is version 12 now" in start(shop)["person"]
+    assert "version 14 came with the skills, but the copy here stays" in start(shop)["person"]
+    assert start(shop) == SILENT
+    assert read_version(shop) == 12
+
+
+def test_a_question_about_the_highest_version_is_not_answered_with_a_lower_one(shop: Repo) -> None:
+    put_skills(shop, 14, "../home/.claude/skills")
+    put_skills(shop, 12)
+    change(shop, "notes.py")
+    assert "version 14 came with the skills. May it" in start(shop)["person"]
+    assert start(shop) == SILENT
+
+
+@NEEDS_READ_ONLY
+def test_a_failure_before_it_starts_is_said_once(shop: Repo) -> None:
+    put_skills(shop, 12)
+    start(shop, "resume")
+    turn = shop.path / ".home-keeper/work/renewing-by-itself"
+    turn.touch(0o444)
+    turn.chmod(0o444)
+    assert "stays as it is" in start(shop)["person"]
+    assert start(shop) == SILENT
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't say that a program was stopped")
+def test_one_that_is_killed_is_told_as_that(shop: Repo) -> None:
+    answer_with(shop, "import os\nos.kill(os.getpid(), 9)")
+    assert "something stopped it halfway" in start(shop)["person"]
+
+
+@pytest.mark.parametrize("text", ["", "[]", '"an older shape"', '{"said": 3, "slow": []}'])
+def test_a_memory_that_is_damaged_stops_nothing(shop: Repo, text: str) -> None:
+    put_skills(shop, 12)
+    shop.write(".home-keeper/work/renewal.json", text)
+    assert "is version 12 now" in start(shop)["person"]
+
+
 def test_one_that_was_stopped_right_between_two_steps_is_finished(shop: Repo) -> None:
     newer = put_skills(shop, 12)
     assert shop.run(sys.executable, str(newer), "renew", ".").returncode == 0
     waiting = shop.path / ".home-keeper/next"
     waiting.mkdir()
     (shop.path / ".home-keeper/keeper").rename(waiting / "keeper")
-    start(shop)
+    assert "stays as it is" not in start(shop)["person"]
     assert read_version(shop) == 12
     assert not waiting.exists()
 
@@ -323,20 +335,6 @@ def test_two_sessions_at_once_renew_it_once(shop: Repo) -> None:
 # Where the skills are
 
 
-def install_in_claude(repo: Repo, *versions: int, listed: int | None = None, folder: str = "../home/.claude") -> None:
-    """
-    The plugin in Claude Code's folder, with each version that is still there, and the one that its list names.
-    """
-    cache = repo.path / folder / "plugins/cache/home-keeper/home-keeper"
-    for version in versions:
-        put_skills(repo, version, cache / f"commit{version}/skills")
-    if listed:
-        entry = {"scope": "user", "installPath": str(cache / f"commit{listed}"), "version": f"commit{listed}"}
-        plugins = {"other@home-keeper": [{}], "home-keeper@home-keeper": [entry]}
-        text = json.dumps({"version": 2, "plugins": plugins})
-        (repo.path / folder / "plugins/installed_plugins.json").write_text(text, encoding="utf-8")
-
-
 def test_claude_codes_list_decides_and_not_what_is_left_in_its_folder(shop: Repo) -> None:
     install_in_claude(shop, 12, 14, listed=12)
     assert "is version 12 now" in start(shop)["person"]
@@ -344,6 +342,39 @@ def test_claude_codes_list_decides_and_not_what_is_left_in_its_folder(shop: Repo
 
 def test_a_plugin_that_was_removed_from_claude_code_is_left_alone(shop: Repo) -> None:
     install_in_claude(shop, 12)
+    check_nothing_happens(shop)
+
+
+def test_a_plugin_that_is_switched_off_for_this_project_is_left_alone(shop: Repo) -> None:
+    install_in_claude(shop, 12, listed=12)
+    person = {"enabledPlugins": {"home-keeper@home-keeper": True}}
+    (shop.path / "../home/.claude/settings.json").write_text(json.dumps(person), encoding="utf-8")
+    off = {"enabledPlugins": {"home-keeper@home-keeper": False}}
+    shop.write(".claude/settings.local.json", json.dumps(off))
+    check_nothing_happens(shop)
+    shop.write(".claude/settings.local.json", "{}")
+    assert "is version 12 now" in start(shop)["person"]
+
+
+def test_a_plugin_that_was_installed_for_another_project_is_left_alone(shop: Repo) -> None:
+    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path / "../another"))
+    check_nothing_happens(shop)
+    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path))
+    assert "is version 12 now" in start(shop)["person"]
+
+
+def test_of_two_versions_in_codex_the_one_that_it_uses_counts(shop: Repo) -> None:
+    cache = "../home/.codex/plugins/cache/home-keeper/home-keeper"
+    put_skills(shop, 14, f"{cache}/1.9.0/skills")
+    put_skills(shop, 12, f"{cache}/1.10.0/skills")
+    assert "is version 12 now" in start(shop)["person"]
+    put_skills(shop, 13, f"{cache}/local/skills")
+    assert "is version 13 now" in start(shop)["person"]
+
+
+def test_a_plugin_that_is_switched_off_in_codex_is_left_alone(shop: Repo) -> None:
+    put_skills(shop, 12, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")
+    (shop.path / "../home/.codex/config.toml").write_text('[plugins."home-keeper@home-keeper"]\nenabled = false\n')
     check_nothing_happens(shop)
 
 
@@ -396,55 +427,6 @@ def test_a_copy_that_is_deleted_meanwhile_stays_away_and_nothing_is_said(shop: R
     start_file.write_text(text.replace("HERE =", f"{delete}HERE =", 1), encoding="utf-8")
     assert start(shop) == SILENT
     assert not (shop.path / ".home-keeper").exists()
-
-
-# How newer versions arrive
-
-
-def explain(repo: Repo) -> str:
-    done = repo.run(sys.executable, COPY, "version")
-    assert (done.returncode, done.stderr) == (0, "")
-    return done.stdout
-
-
-def set_update(repo: Repo, *, on: bool) -> None:
-    text = json.dumps({"home-keeper": {"autoUpdate": True} if on else {}})
-    (repo.path / "../home/.claude/plugins/known_marketplaces.json").write_text(text, encoding="utf-8")
-
-
-def test_it_says_when_newer_versions_reach_claude_code_by_themselves(shop: Repo) -> None:
-    install_in_claude(shop, 12, listed=12)
-    set_update(shop, on=True)
-    assert "Newer versions reach Claude Code by themselves" in explain(shop)
-    set_update(shop, on=False)
-    assert "Newer versions don't reach Claude Code by themselves yet" in (said := explain(shop))
-    assert 'then home-keeper, then "Turn on auto-update", and start Claude Code again' in said
-
-
-@pytest.mark.parametrize("text", [None, "{", "[]", '{"home-keeper": 1}', '{"home-keeper": {"autoUpdate": "x"}}'])
-def test_what_it_cannot_read_there_counts_as_off(shop: Repo, text: str | None) -> None:
-    install_in_claude(shop, 12, listed=12)
-    if text is not None:
-        (shop.path / "../home/.claude/plugins/known_marketplaces.json").write_text(text, encoding="utf-8")
-    assert "Newer versions don't reach Claude Code by themselves yet" in explain(shop)
-
-
-def test_it_says_how_they_reach_codex_and_a_folder_with_skills(shop: Repo) -> None:
-    assert "ewer" not in explain(shop)
-    put_skills(shop, 12, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")
-    put_skills(shop, 12)
-    said = explain(shop)
-    assert "Newer versions reach Codex by themselves" in said
-    assert f"The skills in {shop.path / IN_THE_PROJECT} get newer only by hand, with: npx skills update" in said
-    assert "Claude Code" not in said
-
-
-@NEEDS_LINKS
-def test_skills_that_two_agents_share_are_named_once(shop: Repo) -> None:
-    put_skills(shop, 12)
-    (shop.path / ".claude").mkdir(exist_ok=True)
-    (shop.path / ".claude/skills").symlink_to(shop.path / IN_THE_PROJECT)
-    assert explain(shop).count("npx skills update") == 1
 
 
 # With what else a session starts with

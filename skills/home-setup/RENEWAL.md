@@ -14,27 +14,30 @@ say how newer versions get to this computer:
 | --- | --- |
 | "reach Claude Code by themselves" or "reach Codex by themselves" | "Newer versions already reach [that tool] by themselves." |
 | "don't reach Claude Code by themselves yet" | "**Newer versions don't arrive by themselves yet.** For that, you type `/plugin`," and the rest of what the line says. Only the person can do this. |
+| "can't reach Claude Code by themselves, because" | "**Newer versions can't arrive by themselves here,** because" and the rest of what the line says, with its commands. |
 | "get newer only by hand" | "**Newer versions can't arrive by themselves here.** You bring them in with `npx skills update`, and after that the copy follows." |
 | Nothing about it | "**Newer versions can't arrive by themselves here,** because I don't find home-keeper among the skills on this computer." |
 
-With more than one of these, give the point for each. For Claude Code, add that fetching needs a Git sign-in which this
-computer remembers, for as long as home-keeper is private (`gh auth login`, then `gh auth setup-git`), and that nothing is
-shown when fetching fails.
+With more than one of these, give the point for each. For Claude Code, add that nothing is shown when fetching fails. If
+`GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/brener-io/home-keeper` fails, add that this computer has to remember a
+sign-in for it: `gh auth login`, then `gh auth setup-git`.
 
 ## Ask
 
-Send this, with that last point:
+Send this, with the last point from that table:
 
 ```markdown
 **Extra 4 of 4: home-keeper stays up to date in this project.** It is off until you say yes.
 
 - When a session starts and this computer has a newer version, that one takes the place of the copy here. One line tells you
   the old and the new version.
-- I never commit it by myself. Your settings, hooks and rules stay as they are.
+- I never commit it by myself. Your settings, hooks and rules stay as they are. If it gets in the way of a pull, that line
+  also says how to put the old one back.
+- If the branch that you pull from has a newer one already, you only hear that. In an added worktree nothing is replaced.
 - It is tried here first. If it doesn't work, the old one stays, and you hear why.
 - If somebody changed the copy, nothing is replaced and I ask you.
 - It is free, and it counts for everybody who works on this project.
-- Newer versions already reach Claude Code by themselves.
+- [the last point]
 
 **Do you want that?**
 ```

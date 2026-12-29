@@ -52,8 +52,15 @@ DEFAULTS: dict[str, Any] = {
         "old_after_days": 14,
         "delete_after_days": 30,
     },
+    # kept_lists has the lists of open work that the person keeps beside the tickets, so nobody asks about them again.
     # renew_copy lets a newer version take the place of this one without asking each time, so it needs a yes.
-    "setup": {"done": False, "skill_sets": [], "notice_skills": True, "renew_copy": False},
+    "setup": {
+        "done": False,
+        "skill_sets": [],
+        "notice_skills": True,
+        "kept_lists": [],
+        "renew_copy": False,
+    },
     # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
     "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }
@@ -71,11 +78,13 @@ def load_config(root: Path) -> dict[str, Any]:
     """
     path = root / CONFIG
     try:
-        return parse_config(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise SetupError(f"No {CONFIG} here. Set it up with: home_keeper.py install {root}") from None
     except ValueError as error:
         raise SetupError(f"the settings are not valid text: {error}, in {path}") from None
+    try:
+        return parse_config(text)
     except SetupError as wrong:
         raise SetupError(f"{wrong}, in {path}") from None
 
