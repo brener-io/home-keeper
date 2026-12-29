@@ -205,8 +205,8 @@ skill twice:
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
 | Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-setup` | `codex plugin marketplace upgrade home-keeper` |
-| Any other, or to keep the files in your project | `npx skills add brener-io/home-keeper`, and pick all of them | `/home-setup`, or however your agent starts a skill | `npx skills update` |
+| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-keeper:home-setup` | `codex plugin marketplace upgrade home-keeper` |
+| Another one (tried: Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all of them | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
 
 **2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
 if that is right. After your yes, home-check is on. **It only warns you,** except about
@@ -218,8 +218,8 @@ if that is right. After your yes, home-check is on. **It only warns you,** excep
 In Claude Code and Codex, a skill here runs only when you ask for it by name.
 
 Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
-`home-best` and [the sweep](#what-was-tried) have only been tried on small, made-up projects. This repo is still private, so
-installing needs access to it.
+In Codex, `home-setup` reached its first question. `home-best` and [the sweep](#what-was-tried) have only been tried
+on small, made-up projects. This repo is private: you need access.
 
 ### Without a skill
 
