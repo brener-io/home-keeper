@@ -1635,13 +1635,11 @@ flowchart TD
     self --> others["Then on others"]
 ```
 
-Specs and tickets are GitHub issues. `docs/agents/` tells the skills that, and where the glossary is. The skills
-themselves are in `.agents/skills/`:
+Specs and tickets are GitHub issues. `docs/agents/` tells the skills that, and where the glossary is.
 
-| Skills | From | For |
+| Skills | Where they are | For |
 | --- | --- | --- |
-| `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement`, `prototype`, `handoff` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | From an idea to a finished ticket |
-| `tdd`, `codebase-design`, `code-review`, `writing-for-agents`, `retro` | [`mattpocock/skills`](https://github.com/mattpocock/skills) | Tests first, reviews, clear skills, lessons learned |
-| `py-setup`, `py-style`, `py-cli`, `py-test` | [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite) | How the Python is written and tested |
+| All of [Matt Pocock's](https://github.com/mattpocock/skills) | A plugin that updates itself. Once on each computer: `claude plugin install mattpocock-skills@claude-plugins-official --scope project` | From an idea to a reviewed ticket |
+| `py-setup`, `py-style`, `py-cli`, `py-test` | `.agents/skills/`, from [`opinionated-python-lite`](https://github.com/ashbrener/opinionated-python-lite) | How the Python is written and tested |
 
 [`docs/tools-checked.md`](docs/tools-checked.md) lists the other tools that were looked at, and why each was used or not.
