@@ -215,6 +215,21 @@ def repo(bare_repo: Repo) -> Repo:
 
 
 @pytest.fixture
+def shop(repo: Repo) -> Repo:
+    """
+    A project with a copy of this version that renews itself, on a computer without any skills.
+    """
+    home = repo.path.parent / "home"
+    home.mkdir()
+    repo.set_home(home)
+    done = repo.keeper("install", ".")
+    assert done.returncode == 0, done.stderr
+    repo.configure(setup={"done": True, "renew_copy": True})
+    repo.commit()
+    return repo
+
+
+@pytest.fixture
 def names(repo: Repo) -> Path:
     """
     A list of made-up private names, outside the repo, with the names rule on in warn mode.

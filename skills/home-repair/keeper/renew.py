@@ -4,52 +4,56 @@ Puts this version of home-keeper in a project, also in the place of an older cop
 
 from __future__ import annotations
 
+import shlex
 import shutil
+from contextlib import suppress
 from pathlib import Path
+from typing import NamedTuple
 
 from keeper.about import explain
-from keeper.cleanup import find_days_kept, is_in_last_commit, keep_copy
+from keeper.copy_changes import keep_changes
+from keeper.copy_state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
 from keeper.errors import SetupError
 from keeper.files import insist, open_work_folder, take_turn
-from keeper.git import find_changed_files, find_root, has_a_commit
-from keeper.settings import HOME, MODULES, OWN_COMMAND, STARTER
+from keeper.git import find_root, git, has_a_commit, split_names
+from keeper.settings import HOME, MODULES, STARTER, WORK
 from keeper.trial import try_copy
-from keeper.version import (
-    NEXT,
-    PROMISE,
-    Copy,
-    State,
-    is_between,
-    look_at_copy,
-    name_version,
-    read_own_files,
-    read_own_version,
-    write_promise,
-)
-from keeper.wording import count_as, name_files, put_in_one_line
+from keeper.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
+from keeper.wording import name_files, put_in_one_line
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
+IN_NEXT = {".gitignore", STARTER.name, MODULES.name, "old", "before.py", "first.py", *NO_CHANGE}  # what is put there
 YES_TO_CHANGED = "--replace-changed"
 
 
+class Outcome(NamedTuple):
+    said: str  # one line for the person
+    is_new: bool = False  # whether there is a new copy now
+    needs_a_yes: bool = False  # somebody changed the old one, so it stays until the person says yes
+
+
 def renew(folder: str, replaces_changed: bool) -> int:
+    """
+    What this ends with can't change any more: home_keeper.py says why.
+    """
     root = find_root(folder)
     if look_at_copy(root).state == State.NONE:
         raise SetupError(
             f"there is no copy of home-keeper in {root}. Put one there with: home_keeper.py install {root}"
         )
-    print(put_copy(root, replaces_changed)[1])
-    return 0
+    outcome = put_copy(root, replaces_changed)
+    print(outcome.said)
+    return 1 if outcome.needs_a_yes else 0
 
 
-def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
+def put_copy(root: Path, replaces_changed: bool = False) -> Outcome:
     """
-    Whether there is a new copy now, and one line about it for the person. When it can't be done, the old one is as it
-    was, and the error says so. Killed at any moment it leaves a copy that works, and the next one finishes it.
+    When it can't be done, the old one is as it was, and the error says so. Killed at any moment it leaves a copy that
+    works, and the next one finishes it.
     """
     copy = look_at_copy(root)
     if copy.state in (State.LINK, State.OWN):  # not even a lock in there
-        return False, f"{explain(root, copy)} Nothing was copied."
+        return Outcome(f"{explain(root, copy)} Nothing was copied.")
     try:
         with take_turn(open_work_folder(root) / "renewing", wait=True):
             if copy.state != State.NONE and look_at_copy(root).state == State.NONE:
@@ -60,18 +64,23 @@ def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
         raise SetupError(f"no new copy in {root / HOME}: {put_in_one_line(str(problem))}.{old}") from None
 
 
-def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:
+def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
     home = root / HOME
     modules, waiting = home / MODULES.name, home / NEXT
     if is_between(home):
         insist(lambda: (waiting / MODULES.name).rename(modules))
     copy = look_at_copy(root)
     if copy.state == State.CHANGED and not replaces_changed:
-        yes = f"After the person's yes to losing exactly that: renew {root} {YES_TO_CHANGED}"
-        return False, f"{explain(root, copy)} Nothing was copied. {yes}"
+        yes = f"After the person's yes to losing exactly that: renew {shlex.quote(str(root))} {YES_TO_CHANGED}"
+        return Outcome(f"{explain(root, copy)} Nothing was copied. {yes}", needs_a_yes=True)
+    others = sorted(path.name for path in waiting.glob("*") if path.name not in IN_NEXT)
     if copy.state in STAYS:
-        shutil.rmtree(waiting, ignore_errors=True)
-        return False, f"{explain(root, copy)} Nothing was copied."
+        finished = explain_finished(root, copy)
+        if not others:
+            shutil.rmtree(waiting, ignore_errors=True)
+        return Outcome(finished or f"{explain(root, copy)} Nothing was copied.", is_new=bool(finished))
+    if others:
+        raise SetupError(f"{waiting} is the place for a new copy, and it has something else: {name_files(others)}")
     kept = keep_changes(root, copy)
     shutil.rmtree(waiting, ignore_errors=True)
     try:
@@ -80,7 +89,8 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:
         take_the_place(home, waiting)
     finally:
         shutil.rmtree(waiting, ignore_errors=True)
-    return True, f"{explain_new(home, copy)}{kept}"
+    remember_what_was_put_in(root)
+    return Outcome(f"{explain_new(home, copy)}{kept}{explain_way_back(root, copy)}", is_new=True)
 
 
 def explain_new(home: Path, copy: Copy) -> str:
@@ -93,31 +103,38 @@ def explain_new(home: Path, copy: Copy) -> str:
     return f"The copy of home-keeper in {home} is {now} now. It was {was}. The change is there to commit."
 
 
-def keep_changes(root: Path, copy: Copy) -> str:
+def explain_finished(root: Path, copy: Copy) -> str:
     """
-    What Git doesn't have. A copy from before there were versions can't say what was changed in it, but Git can.
+    Of a renewal that was stopped so late that the new modules were there already, nobody was told yet.
     """
-    changed = [path for path in copy.changed if (root / path).is_file()]
-    if not copy.version and copy.state != State.NONE:
-        parts = (f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}/")
-        changed = [
-            path
-            for path, how in find_changed_files(root).items()
-            if path.startswith(parts) and "M" in how and (root / path).is_file()
-        ]
-    changed = [path for path in changed if not (has_a_commit(root) and is_in_last_commit(root, path))]
-    if not changed:
+    old = root / HOME / NEXT / "old"
+    if copy.state != State.SAME or not old.exists():
         return ""
-    days = find_days_kept(root)
-    if not days:
-        raise SetupError(
-            f"Commit {name_files(changed)} first, because sweep.keep_cleaned_days is 0 and Git has no copy"
-        )
-    for path in changed:
-        keep_copy(root, path, is_removed=False)
+    remember_what_was_put_in(root)
+    listed = read_list(old / LIST)
+    before = Copy(State.OLDER, listed.version if listed else 0)
+    stopped = " It was stopped halfway before, and is finished now."
+    return f"{explain_new(root / HOME, before)}{stopped}{explain_way_back(root, before)}"
+
+
+def remember_what_was_put_in(root: Path) -> None:
+    """
+    So that an undo is seen as one, also when nobody committed the new copy.
+    """
+    with suppress(OSError):  # the new copy is there already, and works without it
+        shutil.copyfile(root / HOME / MODULES.name / LIST, root / WORK / PUT_IN)
+
+
+def explain_way_back(root: Path, copy: Copy) -> str:
+    """
+    A pull or a switch that brings a copy too is refused for as long as this one isn't committed.
+    """
+    in_git = split_names(git(root, "ls-tree", "-z", "--name-only", "HEAD", "--", *PARTS)) if has_a_commit(root) else []
+    if copy.state == State.NONE or not in_git:
+        return ""
     return (
-        f" Git had no copy of {name_files(changed)} as it was, so one is kept for {count_as(days, 'day')}:"
-        f" {OWN_COMMAND} undo"
+        " If it is in the way of a pull or a switch, this puts the old one back:"
+        f" git checkout HEAD -- {' '.join(in_git)} && git clean -fdq {PARTS[1]}"
     )
 
 
@@ -135,7 +152,7 @@ def make_whole_copy(waiting: Path, starter: Path) -> None:
         shutil.copymode(starter, waiting / STARTER.name)
     if read_own_files() != files:
         raise SetupError("the version that it comes from was replaced at that moment")
-    (waiting / MODULES.name / PROMISE).write_bytes(write_promise(files))
+    (waiting / MODULES.name / LIST).write_bytes(write_list(files))
 
 
 def take_the_place(home: Path, waiting: Path) -> None:

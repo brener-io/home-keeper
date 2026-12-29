@@ -520,8 +520,9 @@ def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> 
         working_files=["docs/status.md"],
         limits={"docs/ideas.md": 400, "README.md": 900, "docs/plan*.md": 300},
         sweep={"after_reply": True},
+        setup={"kept_lists": ["docs/backlog.md"]},  # what the person wants beside the tickets
     )
-    agreed = ["docs/status.md", "docs/ideas.md"]
+    agreed = ["docs/status.md", "docs/ideas.md", "docs/backlog.md"]
     stray = ["TASKS.md", "CONTRIBUTING.md", "docs/plan-b.md", "README.md"]
     session.models.behave(
         *(find(file, "task-list") for file in agreed + stray),

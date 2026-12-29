@@ -28,11 +28,14 @@ SHARED = {
     "event",
     "paths",
     "version",
+    "copy_state",
+    "code_blocks",
+    "named_file",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "programs", "model", "background", "trial", "newest"}
+MAY_START_PROGRAMS = {"git", "programs", "model", "background", "trial", "renew_at_start"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -48,9 +51,9 @@ STARTED = {
     "keeper.background": {
         "[sys.executable, str(STARTER), 'read']"
     },  # home-keeper itself, which then asks through sweep
-    "keeper.trial": {"[sys.executable, '-B', str(starter), 'version']"},  # a new copy of it
+    "keeper.trial": {"[sys.executable, '-B', str(starter), command]"},  # a new copy of it
     # The newer one that came with the skills
-    "keeper.newest": {"[sys.executable, '-B', str(newest.start_file), 'renew', str(root)]"},
+    "keeper.renew_at_start": {"[sys.executable, '-B', str(newer.start_file), 'renew', str(root)]"},
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
@@ -110,23 +113,30 @@ MAY_ALSO_IMPORT = {
     "unreviewed": {"known_reviews", "shell"},
     "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
     "handoff_place": set(),
-    "handoff": {"handoff_place"},
+    "kept_handoffs": set(),
+    "old_handoffs": {"kept_handoffs"},
+    "handoff": {"handoff_place", "kept_handoffs", "old_handoffs"},
     "reminder": {"window"},
     "trial": set(),
-    "arrival": set(),
-    "about": {"arrival"},
-    "newest": {"arrival"},
-    "renew": {"about", "cleanup", "trial"},
+    "own_plugin": {"read_hooks"},
+    "arrival": {"own_plugin"},
+    "updates": {"arrival", "own_plugin"},
+    "about": {"updates"},
+    "copy_in_git": set(),
+    "renew_at_start": {"arrival", "copy_in_git"},
+    "copy_changes": {"cleanup"},
+    "renew": {"about", "copy_changes", "trial"},
+    "git_hooks": set(),
     "own_project": set(),
-    "install": {"own_project", "renew"},
+    "install": {"git_hooks", "own_project", "renew"},
     "try_out_place": set(),
     "try_out_loss": {"try_out_place"},
     "try_out_view": {"try_out_loss", "try_out_place"},
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
     "try_out": {"install", "own_project", "try_out_loss", "try_out_place", "try_out_view"},
     "read_hooks": set(),
-    "write_hooks": {"install", "own_project", "read_hooks"},
-    "handoff_hooks": {"handoff", "read_hooks", "write_hooks"},
+    "write_hooks": {"git_hooks", "own_project", "read_hooks"},
+    "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
     "skills": {"open_work", "read_hooks"},
     "exceptions": {"names", "notes", "yes"},
     "check": {
@@ -141,17 +151,20 @@ MAY_ALSO_IMPORT = {
         "skills",
         "write_hooks",
     },
-    # These two put the jobs together
+    # These put the jobs together
+    "session_start": {"handoff", "renew_at_start", "review", "skills"},
     "hook": {
         "answers",
         "check",
         "handoff",
+        "kept_handoffs",
         "model",
         "model_yes",
-        "newest",
+        "old_handoffs",
         "outgoing",
         "reminder",
         "review",
+        "session_start",
         "skills",
         "sweep",
         "written",
@@ -168,6 +181,7 @@ MAY_ALSO_IMPORT = {
         "hook",
         "install",
         "model_yes",
+        "old_handoffs",
         "reading_map",
         "reminder",
         "renew",
@@ -183,7 +197,12 @@ MAY_ALSO_IMPORT = {
 # The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
 # long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
 # in what is shared.
-MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "handoff_hooks", "commands"}, "reminder": {"hook", "commands"}}
+MAY_IMPORT_A_HANDOFF = {
+    "handoff": {"hook", "session_start", "commands"},
+    "kept_handoffs": {"handoff", "old_handoffs", "hook"},
+    "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
+    "reminder": {"hook", "commands"},
+}
 # All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
 # Without the settings, Git and the files it can't decide anything itself.
 MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
@@ -522,7 +541,8 @@ def test_a_border_that_is_crossed_is_found(
         "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         "check": "from keeper.notes import find",
-        "handoff_hooks": "from keeper.handoff import explain_clearing_up",
+        "handoff_hooks": "from keeper.old_handoffs import explain_clearing_up",
+        "old_handoffs": "",
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
         "jobs/__init__": "",

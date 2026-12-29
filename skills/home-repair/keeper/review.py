@@ -15,7 +15,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import find_own_tool, find_settings_folders, find_skill, is_run_by_an_agent, name_session
+from keeper.agent import (
+    SKILLS_IN_A_PROJECT,
+    find_own_tool,
+    find_settings_folders,
+    find_skill,
+    is_run_by_an_agent,
+    name_session,
+)
 from keeper.cost import record_held, record_run
 from keeper.errors import SetupError
 from keeper.event import Verdict, find_project, is_powershell, name_tool
@@ -262,7 +269,7 @@ def find_review_skill(root: Path, environment: Mapping[str, str]) -> str:
     """
     The one that this project has, or else one of the person's own. Empty without any.
     """
-    here = [f"{folder}/{name}/SKILL.md" for name in REVIEW_SKILLS for folder in (".agents/skills", ".claude/skills")]
+    here = [f"{folder}/{name}/SKILL.md" for name in REVIEW_SKILLS for folder in SKILLS_IN_A_PROJECT]
     found = next((path for path in here if (root / path).is_file()), "")
     return found or next(
         filter(None, (find_skill(root, environment, f"{name}/SKILL.md") for name in REVIEW_SKILLS)), ""

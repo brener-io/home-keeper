@@ -159,6 +159,13 @@ def test_removing_the_only_link_is_refused(repo: Repo) -> None:
     assert_refused(repo.check_staged(), "docs/plan.md")
 
 
+@pytest.mark.parametrize("text", ["~/docs/plan.md", "`~/docs/plan.md`", "<project>/docs/plan.md"])
+def test_a_path_that_starts_somewhere_else_is_no_link(repo: Repo, text: str) -> None:
+    repo.write("AGENTS.md", text)
+    repo.write("docs/plan.md", "x")
+    assert_refused(repo.check_staged(), "docs/plan.md", "links to it")
+
+
 def test_a_note_that_was_already_unlinked_can_still_be_edited(repo: Repo) -> None:
     repo.write("docs/plan.md", "x")
     repo.commit()

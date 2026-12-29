@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from keeper.agent import TOOLS, find_own_tool, find_settings_folders
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder
-from keeper.install import FIND_PYTHON, NO_PYTHON
+from keeper.git_hooks import FIND_PYTHON, NO_PYTHON
 from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick

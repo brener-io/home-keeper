@@ -187,6 +187,12 @@ exec python3 .home-keeper/home_keeper.py check --staged
 grep -qs -- --message .home-keeper/home_keeper.py || exit 0
 exec python3 .home-keeper/home_keeper.py check --message "$1"
 """,
+    "pre-push": """#!/bin/sh
+# home-keeper
+grep -qs "check --push" .home-keeper/home_keeper.py || exit 0
+python3 .home-keeper/home_keeper.py check --push
+exit 0
+""",
 }
 
 

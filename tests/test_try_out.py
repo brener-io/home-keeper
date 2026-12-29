@@ -7,10 +7,11 @@ from __future__ import annotations
 import datetime
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -873,7 +874,18 @@ def test_killed_at_any_step_it_can_be_seen_and_removed(project: Repo, words: str
 STOP = "kill -INT $PPID; sleep 1; exit 1"
 
 
+@pytest.fixture
+def hears_ctrl_c() -> Iterator[None]:
+    """
+    A shell tells what it starts in the background to ignore Ctrl-C, and every program after that ignores it too.
+    """
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
 @NEEDS_KILL
+@pytest.mark.usefixtures("hears_ctrl_c")
 @pytest.mark.parametrize(
     ("words", "does"),
     [
@@ -971,6 +983,7 @@ def test_killed_while_it_goes_away_it_can_be_finished(project: Repo, words: str)
 
 
 @NEEDS_KILL
+@pytest.mark.usefixtures("hears_ctrl_c")
 def test_a_person_who_stops_a_removal_can_finish_it(project: Repo) -> None:
     first = look(project)
     start(project)

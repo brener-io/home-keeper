@@ -17,13 +17,23 @@ from conftest import ROOT, SCRIPT, Repo
 
 BEFORE_VERSIONS = "7701b69703d0"  # the last commit without one
 VERSION_LINE = re.compile(r"^VERSION = (\d+)$", re.MULTILINE)
-(NOW,) = map(int, VERSION_LINE.findall(SCRIPT.read_text(encoding="utf-8")))
 
 
-def make_version(repo: Repo, version: int = NOW + 1) -> Path:
+@cache
+def read_now() -> int:
+    """
+    The number of this version.
+    """
+    (number,) = VERSION_LINE.findall(SCRIPT.read_text(encoding="utf-8"))
+    return int(number)
+
+
+def make_version(repo: Repo, version: int = 0) -> Path:
     """
     The skill's folder of another version, which a test can change. Each of its modules says which one it is from.
+    Without a number it is the next one.
     """
+    version = version or read_now() + 1
     folder = repo.path.parent / f"version-{version}"
     shutil.rmtree(folder, ignore_errors=True)
     shutil.copytree(SCRIPT.parent, folder, ignore=shutil.ignore_patterns("__pycache__"))

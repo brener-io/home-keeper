@@ -7,19 +7,29 @@ from __future__ import annotations
 from pathlib import Path
 
 from keeper.errors import SetupError
-from keeper.git import is_added_worktree
-from keeper.settings import STARTER
-from keeper.version import find_link
+from keeper.git import find_commit, git, is_added_worktree, split_names
+from keeper.settings import HOME, STARTER
 
-SOURCE = "skills/home-repair"  # where home-keeper is made
+LINK = f"{HOME}/{STARTER.name}"  # in every other project this is a copy
+SCRIPTS = (STARTER.name, f"skills/home-repair/{STARTER.name}")  # the second is where home-keeper is made
+COMMITS = ("HEAD", "main-worktree/HEAD")  # the last one here, and the last one in the main folder
 
 
 def is_own_project(root: Path) -> bool:
     """
-    By what is there, because a clone can have any name: the script itself, and links to it in place of a copy.
+    By what Git has, because a clone can have any name: the script itself, and a link to it in place of a copy. The
+    files that are here now don't count: in a half-finished version any of them can be moved or gone. Once that is
+    committed too, the main folder still has them.
     """
-    has_script = all((root / folder / STARTER.name).is_file() for folder in ("", SOURCE))
-    return has_script and bool(find_link(root))
+    return any(has_own_parts(root, commit) for commit in COMMITS)
+
+
+def has_own_parts(root: Path, commit: str) -> bool:
+    if not find_commit(root, commit):
+        return False
+    listed = split_names(git(root, "ls-tree", "-z", commit, "--", LINK, *SCRIPTS))
+    modes = {path: about.split()[0] for about, path in (entry.split("\t", 1) for entry in listed)}
+    return modes.get(LINK) == "120000" and all(path in modes for path in SCRIPTS)
 
 
 def refuse_in_own_worktree(root: Path) -> None:
@@ -28,6 +38,6 @@ def refuse_in_own_worktree(root: Path) -> None:
     """
     if is_added_worktree(root) and is_own_project(root):
         raise SetupError(
-            f"nothing was changed in {root}, a worktree of home-keeper's own project. The hooks are for everybody at"
-            " work there, so try this in a throwaway project."
+            f"nothing was changed in {root}, a worktree of home-keeper's own project. Its hooks, Git's and the"
+            " agents', are for everybody who works on it, so try this in a throwaway project."
         )

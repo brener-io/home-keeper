@@ -14,6 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+from keeper.code_blocks import without_blocks_of_code
 from keeper.files import is_no_text
 from keeper.notes import find_paths
 from keeper.paths import is_note
@@ -22,8 +23,6 @@ from keeper.wording import count_as, count_note, count_words
 
 MOST_STEPS = 4  # that Claude Code follows from one import to the next
 IMPORT = re.compile(r"(?:^|\s)@((?:[^\s\\]|\\ )+)")  # as Claude Code reads it: a space in a path has a backslash
-BEFORE_A_BLOCK = r"(?:\s|>|[-*+]\s|\d+[.)]\s)*"  # it can be in a list or a quote
-START_OF_CODE = re.compile(rf"{BEFORE_A_BLOCK}(`{{3,}}(?=[^`]*$)|~{{3,}})")
 CODE_IN_A_LINE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n\s*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
 README = ("readme.md", "readme.mdx")
 
@@ -71,25 +70,6 @@ def open_new(root: Path, paths: list[str], seen: Seen) -> Note | None:
             real = place.resolve()
             return Note((real if root in real.parents else place).relative_to(root).as_posix(), text)
     return None
-
-
-def without_blocks_of_code(text: str) -> str:
-    """
-    A block ends at a line with only its own sign, at least as long as the one it began with, or else with the text.
-    """
-    kept = []
-    sign = ""
-    for line in text.splitlines():
-        start = START_OF_CODE.match(line)
-        if sign:
-            end = line.strip().lstrip("> \t")
-            if end.startswith(sign) and not end.strip(sign[0]):
-                sign = ""
-        elif start:
-            sign = start[1]
-        else:
-            kept.append(line)
-    return "\n".join(kept)
 
 
 def find_imports(note: Note) -> list[list[str]]:
@@ -158,12 +138,12 @@ def show_reading_map(root: Path) -> int:
     if not found.loaded:
         print("There are no rules for agents here: no AGENTS.md or CLAUDE.md in the root of this project.")
         return 0
-    print("From the rules for agents. This is what an agent can reach, not what it really read.\n")
+    print("From AGENTS.md and CLAUDE.md in the root. This is what an agent can reach, not what it really read.\n")
     show_tables({"Loads by itself": found.loaded, "One link away": found.near, "Further away": found.further})
     if found.readme:
         more = f", and {count_as(len(found.behind), 'note')} that only it leads to" if found.behind else ""
         words = count(found.readme + found.behind)
-        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {words:,} words.")
+        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {words:,} word{'s' * (words != 1)}.")
     return 0
 
 

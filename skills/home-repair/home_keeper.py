@@ -19,10 +19,11 @@ from types import CodeType
 # A copy in a project can be years older than the skills that renew it, and this is all that it counts on. So it stays:
 #   - this file, by this name in the skill's folder, which Python 3.9 can always read
 #   - the next line as it is written, with a whole number
-#   - "home_keeper.py renew FOLDER": with 0, what it prints is the text for the person. With anything else the old copy
-#     is as it was, and works. It replaces no copy that somebody changed
+#   - "home_keeper.py renew FOLDER": what it prints is the text for the person. It ends with 0 when all is done, and
+#     with 1 and a text when somebody changed the copy, which then stays until the person says yes to that text.
+#     With anything else, also a 1 without a text, it failed. Without a 0 the old copy is as it was, and works
 #   - main() in keeper/commands.py, because for a moment this file can start the modules of another version
-VERSION = 1
+VERSION = 6
 
 # Never take these two lines out. The git hooks that projects have already look for "--message" and "check --push" in
 # this file, and when they don't find them they check nothing and say nothing.
