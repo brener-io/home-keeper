@@ -165,6 +165,18 @@ def test_a_session_that_is_full_again_right_after_it_was_shortened_hears_that_on
     assert is_reminder(talk.say())
 
 
+def test_a_session_that_is_past_the_point_right_after_it_was_shortened_hears_that_too(talk: Talk) -> None:
+    """
+    With a small window, what every session starts with can be more than fits before the point.
+    """
+    talk.answer(60_000)
+    talk.shorten()
+    talk.answer(183_700)
+    assert is_full_again(talk.say(), percent=110)
+    talk.answer(184_000)
+    assert talk.say() == NOTHING
+
+
 def test_each_session_gets_its_own(talk: Talk) -> None:
     talk.answer(40_000)
     talk.answer(127_000)
