@@ -40,9 +40,8 @@ The designs live in the issues, not here, and each ticket says what it waits for
 The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
 
 - [ ] Try the plugin in Claude Code. Only its validator has been run.
-- [ ] Make the repo public, with a licence, when it is ready: after `home-repair` has worked on the second real repo and one
-      more. Before that, read every file and the git history for anything private, and ask the owner which licence. Matt
-      Pocock's skills use MIT.
+- [ ] Make the repo public when it is ready: after `home-repair` has worked on the second real repo and one more. Before that,
+      read every file and the git history for anything private. The licence is MIT.
 - [ ] Before it is public: no pull requests on the owner's machines, or approval for each run from a fork. A fork can change
       the workflow file.
 
