@@ -92,6 +92,10 @@ def find_shared_that_use_a_job(home: Path) -> set[str]:
     return {name for name, neighbours in find_neighbours(home).items() if name in SHARED and neighbours - SHARED}
 
 
+def find_jobs_that_the_yes_uses(home: Path) -> set[str]:
+    return find_neighbours(home)["yes"] - SHARED
+
+
 def find_that_start_programs(home: Path) -> set[str]:
     return {name for name, code in read_modules(home).items() if starts_programs(code)}
 
@@ -145,6 +149,13 @@ def test_what_is_shared_imports_no_job() -> None:
     assert find_shared_that_use_a_job(MODULES) == set()
 
 
+def test_the_yes_imports_no_job() -> None:
+    """
+    Private names, the sweep and the handoff ask it whether something is agreed, and it asks them nothing.
+    """
+    assert find_jobs_that_the_yes_uses(MODULES) == set()
+
+
 def test_only_these_modules_start_programs() -> None:
     assert find_that_start_programs(MODULES) == MAY_START_PROGRAMS
 
@@ -176,6 +187,8 @@ def test_every_import_can_be_followed() -> None:
         (find_users_of_the_big_one, "jobs/notes", "import keeper.everything as rest"),
         (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.everything import main"),
+        (find_jobs_that_the_yes_uses, "yes", "from keeper.notes import find"),
+        (find_jobs_that_the_yes_uses, "yes", "def late():\n    from keeper import cost"),
         (find_that_start_programs, "notes", "import subprocess"),
         (find_that_start_programs, "notes", "from subprocess import run"),
         (find_that_start_programs, "notes", "import os\nos.execvp('git', ['git'])"),
@@ -199,6 +212,7 @@ def test_a_border_that_is_crossed_is_found(
         "errors": "import json",
         "git": "from keeper.errors import SetupError",
         "cost": "",
+        "yes": "from keeper.git import git",
         "notes": "from keeper.git import git",
         BIG: "from keeper.notes import find",
         "jobs/__init__": "",
