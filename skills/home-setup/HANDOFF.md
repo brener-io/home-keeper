@@ -23,7 +23,7 @@ session by itself, and the **reminder** says when it is time for one. The person
 Send this, with your own figures and days. In Codex, write `$home-handoff`:
 
 ```markdown
-**Extra 1 of 3: a note for the next session.** When a session gets long, you type `/home-handoff`, and I write down where we
+**Extra 1 of 4: a note for the next session.** When a session gets long, you type `/home-handoff`, and I write down where we
 are. Then you type `/clear` and start fresh. Two things can help with that. Both are off until you say yes:
 
 - **The pick-up** gives that note to the next session by itself.
