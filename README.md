@@ -1578,16 +1578,18 @@ trials/                    # scores the AI models on the made-up files in skills
 
 The script is there because the skills installer copies only a skill's own folder, and drops links.
 
-This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, so the version
-being worked on checks every save and commit. After cloning, run `python3 home_keeper.py install .`
-once to add the git hooks.
+Each file in `keeper/` does one job, and its first line says which. `commands.py` reads what was typed, and calls
+them. A test guards which may use which.
 
-The sweep relies on an AI model, so there is a trial that shows what each model misses:
+Here `.home-keeper/` links to the script, so the version being worked on checks every save and commit. After cloning,
+run `python3 home_keeper.py install .` once to add the git hooks.
+
+A trial shows what each AI model misses in the sweep:
 `python3 -m trials.models`. It gives 34 made-up examples, good and bad, to Sonnet in Claude Code and to GPT 6.2 Sol in
 Codex, and lists what they missed, their false alarms, the time and the tokens. It asks real models, so it uses some of
-your plan. Run it when a model is chosen or changed, or when the question to it changes.
+your plan. Run it when a model or the question to it changes.
 
-A model passes when it reaches all four marks, and the report says so for each one:
+A model passes when it reaches all four marks:
 
 | What | At least |
 | --- | --- |

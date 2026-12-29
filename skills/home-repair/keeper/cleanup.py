@@ -196,6 +196,8 @@ def read_copies(root: Path) -> list[tuple[Copy, float]]:
 
 
 def undo(root: Path, numbers: list[int], to: str | None) -> int:
+    if to and len(numbers) != 1:
+        raise SetupError("--to goes with one number")
     remove_old_copies(root)
     copies = read_copies(root)
     if not numbers:

@@ -1,0 +1,185 @@
+"""
+The command line: reads what was asked, and calls the module that does it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import sys
+from pathlib import Path
+
+from keeper.agent import TOOLS
+from keeper.answers import say_fine_in_terminal
+from keeper.check import check, check_commit, check_message_of_commit, list_notes
+from keeper.cleanup import clean_up, undo
+from keeper.cost import DAYS_OF_COST, read_days, show_cost
+from keeper.errors import SetupError
+from keeper.git import find_root
+from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, take_handoff
+from keeper.hook import hook
+from keeper.hooks import run_hooks, show_hooks
+from keeper.install import install
+from keeper.model import use_model_in_terminal
+from keeper.outgoing import read_for_a_commit
+from keeper.reminder import show_point
+from keeper.review import look_at_push_by_hand, run_review
+from keeper.skills import show_skills, skip_in_terminal
+from keeper.yes import FILE, FINDING
+
+HELP = """
+home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits
+and out of what agents send to a Git server.
+
+  home_keeper.py check             everything on disk, old problems included
+  home_keeper.py list              every note: size, last change, links to it, rules it breaks
+  home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
+  home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
+  home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
+  home_keeper.py fine finding NUMBER...  what the sweep found isn't private, or may be here (never for an agent)
+  home_keeper.py fine file PATH... the person wants these files as they are, so the sweep leaves them alone until they
+                                   change a lot (never for an agent)
+  home_keeper.py remove FILE...    delete a file that is cleaned up. Without a copy in git, one is kept for 30 days
+  home_keeper.py copy FILE...      keep that copy before a part of the file is cut
+  home_keeper.py undo [NUMBER...]  the copies, or put one back
+  home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
+                                   about to run (PreToolUse, for private names), the person's next message
+                                   (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
+                                   sweep, the handoff, the reminder to make one and a review that they start), the end
+                                   of a reply (Stop, for the sweep and the handoff), and a session that starts
+                                   (SessionStart, for the handoff, the offer to make one, what changed about the skills,
+                                   and code that nobody reviewed)
+  home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
+  home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
+  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
+  home_keeper.py handoff list      every handoff here, newest first
+  home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
+  home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
+  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and which other
+                                   hooks seem to be about a handoff (only where they are, never what they hold)
+  home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
+  home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
+  home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
+  home_keeper.py skills skip NUMBER...     leave alone what it said about these (never for an agent)
+  home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
+                                   reviewed, and "status" only says what waits and which skill would review it
+  home_keeper.py check --push      one line when code goes out that nobody reviewed (git pre-push, never refuses)
+  home_keeper.py use-model NUMBER  the other model that home-keeper asked about may be used (never for an agent)
+  home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
+  home_keeper.py hooks [TOOL]      which hooks the switches need in the project's file for claude or codex, and which
+                                   are missing. With --write it adds those, and leaves everything else as it is
+  home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
+
+Every rule compares with the last commit: a problem that was already there is
+listed but never refused, unless it gets worse. Needs Python 3.9 and git.
+"""
+
+
+def run_handoff(root: Path, args: argparse.Namespace) -> int:
+    if args.do == "save":
+        return save_handoff(root, sys.stdin.read(), os.environ)
+    if args.do == "point":
+        return show_point(root, os.environ)
+    if args.do == "hooks":
+        return show_hooks(root, os.environ)
+    if args.do in ("keep", "let-go"):
+        return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
+    return take_handoff(root, args.session, os.environ) if args.do == "take" else list_handoffs(root)
+
+
+def talk_in_utf_8() -> None:
+    """
+    The tools send UTF-8, some with a byte order mark, and read it too. Python on Windows would take another encoding.
+    """
+    if isinstance(sys.stdin, io.TextIOWrapper):
+        sys.stdin.reconfigure(encoding="utf-8-sig", errors="replace")
+    for output in (sys.stdout, sys.stderr):
+        if isinstance(output, io.TextIOWrapper):
+            output.reconfigure(
+                encoding="utf-8", errors="backslashreplace"
+            )  # a file name can hold bytes that are not text
+
+
+def run_check(root: Path, args: argparse.Namespace) -> int:
+    if args.push:
+        return look_at_push_by_hand(root, os.environ)
+    if args.message:
+        return check_message_of_commit(root, args.message, os.environ)
+    return check_commit(root, os.environ) if args.staged else check(root, staged=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    talk_in_utf_8()
+    parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    moment = commands.add_parser("check").add_mutually_exclusive_group()
+    moment.add_argument("--staged", action="store_true")
+    moment.add_argument("--message", type=Path)
+    moment.add_argument("--push", action="store_true")
+    commands.add_parser("list")
+    skills = commands.add_parser("skills").add_subparsers(dest="do")
+    skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
+    skipped.add_argument("number", type=int, nargs="+")
+    commands.add_parser("hook").add_argument("--wake", action="store_true")
+    fitted = commands.add_parser("hooks")
+    fitted.add_argument("tool", nargs="?", choices=TOOLS, help="whose hooks. Without it, those of the agent at work")
+    fitted.add_argument("--write", action="store_true", help="write them. Without this, it only shows them")
+    commands.add_parser("read")
+    fine = commands.add_parser("fine")
+    fine.add_argument(
+        "number",
+        nargs="+",
+        help=f"a line of the list of names, or after the word {FINDING} a finding, or after the word {FILE} its path",
+    )
+    for name in ("remove", "copy"):
+        commands.add_parser(name).add_argument("file", nargs="+")
+    back = commands.add_parser("undo")
+    back.add_argument("number", nargs="*", type=int, help="which to bring back. Without one, they are listed")
+    back.add_argument("--to", metavar="PATH", help="where to put it, when something else is in its place now")
+    commands.add_parser("use-model").add_argument("number", type=int)
+    commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
+    commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
+    commands.add_parser("install").add_argument("repo")
+    handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
+    handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    handoffs.add_parser("list", help="every handoff here, newest first")
+    handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
+    handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
+    handoffs.add_parser("hooks", help="whether its hooks are there, and which others seem to be about a handoff")
+    for name, does in (("keep", "keep"), ("let-go", "delete")):
+        asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
+        asked.add_argument("number", type=int, nargs="+")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "check":
+            return run_check(find_root("."), args)
+        if args.command == "list":
+            return list_notes(find_root("."))
+        if args.command == "skills":
+            root = find_root(".")
+            return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
+        if args.command == "fine":
+            return say_fine_in_terminal(find_root("."), args.number, os.environ)
+        if args.command == "use-model":
+            return use_model_in_terminal(find_root("."), args.number, os.environ)
+        if args.command in ("remove", "copy"):
+            return clean_up(find_root("."), args.file, removes=args.command == "remove")
+        if args.command == "undo":
+            return undo(find_root("."), args.number, args.to)
+        if args.command == "hook":
+            return hook(args.wake)
+        if args.command == "hooks":
+            return run_hooks(find_root("."), args.tool, args.write, os.environ)
+        if args.command == "read":
+            return read_for_a_commit()
+        if args.command == "cost":
+            return show_cost(find_root("."), args.days, os.environ)
+        if args.command == "review":
+            return run_review(find_root("."), args.do, os.environ)
+        if args.command == "handoff":
+            return run_handoff(find_root("."), args)
+        return install(args.repo)
+    except SetupError as problem:
+        print(f"home-keeper: {problem}", file=sys.stderr)
+        return 2

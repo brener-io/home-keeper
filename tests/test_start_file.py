@@ -98,7 +98,7 @@ def test_the_folder_comes_beside_the_single_file_and_the_settings_stay(bare_repo
     settings = (bare_repo.path / ".home-keeper/config.json").read_bytes()
     install_the_single_file(bare_repo)
     bare_repo.keeper("install", ".")
-    assert "everything.py" in list_modules(bare_repo)
+    assert "commands.py" in list_modules(bare_repo)
     assert list_modules(bare_repo) == sorted(path.name for path in MODULES.glob("*.py"))
     assert (bare_repo.path / ".home-keeper/config.json").read_bytes() == settings
     assert bare_repo.run(sys.executable, COPY, "check").returncode == 0
@@ -220,7 +220,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 def install_and_stop(repo: Repo, step: int, how: str) -> None:
     source = make_source(repo)
-    with (source.parent / "keeper/everything.py").open("a", encoding="utf-8") as file:
+    with (source.parent / "keeper/commands.py").open("a", encoding="utf-8") as file:
         file.write("# newer\n")
     with source.open("a", encoding="utf-8") as file:
         file.write("# newer\n")
@@ -329,12 +329,12 @@ def take_away(folder: Path) -> None:
 
 
 def cut_a_module(folder: Path) -> None:
-    file = folder / "everything.py"
-    file.write_bytes(file.read_bytes()[:20_000])
+    file = folder / "commands.py"
+    file.write_bytes(file.read_bytes()[:5_000])
 
 
 def empty_a_module(folder: Path) -> None:
-    (folder / "everything.py").write_bytes(b"")
+    (folder / "commands.py").write_bytes(b"")
 
 
 @pytest.fixture(params=[take_away, cut_a_module, empty_a_module])
@@ -405,7 +405,7 @@ def temporary(bare_repo: Repo) -> Path:
 
 
 def find_cached(folder: Path) -> list[Path]:
-    return [path for path in folder.rglob("*.pyc") if path.name.startswith("everything.")]
+    return [path for path in folder.rglob("*.pyc") if path.name.startswith("commands.")]
 
 
 @NEEDS_CACHE

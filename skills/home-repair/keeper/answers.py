@@ -36,6 +36,14 @@ from keeper.yes import (
 )
 
 
+def say_fine_in_terminal(root: Path, words: list[str], environment: Mapping[str, str]) -> int:
+    yes = read_yes(write_yes(words, ""))
+    yes = yes and split_files(root, yes)
+    if not yes or yes.project:
+        raise SetupError(f"fine needs numbers, or {FINDING} and numbers, or {FILE} and a path")
+    return say_fine(root, yes, environment)
+
+
 def say_fine(root: Path, yes: Yes, environment: Mapping[str, str]) -> int:
     if is_run_by_an_agent(environment):
         fine = find_fine_files(root, load_config(root), yes.said) if yes.thing == FILE else {}
