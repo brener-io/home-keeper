@@ -199,7 +199,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
 You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both. On Windows, type `py -3` where it says
 `python3` here, or `python` if there is no `py`.
 
-**1. Add the skills to your agent.** Find it in the table. Pick one way for each agent, because two ways give you every
+**1. Add the skills to your agent.** Pick one way for each agent, because two ways give you every
 skill twice:
 
 | Your agent | Install | Then type | Updates |
@@ -1563,7 +1563,8 @@ there with it yet. On Windows nothing has run. Both are part of issue 13.
 
 ## Working on it
 
-[`AGENTS.md`](../../AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](../../TASKS.md) says what is next.
+[`AGENTS.md`](../../AGENTS.md) has the rules and the checks to run before a commit. The
+[open issues](https://github.com/brener-io/home-keeper/issues) hold the work and the ideas.
 
 ```text
 skills/home-repair/        # the skill, and the script: home_keeper.py and keeper/

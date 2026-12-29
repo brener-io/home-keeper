@@ -3,7 +3,6 @@
   "limits": {
     "README.md": 400,
     "docs/guide/everything.md": 18830,
-    "TASKS.md": 700,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
     "STATUS.md": 700
@@ -13,7 +12,6 @@
     "CLAUDE.md",
     "STATUS.md",
     "README.md",
-    "TASKS.md",
     "ARCHITECTURE.md",
     "GLOSSARY.md"
   ],
@@ -23,9 +21,7 @@
     ".github/*",
     "node_modules/*"
   ],
-  "working_files": [
-    "TASKS.md"
-  ],
+  "working_files": [],
   "rules": {
     "names": true
   },

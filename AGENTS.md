@@ -48,13 +48,12 @@ From his plugin `mattpocock-skills`, which updates itself:
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/mattpocock-skills:retro` at the end of a long session.
 
-`TASKS.md` holds the open work until all of it is in tickets or dropped. Then delete it.
-
 ## Agent skills
 
 ### Issue tracker
 
-Specs and tickets are GitHub issues in this repo. See `docs/agents/issue-tracker.md`, also before you write a pull request.
+All open work is in this repo's GitHub issues. `docs/agents/issue-tracker.md` says how to see what can start now.
+Read that page too before you write a spec, a ticket or a pull request.
 
 ### Helpers
 
