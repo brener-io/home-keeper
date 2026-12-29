@@ -24,7 +24,7 @@ FOLDER = "keeper"
 
 def find_cache() -> str:
     """
-    Where Python keeps the modules ready to run: outside the project, and only this person can write there, because
+    Where Python keeps the modules ready to run: outside every project, and only this person can write there, because
     Python runs what it finds in it. Empty when there is no such place. On Windows there never is, because there a
     folder doesn't say who may write in it.
     """
@@ -32,7 +32,7 @@ def find_cache() -> str:
         return ""
     try:
         place = os.path.realpath(os.environ.get("TMPDIR") or "/tmp")
-        if any(f"{place}/".startswith(f"{project}/") for project in (os.path.dirname(HERE), os.getcwd())):
+        if is_in_a_project(place):
             return ""
         folder = os.path.join(place, f"home-keeper-{os.getuid()}")
         if not os.path.lexists(folder):
@@ -42,6 +42,18 @@ def find_cache() -> str:
         return ""
     is_own = stat.S_ISDIR(found.st_mode) and found.st_uid == os.getuid() and not found.st_mode & 0o022
     return folder if is_own else ""
+
+
+def is_in_a_project(place: str) -> bool:
+    """
+    Git's own mark is what tells, because a command can be about another project than the one it was started in.
+    """
+    while not os.path.lexists(os.path.join(place, ".git")):
+        above = os.path.dirname(place)
+        if above == place:
+            return False
+        place = above
+    return True
 
 
 def explain_broken(problem: Exception, asked: list[str]) -> int:

@@ -462,3 +462,21 @@ def test_without_a_safe_place_there_is_no_cache(
     assert bare_repo.keeper("install", ".").returncode == 0
     assert bare_repo.run(sys.executable, COPY, "list").returncode == 0
     assert not find_cached(bare_repo.path.parent)
+
+
+@NEEDS_CACHE
+@pytest.mark.parametrize(("start", "command"), [("deep/er", ["check"]), ("../temporary", ["install", "../repo"])])
+def test_the_cache_is_never_in_the_project_that_a_command_is_about(
+    bare_repo: Repo, temporary: Path, start: str, command: list[str]
+) -> None:
+    """
+    Started with the script of the skill, so neither its own folder nor the one that the person is in says it.
+    """
+    bare_repo.configure()
+    bare_repo.write("deep/er/shelf.py", "a = 1\n")
+    bare_repo.env["TMPDIR"] = str(in_the_project(bare_repo, temporary))
+    there = Repo(bare_repo.path / start)
+    there.env = bare_repo.env
+    done = there.keeper(*command)
+    assert done.returncode == 0, done.stderr
+    assert not list((bare_repo.path / "tmp").iterdir())
