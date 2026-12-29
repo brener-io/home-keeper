@@ -9,8 +9,9 @@ import posixpath
 import re
 from collections.abc import Callable
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from keeper.files import is_no_text
 from keeper.notes import find_paths
@@ -31,6 +32,22 @@ Seen = set[tuple[int, int]]  # the number of each file on its disk, which is the
 class Note(NamedTuple):
     path: str
     text: str
+
+
+# Opens the first of these paths that is there, or nothing when that one was opened before. On disk, or in a commit.
+Opener = Callable[[list[str]], Optional[Note]]
+
+
+class ReadingMap(NamedTuple):
+    loaded: list[Note]
+    near: list[Note]
+    further: list[Note]
+    readme: list[Note]  # for people, so it isn't in what an agent is sent to
+    behind: list[Note]  # what only the README leads to
+
+    @property
+    def together(self) -> list[Note]:
+        return self.loaded + self.near + self.further
 
 
 def open_new(root: Path, paths: list[str], seen: Seen) -> Note | None:
@@ -90,19 +107,19 @@ def find_links(note: Note) -> list[list[str]]:
     ]
 
 
-def follow(root: Path, notes: list[Note], find: Callable[[Note], list[list[str]]], seen: Seen) -> list[Note]:
-    found = (open_new(root, paths, seen) for note in notes for paths in find(note))
+def follow(opener: Opener, notes: list[Note], find: Callable[[Note], list[list[str]]]) -> list[Note]:
+    found = (opener(paths) for note in notes for paths in find(note))
     return [note for note in found if note]
 
 
-def follow_all_links(root: Path, notes: list[Note], seen: Seen) -> tuple[list[list[Note]], list[Note]]:
+def follow_all_links(opener: Opener, notes: list[Note]) -> tuple[list[list[Note]], list[Note]]:
     """
     Step by step, until nothing is new. The README comes apart, and its own links aren't followed.
     """
     steps: list[list[Note]] = []
     readme: list[Note] = []
     while notes:
-        found = follow(root, notes, find_links, seen)
+        found = follow(opener, notes, find_links)
         readme += [note for note in found if note.path.lower() in README]
         notes = [note for note in found if note not in readme]
         steps.append(notes)
@@ -116,26 +133,32 @@ def count(notes: list[Note]) -> int:
     return sum(len(note.text.split()) if is_note(note.path) else count_words(note.text) for note in notes)
 
 
-def show_reading_map(root: Path) -> int:
-    root = root.resolve()
-    seen: Seen = set()
-    loaded = [note for name in LOADED_WITHOUT_A_LINK if (note := open_new(root, [name], seen))]
-    if not loaded:
-        print("There are no rules for agents here: no AGENTS.md or CLAUDE.md in the root of this project.")
-        return 0
+def read_map(opener: Opener) -> ReadingMap:
+    """
+    Empty when there are no rules for agents.
+    """
+    loaded = [note for name in LOADED_WITHOUT_A_LINK if (note := opener([name]))]
     step = loaded
     for _ in range(MOST_STEPS):
-        step = follow(root, step, find_imports, seen)
+        step = follow(opener, step, find_imports)
         loaded = loaded + step
-    (near, *further), readme = follow_all_links(root, loaded, seen)
-    behind, _ = follow_all_links(root, readme, seen)
+    steps, readme = follow_all_links(opener, loaded)
+    behind, _ = follow_all_links(opener, readme)
+    return ReadingMap(loaded, sum(steps[:1], []), sum(steps[1:], []), readme, sum(behind, []))
 
+
+def show_reading_map(root: Path) -> int:
+    seen: Seen = set()
+    found = read_map(partial(open_new, root.resolve(), seen=seen))
+    if not found.loaded:
+        print("There are no rules for agents here: no AGENTS.md or CLAUDE.md in the root of this project.")
+        return 0
     print("From the rules for agents. This is what an agent can reach, not what it really read.\n")
-    show_tables({"Loads by itself": loaded, "One link away": near, "Further away": sum(further, [])})
-    if readme:
-        only = sum(behind, [])
-        more = f", and {count_as(len(only), 'note')} that only it leads to" if only else ""
-        print(f"\nNot in it: {readme[0].path}, which is for people{more}. {count(readme + only):,} words.")
+    show_tables({"Loads by itself": found.loaded, "One link away": found.near, "Further away": found.further})
+    if found.readme:
+        more = f", and {count_as(len(found.behind), 'note')} that only it leads to" if found.behind else ""
+        words = count(found.readme + found.behind)
+        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {words:,} words.")
     return 0
 
 
