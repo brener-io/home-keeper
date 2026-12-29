@@ -1,22 +1,75 @@
-# All the tests on the owner's own Linux machines, once for each pull request. Other projects use them too, so this takes
-# at most two at a time, and starts only by hand, or for the branch below.
+# Every check and test on the owner's own Linux machines, when a pull request is ready for review and each time that a
+# ready one changes. Other projects use these machines too, so this never takes more than two at a time.
 name: Own machines
 
 on:
-  push:
-    branches: [try-systems]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer run for the same pull request, or for the same branch by hand, stops the one before it.
 concurrency:
-  group: own-machines
+  group: own-machines-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  checks:
+    name: Checks
+    # Nothing from a fork runs here, because GitHub starts nothing for a fork of a private project unless a setting allows
+    # it. Keep that setting off: a fork can change this file, so the condition below is only a second lock.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, hetzner, pr]
+    timeout-minutes: 10
+    # Each job takes one of two places, shared by all pull requests, and waits when it is taken.
+    concurrency:
+      group: own-machines-place-3.15
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # home-keeper's own check compares with the main branch
+
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # All four run, so that one run shows everything that is wrong. home-keeper refuses only what got worse since the last
+      # commit, so the main branch becomes the last commit first. The files stay as they are.
+      - name: Check
+        run: |
+          export HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP/tmp"
+          export UV_CACHE_DIR="$RUNNER_TEMP/uv" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/python"
+          mkdir -p "$HOME" "$TMPDIR"
+          uv sync --managed-python --python 3.15
+          git reset --quiet --soft "$(git merge-base origin/main HEAD)"
+          bad=0
+          uv run --no-sync ruff format --check . || { bad=1; echo "::error::Formatting: run ruff format"; }
+          uv run --no-sync ruff check . || { bad=1; echo "::error::Style: see ruff check"; }
+          uv run --no-sync pyrefly check || { bad=1; echo "::error::Types: see pyrefly check"; }
+          uv run --no-sync python .home-keeper/home_keeper.py check || { bad=1; echo "::error::Notes: see home-keeper"; }
+          exit "$bad"
+
+      # Files stay on these machines after a job, so everything goes in the job's own temporary folder, and then away.
+      - &clean
+        name: Leave nothing behind
+        if: always()
+        run: |
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 \( -name home -o -name tmp -o -name uv -o -name python -o -name out \) \
+            -exec chmod -R u+w {} + -exec rm -rf {} +
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
   all-parts:
+    # The main branch asks for these two names. They exist only when the tests really ran: a skipped job counts as passed,
+    # but keeps "${{ matrix.python }}" in its name.
     name: All parts, Python ${{ matrix.python }}
+    needs: checks
     runs-on: [self-hosted, hetzner, pr]
     timeout-minutes: 30
     strategy:
@@ -25,16 +78,16 @@ jobs:
       matrix:
         python: ["3.15", "3.9"]
         parts: ["1 2 3 4 5 6 7 8"]
+    concurrency:
+      group: own-machines-place-${{ matrix.python }}
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
+      - *uv
 
-      # Files stay on these machines after a job, so everything goes in the job's own temporary folder.
       - name: Test
         env:
           PYTHON: ${{ matrix.python }}
@@ -60,9 +113,4 @@ jobs:
           done
           exit "$bad"
 
-      - name: Leave nothing behind
-        if: always()
-        run: |
-          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 \( -name home -o -name tmp -o -name uv -o -name python -o -name out \) \
-            -exec chmod -R u+w {} + -exec rm -rf {} +
-          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - *clean
