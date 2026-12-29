@@ -79,7 +79,8 @@ and out of what agents send to a Git server.
   home_keeper.py version           which version this is, and whether the copy in this project is older or was changed
   home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
                                    One that somebody changed stays, unless --replace-changed says otherwise
-  home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks
+  home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
+                                   --without-hooks it touches no hook
 
 Every rule compares with the last commit: a problem that was already there is
 listed but never refused, unless it gets worse. Needs Python 3.9 and git.
@@ -157,7 +158,9 @@ def main(argv: list[str] | None = None) -> int:
     renewed = commands.add_parser("renew")
     renewed.add_argument("repo")
     renewed.add_argument(YES_TO_CHANGED, action="store_true", dest="replaces_changed", help="only after a yes to that")
-    commands.add_parser("install").add_argument("repo")
+    installed = commands.add_parser("install")
+    installed.add_argument("repo")
+    installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
     saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -204,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             return show_version(".")
         if args.command == "renew":
             return renew(args.repo, args.replaces_changed)
-        return install(args.repo)
+        return install(args.repo, args.without_hooks)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)
         return 2
