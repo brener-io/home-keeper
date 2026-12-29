@@ -32,7 +32,7 @@ read `python3`. With none, everything else waits, and your reply is only this:
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to the one that this file is in. You
 opened this file by a path: put `home-repair/home_keeper.py` in place of `home-setup/SKILL.md` at its end. With this file in
 `.agents/skills/home-setup/SKILL.md`, the script is `.agents/skills/home-repair/home_keeper.py`. That one is `<the script>`
-everywhere below, also when the project has a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls`
+everywhere below, also when the project has a copy in `.home-keeper`: that one can be older, and only yours can renew it. Run `ls`
 on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be
 installed too, the same way as this skill, and stop.
 
@@ -42,7 +42,7 @@ it can't tell you that there is none:
 | Settings file | Do this |
 | --- | --- |
 | None | Go on with this step |
-| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. |
+| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
 
 **The commit check.** It goes in two **hook files**:

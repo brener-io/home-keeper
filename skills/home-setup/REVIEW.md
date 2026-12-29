@@ -29,7 +29,7 @@ way."
 Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
 
 1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
-2. Then run `python3 <the script> install .` again, also when it ran before. With the switch on, it adds the `pre-push` hook
+2. Then run `python3 .home-keeper/home_keeper.py install .`, also when it ran before. With the switch on, it adds the `pre-push` hook
    file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.

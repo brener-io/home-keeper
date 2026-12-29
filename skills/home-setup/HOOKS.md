@@ -5,7 +5,8 @@ without its hook does nothing. So for everything that the person said yes to, in
 switches:
 
 1. **The switch.** Set it to `true` in `.home-keeper/config.json`, and keep everything else in there. If its group isn't in the
-   settings yet, run `python3 <the script> install .` first: an older copy of the script stops at a switch it doesn't know.
+   settings yet, run `python3 <the script> version` first. An older copy stops at a switch it doesn't know: ask to renew it, the
+   way [SET-UP-ALREADY.md](SET-UP-ALREADY.md) says.
 2. **The hooks.** Run this. It adds the hooks of everything that is on to the project's own file, `.claude/settings.json` or
    `.codex/hooks.json`. It keeps what is there, and renews home-keeper's older hooks:
 
