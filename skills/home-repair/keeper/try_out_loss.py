@@ -5,12 +5,13 @@ Finds what would be gone for good with a try-out: work that is in it and nowhere
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
 from keeper.files import KEPT_PARTS
-from keeper.git import find_changed_files, find_commit, find_in_git_folder, find_root, git, split_names
+from keeper.git import find_changed_files, find_commit, find_root, find_shared_git_folder, git, split_names
 from keeper.settings import WORK
 from keeper.try_out_place import TryOut, is_same_folder
 from keeper.wording import count_as
@@ -30,7 +31,7 @@ def find_losses(root: Path, one: TryOut) -> list[Loss]:
     """
     alone = find_lone_commits(root, one)
     commits = [Loss(f"{count_as(len(alone), 'commit')} that no other branch or folder has", alone)] if alone else []
-    return [*commits, *find_unsaved(one.folder)]
+    return [*commits, *find_unsaved(root, one)]
 
 
 def find_lone_commits(root: Path, one: TryOut) -> list[str]:
@@ -51,16 +52,21 @@ def find_lone_commits(root: Path, one: TryOut) -> list[str]:
     return [said for commit, said in commits if commit != one.setup]
 
 
-def find_unsaved(folder: Path) -> list[Loss]:
+def find_unsaved(root: Path, one: TryOut) -> list[Loss]:
     """
-    What its folder has besides the commits of the project itself.
+    What it has besides the commits of the project itself.
     """
+    in_parts = find_commits_in_submodules(root, one.folder)
+    what = "commits of a submodule, which its Git server doesn't have"
+    return [*([Loss(what, in_parts)] if in_parts else []), *find_unsaved_files(one.folder)]
+
+
+def find_unsaved_files(folder: Path) -> list[Loss]:
     if not folder.exists():
         return []
     try:
         if has_lost_git(folder):
             return [Loss(EVERYTHING, [])] if any(folder.iterdir()) else []
-        in_parts = find_commits_in_submodules(folder)
         changed, ignored = (
             [path for path in paths if not f"{path}/".startswith(f"{WORK}/")] for paths in find_files(folder)
         )
@@ -70,7 +76,6 @@ def find_unsaved(folder: Path) -> list[Loss]:
     except (OSError, SetupError):
         return [Loss(EVERYTHING, [])]
     found = (
-        (f"{count_as(len(in_parts), 'commit')} of a submodule, which its Git server doesn't have", in_parts),
         (f"{count_as(len(kept), 'file')} that home-keeper kept there itself", kept),
         (f"{count_as(len(changed), 'file')} with changes that aren't committed", changed),
         (f"{count_as(len(ignored), 'path')} that Git ignores", ignored),
@@ -128,19 +133,33 @@ def find_submodules(folder: Path) -> list[str]:
     return [path for path in paths if os.path.lexists(folder / path / ".git")]
 
 
-def find_commits_in_submodules(folder: Path) -> list[str]:
+def find_commits_in_submodules(root: Path, folder: Path) -> list[str]:
     """
     Git deletes the whole history of a submodule with the folder, also of one that was taken out of the project since.
+    It keeps that history in the project's own Git folder, so it is still there when the folder is gone.
     """
-    kept = find_in_git_folder(folder, "modules")
-    places = {head.parent for head in kept.rglob("HEAD") if (head.parent / "objects").is_dir()}
-    for part in find_submodules(folder):
-        places.add(Path(os.fsdecode(git(folder / part, "rev-parse", "--absolute-git-dir")).rstrip("\n")).resolve())
+    places = set()
+    for link in (find_shared_git_folder(root) / "worktrees").glob("*/gitdir"):
+        named = link.parent / os.fsdecode(link.read_bytes()).rstrip("\n")  # which can be a whole path
+        if is_same_folder(named.parent, folder):
+            heads = (link.parent / "modules").rglob("HEAD")
+            places.update(head.parent.resolve() for head in heads if (head.parent / "objects").is_dir())
+    # Without an answer from Git, find_unsaved_files says that everything can be lost.
+    with suppress(SetupError):
+        is_linked = folder.exists() and not has_lost_git(folder)
+        for part in find_submodules(folder) if is_linked else ():  # one can have its history in its own folder
+            own = os.fsdecode(git(folder / part, "rev-parse", "--absolute-git-dir")).rstrip("\n")
+            places.add(Path(own).resolve())
     found = []
-    for place in sorted({place.resolve() for place in places}):
-        # As a folder of Git's own, because the folder with its files can be gone
-        commits = read_commits(place, ("--git-dir=.", "--work-tree=."), ["--all", "--not", "--remotes"])
-        found += [f"{said} (in {place.parent.name if place.name == '.git' else place.name})" for _, said in commits]
+    for place in sorted(places):
+        name = place.parent.name if place.name == ".git" else place.name
+        try:
+            # As a folder of Git's own, because the folder with its files can be gone
+            commits = read_commits(place, ("--git-dir=.", "--work-tree=."), ["--all", "--not", "--remotes"])
+        except SetupError:
+            found.append(f"everything in {name}, because Git can't read it")
+        else:
+            found += [f"{said} (in {name})" for _, said in commits]
     return found
 
 

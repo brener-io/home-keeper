@@ -671,6 +671,24 @@ def test_a_commit_in_a_submodule_that_was_taken_out_is_named(project: Repo, with
     assert "Work in the part" in remove(project, "--apply").stdout
 
 
+def test_a_commit_in_a_submodule_is_named_also_when_the_folder_is_gone(project: Repo, with_part: Repo) -> None:
+    quietly(with_part.at(with_part.path / "part"), "commit", "-q", "--allow-empty", "-m", "Work in the part")
+    shutil.rmtree(with_part.path)
+    done = remove(project, "--apply")
+    assert done.returncode == 1
+    assert "Work in the part" in done.stdout
+
+
+def test_a_submodule_that_git_cannot_read_is_named_and_can_go(project: Repo, with_part: Repo) -> None:
+    kept = Path(read(with_part, "rev-parse", "--path-format=absolute", "--git-path", "modules/part").strip())
+    (kept / "config").write_text("[broken", encoding="utf-8")
+    done = remove(project, "--apply")
+    assert done.returncode == 1
+    assert "everything in part, because Git can't read it" in done.stdout
+    assert remove(project, "--apply", "--lose-changes").returncode == 0
+    assert not find_folder(project).exists()
+
+
 def test_a_file_in_a_submodule_is_named(project: Repo, with_part: Repo) -> None:
     with_part.write("part/mine.md", "mine")
     done = remove(project, "--apply")

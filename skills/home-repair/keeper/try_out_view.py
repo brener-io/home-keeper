@@ -42,7 +42,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
         print("Its commits so far:")
         print_some(said.splitlines(), how)
-    unsaved = find_unsaved(one.folder)
+    unsaved = find_unsaved(root, one)
     if unsaved:
         print("Not in those commits:")
         tell_losses(unsaved, how)
