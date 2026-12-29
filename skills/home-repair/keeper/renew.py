@@ -26,7 +26,7 @@ from keeper.version import (
     read_own_version,
     write_promise,
 )
-from keeper.wording import count_as, name_files
+from keeper.wording import count_as, name_files, put_in_one_line
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
 YES_TO_CHANGED = "--replace-changed"
@@ -57,7 +57,7 @@ def put_copy(root: Path, replaces_changed: bool = False) -> tuple[bool, str]:
             return put_copy_in_turn(root, replaces_changed)
     except (OSError, SetupError) as problem:
         old = "" if look_at_copy(root).state == State.NONE else " The old one is as it was."
-        raise SetupError(f"no new copy in {root / HOME}: {' '.join(str(problem).split()).rstrip('.')}.{old}") from None
+        raise SetupError(f"no new copy in {root / HOME}: {put_in_one_line(str(problem))}.{old}") from None
 
 
 def put_copy_in_turn(root: Path, replaces_changed: bool) -> tuple[bool, str]:

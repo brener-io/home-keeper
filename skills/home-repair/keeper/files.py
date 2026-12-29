@@ -26,6 +26,10 @@ except ImportError:  # Windows
 MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
 KEPT_DAYS = 30  # for what is known about a session, and about text that was read
 DAY = 24 * 3600  # seconds
+# The parts of the work folder. What is in the second row can't be made again: each yes, files that were taken away,
+# handoffs, and the text of one that isn't saved yet. So whoever deletes a work folder names those first.
+PASSING_PARTS = ("sessions", "waiting", "private", "read", "programs")
+KEPT_PARTS = ("fine", "cleaned", "handoffs", "texts")
 
 
 def read_as_git_does(path: Path) -> str:
@@ -39,7 +43,7 @@ def read_as_git_does(path: Path) -> str:
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "texts", "programs"):
+    for part in (*PASSING_PARTS, *KEPT_PARTS):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")

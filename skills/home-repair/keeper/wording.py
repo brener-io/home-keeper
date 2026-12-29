@@ -38,11 +38,15 @@ def name_files(paths: Iterable[str]) -> str:
     return ", ".join(paths)
 
 
-def shorten_line(text: str) -> str:
+def put_in_one_line(text: str) -> str:
     """
     Without its own full stop, because most of what it goes in has one.
     """
-    line = " ".join(text.split()).rstrip(".")
+    return " ".join(text.split()).rstrip(".")
+
+
+def shorten_line(text: str) -> str:
+    line = put_in_one_line(text)
     return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
 
 
