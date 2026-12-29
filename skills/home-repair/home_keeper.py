@@ -106,7 +106,7 @@ def start() -> int:
     sys.path_importer_cache.pop(HERE, None)
     sys.path.insert(0, HERE)  # also when Python was told to leave it out
     try:
-        main = import_module(f"{FOLDER}.everything").main
+        main = import_module(f"{FOLDER}.commands").main
     except Exception as problem:  # half a module can fail in any way
         return explain_broken(problem, sys.argv[1:])
     return main()

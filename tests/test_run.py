@@ -49,7 +49,7 @@ def test_the_modules_are_found() -> None:
     """
     Or the tests that read their code would pass on nothing.
     """
-    assert {"home_keeper.py", "everything.py"} <= {file.name for file in CODE}
+    assert {"home_keeper.py", "commands.py"} <= {file.name for file in CODE}
 
 
 @pytest.mark.parametrize("file", CODE, ids=lambda file: file.name)
