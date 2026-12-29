@@ -43,6 +43,7 @@ def change(repo: Repo, before: Mapping[str, Mapping[str, object]], group: str, *
         ("review.after_days", 9, "code that isn't pushed is reviewed after 9 days, was 1"),
         ("review.after_lines", 0, "code that isn't pushed is never reviewed because of its size, was at 500 lines"),
         ("review.after_lines", 900, "code that isn't pushed is reviewed at 900 lines, was 500"),
+        ("setup.kept_lists", ["docs/todo.md"], "docs/todo.md may hold open work beside the tickets"),
     ],
 )
 def test_a_looser_setting_is_named(repo: Repo, setting: str, value: object, said: str) -> None:
@@ -76,6 +77,7 @@ def test_a_stricter_setting_is_not(repo: Repo, setting: str, value: object) -> N
         ("sweep.model", "claude haiku"),
         ("handoff.old_after_days", 1),
         ("review.after_days", 0),
+        ("setup.kept_lists", ["docs/todo.md"]),
     ],
 )
 def test_a_setting_of_something_that_is_off_is_not_named(repo: Repo, setting: str, value: object) -> None:

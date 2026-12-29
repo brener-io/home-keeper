@@ -11,7 +11,7 @@ Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list i
 
 - **Which notes:** where it says every note, take only the notes that are over their limit, and the notes that their parts
   would go into. The rest are for `home-repair` later. So is a task list beside the tickets, because the offer in
-  [TASK-LISTS.md](TASK-LISTS.md) comes first. After a no to that, say that `home-repair` makes it shorter.
+  [TASK-LISTS.md](TASK-LISTS.md) comes first.
 - **How small:** aim for three quarters of the limit, so that there is room for new entries.
 - **Open work** without a tracker goes in the list that setup shows for it, not in a new one.
 - **A working file** keeps what is being worked on, what is next and what waits for the person. Finished entries go. A fact
@@ -19,7 +19,8 @@ Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list i
 - **Uncommitted changes, or not level with the remote:** do the setup without the clean-up. Say in your message which notes
   are too big and what has to happen first, and that `home-repair` cleans them up after that.
 
-**Done when** every note over its limit has a verdict, and every fact in it is on the fact list with a home or a reason.
+**Done when** each of these notes that is over its limit has a verdict, and every fact in it is on the fact
+list with a home or a reason.
 
 ## What you show
 

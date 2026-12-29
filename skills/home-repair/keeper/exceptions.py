@@ -55,6 +55,10 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         found.append(f"a commit waits {waits} for the sweep, was {was['commit_seconds']}")
     if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
         found.append("setup.notice_skills is off")
+    if is_sweep_on(before):  # nothing else looks at them
+        agreed = before["setup"]["kept_lists"] + before["working_files"]
+        kept = [path for path in now["setup"]["kept_lists"] if path not in agreed]
+        found += [f"{path} may hold open work beside the tickets" for path in kept]
     if before["review"]["before_push"] and not now["review"]["before_push"]:
         found.append("review.before_push is off")
     if sweep["ask_again_at_percent"] > was["ask_again_at_percent"]:

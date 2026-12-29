@@ -1,7 +1,8 @@
 # A project that is set up already
 
 You are here because `setup.done` is `true` in the settings. The person gets the same short treatment as in a new project: what
-runs, one question about what is older, one about what is missing, and then the extras that are new here, one at a time.
+runs, one question about what is older, one about what is missing, one about a task list beside the tickets, and then the
+extras that are new here, one at a time.
 
 ## 1. Look
 
@@ -29,7 +30,7 @@ be older.
    up" was never asked, and the table in step 5 of [SKILL.md](SKILL.md) says which extra each of those belongs to. When it has
    no such line, no extra is new here.
 9. **Task lists beside the tickets.** With a tracker, as step 1 of [SKILL.md](SKILL.md) finds it, do "Look" in
-   [TASK-LISTS.md](TASK-LISTS.md). A list that is in `working_files` counts too: before, nobody was asked about it.
+   [TASK-LISTS.md](TASK-LISTS.md). A list that is in `working_files` counts too.
 
 **Done when** each of the nine has an answer from something you saw, or `mode` is `off`.
 
@@ -67,8 +68,8 @@ their question, and working files the words of their row. Switch it on after a y
 
 ## 3. After the answer
 
-**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop. Only a no to the offer about a
-task list is written down, the way [TASK-LISTS.md](TASK-LISTS.md) says, so that it isn't asked again.
+**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop. With a task list in your
+message, "no thanks" is a no to that offer as well: do "After a no" in [TASK-LISTS.md](TASK-LISTS.md) first. "Not now" isn't one.
 
 With a yes to anything, do all of this in one reply:
 
@@ -78,8 +79,7 @@ With a yes to anything, do all of this in one reply:
 2. **A yes to what is missing:** write the switches that they said yes to into `.home-keeper/config.json`. If the commit check is
    missing, run `python3 .home-keeper/home_keeper.py install .`: started from the copy, it copies nothing, and adds Git's hooks. If
    somebody else's hook is there, add the line it prints to that hook file. When the copy stayed older, it can stop at a
-   switch that it doesn't know: take that switch out again, and say that it needs the newer copy. The same goes for
-   `setup.kept_lists`.
+   switch that it doesn't know: take that switch out again, and say that it needs the newer copy.
 3. For the working files, fill in `working_files` and `limits` the way step 3 of [SKILL.md](SKILL.md) says. For names, do what
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says to set up.
 4. With a yes to the older hooks or to what is missing, do the hooks the way [HOOKS.md](HOOKS.md) says. The command adds those of
@@ -89,9 +89,9 @@ With a yes to anything, do all of this in one reply:
    hooks stay too: say that.
 5. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
-6. After a yes to the offer about a task list, end this same reply with "Show the tickets" from [TASK-LISTS.md](TASK-LISTS.md).
-   Without that yes, or once the list is settled, end it with the message of the first extra that is new here. The person waits
-   for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
+6. Do what [TASK-LISTS.md](TASK-LISTS.md) says about their answer to its offer. After a yes, end this same reply with "Show
+   the tickets". Without that yes, or once the list is settled, end it with the message of the first extra that is new here. The
+   person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
    new here, and its step 6. A no to an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
 **Done when** `python3 <the script> version` and `hooks` name nothing older that they said yes to, `check` names no missing hook
