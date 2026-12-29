@@ -280,13 +280,14 @@ flowchart TD
 - **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
 - **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
   yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
-- **It can [keep your working files short](#keep-working-files-short)** from then on.
+- **It can [keep your working files short](#keep-working-files-short)**.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
-- **On a new computer,** type it again. Git doesn't copy the commit check along with a project, so it says that this
-  isn't switched on there yet, and offers to do it. It also asks where your list of private names is.
-- **In a project that was set up earlier,** type it again too. It adds what is missing, and offers the extras that are new
-  since then.
+- **In a project with tests,** it offers a rule for agents: at a commit, run only the tests of what changed, and all of them
+  once before a pull request.
+- **On a new computer,** type it again. Git doesn't copy the commit check, so it offers to switch that on. It also asks
+  where your list of private names is.
+- **In a project that was set up earlier,** type it again for what is missing, and for new extras.
 
 It runs `install`, which adds [these files](#how-it-works), and then `hooks`, which adds the hooks for
 [what you switched on](#switch-a-part-on-yourself). Where your project needs them, it also adds a list for ideas and a one-line
@@ -1601,7 +1602,7 @@ of them to [another model](#use-another-model) that somebody chose.
 
 ### How a change is made
 
-New ideas go through these steps. This is how home-keeper itself is built. You don't need any of it to use home-keeper.
+This is how home-keeper itself is built. You don't need it to use home-keeper.
 
 ```mermaid
 flowchart TD

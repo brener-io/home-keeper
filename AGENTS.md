@@ -1,7 +1,6 @@
 # home-keeper
 
-One script, `home_keeper.py`, that other repos copy in, and five skills in `skills/`. `README.md` says what they do;
-`TASKS.md` says what is next.
+One script, `home_keeper.py`, that other repos copy in, and five skills in `skills/`. `TASKS.md` says what is next.
 
 ## Rules
 
@@ -15,6 +14,8 @@ One script, `home_keeper.py`, that other repos copy in, and five skills in `skil
   - `home-best` decides when the person asks it to, writes that down as the agent's, and makes small, safe changes.
   - `home-handoff` deletes old handoffs by itself: a used one once it is replaced or after 14 days, and an unused one only
     when the person was asked and didn't answer.
+- **`README.md` is for people.** Open only the chapter about what you change; `grep -n '^#' README.md` finds it. Write how
+  things work now: Git keeps what changed when. It is at its word limit, so new text takes the place of old text.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside, before building anything new.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
@@ -38,7 +39,7 @@ From `mattpocock/skills`, for working on this repo:
 
 - **If a skill exists for a step, run that skill.** Where only the owner can start it, stop and ask them to type it.
 - For a new idea or a change of direction: `/grill-with-docs`, `/to-spec`, `/to-tickets`, then `/implement` for each
-  ticket in a fresh session. The owner answers the questions, not you.
+  ticket. The owner answers the questions, not you.
 - `tdd` for every change to the script, `writing-for-agents` for every change to a skill or to this file.
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/retro` at the end of a long session.
@@ -49,7 +50,11 @@ From `mattpocock/skills`, for working on this repo:
 
 ### Issue tracker
 
-Specs and tickets are GitHub issues in this repo. See `docs/agents/issue-tracker.md`.
+Specs and tickets are GitHub issues in this repo. See `docs/agents/issue-tracker.md`, also before you write a pull request.
+
+### Helpers
+
+Were you sent to build one ticket, or are you sending somebody? Read `docs/agents/building-a-ticket.md` first.
 
 ### Domain docs
 
@@ -65,6 +70,8 @@ python3 .home-keeper/home_keeper.py check                                # its o
 ```
 
 ## Before a pull request
+
+Everything reaches `main` through a pull request, small things too, and each one needs the owner's yes.
 
 Join all the work first, then mark the pull request as ready for review. From then on the workflow `Own machines` runs the
 checks and every test on both Pythons by itself, now and after each push. Other projects use those machines too, so keep it

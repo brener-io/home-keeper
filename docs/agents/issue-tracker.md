@@ -10,6 +10,8 @@ Specs and tickets for this repo are GitHub issues. Use the `gh` CLI, which finds
 - **Comment**: `gh issue comment <number> --body "..."`
 - **Label**: `gh issue edit <number> --add-label "..."`
 - **Close**: comment with the reason first, then `gh issue close <number>`
+- **Close with a pull request**: its text names every ticket that it finishes, each with `Closes` before the number, such as
+  `Closes #12, closes #15`. GitHub closes them when it is merged into `main`.
 
 "Publish to the issue tracker" means create a GitHub issue, once the owner has seen it and said yes.
 "Fetch the relevant ticket" means read it as above.
