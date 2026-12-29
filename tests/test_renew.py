@@ -431,7 +431,7 @@ def test_one_that_was_stopped_late_is_told_as_the_renewal_that_it_was(repo: Repo
     start = make_version(repo, 12)
     renew_and_stop(repo, start, 3, "killed")
     line = renew(repo, start).stdout
-    assert "is version 12 now. It was version 1." in line
+    assert f"is version 12 now. It was version {read_now()}." in line
     assert "stopped halfway" in line
     assert "there to commit" in line
     assert "has the same version" in renew(repo, start).stdout
