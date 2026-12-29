@@ -8,6 +8,8 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
 - **One folder of small modules, with nothing to install: standard library only, Python 3.9.** Repos copy it and run it
   with the `python3` macOS ships. `home_keeper.py` only starts it, and keeps the words that Git hooks look for.
   `uv`, `ruff`, `pyrefly` and `pytest` are for working on it, never for running it.
+- **A module in `keeper/` does one job,** and its first line says which. A new one goes on the lists in
+  `tests/test_borders.py`. `commands.py` decides nothing itself.
 - **Four rules, five skills.** One more of either needs the owner's yes. Skill names start with `home-`.
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Three
   exceptions:

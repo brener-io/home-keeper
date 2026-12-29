@@ -9,7 +9,7 @@ repo with any agent.
 
 | Piece | Decision | Owner agreed | Why |
 | --- | --- | --- | --- |
-| `home_keeper.py` | Keep. A new part comes only from a spec that the owner agreed | 2026-12-25 | Nothing found replaces it |
+| The script: `home_keeper.py` and `keeper/` | Keep. A new part comes only from a spec that the owner agreed | 2026-12-25 | Nothing found replaces it |
 | `home-repair` | Keep, and add two ideas from `docs-cleaner` | 2026-12-24 | Ours lists the whole repo and checks notes against the code. Theirs says more about proving nothing was lost. See [the comparison](#home-repair-and-docs-cleaner-compared). |
 | Repowise | Drop: tested, and failed the pass mark | 2026-12-24 | See [the result](#the-result) |
 | The architecture layout that `home-architecture` writes | Keep | 2026-12-24 | One place for people and agents to start. See [the reasons](#the-architecture-layout). |
@@ -45,7 +45,7 @@ repo with any agent.
 Not checked closely: mex, dox, deepwiki-open.
 
 **For private names**, looked at on 2026-12-26. Only their manuals were read. Both are made for passwords and keys, and both
-have to be installed on each computer, so the check stays in `home_keeper.py`:
+have to be installed on each computer, so the check stays in our own script:
 
 - **git-secrets** (`awslabs/git-secrets`, Apache-2.0) checks files and commit messages. It prints the text it finds, and
   keeps exceptions as readable patterns in Git's settings or in a file inside the project, which would hold the name.
@@ -54,7 +54,7 @@ have to be installed on each computer, so the check stays in `home_keeper.py`:
 
 **For text on its way to the Git server**, one web search on 2026-12-27, results only. It found guides to writing such a hook,
 and hooks that stop passwords or dangerous commands, but none that reads the text of an issue or a comment. So this is in
-`home_keeper.py` too.
+our script too.
 
 **For `home-best`**, looked at on 2026-12-26. Only search results and skill directories were read, and nothing was run. None
 of them decides for somebody who can't judge the question and explains it in plain words, so that skill is our own:
@@ -77,7 +77,7 @@ of them decides for somebody who can't judge the question and explains it in pla
 - **`jbaruch/coding-policy`** has a hook after each reply that looks for loose ends in Git, by fixed rules without a model.
 - **Aikido's hooks** for Claude Code and Codex scan changed files for security problems.
 
-So it is in `home_keeper.py`, with the model that the person's agent has already.
+So it is in our script, with the model that the person's agent has already.
 
 ## The architecture layout
 
