@@ -53,8 +53,8 @@ and out of what agents send to a Git server.
                                    (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
                                    sweep, the handoff, the reminder to make one and a review that they start), the end
                                    of a reply (Stop, for the sweep and the handoff), and a session that starts
-                                   (SessionStart, for the handoff, the offer to make one, what changed about the skills,
-                                   and code that nobody reviewed)
+                                   (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
+                                   about the skills, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff place     the file in which an agent writes the text of a handoff
@@ -76,7 +76,8 @@ and out of what agents send to a Git server.
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py hooks [TOOL]      which hooks the switches need in the project's file for claude or codex, and which
                                    are missing. With --write it adds those, and leaves everything else as it is
-  home_keeper.py version           which version this is, and whether the copy in this project is older or was changed
+  home_keeper.py version           which version this is, and whether the copy in this project is older or was changed,
+                                   and how newer ones get to this computer
   home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks

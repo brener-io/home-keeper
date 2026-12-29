@@ -91,7 +91,7 @@ class Repo:
         Whoever runs these tests may have told the tools to look in other places.
         """
         self.env.update(HOME=str(folder), USERPROFILE=str(folder))
-        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CODEX_HOME"):
             self.env.pop(name, None)
 
     def run(

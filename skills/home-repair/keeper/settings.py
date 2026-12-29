@@ -52,7 +52,8 @@ DEFAULTS: dict[str, Any] = {
         "old_after_days": 14,
         "delete_after_days": 30,
     },
-    "setup": {"done": False, "skill_sets": [], "notice_skills": True},
+    # renew_copy lets a newer version take the place of this one without asking each time, so it needs a yes.
+    "setup": {"done": False, "skill_sets": [], "notice_skills": True, "renew_copy": False},
     # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
     "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }

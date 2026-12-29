@@ -55,6 +55,8 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
         found.append(f"a commit waits {waits} for the sweep, was {was['commit_seconds']}")
     if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
         found.append("setup.notice_skills is off")
+    if now["setup"]["renew_copy"] and not before["setup"]["renew_copy"]:
+        found.append("setup.renew_copy is on, so a newer home-keeper takes the place of the copy here by itself")
     if before["review"]["before_push"] and not now["review"]["before_push"]:
         found.append("review.before_push is off")
     if sweep["ask_again_at_percent"] > was["ask_again_at_percent"]:
