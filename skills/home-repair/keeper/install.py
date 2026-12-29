@@ -191,12 +191,11 @@ def put_copy(root: Path) -> None:
     if link:
         print(f"Left {link} as it is: a link to {os.readlink(link)}. Nothing was copied. Settings: {root / CONFIG}")
         return
-    is_itself = (root / starter).resolve() == STARTER
-    if not is_itself:
-        copy_into(home)
-    print(f"Copied into {home}. Settings: {root / CONFIG}")
-    if is_itself:
+    if (root / starter).resolve() == STARTER:
+        print(f"Left {home} as it is: this is the copy that was started. Nothing was copied. Settings: {root / CONFIG}")
         return
+    copy_into(home)
+    print(f"Copied into {home}. Settings: {root / CONFIG}")
     print(f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}")
     if is_left_out_by_git(root, f"{modules}/__init__.py") and not is_left_out_by_git(root, starter):
         print(f"Git ignores that folder here. Add it with: git add --force {modules}")

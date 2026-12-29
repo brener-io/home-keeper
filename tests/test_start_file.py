@@ -163,11 +163,15 @@ def test_a_package_among_the_modules_comes_along_without_a_cache(bare_repo: Repo
     assert "jobs/__pycache__" not in list_modules(bare_repo)
 
 
-def test_an_install_from_its_own_copy_changes_nothing(bare_repo: Repo) -> None:
+def test_an_install_from_its_own_copy_changes_nothing_and_says_so(bare_repo: Repo) -> None:
     bare_repo.keeper("install", ".")
     first = read_copy(bare_repo)
-    assert bare_repo.run(sys.executable, COPY, "install", ".").returncode == 0
+    done = bare_repo.run(sys.executable, COPY, "install", ".")
+    assert done.returncode == 0
     assert read_copy(bare_repo) == first
+    assert "Copied" not in done.stdout
+    assert "Nothing was copied" in done.stdout
+    assert str(bare_repo.path / ".home-keeper/config.json") in done.stdout
 
 
 @pytest.mark.skipif(WINDOWS, reason="Windows has no such mode")
