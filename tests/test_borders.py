@@ -136,7 +136,8 @@ MAY_ALSO_IMPORT = {
         "skills",
         "write_hooks",
     },
-    # These two put the jobs together
+    # These put the jobs together
+    "session_start": {"handoff", "renew_at_start", "review", "skills"},
     "hook": {
         "answers",
         "check",
@@ -145,8 +146,8 @@ MAY_ALSO_IMPORT = {
         "model_yes",
         "outgoing",
         "reminder",
-        "renew_at_start",
         "review",
+        "session_start",
         "skills",
         "sweep",
         "written",
@@ -175,7 +176,10 @@ MAY_ALSO_IMPORT = {
 # The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
 # long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
 # in what is shared.
-MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "handoff_hooks", "commands"}, "reminder": {"hook", "commands"}}
+MAY_IMPORT_A_HANDOFF = {
+    "handoff": {"hook", "session_start", "handoff_hooks", "commands"},
+    "reminder": {"hook", "commands"},
+}
 # All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
 # Without the settings, Git and the files it can't decide anything itself.
 MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
