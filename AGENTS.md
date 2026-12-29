@@ -6,9 +6,10 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
 
 - **One folder of small modules, with nothing to install: standard library only, Python 3.9.** Repos copy it and run it
   with the `python3` macOS ships. `home_keeper.py` only starts it, and keeps the words that Git hooks look for.
-  `uv`, `ruff`, `pyrefly` and `pytest` are for working on it, never for running it.
+  `uv`, `ruff`, `pyrefly` and `pytest` are only for working on it.
 - **A module in `keeper/` does one job,** and its first line says which. A new one goes on the lists in
   `tests/test_borders.py`. `commands.py` decides nothing itself.
+- **A change to the script raises `VERSION`** in `home_keeper.py`. A test checks that.
 - **Four rules, five skills.** One more of either needs the owner's yes. Skill names start with `home-`.
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Three
   exceptions:
@@ -18,12 +19,12 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
   - `home-handoff` deletes old handoffs by itself: a used one once it is replaced or after 14 days, and an unused one only
     when the person was asked and didn't answer.
 - **`README.md` is for people.** Open only the chapter about what you change; `grep -n '^#' README.md` finds it. Write how
-  things work now: Git keeps what changed when. It is at its word limit, so new text takes the place of old text.
+  things work now: Git keeps what changed when. It is at its word limit: new text replaces old.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
-- **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
+- **Nothing about the repos that use it goes in here**: no names, paths or examples.
 - **It runs on itself.** The script is in `skills/home-repair/`. `home_keeper.py` in the root and in `.home-keeper/` are
-  links to it. Keep them links: one copy.
+  links to it. Keep them links.
 - No AI attribution in commits, PRs or docs.
 - Only write down what this project needs. Leave out personal details and other projects, and ask if unsure.
 

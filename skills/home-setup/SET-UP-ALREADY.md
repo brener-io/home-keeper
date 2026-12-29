@@ -1,28 +1,35 @@
 # A project that is set up already
 
 You are here because `setup.done` is `true` in the settings. The person gets the same short treatment as in a new project: what
-runs, one question about what is missing, and then the extras that are new here, one at a time.
+runs, one question about what is older, one about what is missing, and then the extras that are new here, one at a time.
 
 ## 1. Look
 
 Everything here only reads. `<the script>` is the one from step 1 of [SKILL.md](SKILL.md), because the copy in the project can
 be older.
 
-1. **`mode`.** If it is `off`, say that nothing runs by itself because of that setting, that `warn` turns it on again, and stop.
-2. **What is missing.** Run `python3 <the script> check`. Under "the hooks of what is switched on", it names each switch
+1. **The copy.** Run `python3 <the script> version`. The first line is your version, and the next one is about the copy in the
+   project. "Is older" and "some of its files are gone" go under **what is older** in step 2. "Somebody changed it" gets a
+   question of its own there. In all other cases the copy stays as it is, and there is nothing to ask about it.
+2. **`mode`.** If it is `off`, say that nothing runs by itself because of that setting, and that `warn` turns it on again. Leave
+   out the rest of this step. Ask only about the copy, if step 2 has a question about it.
+3. **Hooks in an older form.** Run `python3 <the script> hooks`. Each line that starts with "would renew" is a hook of your tool
+   that is older than the script would write today. It goes under **what is older** too. If the copy "is newer" than your
+   script, it knows better: use the lines of `python3 .home-keeper/home_keeper.py hooks`.
+4. **What is missing.** Run `python3 <the script> check`. Under "the hooks of what is switched on", it names each switch
    without its hook, and what else it lists breaks a rule.
-3. **The commit check.** Look in the hook files from step 1 of [SKILL.md](SKILL.md). Git doesn't copy them, so without a hook
+5. **The commit check.** Look in the hook files from step 1 of [SKILL.md](SKILL.md). Git doesn't copy them, so without a hook
    manager they are missing on every new computer.
-4. **The private names.** With `rules.names` on, look whether this computer has the list, the way
+6. **The private names.** With `rules.names` on, look whether this computer has the list, the way
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
-5. **The skills.** Run `python3 <the script> skills`. If it prints a line under "to put right", read
+7. **The skills.** Run `python3 <the script> skills`. If it prints a line under "to put right", read
    [SKILL-SETS.md](SKILL-SETS.md). That is all when they only came for that line.
-6. **What is off, and what is new.** Run `python3 <the script> hooks`. What it calls "switched off" was asked about before.
+8. **What is off, and what is new.** Point 3 printed that too. What it calls "switched off" was asked about before.
    Working files that aren't in `working_files` belong with those. Only what it calls "off, and new since this project was set
    up" was never asked, and the table in step 5 of [SKILL.md](SKILL.md) says which extra each of those belongs to. When it has
    no such line, no extra is new here.
 
-**Done when** each of the six has an answer from something you saw.
+**Done when** each of the eight has an answer from something you saw, or `mode` is `off`.
 
 ## 2. Show it and ask
 
@@ -32,6 +39,12 @@ At most 300 words, in this order:
   really run here, with the switch on and nothing missing. In Codex, the row of the rules says only "At each commit", because
   nothing there looks at a note when it is saved. An extra that runs gets a row too.
 - One line with what is off, and how to ask for it, such as "switch on private names". It is no question.
+- What is older, a line for each, and one question for them all: **"Shall I renew what is older?"**
+  - The copy, with both versions: "home-keeper itself: this project has version 3, and I have version 5. I try the new one here
+    first, and your settings stay as they are." For a copy that says "from before there were versions", say that.
+  - The hooks in an older form: in which file, and when each of them runs.
+- Only if somebody changed the copy: "Somebody changed home-keeper itself in this project: `the files that it named`. A renewal
+  takes those changes out. **Shall I replace them?**" Say the versions here. A yes to anything else leaves this copy alone.
 - What is missing, a line for each: what it does, when, and that it is free. One question covers them all: **"Shall I switch on
   what is missing?"**
 - With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
@@ -55,21 +68,28 @@ their question, and working files the words of their row. Switch it on after a y
 
 With a yes to anything, do all of this in one reply:
 
-1. Run `python3 <the script> install .`. It renews the copy in the project and keeps the settings. If somebody else's hook is
-   there, add the line it prints to that hook file. It adds no switches: write those that they said yes to into
-   `.home-keeper/config.json` yourself.
-2. For the working files, fill in `working_files` and `limits` the way step 3 of [SKILL.md](SKILL.md) says. For names, do what
+1. **A yes to renewing the copy:** run `python3 <the script> renew .`, and with a yes to replacing what somebody changed,
+   `python3 <the script> renew . --replace-changed`. It changes only the copy. Pass on what it prints. If it fails, the old copy is as
+   it was: go on with the other points.
+2. **A yes to what is missing:** write the switches that they said yes to into `.home-keeper/config.json`. If the commit check is
+   missing, run `python3 .home-keeper/home_keeper.py install .`: started from the copy, it copies nothing, and adds Git's hooks. If
+   somebody else's hook is there, add the line it prints to that hook file. When the copy stayed older, it can stop at a
+   switch that it doesn't know: take that switch out again, and say that it needs the newer copy.
+3. For the working files, fill in `working_files` and `limits` the way step 3 of [SKILL.md](SKILL.md) says. For names, do what
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says to set up.
-3. Add the hooks the way [HOOKS.md](HOOKS.md) says. The command adds those of everything that is on. So first set the switch of
-   each thing that they turned down to `false`, and say that this counts for everybody on the project.
-4. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
+4. With a yes to the older hooks or to what is missing, do the hooks the way [HOOKS.md](HOOKS.md) says. The command adds those of
+   everything that is on, and renews the older ones, both at once. So first set the switch of each thing that they turned down
+   to `false`, and say that this counts for everybody on the project. If they want only one of the two, say that it does both,
+   and run it only after a yes to that. The copy writes them in the form that it knows. So when an older copy stays, its older
+   hooks stay too: say that.
+5. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
-5. End this same reply with the message of the first extra that is new here. The person waits for that question, because you
+6. End this same reply with the message of the first extra that is new here. The person waits for that question, because you
    said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
    an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
-**Done when** `check` names no missing hook, and your reply ends with the question from the file of the first extra that is new
-here. Without one, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
+**Done when** `python3 <the script> version` and `hooks` name nothing older that they said yes to, `check` names no missing hook
+that they said yes to, and your reply ends with the question from the file of the first extra that is new here. Without one, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.

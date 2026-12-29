@@ -250,12 +250,11 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-home-check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
+home-check itself is copied into each project, and [renewed there](#how-updates-reach-you).
 
 ## Set up a project
 
-[`/home-setup`](skills/home-setup/SKILL.md) finds out for itself what it can. You answer two questions, and one for
-each extra that you want to hear about.
+[`/home-setup`](skills/home-setup/SKILL.md) finds out what it can. You answer two questions, and one for each extra.
 
 ```mermaid
 flowchart TD
@@ -278,8 +277,8 @@ flowchart TD
   tells home-check to skip the files they write.
 - **It starts by warning only,** except about private names. Settings you already have are kept.
 - **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
-- **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
-  yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
+- **Notes that are too big get a plan there and then,** as in [`home-repair`](#repair-a-messy-repo). The same yes carries it
+  out, and a second agent looks for lost facts. Other messy notes wait for `home-repair`.
 - **It can [keep your working files short](#keep-working-files-short)**.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
@@ -287,11 +286,10 @@ flowchart TD
   all once before a pull request.
 - **On a new computer,** type it again. Git doesn't copy the commit check, so it offers to switch that on. It also asks
   where your list of private names is.
-- **In a project that was set up earlier,** type it again for what is missing, and for new extras.
+- **Set up earlier?** Type it again to renew an older copy, and for what is missing or new.
 
-It runs `install`, which adds [these files](#how-it-works), and then `hooks`, which adds the hooks for
-[what you switched on](#switch-a-part-on-yourself). Where your project needs them, it also adds a list for ideas and a one-line
-`CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. You see all of it before you say yes.
+It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
+project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
 The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
 that would see the text, and [the review](#review-before-a-push), which costs the most.
@@ -1506,21 +1504,25 @@ In a repo that holds several projects, install it once, in the root. The default
 
 ## How updates reach you
 
-The skills and the check are updated separately:
+Your skills come first, then the copy in each project:
 
 ```mermaid
 flowchart LR
     repo["A new version<br/>of home-keeper"] -- "your agent's plugin update,<br/>or npx skills update" --> skills["The skills"]
-    repo -- "git pull, then install<br/>on each repo again" --> check["The check<br/>in that repo"]
+    skills -- "type home-setup there,<br/>and say yes" --> check["The check<br/>in that repo"]
     check -- "commit .home-keeper/" --> team["Everyone who<br/>uses that repo"]
 ```
 
-Your settings are kept.
+`home-setup` says when the copy or a hook is older, and renews it after your yes. By hand:
+`python3 home_keeper.py renew` and your project's folder.
+
+- **The new copy is tried there first.** If it doesn't work, the old one stays.
+- **Did somebody change the copy?** Then it needs your yes to exactly that.
+- **It changes no settings, hooks or rules.** Anything new is off.
 
 ## Everyday jobs
 
 - **Start refusing commits:** set `mode` to `block`.
-- **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
 - **Keep a file that the sweep points at:** type `fine file` and its path to your agent.
 - **Get back a file that was cleaned up:** run `python3 .home-keeper/home_keeper.py undo`.
 - **Allow one more root file:** add its name to `root_allow`.

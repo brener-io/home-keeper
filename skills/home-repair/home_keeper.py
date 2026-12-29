@@ -9,9 +9,20 @@ from __future__ import annotations
 import os
 import stat
 import sys
+from collections.abc import Callable
 from importlib import import_module
 from importlib.machinery import FileFinder, SourceFileLoader
 from types import CodeType
+
+# The version. It goes up by one with each change to this file or the modules: a test compares it with the main branch.
+#
+# A copy in a project can be years older than the skills that renew it, and this is all that it counts on. So it stays:
+#   - this file, by this name in the skill's folder, which Python 3.9 can always read
+#   - the next line as it is written, with a whole number
+#   - "home_keeper.py renew FOLDER": with 0, what it prints is the text for the person. With anything else the old copy
+#     is as it was, and works. It replaces no copy that somebody changed
+#   - main() in keeper/commands.py, because for a moment this file can start the modules of another version
+VERSION = 1
 
 # Never take these two lines out. The git hooks that projects have already look for "--message" and "check --push" in
 # this file, and when they don't find them they check nothing and say nothing.
@@ -20,6 +31,8 @@ from types import CodeType
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 FOLDER = "keeper"
+NEXT = os.path.join(HERE, "next")  # where a new copy waits until it takes the place of the old one
+TRIES = 5
 
 
 def find_cache() -> str:
@@ -107,21 +120,48 @@ class KeptApart(SourceFileLoader):
 
 
 def find_modules(folder: str) -> FileFinder:
-    if folder != HERE and not f"{folder}{os.sep}".startswith(os.path.join(HERE, FOLDER, "")):
+    ours = tuple(os.path.join(home, FOLDER, "") for home in (HERE, NEXT))
+    if folder not in (HERE, NEXT) and not f"{folder}{os.sep}".startswith(ours):
         raise ImportError  # which tells Python to look there in its own way
     return FileFinder(folder, (KeptApart, [".py"]))
+
+
+def find_folder() -> tuple[str, int]:
+    """
+    Where the modules are, and which folder that is. A renewal takes the old ones away right before it puts the new ones
+    there, and it can be stopped in between. Those wait in NEXT, and work from there.
+    """
+    for home in (HERE, NEXT):
+        try:
+            return home, os.stat(os.path.join(home, FOLDER)).st_ino
+        except OSError:
+            continue
+    return HERE, 0
+
+
+def load(home: str) -> Callable[[], int]:
+    for name in [name for name in sys.modules if name.split(".")[0] == FOLDER]:
+        del sys.modules[name]
+    for place in [place for place in sys.path_importer_cache if place.startswith(HERE)]:
+        del sys.path_importer_cache[place]
+    sys.path[:] = [home, *(place for place in sys.path if place not in (HERE, NEXT))]
+    return import_module(f"{FOLDER}.commands").main
 
 
 def start() -> int:
     KeptApart.cache = find_cache()
     sys.path_hooks.insert(0, find_modules)
-    sys.path_importer_cache.pop(HERE, None)
-    sys.path.insert(0, HERE)  # also when Python was told to leave it out
-    try:
-        main = import_module(f"{FOLDER}.commands").main
-    except Exception as problem:  # half a module can fail in any way
-        return explain_broken(problem, sys.argv[1:])
-    return main()
+    main: Callable[[], int] | None = None
+    wrong: Exception = ImportError(FOLDER)
+    for _ in range(TRIES):
+        found = find_folder()
+        try:
+            main = load(found[0])
+        except Exception as problem:  # half a module can fail in any way
+            main, wrong = None, problem
+        if find_folder() == found:  # or it was renewed meanwhile, and the modules may be of two versions
+            break
+    return main() if main else explain_broken(wrong, sys.argv[1:])
 
 
 if __name__ == "__main__":
