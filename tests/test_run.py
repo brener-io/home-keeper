@@ -8,9 +8,12 @@ import ast
 import subprocess
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
-from conftest import ROOT, SCRIPT
+from conftest import MODULES, ROOT, SCRIPT
+
+CODE = [SCRIPT, *sorted(MODULES.rglob("*.py"))]
 
 
 def list_tests(*args: str) -> list[str]:
@@ -36,10 +39,24 @@ def test_the_script_is_there_once_and_the_others_are_links(link: str) -> None:
         assert (there.parent / there.read_text(encoding="utf-8")).resolve() == SCRIPT
 
 
-def test_no_name_in_the_script_is_given_twice() -> None:
+def test_the_modules_are_there_once() -> None:
+    kept = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, encoding="utf-8", check=True)
+    folders = [path for path in kept.stdout.splitlines() if path.endswith("keeper/__init__.py")]
+    assert folders == ["skills/home-repair/keeper/__init__.py"]
+
+
+def test_the_modules_are_found() -> None:
+    """
+    Or the tests that read their code would pass on nothing.
+    """
+    assert {"home_keeper.py", "commands.py"} <= {file.name for file in CODE}
+
+
+@pytest.mark.parametrize("file", CODE, ids=lambda file: file.name)
+def test_no_name_in_a_module_is_given_twice(file: Path) -> None:
     """
     The later one would win everywhere, and neither ruff nor pyrefly says anything about it.
     """
-    parts = ast.parse(SCRIPT.read_text(encoding="utf-8")).body
+    parts = ast.parse(file.read_text(encoding="utf-8")).body
     names = [getattr(part, "name", "") or ast.unparse(getattr(part, "target", part)).split(" = ")[0] for part in parts]
     assert [name for name, count in Counter(names).items() if count > 1] == []

@@ -9,13 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import Repo, start_apart
+from before_the_split import COPY, install_the_single_file
+from conftest import Repo, read_answer, start_apart
 from programs import NEEDS_LINKS
 from windows import add_worktree
 
@@ -475,6 +477,49 @@ def test_a_review_from_before_the_key_still_counts(reviewed: Repo) -> None:
         assert not set(old) & set(kept[-1])  # no line can be guessed from what is kept
         file.write_text(json.dumps([*kept[:-1], old]), encoding="utf-8")
     assert ask(reviewed) == {}
+
+
+@pytest.mark.parametrize(
+    ("how_far", "said"),
+    [
+        ("an agent finished it", ""),
+        ("another skill began it", ""),
+        ("the agent says so", "the agent says that they were reviewed"),
+        ("it was asked for", "without a finished review"),
+        ("it went out without one", ""),
+    ],
+)
+def test_a_review_that_the_single_file_wrote_down_still_counts(shed: Repo, home: Path, how_far: str, said: str) -> None:
+    """
+    That is the script from before the split. It does everything up to the last push here.
+    """
+    install_the_single_file(shed)
+
+    def tell_before(**more: object) -> dict[str, Any]:
+        event = shed.describe("PreToolUse", {"session_id": "s1", **more})
+        return read_answer(shed.run(sys.executable, COPY, "hook", stdin=event))
+
+    def ask_before() -> dict[str, Any]:
+        return tell_before(tool_name="Bash", tool_input={"command": "git push -u origin HEAD"})
+
+    write_code(shed, "shelf.py", 12)
+    shed.commit()
+    if how_far == "another skill began it":
+        assert tell_before(tool_name="Skill", tool_input={"skill": "code-review"}) == {}
+        let_a_helper_review(home)
+    else:
+        assert "12 changed lines of code" in why_not(ask_before())
+    if how_far == "it went out without one":
+        assert "without a finished review" in what_it_says(ask_before())
+    if how_far == "an agent finished it":
+        let_a_helper_review(home)
+    if how_far in ("an agent finished it", "the agent says so"):
+        environment = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1"}
+        done = shed.run(sys.executable, COPY, "review", "done", env=environment)
+        assert "12 changed lines" in done.stdout
+    assert shed.keeper("install", ".").returncode == 0
+    answer = ask(shed)
+    assert said in what_it_says(answer) if said else answer == {}
 
 
 @NEEDS_LINKS

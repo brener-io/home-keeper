@@ -1,0 +1,156 @@
+"""
+Files in the shared work folder: written whole, locked, taken in turns and cleared up.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import posixpath
+import time
+import unicodedata
+from collections.abc import Callable, Generator
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from typing import Any
+
+from keeper.git import find_main_folder, git, split_names
+from keeper.settings import WORK
+from keeper.wording import AROUND_A_YES, QUOTES
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl: Any = None
+
+MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
+KEPT_DAYS = 30  # for what is known about a session, and about text that was read
+DAY = 24 * 3600  # seconds
+
+
+def read_as_git_does(path: Path) -> str:
+    """
+    For a symbolic link, git holds only the name of the file it points to.
+    """
+    if path.is_symlink():
+        return os.readlink(path)
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def open_work_folder(root: Path) -> Path:
+    folder = root / WORK
+    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "programs"):
+        (folder / part).mkdir(parents=True, exist_ok=True)
+    if not (folder / ".gitignore").exists():
+        (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+    return folder
+
+
+def insist(step: Callable[[], object]) -> None:
+    """
+    Windows doesn't replace or delete a file while another program reads it, and that is over in a moment.
+    """
+    until = time.monotonic() + 1
+    while os.name == "nt" and time.monotonic() < until:
+        try:
+            step()
+            return
+        except PermissionError:
+            time.sleep(0.02)
+    step()
+
+
+def write_whole(path: Path, content: object) -> None:
+    """
+    Another hook never sees half a file.
+    """
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    part.write_text(json.dumps(content), encoding="utf-8")
+    insist(lambda: part.replace(path))
+
+
+def read_stamp(path: Path) -> list[int] | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    found = path.stat()
+    return [found.st_size, found.st_mtime_ns]
+
+
+def find_place(path: str | Path) -> Path:
+    """
+    The same for a file however it is reached. A link stays the link that it is.
+    """
+    return Path(path).parent.resolve() / Path(path).name
+
+
+def is_no_text(path: Path) -> bool:
+    """
+    A picture, for example. Git looks for the same sign in the same place.
+    """
+    with path.open("rb") as file:
+        start = file.read(8000)
+    return b"\0" in start or start.startswith(b"%PDF-")
+
+
+@contextmanager
+def take_turn(path: Path, wait: bool) -> Generator[Path | None]:
+    """
+    One hook at a time. The system gives the turn back when a hook is killed.
+    """
+    with path.open("a") as file:
+        yield path if lock(file.fileno(), wait) else None
+
+
+FAR = 1 << 30  # Windows closes a locked byte to everybody else, so this is one that no file here has
+
+
+def lock(file: int, wait: bool) -> bool:
+    if fcntl:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
+    import msvcrt  # noqa: PLC0415 - only Windows has it
+
+    windows: Any = msvcrt
+    while True:
+        os.lseek(file, FAR, os.SEEK_SET)
+        try:
+            windows.locking(file, windows.LK_NBLCK, 1)
+            return True
+        except PermissionError:  # another one has it
+            if not wait:
+                return False
+        time.sleep(0.02)
+
+
+def remove_old_files(folder: Path, days: int = KEPT_DAYS, but: str = "") -> None:
+    """
+    Except those that have the text in `but`.
+    """
+    for file in folder.iterdir():
+        with suppress(FileNotFoundError, PermissionError):  # another hook was, or is, at work with it
+            is_old = file.stat().st_mtime < time.time() - days * DAY
+            if is_old and not (but and but in file.read_text(encoding="utf-8", errors="replace")):
+                file.unlink()
+
+
+def find_shared_folder(root: Path) -> Path:
+    """
+    The same for every worktree, because a text can be written in one and committed from another.
+    """
+    return open_work_folder(find_main_folder(root))
+
+
+def find_file(root: Path, said: str) -> str:
+    """
+    Nothing when it isn't a file of this project.
+    """
+    for one in (said.strip(QUOTES), said.strip(QUOTES).rstrip(AROUND_A_YES)):
+        path = posixpath.normpath(unicodedata.normalize("NFC", one))
+        if path != "." and not path.startswith(("/", "../")) and read_stamp(root / path):
+            listing = ("ls-files", "-z", "--cached", "--others", "--", path)
+            if path in split_names(git(root, "--literal-pathspecs", *listing)):
+                return path
+    return ""
