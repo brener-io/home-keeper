@@ -301,7 +301,7 @@ def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
 
 
 def wait_only(repo: Repo, seconds: int) -> None:
-    module = repo.path / ".home-keeper/keeper/newest.py"
+    module = repo.path / ".home-keeper/keeper/renew_at_start.py"
     text = module.read_text(encoding="utf-8")
     module.write_text(re.sub(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE), encoding="utf-8")
 

@@ -18,9 +18,9 @@ from keeper.event import MOST_BYTES, NOTHING, Verdict, find_switched_on, print_a
 from keeper.handoff import OFFER, bring_home, pick_up, take_answer, use_handoff
 from keeper.model import IN_A_SWEEP
 from keeper.model_yes import take_model
-from keeper.newest import renew_by_itself
 from keeper.outgoing import look_before_sending, read_ahead
 from keeper.reminder import remind
+from keeper.renew_at_start import renew_by_itself
 from keeper.review import look_before_push, say_what_waits, see_other_review
 from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on
 from keeper.skills import notice_skills, take_skip
