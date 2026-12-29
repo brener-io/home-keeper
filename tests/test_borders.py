@@ -122,6 +122,15 @@ def find_that_cannot_be_followed(home: Path) -> set[str]:
     return relative | {name for name, neighbours in find_neighbours(home).items() if "" in neighbours}
 
 
+def find_that_print(home: Path) -> set[str]:
+    return {name for name, code in read_modules(home).items() if prints(code)}
+
+
+def prints(code: ast.Module) -> bool:
+    used = {ast.unparse(node) for node in ast.walk(code) if isinstance(node, (ast.Attribute, ast.Name))}
+    return bool((used | read_imports(code)) & {"print", "sys.stdout", "sys.stderr"})
+
+
 # The modules as they are
 
 
@@ -157,6 +166,14 @@ def test_only_one_module_starts_git() -> None:
     assert find_that_start_git(SCRIPT.parent) == {"home_keeper", "keeper.git"}
 
 
+def test_the_rules_about_notes_print_nothing() -> None:
+    """
+    They give back what is wrong, and whoever asked says it.
+    """
+    assert "notes" in read_modules(MODULES)
+    assert "notes" not in find_that_print(MODULES)
+
+
 def test_every_import_can_be_followed() -> None:
     assert find_that_cannot_be_followed(MODULES) == set()
 
@@ -183,6 +200,9 @@ def test_every_import_can_be_followed() -> None:
         (find_that_start_programs, "notes", "__import__('keeper.everything')"),
         (find_that_start_programs, "notes", "from importlib import import_module"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
+        (find_that_print, "notes", "print('too long')"),
+        (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
+        (find_that_print, "notes", "from sys import stdout"),
         (find_that_cannot_be_followed, "notes", "from . import git"),
         (find_that_cannot_be_followed, "notes", "from .git import git"),
         (find_that_cannot_be_followed, "notes", "import keeper"),
