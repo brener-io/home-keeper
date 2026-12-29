@@ -115,7 +115,7 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
         found.append(f"{CONFIG} is no longer in git")
     else:
         try:
-            found += find_exceptions(before, parse_config(staged, root / CONFIG))
+            found += find_exceptions(before, parse_config(staged))
         except SetupError:
             found.append(f"{CONFIG} can't be read as it is staged")
     if not is_sweep_on(on_disk):  # or the commit waits for the person's yes

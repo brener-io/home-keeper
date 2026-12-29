@@ -16,6 +16,7 @@ from keeper.agent import TOOLS, find_own_tool, find_settings_folders
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder
 from keeper.install import FIND_PYTHON, NO_PYTHON
+from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, load_config
@@ -289,6 +290,8 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     """
     Show which hooks the switches need, or write them. home-setup runs it, so that no model has to copy one.
     """
+    if writes:
+        refuse_in_own_worktree(root)
     command = f"{OWN_COMMAND} hooks"
     tool = tool or find_own_tool(environment)[0]
     if not tool:

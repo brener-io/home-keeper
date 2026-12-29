@@ -9,6 +9,7 @@ from pathlib import Path
 
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder, find_root, git
+from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.renew import put_copy
 from keeper.settings import (
     CONFIG,
@@ -121,7 +122,8 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
     path = find_in_git_folder(root, f"hooks/{name}")
     now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-    is_older = now in HOOKS_FROM_BEFORE  # with "\r\n" too, because reading turns that into "\n"
+    # With "\r\n" too, because reading turns that into "\n"
+    is_older = now in HOOKS_FROM_BEFORE and not is_own_project(root)
     if now and not is_older:
         if f"$python {HOME}/home_keeper.py {command}" in now:
             print(f"The {name} check is already in {path}")
@@ -173,6 +175,7 @@ def put_files(root: Path) -> list[str]:
 
 def install(folder: str, leaves_hooks: bool) -> int:
     root = find_root(folder)
+    refuse_in_own_worktree(root)
     print("\n".join(put_files(root)))
     if leaves_hooks:
         print(
