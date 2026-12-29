@@ -24,6 +24,7 @@ from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told, find_project, find_switched_on
 from keeper.files import DAY, open_work_folder, remove_old_files, write_whole
 from keeper.git import find_main_folder, find_places, find_worktrees, git, name_folder
+from keeper.handoff_place import close_place, name_place, open_place, read_place
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.records import make_record
 from keeper.settings import OWN_COMMAND, WORK, is_in_use, is_pick_up_on, load_config
@@ -196,35 +197,43 @@ def bring_home(event: dict[str, Any]) -> None:
                     file.unlink(missing_ok=True)
 
 
-def save_handoff(root: Path, given: str, environment: Mapping[str, str]) -> int:
-    """
-    The first line is the subject. One that this session saved before makes room for it.
-    """
+def show_place(root: Path, environment: Mapping[str, str]) -> int:
+    place = open_place(root, find_saving_session(environment))
+    if place.had_text:
+        print("A text that was never saved was still there. It is deleted.")
+    print(f"Write the text of the handoff in this file, with its subject on the first line:\n{place.file}")
+    print(f"Then run: {OWN_COMMAND} handoff save --from-place")
+    return 0
+
+
+def find_saving_session(environment: Mapping[str, str]) -> str:
     session = find_own_session(environment)
     if not session:
         raise SetupError("Only an agent can save a handoff, and no agent's session was found here. Nothing was saved.")
-    subject, _, text = (part.strip() for part in given.strip().partition("\n"))
-    if not text:
-        raise SetupError("A handoff needs a first line with its subject, and its text below that. Nothing was saved.")
-    if len(subject) > MOST_IN_A_SUBJECT:
-        raise SetupError(
-            f"The first line is the subject, and has {len(subject)} letters. At most {MOST_IN_A_SUBJECT} fit."
-            " Nothing was saved."
-        )
-    branch = git(root, "branch", "--show-current").decode(errors="replace").strip()
-    handoff = Handoff(session, subject, int(time.time()), branch, text, folder=name_folder(root))
-    where = say_where(handoff.folder, is_there=True)
-    size = max(len(explain_handoff(handoff, why, where).encode()) for why in (CLEARED, SHORTENED, TAKEN))
-    if size > MOST_BYTES:
-        raise SetupError(
-            f"This handoff is {size} bytes, with the lines that home-keeper adds. Take out at least"
-            f" {size - MOST_BYTES} bytes, so that it arrives whole. Nothing was saved."
-        )
+    return session
+
+
+def save_handoff(root: Path, given: str | None, environment: Mapping[str, str]) -> int:
+    """
+    The first line is the subject. One that this session saved before makes room for it. When no text is given, it is
+    the one in the session's place.
+    """
+    session = find_saving_session(environment)
+    text = read_place(root, session) if given is None else given
     try:
+        handoff = make_handoff(root, session, text)
         is_home = write_handoff(root, handoff)
+    except (SetupError, OSError) as problem:
+        reason = str(problem) if isinstance(problem, SetupError) else f"Nothing was saved: {problem}"
+        stays = "" if given is not None else f" The text is still in {name_place(root, session)}."
+        raise SetupError(f"{reason}{stays}") from None
+    print(f"Saved the handoff {name_handoff(handoff)}: {measure_handoff(handoff)} of at most {MOST_BYTES} bytes.")
+    try:
+        close_place(root, session)
+    except SetupError:  # the folder is a link, so no text is ever read there
+        pass
     except OSError as reason:
-        raise SetupError(f"Nothing was saved: {reason}") from None
-    print(f"Saved the handoff {name_handoff(handoff)}: {size} of at most {MOST_BYTES} bytes.")
+        print(f"The file with its text couldn't be removed, so delete it before the next one: {reason}")
     config = load_config(root)
     gone = "; ".join(map(name_handoff, clear_up(root, config)))
     if gone:
@@ -243,6 +252,34 @@ def save_handoff(root: Path, given: str, environment: Mapping[str, str]) -> int:
             " home-keeper moves it there when a reply ends or a session starts. Until then, don't remove this worktree."
         )
     return 0
+
+
+def make_handoff(root: Path, session: str, given: str) -> Handoff:
+    subject, _, text = (part.strip() for part in given.strip().partition("\n"))
+    if not text:
+        raise SetupError("A handoff needs a first line with its subject, and its text below that. Nothing was saved.")
+    if len(subject) > MOST_IN_A_SUBJECT:
+        raise SetupError(
+            f"The first line is the subject, and has {len(subject)} letters. At most {MOST_IN_A_SUBJECT} fit."
+            " Nothing was saved."
+        )
+    branch = git(root, "branch", "--show-current").decode(errors="replace").strip()
+    handoff = Handoff(session, subject, int(time.time()), branch, text, folder=name_folder(root))
+    size = measure_handoff(handoff)
+    if size > MOST_BYTES:
+        raise SetupError(
+            f"This handoff is {size} bytes, with the lines that home-keeper adds. Take out at least"
+            f" {size - MOST_BYTES} bytes, so that it arrives whole. Nothing was saved."
+        )
+    return handoff
+
+
+def measure_handoff(handoff: Handoff) -> int:
+    """
+    In bytes, with the lines that go before the text when it is given to a session.
+    """
+    where = say_where(handoff.folder, is_there=True)
+    return max(len(explain_handoff(handoff, why, where).encode()) for why in (CLEARED, SHORTENED, TAKEN))
 
 
 def clear_up(root: Path, config: dict[str, Any], mine: Iterable[str] = ()) -> list[Handoff]:
