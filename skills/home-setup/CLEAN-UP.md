@@ -10,7 +10,8 @@ changes below. Everything it checks still counts, the fresh agent that looks for
 Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list is a temporary file outside the project.
 
 - **Which notes:** where it says every note, take only the notes that are over their limit, and the notes that their parts
-  would go into. The rest are for `home-repair` later.
+  would go into. The rest are for `home-repair` later. So is a task list beside the tickets, because the offer in
+  [TASK-LISTS.md](TASK-LISTS.md) comes first. After a no to that, say that `home-repair` makes it shorter.
 - **How small:** aim for three quarters of the limit, so that there is room for new entries.
 - **Open work** without a tracker goes in the list that setup shows for it, not in a new one.
 - **A working file** keeps what is being worked on, what is next and what waits for the person. Finished entries go. A fact

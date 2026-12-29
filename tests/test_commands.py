@@ -320,6 +320,12 @@ def test_the_settings_can_say_that_setup_was_done_and_for_which_skill_sets(repo:
     assert repo.keeper("check").returncode == 0
 
 
+def test_the_settings_can_say_which_lists_the_person_keeps_beside_the_tickets(repo: Repo) -> None:
+    repo.configure(setup={"done": True, "kept_lists": ["TASKS.md"]})
+    done = repo.keeper("check")
+    assert (done.returncode, done.stderr) == (0, "")
+
+
 # Exceptions
 
 
