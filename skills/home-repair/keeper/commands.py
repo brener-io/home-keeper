@@ -23,6 +23,7 @@ from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
+from keeper.reading_map import show_reading_map
 from keeper.reminder import show_point
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
@@ -35,6 +36,7 @@ and out of what agents send to a Git server.
 
   home_keeper.py check             everything on disk, old problems included
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
+  home_keeper.py reading-map       how much an agent can be sent to read from the rules for agents, the biggest first
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
@@ -119,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     moment.add_argument("--message", type=Path)
     moment.add_argument("--push", action="store_true")
     commands.add_parser("list")
+    commands.add_parser("reading-map")
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
@@ -157,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_check(find_root("."), args)
         if args.command == "list":
             return list_notes(find_root("."))
+        if args.command == "reading-map":
+            return show_reading_map(find_root("."))
         if args.command == "skills":
             root = find_root(".")
             return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
