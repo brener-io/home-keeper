@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from before_the_split import COPY, install_the_single_file
 from conftest import Repo, read_answer, start_apart
 from programs import NEEDS_LINKS
-from test_start_file import COPY, install_the_single_file
 from windows import add_worktree
 
 REVIEWS = ".home-keeper/work/reviews"

@@ -11,36 +11,16 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
-from functools import cache
 from pathlib import Path
 
 import pytest
-from conftest import MODULES, ROOT, SCRIPT, Repo
+from before_the_split import COPY, install_the_single_file, read_the_single_file
+from conftest import MODULES, SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
 from windows import SESSION_OF_A_COMMAND, Window
 
-BEFORE_THE_SPLIT = "1c404a982e5d"  # the last commit in which the script was a single file
-COPY = ".home-keeper/home_keeper.py"
 COPIED_MODULES = ".home-keeper/keeper"
 NEEDS_CACHE = pytest.mark.skipif(WINDOWS, reason="There is no cache on Windows, so nothing is left open")
-
-
-@cache
-def read_the_single_file() -> bytes:
-    asked = ["git", "show", f"{BEFORE_THE_SPLIT}:skills/home-repair/home_keeper.py"]
-    done = subprocess.run(asked, cwd=ROOT, capture_output=True, check=False)
-    assert done.returncode == 0, f"This needs the whole history, not a shallow clone: {done.stderr.decode()}"
-    return done.stdout
-
-
-def install_the_single_file(repo: Repo) -> str:
-    script = repo.path.parent / "before" / "home_keeper.py"
-    script.parent.mkdir(exist_ok=True)
-    script.write_bytes(read_the_single_file())
-    done = repo.run(sys.executable, str(script), "install", ".")
-    assert done.returncode == 0, done.stderr
-    assert (repo.path / COPY).read_bytes() == read_the_single_file()
-    return done.stdout
 
 
 def list_modules(repo: Repo) -> list[str]:
