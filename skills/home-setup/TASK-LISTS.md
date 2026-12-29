@@ -14,15 +14,17 @@ working file, and each note whose name or first lines sound like one, such as `T
 - each path in `setup.kept_lists` in the settings: the person was asked about that one, and keeps it
 
 **Done when** you can name each task list, with how many of its entries are open, or know that there is none. With none, or
-without a tracker, this file is finished: say nothing about it.
+without a tracker, this file is finished: say nothing about it. Until the person's yes, a task list is a working file like any
+other, in the row about those and in the settings.
 
 ## Offer
 
-This is a message of its own, for all the task lists together. Fill in what is in [square brackets], and keep the rest: why, that
-they see every ticket first, and what a no does.
+One message for all the task lists together, after the setup itself. If the person said already what they want with the list, such
+as "leave it", that is their answer: skip the message. Send it word for word, with only the [square brackets] filled in.
+Its first line has the reason, which the person needs to choose:
 
 ```markdown
-**`TASKS.md` is a list of open work, and this project has [GitHub issues] too.** With two lists, one gets out of date. I can
+**`TASKS.md` is a list of open work, and this project has [GitHub issues] too. With two lists, one gets out of date.** I can
 turn the [5] open entries into tickets and then remove `TASKS.md`. You see every ticket before I create any.
 
 **Shall I write those tickets out for you?** With a no, `TASKS.md` stays as it is, and I don't ask again.

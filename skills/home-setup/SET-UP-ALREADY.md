@@ -51,11 +51,9 @@ At most 300 words, in this order:
   what is missing?"**
 - With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
 - If a note is over its limit: the plan from [CLEAN-UP.md](CLEAN-UP.md), with "Is this right?".
+- With a task list beside the tickets: the offer from [TASK-LISTS.md](TASK-LISTS.md), word for word, as the last question.
 - Only if an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no
   extras" skips them.
-
-**A task list beside the tickets** gets the offer from [TASK-LISTS.md](TASK-LISTS.md), as a message of its own: in this same reply
-when nothing above is a question, and otherwise after the answer. It comes before any extra. Then go on below.
 
 **No extra is new here,** so `hooks` printed no line "off, and new since this project was set up": the person said no to the
 extras before, and asking again is nagging. Send no extra's message, and open no extra's file. With nothing else to ask, say so
@@ -69,7 +67,8 @@ their question, and working files the words of their row. Switch it on after a y
 
 ## 3. After the answer
 
-**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop.
+**"No thanks" or "not now"** answers all of it, the extras too: change nothing, say so and stop. Only a no to the offer about a
+task list is written down, the way [TASK-LISTS.md](TASK-LISTS.md) says, so that it isn't asked again.
 
 With a yes to anything, do all of this in one reply:
 
@@ -90,12 +89,13 @@ With a yes to anything, do all of this in one reply:
    hooks stay too: say that.
 5. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
-6. End this same reply with the offer about a task list, if there is one, or else with the message of the first extra that is new
-   here. The person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are new here, and its step 6. A no to
-   an extra goes in the settings as `false`, so that setup doesn't ask about it again.
+6. After a yes to the offer about a task list, end this same reply with "Show the tickets" from [TASK-LISTS.md](TASK-LISTS.md).
+   Without that yes, or once the list is settled, end it with the message of the first extra that is new here. The person waits
+   for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
+   new here, and its step 6. A no to an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
 **Done when** `python3 <the script> version` and `hooks` name nothing older that they said yes to, `check` names no missing hook
-that they said yes to, and your reply ends with the next question: about a task list, or from the file of the first extra that
+that they said yes to, and your reply ends with the next question: about the tickets, or from the file of the first extra that
 is new here. With none left, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
