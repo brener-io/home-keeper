@@ -1,5 +1,5 @@
 """
-Which branches a command pushes.
+What a push sends, by its command or by what Git tells its hook.
 """
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 import shlex
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -135,6 +135,19 @@ def find_tips(root: Path, words: list[Text]) -> list[str]:
         if source and name != "tag" and before != "tag" and not is_tag(root, source):
             tips.append(source if find_commit(root, source) else "HEAD")
     return list(dict.fromkeys(tips))
+
+
+def read_pushed(lines: Iterable[str]) -> list[str]:
+    """
+    The commits that go out, from what Git tells its hook on each line: a name and a commit here, and a name and a
+    commit there. Somebody else's hook gives only a name.
+    """
+    tips = []
+    for words in (line.split() for line in lines if line.strip()):
+        commit, there = words[1:3] if len(words) > 2 else (words[0], "")
+        if not there.startswith("refs/tags/") and set(commit) != {"0"}:
+            tips.append(commit)
+    return tips
 
 
 def name_word(word: Text) -> str:

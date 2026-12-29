@@ -47,8 +47,8 @@ STARTED = {
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
-# What these jobs may import besides what is shared. So the models and the cost know nothing about private names, a yes,
-# the sweep or the handoff.
+# What these jobs may import besides what is shared. So the models, the cost and the review know nothing about
+# private names, a yes, the sweep or the handoff.
 MAY_ALSO_IMPORT = {
     "model": set(),
     "window": set(),
@@ -89,6 +89,7 @@ MAY_ALSO_IMPORT = {
         "sweep",
     },
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
+    "review": {"shell", "pushes", "cost"},
 }
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
@@ -271,7 +272,8 @@ def test_the_modules_are_found() -> None:
     Or everything below would pass on nothing.
     """
     assert {"", BIG, *SHARED, *READ_COMMANDS} <= set(read_modules(MODULES))
-    assert SHARED <= find_neighbours(MODULES)[BIG]
+    neighbours = find_neighbours(MODULES)
+    assert SHARED <= set().union(*(neighbours[job] for job in neighbours.keys() - SHARED))
     assert MAY_ALSO_IMPORT.keys() <= set(read_modules(MODULES))
 
 
@@ -367,6 +369,7 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users, BIG, "from keeper.model import run_and_wait"),
         (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
         (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
+        (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
         (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
@@ -394,6 +397,7 @@ def test_a_border_that_is_crossed_is_found(
         "paths": "",
         "shell": "from keeper.paths import join_path",
         "pushes": "from keeper.shell import Shell",
+        "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         BIG: "from keeper.notes import find",
         "jobs/__init__": "",
