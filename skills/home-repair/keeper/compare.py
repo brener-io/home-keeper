@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 
 from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.note_changes import NoteChange, find_changes
+from keeper.note_changes import Kind, NoteChange, find_changes
 from keeper.note_moves import find_moves
 from keeper.notes import Problems, find_problems, without_ignored
 from keeper.reading_map import Note, count, make_reading_map
@@ -63,6 +63,14 @@ class Comparison(NamedTuple):
         before, after = self.before, self.after
         is_close = after.sent == before.sent or abs(after.sent - before.sent) * 10 < before.sent
         return is_close and after.right <= before.right
+
+    @property
+    def wrong_gone(self) -> int:
+        """
+        How many notes broke a rule and are gone now. A note that only moved isn't gone.
+        """
+        broke = {path for _, path in self.before.problems}
+        return sum(Kind.GONE in change.kinds and change.path in broke for change in self.changes)
 
 
 def compare(root: Path, before: str, after: str) -> Comparison:

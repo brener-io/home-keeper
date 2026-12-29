@@ -325,6 +325,36 @@ def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
     assert "docs/two.md: no other note links to it" in compare(project, "--all")
 
 
+def test_it_says_how_many_notes_that_broke_a_rule_are_gone_also_when_little_changed(project: Repo) -> None:
+    there = start(project)
+    there.git("rm", "-q", "docs/lost.md")
+    there.commit()
+    first, second = say_first(project).splitlines()[:2]
+    assert first.startswith("Little changed")
+    assert second == "1 note that broke a rule is gone."
+
+
+def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) -> None:
+    """
+    Not one that followed the rules, and not one that moved. It stays the second line when more notes break a rule too.
+    """
+    for name in ("old", "older", "moves"):
+        project.write(f"docs/{name}.md", f"{name} " * 50)
+    project.commit()
+    there = start(project)
+    there.git("rm", "-q", "docs/old.md", "docs/older.md", "docs/how.md")
+    there.git("mv", "docs/moves.md", "docs/moved.md")
+    for number in range(4):
+        there.write(f"docs/loose-{number}.md", "x")
+    there.commit()
+    lines = say_first(project).splitlines()
+    assert lines[0].startswith("Little changed")
+    assert lines[1:3] == [
+        "2 notes that broke a rule are gone.",
+        "More notes break a rule than before: 6, and it was 4.",
+    ]
+
+
 def test_both_sides_are_judged_by_the_settings_of_the_try_out(project: Repo) -> None:
     there = start(project)
     limits = json.loads((there.path / ".home-keeper/config.json").read_text(encoding="utf-8"))

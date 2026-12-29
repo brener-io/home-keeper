@@ -62,10 +62,13 @@ def say_first(comparison: Comparison) -> list[str]:
     """
     before, after = comparison.before, comparison.after
     said = [say_how_much(before, after, comparison.is_little)]
+    if comparison.wrong_gone:
+        are = "is" if comparison.wrong_gone == 1 else "are"
+        said.append(f"{count_as(comparison.wrong_gone, 'note')} that broke a rule {are} gone.")
     if after.wrong > before.wrong:
         worse = f"More notes break a rule than before: {after.wrong}, and it was {before.wrong}."
         is_good = after.sent <= before.sent and not comparison.is_little
-        said.insert(0 if is_good else 1, worse)
+        said.insert(0 if is_good else len(said), worse)
     outside = name_outside(before, after)
     if outside:
         named = [shorten_path(name) for name in outside[:MOST_NAMED]]
