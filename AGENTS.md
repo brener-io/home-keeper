@@ -52,8 +52,8 @@ From his plugin `mattpocock-skills`, which updates itself:
 
 ### Issue tracker
 
-All open work is in this repo's GitHub issues. `docs/agents/issue-tracker.md` has the command that shows what can start now.
-Read it before you write a pull request too.
+All open work is in this repo's GitHub issues. `docs/agents/issue-tracker.md` says how to see what can start now.
+Read that page too before you write a spec, a ticket or a pull request.
 
 ### Helpers
 
