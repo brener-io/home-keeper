@@ -557,7 +557,8 @@ flowchart TD
 ```text
 your-repo/
 ├── .home-keeper/
-│   ├── home_keeper.py     # a copy of the script
+│   ├── home_keeper.py     # starts the script
+│   ├── keeper/            # the script itself
 │   └── config.json        # your settings
 ├── AGENTS.md              # one line added: leave out personal details and other projects
 └── .git/hooks/
@@ -569,11 +570,11 @@ With [the review](#review-before-a-push) on, `pre-push` goes in there too.
 
 Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
 the commit goes through, and one line says that it wasn't checked and where to get Python. That line also tells an agent to
-ask you before it installs anything. A push always goes on too. Hooks from an older home-keeper need `python3`: run
-`install` again to renew them.
+ask you before it installs anything. A push goes on too. The same happens when `keeper/` is missing or broken: run
+`install` again. Do that too for hooks from an older home-keeper, which need `python3`.
 
-The line goes in once, the first time, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
-gets it there. Where it can't be added, such as when it would break the size limit, `install` prints it for you to add.
+The line goes in once, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
+gets it there. Where it can't be added, as when it would break the size limit, `install` prints it.
 
 The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
 [handoffs](#go-on-in-a-new-conversation) are in there too, always in the project's main folder, so they are still there when
@@ -1563,7 +1564,7 @@ there with it yet. On Windows nothing has run. Both are part of issue 13.
 [`AGENTS.md`](AGENTS.md) has the rules and the checks to run before a commit. [`TASKS.md`](TASKS.md) says what is next.
 
 ```text
-skills/home-repair/        # the skill, and home_keeper.py, the whole check
+skills/home-repair/        # the skill, and the script: home_keeper.py and keeper/
 skills/home-setup/         # the skill that sets up a project
 skills/home-architecture/  # the skill that writes the architecture down
 skills/home-best/          # the skill that decides what you can't judge
@@ -1575,10 +1576,10 @@ trials/                    # scores the AI models on the made-up files in skills
 .home-keeper/              # this repo's own settings
 ```
 
-The script lives inside the skill because the skills installer copies only a skill's own folder, and drops links.
+The script is there because the skills installer copies only a skill's own folder, and drops links.
 
-This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, not a copy, so the
-version being worked on is the one that checks every save and commit. After cloning, run `python3 home_keeper.py install .`
+This repo uses home-keeper on itself. `.home-keeper/home_keeper.py` is a link to the script here, so the version
+being worked on checks every save and commit. After cloning, run `python3 home_keeper.py install .`
 once to add the git hooks.
 
 The sweep relies on an AI model, so there is a trial that shows what each model misses:
