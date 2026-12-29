@@ -181,12 +181,16 @@ def test_installing_without_hooks_copies_the_script_and_settings_and_touches_no_
     assert (bare_repo.path / ".git/hooks/pre-commit").exists()
 
 
-def test_every_part_of_the_readme_that_install_names_is_there(bare_repo: Repo) -> None:
-    named = re.findall(r"see '([^']+)'", bare_repo.keeper("install", ".").stdout)
-
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "Switch a part on yourself" in named
-    assert [name for name in named if not re.search(rf"^#+ {name}$", readme, re.MULTILINE)] == []
+def test_the_page_and_the_chapter_that_install_names_are_there(bare_repo: Repo) -> None:
+    printed = bare_repo.keeper("install", ".").stdout
+    named = re.search(
+        r"see '([^']+)' in home-keeper's guide: https://github\.com/[^/]+/home-keeper/blob/main/(\S+)", printed
+    )
+    assert named, printed
+    chapter, page = named.groups()
+    path, _, heading = page.partition("#")
+    assert heading == chapter.lower().replace(" ", "-")
+    assert re.search(rf"^#+ {chapter}$", (ROOT / path).read_text(encoding="utf-8"), re.MULTILINE)
 
 
 def test_installing_again_keeps_your_settings(bare_repo: Repo) -> None:

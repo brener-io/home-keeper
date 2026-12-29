@@ -19,8 +19,8 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
   - `home-best` decides when the person asks it to, writes that down as the agent's, and makes small, safe changes.
   - `home-handoff` deletes old handoffs by itself: a used one once it is replaced or after 14 days, and an unused one only
     when the person was asked and didn't answer.
-- **`README.md` is for people.** Open only the chapter about what you change; `grep -n '^#' README.md` finds it. Write how
-  things work now: Git keeps what changed when. It is at its word limit: new text replaces old.
+- **`README.md` and `docs/guide/` are for people.** Open only the chapter about what you change; `grep -n '^#' docs/guide/*`
+  finds it. Write how things work now: Git keeps what changed when. Both are full, so new text replaces old text.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, paths or examples.
@@ -50,13 +50,12 @@ From his plugin `mattpocock-skills`, which updates itself:
 - `code-review` by a fresh agent before another repo installs a new version.
 - `/mattpocock-skills:retro` at the end of a long session.
 
-`TASKS.md` holds the open work until all of it is in tickets or dropped. Then delete it.
-
 ## Agent skills
 
 ### Issue tracker
 
-Specs and tickets are GitHub issues in this repo. See `docs/agents/issue-tracker.md`, also before you write a pull request.
+All open work is in this repo's GitHub issues. `docs/agents/issue-tracker.md` says how to see what can start now.
+Read that page too before you write a spec, a ticket or a pull request.
 
 ### Helpers
 
