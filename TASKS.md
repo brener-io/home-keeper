@@ -2,23 +2,22 @@
 
 Do the next unticked item. Finished entries come out when the file is full; git keeps them.
 
-## Next: home-check in three steps, with home-setup and home-best
+## Next
 
-The owner agreed the spec on 2026-12-25. It is [issue 13](https://github.com/brener-io/home-keeper/issues/13), and the
-design lives there, not here. Its tickets are 14 to 31, and each says what it waits for.
+The designs live in the issues, not here, and each ticket says what it waits for.
 
-- [x] Tickets 31, 17 and 19, on `main` since 2026-12-27
-- [x] The handover, `home-handoff`, on `main` since 2026-12-28. Tickets 39 to 42 are closed.
-- [ ] [Ticket 43](https://github.com/brener-io/home-keeper/issues/43): switched on here since 2026-12-28.
+- [ ] [Issue 45](https://github.com/brener-io/home-keeper/issues/45), its last round: tickets 59 to 62, on the branch
+      `round-3`. The script is split into modules since 2026-12-29. Now a project gets to renew its own copy.
+- [ ] [Issue 65](https://github.com/brener-io/home-keeper/issues/65): try home-keeper on a branch first, with a way back. It
+      is tickets 69 to 76, which start after 61.
+- [ ] [Ticket 43](https://github.com/brener-io/home-keeper/issues/43): the handoff is switched on here since 2026-12-28.
       After a few days of use, its figures go on the ticket, and then 43 and 32 can close.
-- [ ] The rest of the tickets, in the order the owner agreed on 2026-12-25: 20, 21, 22, 23, 24, 25, 27,
-      28, 29. With `/implement-spec 13`, on the branch `home-check`. All but 29 are built, reviewed and joined there, and
-      pass on Linux. Next: the pull request to `main`. Windows was never tried, so 28 stays open.
-      Decided on 2026-12-28: a yes for a note asks again for an issue; a new `fine_files` entry holds a commit; GPT 6.2 Sol
-      keeps 84%; without Python a commit goes through and offers to install it. Spec 13 has to say so.
-- [ ] Used here with everything on, then a fresh `code-review`
-- [ ] At the same time, the owner uses it on other projects, a big, busy one first. Decided on 2026-12-28, in place of
-      smaller ones first.
+- [ ] [Ticket 29](https://github.com/brener-io/home-keeper/issues/29): used here for a few days with everything on, then a
+      fresh `code-review` of all of it. Only then does another project get it.
+- [ ] [Ticket 28](https://github.com/brener-io/home-keeper/issues/28): Windows was never tried. Linux passes.
+- [ ] [Issue 13](https://github.com/brener-io/home-keeper/issues/13) has to say what was decided on 2026-12-28: a yes for a note
+      asks again for an issue; a new `fine_files` entry holds a commit; GPT 6.2 Sol keeps 84%; without Python a commit goes
+      through and offers to install it. It closes after 28 and 29.
 
 ## Trying it on real repos
 
@@ -56,4 +55,4 @@ The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
   missing.
 - Ideas with an issue of their own: [noticing a skipped skill](https://github.com/brener-io/home-keeper/issues/34),
   [too many tests](https://github.com/brener-io/home-keeper/issues/35) and
-  [connectors that are never used](https://github.com/brener-io/home-keeper/issues/37).
+  [a smaller context window](https://github.com/brener-io/home-keeper/issues/77).
