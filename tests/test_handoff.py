@@ -269,16 +269,24 @@ def test_the_new_agent_hears_how_far_to_trust_it(window: Window) -> None:
 
 @NEEDS_PS
 def test_a_process_number_that_is_used_again_is_another_program(on: Repo) -> None:
-    started = on.path.parent / "started"
+    """
+    This failed now and then without a known cause, so it shows the programs above each hook when it does.
+    """
+    started, all_listed, above = (on.path.parent / name for name in ("started", "listed", "above"))
     started.write_text("2026", encoding="utf-8")
-    # The real programs, but they started in the year that the test says.
-    ps = f'{PS} "$@" | sed "s/ 20[0-9][0-9] / $(cat \'{started}\') /"'
+    # The real programs, but they started in the year that the test says. That is the number after the time, because a
+    # process number can look like a year too.
+    ps = rf"""
+{PS} "$@" | sed "s/\(:[0-9][0-9]\) 20[0-9][0-9] /\1 $(cat '{started}') /" >'{all_listed}'
+awk -v at=$PPID '{{ line[$1] = $0; by[$1] = $2 }}
+    END {{ while (at in line) {{ print line[at]; at = by[at] }} print "" }}' '{all_listed}' >>'{above}'
+cat '{all_listed}'"""
     window = Window(on, stubs=stub_ps(on.path.parent / "stubs", ps))
     window.start("s1")
     window.save("The shed")
-    assert window.clear("s2").agent.startswith("Handoff: The shed\n")
+    assert window.clear("s2").agent.startswith("Handoff: The shed\n"), above.read_text(encoding="utf-8")
     started.write_text("2027", encoding="utf-8")
-    assert "1 handoff is waiting" in window.clear("s3").agent
+    assert "1 handoff is waiting" in window.clear("s3").agent, above.read_text(encoding="utf-8")
     window.close()
 
 

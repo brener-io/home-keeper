@@ -23,9 +23,8 @@ sys.path[:0] = [str(SKILLS / "home-setup"), str(SKILLS / "home-repair")]
 
 # home-setup brings these to other projects, so they are kept there.
 from examples import EXAMPLES, Example  # noqa: E402
+from keeper.model import MODELS, Finding, Tokens  # noqa: E402
 from try_model import Run, alarm_words, ask_all, count_found, count_left_alone, mark, missed_words  # noqa: E402
-
-from home_keeper import MODELS, Finding, Tokens  # noqa: E402
 
 # The report
 
@@ -131,7 +130,7 @@ def ask_and_report(models: dict[str, str], examples: list[Example], args: argpar
 def read_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tool", choices=MODELS, help="only this one; both without it")
-    parser.add_argument("--model", default="", help="try another model than the one in home_keeper.py; needs --tool")
+    parser.add_argument("--model", default="", help="try another model than home-keeper uses; needs --tool")
     parser.add_argument("--runs", type=int, default=3, help="how often each example is asked (3)")
     parser.add_argument("--examples", choices=("all", "tuning", "kept-back"), default="all")
     parser.add_argument("--example", choices=[e.name for e in EXAMPLES], metavar="NAME", help="only this one")

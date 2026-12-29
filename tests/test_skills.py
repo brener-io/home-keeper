@@ -512,6 +512,17 @@ def test_each_tool_gets_its_own_command(lacking: Repo, tool: str, command: str) 
     assert command in json.loads(output)["hookSpecificOutput"]["additionalContext"]
 
 
+@pytest.mark.parametrize(
+    ("skill", "command"), [("home-handoff", "/home-setup"), ("home-setup", "/home-keeper:home-setup")]
+)
+def test_the_command_is_the_one_of_its_own_skill_in_the_plugin(lacking: Repo, skill: str, command: str) -> None:
+    """
+    Whether the plugin has home-handoff says nothing about home-setup.
+    """
+    add_skill(lacking.path.parent / "home/.claude/plugins/cache/market/home-keeper/1.0.0/skills", skill)
+    assert f"Type {command} to" in check_commit(lacking).stdout
+
+
 def test_the_person_can_say_it_in_a_terminal(lacking: Repo) -> None:
     start(lacking)
     done = lacking.apart("skills", "skip", "1")
