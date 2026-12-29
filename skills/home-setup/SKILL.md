@@ -61,8 +61,8 @@ it can't tell you that there is none:
   home-keeper, but tell the person that it goes there.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
-the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. That is the whole list: the
-script compares it with what is installed from then on, so a name that you add yourself comes back as gone.
+the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. Take it as it is:
+a name that the person put in the settings stays in it, unless the script can look for that set and doesn't find it.
 
 | Skill set | Leave alone |
 | --- | --- |
@@ -97,6 +97,10 @@ to what you show in step 2, and the same yes carries it out.
 **The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`. They are **closed** when a new line would take them over
 their limit, or when the file is a link to one outside this repo, which other projects share. Closed rules stay as they
 are: the person gets the lines to add.
+
+**The line about tests.** Look for test files, and for what the rules for agents, and the files they import, say about when to
+run tests. Offer the line in step 2 only when there are tests and the rules say nothing about when. Any such line counts, also
+one that says something else: the person chose it.
 
 **The private names.** [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says how to see whether this computer has the person's list of
 names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
@@ -170,6 +174,8 @@ and "I don't ask each time" have to stay, because a yes gives you exactly that. 
 - The root files that setup allows by name.
 - Somebody else's hook is there, or a hook manager: which file gets an extra line.
 - The rules for agents are closed: why, and that they get the lines at the end.
+- The line about tests, if step 1 says to offer it: "I also add a line to the rules for agents, so that less time goes to tests:"
+  and then the line itself, from step 3. It belongs to "Is this right?", and they can turn it down like a row.
 - The settings have another `mode` already: what it does.
 
 **The questions** are these two. The second one is from [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and names the company behind your
@@ -199,7 +205,7 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
 1. Write the `AGENTS.md` and `CLAUDE.md` that the tree marked `new`. `AGENTS.md` starts with only a title: the project's name
    from its README, or else its folder's name. This comes first, because the next step adds a line to it.
 2. Run `python3 <the script> install .` by itself, without another command behind it. It puts in the script, the commit check and
-   settings that aren't filled in yet. Points 3 to 7 fill them in, and nothing is set up without them.
+   settings that aren't filled in yet. Points 3 to 8 fill them in, and nothing is set up without them.
    - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
      they have no names to keep out.
    - For somebody else's hook, add the line it prints to that hook file, near the top.
@@ -235,8 +241,14 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    ```
 
    Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
-6. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
-7. Add the hooks for all of this. When it says that something waits for `setup.done`, point 3 isn't done yet: do that, and run
+6. If you showed the line about tests and they didn't turn it down, add it to the rules for agents as it is here. Closed rules:
+   keep it for the person.
+
+   ```text
+   At a commit, run only the tests of what you changed. Run all of them once, when the work is finished, before a pull request.
+   ```
+7. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
+8. Add the hooks for all of this. When it says that something waits for `setup.done`, point 3 isn't done yet: do that, and run
    it again. [HOOKS.md](HOOKS.md) has the rest of what it can say, and what to do when the command is refused:
 
    ```bash
