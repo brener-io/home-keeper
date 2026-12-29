@@ -4,6 +4,7 @@ The file that hooks and people start, the folder of modules beside it, and how a
 
 from __future__ import annotations
 
+import json
 import marshal
 import os
 import shutil
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import MODULES, ROOT, SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
+from windows import SESSION_OF_A_COMMAND, Window
 
 BEFORE_THE_SPLIT = "1c404a982e5d"  # the last commit in which the script was a single file
 COPY = ".home-keeper/home_keeper.py"
@@ -100,6 +102,25 @@ def test_the_folder_comes_beside_the_single_file_and_the_settings_stay(bare_repo
     assert list_modules(bare_repo) == sorted(path.name for path in MODULES.glob("*.py"))
     assert (bare_repo.path / ".home-keeper/config.json").read_bytes() == settings
     assert bare_repo.run(sys.executable, COPY, "check").returncode == 0
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_a_handoff_that_the_single_file_saved_is_picked_up(repo: Repo, tool: str) -> None:
+    repo.configure(handoff={"pick_up": True})
+    install_the_single_file(repo)
+    window = Window(repo, tool)
+    event = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "s1", "cwd": str(repo.path)}
+    started = window.run(sys.executable, COPY, "hook", stdin=json.dumps(event))
+    given, mark = "The shed\n\nNext: paint the door.\n", {SESSION_OF_A_COMMAND[tool]: "s1"}
+    saved = window.run(sys.executable, COPY, "handoff", "save", stdin=given, env=mark)
+    assert (started.returncode, saved.returncode) == (0, 0), saved.stderr
+
+    repo.keeper("install", ".")
+    assert "waiting" in window.handoff("list").stdout
+    told = window.clear("s2")
+    window.close()
+    assert told.agent.startswith("Handoff: The shed\n")
+    assert "Next: paint the door." in told.agent
 
 
 # What an install leaves
