@@ -55,7 +55,6 @@ import json
 import os
 import posixpath
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -70,7 +69,6 @@ from fnmatch import fnmatchcase
 from functools import cache, partial
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
-from urllib.parse import unquote
 
 from keeper.agent import (
     SESSION_OF_A_COMMAND,
@@ -91,6 +89,7 @@ from keeper.agent import (
     name_session,
     read_claude_settings,
 )
+from keeper.cleanup import clean_up, remove_old_copies, undo
 from keeper.errors import SetupError
 from keeper.event import (
     MOST_BYTES,
@@ -130,7 +129,6 @@ from keeper.git import (
     Notes,
     find_changed_files,
     find_commit,
-    find_commit_on_a_branch,
     find_empty_tree,
     find_in_git_folder,
     find_main_folder,
@@ -150,6 +148,20 @@ from keeper.git import (
 )
 from keeper.kinds import SETTINGS, can_be_added_to, is_swept
 from keeper.marks import add_key, find_added_lines, mark_lines, read_marked, read_secret
+from keeper.notes import (
+    explain_working_files,
+    find_limit,
+    find_links,
+    find_problems,
+    find_refused,
+    find_sources,
+    last_changes,
+    notes_in_last_commit,
+    notes_on_disk,
+    notes_staged,
+    split_new_from_old,
+    without_ignored,
+)
 from keeper.paths import SLASH, is_note, spell_path, straighten
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.pushes import RUNS_GIT, Push, find_pushes
@@ -246,180 +258,14 @@ NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of 
 HALFWAY = "installing-"  # starts the name of the folder where a new copy waits until it is whole
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
-Problems = dict[tuple[str, str], tuple[int, str]]  # (rule, path) -> (size, message)
-
 
 # Reading the notes
 
 
-def note_names(output: bytes) -> list[str]:
-    return [name for name in split_names(output) if is_note(name)]
-
-
-def notes_in_last_commit(root: Path) -> Notes:
-    if not has_a_commit(root):
-        return {}
-    return read_blobs(root, note_names(git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")), "HEAD:")
-
-
-def notes_staged(root: Path) -> Notes:
-    return read_blobs(root, note_names(git(root, "ls-files", "-z", "--cached")), ":")
-
-
-def notes_on_disk(root: Path) -> Notes:
-    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    return {name: read_as_git_does(root / name) for name in set(note_names(listed)) if (root / name).is_file()}
-
-
-def last_changes(root: Path) -> dict[str, str]:
-    """
-    The day each note last changed. A note with changes git does not hold is left out.
-    """
-    if not has_a_commit(root):
-        return {}
-    days: dict[str, str] = {}
-    day = ""
-    # Asking for notes only means every other word git prints is a day.
-    log = git(root, "log", "-z", "--format=%cs", "--name-only", "--", ":(icase)*.md", ":(icase)*.mdx")
-    for word in log.decode(errors="surrogateescape").split("\0"):
-        word = word.strip("\n")
-        if is_note(word):
-            days.setdefault(word, day)
-        elif word:
-            day = word
-    unsaved = git(root, "diff", "-z", "--name-only", "HEAD")
-    return {path: day for path, day in days.items() if path not in note_names(unsaved)}
-
-
 # The first three rules, about notes
-
-# A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one.
-MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
-PLAIN_PATH = re.compile(r"[\w./%-]+")
-
-
-def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
-    return {path: text for path, text in notes.items() if not is_ignored(path, config)}
-
-
-def find_paths(text: str) -> set[str]:
-    """
-    Every note or folder the text names.
-    """
-    marked = {name.split("#")[0] for groups in MARKED_PATH.findall(text) for name in groups}
-    paths = {unquote(found.rstrip(".")) for found in marked.union(PLAIN_PATH.findall(text))}
-    return {path for path in paths if is_note(path) or (path.endswith("/") and path.strip("./"))}
-
-
-def find_links(notes: Notes) -> dict[str, set[str]]:
-    """
-    Map every note or folder that is mentioned to the notes that mention it.
-    """
-    links: dict[str, set[str]] = {}
-    for source, text in notes.items():
-        for word in find_paths(text):
-            for base in (posixpath.dirname(source), ""):
-                target = posixpath.normpath(posixpath.join(base, word.lstrip("/")))
-                links.setdefault(target, set()).add(source)
-    return links
-
-
-def find_sources(path: str, links: dict[str, set[str]]) -> set[str]:
-    """
-    The other notes that link to this one, or to its folder.
-    """
-    return (links.get(path, set()) | links.get(posixpath.dirname(path), set())) - {path}
-
-
-def find_limit(path: str, config: dict[str, Any]) -> int | None:
-    return next((limit for pattern, limit in config["limits"].items() if fnmatchcase(path, pattern)), None)
-
-
-def find_problems(notes: Notes, config: dict[str, Any]) -> Problems:
-    notes = without_ignored(notes, config)
-    links = find_links(notes)
-    problems: Problems = {}
-    for path, text in sorted(notes.items()):
-        size = len(text.split())
-        limit = find_limit(path, config)
-        if limit is not None and size > limit:
-            problems["size", path] = (
-                size,
-                f"{path} is {size} words, limit {limit}. Cut what is finished or no longer true.",
-            )
-
-        folder, name = posixpath.split(path)
-        if not folder:
-            if name not in config["root_allow"]:
-                problems["root", path] = (0, f"{path} is not on the list of notes allowed in the root folder.")
-        elif name not in LOADED_WITHOUT_A_LINK and not find_sources(path, links):
-            problems["unlinked", path] = (
-                0,
-                f"{path}: no other note links to it, so nobody will read it. Link it or delete it.",
-            )
-    return problems
-
-
-def split_new_from_old(now: Problems, before: Problems) -> tuple[list[str], list[str]]:
-    """
-    Separate problems that are new or worse from those that were already there.
-    """
-    new: list[str] = []
-    old: list[str] = []
-    for key, (size, message) in now.items():
-        worse = key not in before or size > before[key][0]
-        (new if worse else old).append(message)
-    return new, old
-
-
-def find_refused(now: Problems, new: list[str], config: dict[str, Any]) -> list[str]:
-    """
-    The new problems that stop a commit. A full working file never does: making room can need a commit and a push first.
-    """
-    if config["mode"] != "block":
-        return []
-    full = [now["size", path][1] for path in config["working_files"] if ("size", path) in now]
-    return [message for message in new if message not in full]
 
 
 # Working files
-
-
-def explain_working_files(root: Path, problems: Problems, config: dict[str, Any]) -> Problems:
-    """
-    Tell the agent how to make room in a file it may tidy, in place of only saying that it is too long.
-    """
-    explained = dict(problems)
-    for path in config["working_files"]:
-        if ("size", path) in problems:
-            size, _ = problems["size", path]
-            limit = find_limit(path, config)
-            explained["size", path] = (size, f"{path} is {size} words, limit {limit}. {how_to_make_room(root, path)}")
-    return explained
-
-
-def how_to_make_room(root: Path, path: str) -> str:
-    online = bool(git(root, "remote"))
-    copy = find_main_on_server(root) if online else find_commit_on_a_branch(root)
-    if copy is None or path not in read_blobs(root, [path], f"{copy}:"):
-        place = "on the main branch of the Git server" if online else "committed on a branch"
-        return f"Its finished entries stay until they are {place}. Tell the person."
-    name = shlex.quote(path)
-    newest = (
-        f" First run `git fetch {copy.split('/')[0]}`. If that fails, take nothing out."
-        f" If `git log --oneline HEAD..{copy} -- {name}` shows anything, bring that in before you go on."
-    )
-    return (
-        "The person agreed that you take finished entries out of it to make room."
-        f" Run these commands in {root}.{newest if online else ''}"
-        f" Take out only what `git show {shlex.quote(f'{copy}:{path}')}` holds too, because that copy is kept."
-        " Leave an entry and ask the person if it is open, unclear or private,"
-        " or says something that still matters and is written nowhere else."
-        f" Another session may write here too: run `git hash-object {name}` before you read the file,"
-        " and again just before you write. Stop if the two differ."
-        " Then tell the person in one line what you took out and which command shows it,"
-        " with the number of the commit in it, because a branch moves on."
-    )
 
 
 # Private names
@@ -3359,206 +3205,6 @@ def has_changed_a_lot(root: Path, before: list[str], now: list[str], config: dic
 
 
 # Cleaned-up files
-
-# Better one too many than a password in a copy: the person decides then, and only they know.
-SECRET_FILE = re.compile(
-    r"(.*/)?(\.env(\.(?!(example|sample|template)$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials"
-    r"|id_(rsa|dsa|ecdsa|ed25519)|[^/]*(secret|credential|password)[^/]*"
-    r"|[^/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|asc|gpg|ovpn))",
-    re.IGNORECASE,
-)
-SECRET_WORD = (
-    r"(?:passwords?|passwd|passphrase|passcode|(?<![a-z])(?:pwd|pw|pin)|secret|token|credentials?|authorization"
-    r"|(?:api|access|private|signing)[ _-]?key|wachtwoord|passwort|kennwort|mot de passe|contraseña|senha)"
-    r"(?:(?:[\d_-]|(?-i:[A-Z]))[\w-]*)?(?![a-z])"
-)
-# What can follow such a word and is no password: a type, a place where it is kept, or the rest of a sentence.
-NO_SECRET = (
-    r"(?:(?:str|string|bool|int|bytes|any)\b[\])|?,].*|none|null|nil|true|false|str|string|bool|int|bytes|any|todo|-+|\*+|x+|\.+|<.*|\{.*|\$.*|your\b.*"
-    r"|os\.environ.*|process\.env.*|[\w.]+\([^\"'`]*|(?:a|an|the|not|in|on|at|for|from|no|never|now|only|also|needed"
-    r"|required|optional|missing|empty|asked|read|kept|stored|sent|set|checked|used|wrong|valid|expired|hidden)\b.*)"
-    r"[,;.)]*"
-)
-SECRET_LINES = (
-    re.compile(
-        rf"(?:{SECRET_WORD}[\"'`*]*\s*(?:[:=|]+>?|\b(?:is|was|are)\b)|--[\w-]*{SECRET_WORD}"
-        rf"|\bbearer\b)\s*[\"'`*]*(?!{NO_SECRET}\s*$)[^\s\"'`*|]",
-        re.IGNORECASE,
-    ),
-    re.compile(r"PRIVATE KEY-----"),
-    re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
-    # How well-known keys start
-    re.compile(
-        r"\b(?:gh[opusr]_|github_pat_|glpat-|xox[a-z]-|npm_|hf_|[srp]k[-_](?:live|test|ant|proj)|AIza|AKIA|ASIA|eyJ)\w"
-    ),
-    # A long row of letters and digits, but not the 40 or 64 that Git and checksums use
-    re.compile(r"(?<![0-9a-f])(?:[0-9a-f]{32,39}|[0-9a-f]{41,63})(?![0-9a-f])"),
-    re.compile(r"(?<![\w+/=-])(?=[\w+/-]*[a-z])(?=[\w+/-]*[A-Z])(?=(?:[\w+/-]*?\d){3})[\w+/-]{24,}"),
-)
-
-
-class Copy(NamedTuple):
-    """
-    What is known of a file that was cleaned up. The copy itself is beside it.
-    """
-
-    number: int
-    file: str
-    folder: str  # its worktree, seen from the main folder
-    is_removed: bool  # or it was only copied, before a part was cut
-
-
-ANY_COPY = Copy(0, "", "", False)
-
-
-def clean_up(root: Path, given: list[str], removes: bool) -> int:
-    """
-    Remove files, or only make sure that they can come back before a part of them is cut.
-    """
-    remove_old_copies(root)
-    commit = find_commit_on_a_branch(root)
-    are_done = [clean_up_file(root, name, commit, removes) for name in given]
-    return 0 if all(are_done) else 1
-
-
-ASK_IF_IT_MAY_GO = (
-    "Agents: ask the person whether it may go for good, say why you ask, and end your reply there. An earlier request"
-    " to clean it up is no yes, because they didn't know this. Once they say yes, do it without this command."
-)
-
-
-def clean_up_file(root: Path, name: str, commit: str | None, removes: bool) -> bool:
-    place = Path(name).parent.resolve() / Path(name).name
-    path = Path(os.path.relpath(place, root.resolve())).as_posix()
-    if place.is_symlink() or find_file(root, path) != path:
-        print(f"home-keeper: {name} isn't a file of this project, so nothing was done with it.", file=sys.stderr)
-        return False
-    did = f"home-keeper: {path} is {'removed' if removes else 'as it was'}."
-    if commit and is_in_last_commit(root, path):
-        back = f"git checkout {commit} -- {shlex.quote(path)}"
-    else:
-        secret = find_secret(place, path)
-        if secret:
-            print(
-                f"home-keeper: {secret}, so no copy is kept, and it is as it was. Git has no copy either."
-                f" {ASK_IF_IT_MAY_GO}",
-                file=sys.stderr,
-            )
-            return False
-        days = find_days_kept(root)
-        if not days:
-            print(
-                f"home-keeper: Git has no copy of {path}, and sweep.keep_cleaned_days is 0, so none would be kept here"
-                f" either. It is as it was. {ASK_IF_IT_MAY_GO}",
-                file=sys.stderr,
-            )
-            return False
-        try:
-            back = f"{OWN_COMMAND} undo {keep_copy(root, path, removes)}"
-        except OSError as problem:
-            why = problem.strerror
-            print(f"home-keeper: no copy could be kept of {path}, so it is as it was: {why}.", file=sys.stderr)
-            return False
-        did += f" Git has no copy, so one is kept here for {count_as(days, 'day')}."
-    if removes:
-        place.unlink()
-    print(f"{did} It can come back with: {back}")
-    return True
-
-
-def is_in_last_commit(root: Path, path: str) -> bool:
-    """
-    With the same text as now.
-    """
-    listed = git(root, "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path).split()
-    return len(listed) > 2 and listed[2] == git(root, "hash-object", "--", path).strip()
-
-
-def find_secret(place: Path, path: str) -> str:
-    """
-    Why it may hold a password or a key, or nothing. It never repeats what it saw.
-    """
-    if SECRET_FILE.fullmatch(path):
-        return f"{path} may hold a password or a key, by its name"
-    if is_no_text(place) or place.stat().st_size > MOST_REMEMBERED:
-        return f"{path} is no text or very long, so nobody can tell whether it holds a password or a key"
-    for number, line in enumerate(read_as_git_does(place).splitlines(), 1):
-        if any(shape.search(line) for shape in SECRET_LINES):
-            return f"{path} may hold a password or a key, on line {number}"
-    return ""
-
-
-def find_copies(root: Path) -> Path:
-    return find_main_folder(root) / WORK / "cleaned"
-
-
-def keep_copy(root: Path, path: str, is_removed: bool) -> int:
-    folder = find_shared_folder(root) / "cleaned"
-    with take_turn(folder.with_suffix(".lock"), wait=True):
-        number = max((int(file.stem) for file in folder.glob("*.copy")), default=0) + 1
-        shutil.copy(root / path, folder / f"{number}.copy")
-        write_whole(folder / f"{number}.json", Copy(number, path, name_folder(root), is_removed)._asdict())
-    return number
-
-
-def find_days_kept(root: Path) -> int:
-    config = load_config_or_defaults(root)
-    return config["sweep"]["keep_cleaned_days"]
-
-
-def remove_old_copies(root: Path) -> None:
-    with suppress(OSError):  # there are none, or a sandbox keeps them where they are
-        remove_old_files(find_copies(root), find_days_kept(root))
-
-
-def read_copies(root: Path) -> list[tuple[Copy, float]]:
-    """
-    Those that can come back, newest first, and when each was made.
-    """
-    found = []
-    for file in find_copies(root).glob("*.copy"):
-        with suppress(OSError, ValueError, TypeError):  # damaged, or on its way out
-            one = make_record(ANY_COPY, json.loads(file.with_suffix(".json").read_text(encoding="utf-8")))
-            found.append((one, file.stat().st_mtime))
-    return sorted(found, reverse=True)
-
-
-def undo(root: Path, numbers: list[int], to: str | None) -> int:
-    remove_old_copies(root)
-    copies = read_copies(root)
-    if not numbers:
-        list_copies(root, copies)
-        return 0
-    known = {one.number: one for one, _ in copies}
-    for number in numbers:
-        if number not in known:
-            raise SetupError(f"there is no number {number} to undo. Without a number, undo lists what there is")
-        one = known[number]
-        folder = find_main_folder(root) / one.folder
-        place = Path(to) if to else (folder if folder.is_dir() else root) / one.file
-        if os.path.lexists(place):
-            raise SetupError(
-                f"there is a {to or one.file} now, and it was left as it is. Put the old one beside it with:"
-                f" {OWN_COMMAND} undo {number} --to ANOTHER_PATH"
-            )
-        place.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(find_copies(root) / f"{number}.copy", place)
-        print(f"home-keeper: {to or one.file} is back.")
-    return 0
-
-
-def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
-    if not copies:
-        print("home-keeper: there is nothing to undo. What Git has a copy of comes back with Git.")
-        return
-    print(f"home-keeper: these can come back with {OWN_COMMAND} undo and the number")
-    days = find_days_kept(root)
-    for one, when in copies:
-        day, until = (time.strftime("%Y-%m-%d", time.localtime(at)) for at in (when, when + days * DAY))
-        where = "" if one.folder == "." else f" in {one.folder}"
-        print(
-            f"  {one.number}: {one.file}{where}, {'removed' if one.is_removed else 'copied'} {day}, kept until {until}"
-        )
 
 
 # The handoff
