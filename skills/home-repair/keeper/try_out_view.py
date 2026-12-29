@@ -20,12 +20,16 @@ def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
     one = find_try_out(root)
     if one:
         tell_about(root, one, shows_all)
-        if one.setup:
+        if can_be_compared(root, one):
             print(f"To see what it made of the notes, before and after: {COMMAND} compare")
         print(f"To take it away again: {COMMAND} remove")
     else:
         tell_there_is_none()
     return 0
+
+
+def can_be_compared(root: Path, one: TryOut) -> bool:
+    return bool(one.setup and find_commit(root, one.branch_ref) and find_commit(root, one.starting_ref))
 
 
 def tell_there_is_none() -> None:
@@ -39,7 +43,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         return
     print("home-keeper is set up in it.")
     how = "" if shows_all else f"{COMMAND} --all"
-    if find_commit(root, one.branch_ref) and find_commit(root, one.starting_ref):
+    if can_be_compared(root, one):
         between = f"{one.starting_ref}..{one.branch_ref}"
         said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
         print("Its commits so far:")

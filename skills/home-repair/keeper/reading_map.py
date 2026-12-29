@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import unicodedata
 from collections.abc import Callable
 from contextlib import suppress
 from functools import partial
@@ -17,7 +18,7 @@ from keeper.files import is_no_text
 from keeper.notes import find_paths
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK
-from keeper.wording import count_as, count_words
+from keeper.wording import count_as, count_note, count_words
 
 MOST_STEPS = 4  # that Claude Code follows from one import to the next
 IMPORT = re.compile(r"(?:^|\s)@((?:[^\s\\]|\\ )+)")  # as Claude Code reads it: a space in a path has a backslash
@@ -108,7 +109,11 @@ def find_links(note: Note) -> list[list[str]]:
 
 
 def follow(opener: Opener, notes: list[Note], find: Callable[[Note], list[list[str]]]) -> list[Note]:
-    found = (opener(paths) for note in notes for paths in find(note))
+    """
+    An accent can be written in two ways that look the same, and Git mostly has the short one.
+    """
+    named = (paths for note in notes for paths in find(note))
+    found = (opener([*paths, *(unicodedata.normalize("NFC", path) for path in paths)]) for paths in named)
     return [note for note in found if note]
 
 
@@ -130,10 +135,10 @@ def count(notes: list[Note]) -> int:
     """
     A note as its limit counts it. An import can be data too.
     """
-    return sum(len(note.text.split()) if is_note(note.path) else count_words(note.text) for note in notes)
+    return sum(count_note(note.text) if is_note(note.path) else count_words(note.text) for note in notes)
 
 
-def read_map(opener: Opener) -> ReadingMap:
+def make_reading_map(opener: Opener) -> ReadingMap:
     """
     Empty when there are no rules for agents.
     """
@@ -149,7 +154,7 @@ def read_map(opener: Opener) -> ReadingMap:
 
 def show_reading_map(root: Path) -> int:
     seen: Seen = set()
-    found = read_map(partial(open_new, root.resolve(), seen=seen))
+    found = make_reading_map(partial(open_new, root.resolve(), seen=seen))
     if not found.loaded:
         print("There are no rules for agents here: no AGENTS.md or CLAUDE.md in the root of this project.")
         return 0

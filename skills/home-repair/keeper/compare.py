@@ -1,5 +1,5 @@
 """
-What differs between two commits for whoever reads the notes: how much there is to read, and what happened to each note.
+How much there is to read at two commits, and what agents are sent to at only one of them.
 """
 
 from __future__ import annotations
@@ -10,12 +10,12 @@ from typing import Any, NamedTuple
 
 from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
+from keeper.note_changes import NoteChange, find_changes
 from keeper.note_moves import find_moves
 from keeper.notes import Problems, find_problems, without_ignored
-from keeper.reading_map import Note, count, read_map
+from keeper.reading_map import Note, count, make_reading_map
 from keeper.settings import CONFIG, DEFAULTS, parse_config
-
-KINDS = ("new", "moved", "shortened", "longer", "changed", "gone")  # "changed" is as long as it was
+from keeper.wording import count_note
 
 
 class Side(NamedTuple):
@@ -29,6 +29,11 @@ class Side(NamedTuple):
     notes: int
     problems: Problems
     reached: list[Note]  # what agents are sent to
+    outside: list[str]  # where they are sent too, but the words are in no commit of this project, so they don't count
+
+    @property
+    def has_rules_for_agents(self) -> bool:
+        return bool(self.reached or self.outside)
 
     @property
     def wrong(self) -> int:
@@ -42,20 +47,22 @@ class Side(NamedTuple):
         return self.notes - self.wrong
 
 
-class Change(NamedTuple):
-    path: str
-    kind: str  # one of KINDS
-    before: int | None  # words. A new note has none here
-    after: int | None
-    old_path: str  # another one only when it moved
-
-
 class Comparison(NamedTuple):
     before: Side
     after: Side
-    changes: list[Change]  # the biggest first
-    found: list[Note]  # was there before, and agents are only sent to it now
-    lost: list[Note]  # is still there, and agents are no longer sent to it
+    changes: list[NoteChange]  # the biggest first
+    # Both by the path that a note has now
+    now_reached: list[Note]  # was there before, and agents are only sent to it now
+    no_longer_reached: list[Note]  # is still there. Its text is the old one, so what they no longer read
+
+    @property
+    def is_little(self) -> bool:
+        """
+        Less than 10% less to read, and no more notes that follow the rules. Far more to read isn't little either.
+        """
+        before, after = self.before, self.after
+        is_close = after.sent == before.sent or abs(after.sent - before.sent) * 10 < before.sent
+        return is_close and after.right <= before.right
 
 
 def compare(root: Path, before: str, after: str) -> Comparison:
@@ -65,36 +72,43 @@ def compare(root: Path, before: str, after: str) -> Comparison:
     """
     old, new = CommitFiles(root, before), CommitFiles(root, after)
     config = read_config(new)
-    came_from = {
-        path: first
-        for path, first in find_moves(root, before, after).items()
-        if path in new.ids and path not in old.ids and first in old.ids and first not in new.ids
-    }
+    came_from = find_moves(old, new)
     went_to = {first: path for path, first in came_from.items()}
-    one, other = look_at(old, config), look_at(new, config)
-    sent_before, sent_now = ({note.path for note in side.reached} for side in (one, other))
+    old_side, new_side = look_at(old, config), look_at(new, config)
+    no_longer_reached = {path: note for note, path in find_unread(old_side.reached, went_to, new, new_side.reached)}
     return Comparison(
-        before=one,
-        after=other,
+        before=old_side,
+        after=new_side,
         changes=find_changes(old, new, came_from),
-        found=[note for note in other.reached if came_from.get(note.path, note.path) in old.ids.keys() - sent_before],
-        lost=[note for note in one.reached if went_to.get(note.path, note.path) in new.ids.keys() - sent_now],
+        now_reached=[note for note, _ in find_unread(new_side.reached, came_from, old, old_side.reached)],
+        no_longer_reached=[note._replace(path=path) for path, note in no_longer_reached.items()],
     )
+
+
+def find_unread(
+    reached: list[Note], moved: dict[str, str], there: CommitFiles, reached_there: list[Note]
+) -> list[tuple[Note, str]]:
+    """
+    What agents are sent to on one side only, with its path on the other side, where it is there too. When a link took
+    its place, that is the note that the link leads to.
+    """
+    paths = {note.path for note in reached_there}
+    places = ((note, there.find_file(moved.get(note.path, note.path))) for note in reached)
+    return [(note, place) for note, place in places if place and place not in paths]
 
 
 def read_config(files: CommitFiles) -> dict[str, Any]:
     if CONFIG not in files.ids:
         return DEFAULTS
-    files.read([CONFIG])
     try:
-        return parse_config(files.texts[CONFIG])
+        return parse_config(files.read_text(CONFIG))
     except SetupError as wrong:
         raise SetupError(f"{wrong}, in {CONFIG} as it was committed") from None
 
 
 def look_at(files: CommitFiles, config: dict[str, Any]) -> Side:
     seen: set[str] = set()
-    found = read_map(partial(files.open_new, seen=seen))
+    found = make_reading_map(partial(files.open_new, seen=seen))
     notes = without_ignored(files.notes, config)
     return Side(
         loaded=count(found.loaded),
@@ -102,31 +116,6 @@ def look_at(files: CommitFiles, config: dict[str, Any]) -> Side:
         written=sum(map(count_note, notes.values())),
         notes=len(notes),
         problems=find_problems(notes, config),
-        reached=found.together,
+        reached=[note for note in found.together if not files.leads_out(note.path)],
+        outside=sorted(note.path for note in found.together if files.leads_out(note.path)),
     )
-
-
-def find_changes(old: CommitFiles, new: CommitFiles, came_from: dict[str, str]) -> list[Change]:
-    """
-    Of every note, also those that the settings leave alone, so that none can go without a word.
-    """
-    before, after = ({path: count_note(text) for path, text in files.notes.items()} for files in (old, new))
-    changes = [
-        Change(path, "gone", before[path], None, path)
-        for path in before.keys() - after.keys() - set(came_from.values())
-    ]
-    for path, words in after.items():
-        first = came_from.get(path, path)
-        if first not in before:
-            changes.append(Change(path, "new", None, words, path))
-        elif first != path:
-            changes.append(Change(path, "moved", before[first], words, first))
-        elif old.ids[path] != new.ids[path]:
-            was = before[path]
-            kind = "shortened" if words < was else "longer" if words > was else "changed"
-            changes.append(Change(path, kind, was, words, path))
-    return sorted(changes, key=lambda one: (-abs((one.after or 0) - (one.before or 0)), one.path))
-
-
-def count_note(text: str) -> int:
-    return len(text.split())

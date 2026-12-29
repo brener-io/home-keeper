@@ -5,6 +5,7 @@ A project before and after a try-out, side by side as Git has them.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -114,8 +115,7 @@ def test_a_note_that_was_moved_and_then_cut_a_lot_is_still_the_same_note(project
     there.write("docs/second.md", long[:300])
     there.commit()
     said = compare(project, "--all")
-    assert read_rows(said)["docs/second.md"][0] == "moved from docs/plan.md"
-    assert read_rows(said)["docs/second.md"][1] == "1,000"
+    assert read_rows(said)["docs/second.md"][:2] == ["moved from docs/plan.md, shortened", "1,000"]
     assert "docs/first.md" not in said
 
 
@@ -130,6 +130,78 @@ def test_a_name_that_is_used_again_after_a_move_is_no_second_move(project: Repo)
     assert rows["docs/deep.md"] == ["new", "", "3,000"]
 
 
+def test_a_new_note_under_the_old_name_of_another_one_did_not_come_from_there(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    there.commit()
+    there.write("docs/plan.md", "other " * 500)
+    there.commit()
+    there.git("mv", "docs/plan.md", "docs/other.md")
+    there.commit()
+    rows = read_rows(compare(project, "--all"))
+    assert rows["docs/deep.md"] == ["moved from docs/plan.md", "3,000", "3,000"]
+    assert rows["docs/other.md"] == ["new", "", "500"]
+
+
+def test_a_note_that_moved_and_became_shorter_counts_as_both(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    there.write("docs/deep.md", "plan " * 2000)
+    there.git("mv", "docs/how.md", "docs/way.md")
+    there.commit()
+    said = compare(project)
+    assert read_rows(said)["docs/deep.md"] == ["moved, shortened", "3,000", "2,000"]
+    assert read_rows(said)["docs/way.md"] == ["moved", "100", "100"]
+    assert " 2 moved, 1 shortened" in said
+
+
+def write_lines(start: int, end: int) -> str:
+    return "".join(f"Step {number} of the work is to do part {number}.\n" for number in range(start, end))
+
+
+@pytest.mark.parametrize(
+    ("place", "text", "happened"),
+    [
+        ("docs/work/plan.md", write_lines(0, 60), "moved from docs/plan.md, shortened"),
+        ("docs/deep.md", "# The plan\n\n" + write_lines(200, 260), "moved from docs/plan.md, shortened"),
+        ("docs/deep.md", "# Another one\n\n" + write_lines(0, 60), "new"),  # it can be only a part of it
+        ("docs/work/plan.md", "# The plan\n\n" + write_lines(900, 960), "new"),  # nothing was kept
+        ("docs/work/plan.md", "# The plan\n\nSee the wiki.\n", "new"),  # too short to tell
+    ],
+)
+def test_a_note_that_was_moved_and_cut_a_lot_in_one_commit_is_known_when_that_is_certain(
+    project: Repo, place: str, text: str, happened: str
+) -> None:
+    """
+    By its file name or its title, and only when at least half of what it says now was in the old one.
+    """
+    project.write("docs/plan.md", "# The plan\n\n" + write_lines(0, 300))
+    project.commit()
+    there = start(project)
+    there.git("rm", "-q", "docs/plan.md")
+    there.write(place, text)
+    there.commit()
+    rows = read_rows(compare(project, "--all"))
+    assert rows[place][0] == happened
+    assert ("docs/plan.md" in rows) == (happened == "new")
+
+
+def test_with_two_that_it_can_be_a_note_did_not_move(project: Repo) -> None:
+    project.write("docs/plan.md", "# The plan\n\n" + write_lines(0, 300))
+    project.commit()
+    there = start(project)
+    there.git("rm", "-q", "docs/plan.md")
+    there.write("docs/one/plan.md", "# The plan\n\n" + write_lines(0, 60))
+    there.write("docs/two/plan.md", "# The plan\n\n" + write_lines(60, 120))
+    there.commit()
+    rows = read_rows(compare(project))
+    assert [rows[path][0] for path in ("docs/plan.md", "docs/one/plan.md", "docs/two/plan.md")] == [
+        "gone",
+        "new",
+        "new",
+    ]
+
+
 def test_after_newer_work_was_merged_in_the_moves_on_both_sides_are_known(project: Repo) -> None:
     there = start(project)
     there.git("mv", "docs/plan.md", "docs/deep.md")
@@ -140,13 +212,16 @@ def test_after_newer_work_was_merged_in_the_moves_on_both_sides_are_known(projec
     there.write("docs/deep.md", "x")
     there.commit()
     rows = read_rows(compare(project, "--all"))
-    assert rows["docs/deep.md"] == ["moved from docs/plan.md", "3,000", "1"]
+    assert rows["docs/deep.md"] == ["moved from docs/plan.md, shortened", "3,000", "1"]
     assert rows["docs/way.md"] == ["moved from docs/how.md", "100", "100"]
 
 
 def test_how_far_a_try_out_is_also_says_how_to_compare_it(project: Repo) -> None:
     start(project)
     assert "home_keeper.py try-out compare\n" in project.keeper("try-out").stdout
+    starting_point = project.run("git", "for-each-ref", "--format=%(refname:short)", "refs/heads/before-*").stdout
+    project.git("branch", "-q", "-D", starting_point.strip())
+    assert "try-out compare" not in project.keeper("try-out").stdout  # which would only send them back here
 
 
 # What it says first
@@ -223,6 +298,23 @@ def test_it_says_what_agents_can_find_now_and_what_they_no_longer_can(project: R
     assert "  - docs/plan.md\n" in details
 
 
+def test_a_note_that_moved_is_named_by_the_place_where_it_is_now(project: Repo) -> None:
+    there = start(project)
+    there.write("AGENTS.md", "Read docs/how.md first.\n")
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    there.commit()
+    assert "agents are no longer sent to it:\n  - docs/deep.md\n" in compare(project, "--all")
+
+
+def test_one_word_is_no_words(project: Repo) -> None:
+    project.write("docs/lost.md", "x")
+    project.commit()
+    there = start(project)
+    there.write("AGENTS.md", RULES + "docs/lost.md\n")
+    there.commit()
+    assert "weren't sent to it before: 1 word.\n" in compare(project)
+
+
 def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
     there = start(project)
     there.write("docs/plan.md", "plan " * 100)
@@ -241,6 +333,15 @@ def test_both_sides_are_judged_by_the_settings_of_the_try_out(project: Repo) -> 
     there.write("docs/plan.md", "plan " * 150)
     there.commit()
     assert read_rows(compare(project))["Notes that follow the rules"] == ["2 of 4", "3 of 4"]
+
+
+def test_the_row_about_all_words_says_which_notes_it_leaves_out(project: Repo) -> None:
+    there = start(project)
+    (there.path / ".github").mkdir()
+    there.git("mv", "docs/plan.md", ".github/plan.md")
+    there.commit()
+    before, after = read_rows(compare(project))["Words in the notes that the rules look at"]
+    assert int(before.replace(",", "")) - int(after.replace(",", "")) > 2900
 
 
 def test_settings_that_can_not_be_read_are_named(project: Repo) -> None:
@@ -277,13 +378,15 @@ def test_work_that_is_not_committed_changes_nothing_and_the_text_is_always_the_s
 def test_it_changes_nothing_itself(project: Repo) -> None:
     there = start(project)
     change_plan(there, 500)
-    seen = [project.run("git", *args).stdout for args in (["for-each-ref"], ["status", "--porcelain", "--ignored"])]
-    files = sorted(project.path.parent.rglob("*"))
+    before = look(project)
     compare(project)
-    assert sorted(project.path.parent.rglob("*")) == files
-    assert seen == [
-        project.run("git", *args).stdout for args in (["for-each-ref"], ["status", "--porcelain", "--ignored"])
-    ]
+    assert look(project) == before
+
+
+def look(project: Repo) -> tuple[list[str], dict[Path, bytes]]:
+    asked = (["for-each-ref"], ["status", "--porcelain", "--ignored"])
+    files = {path: path.read_bytes() for path in project.path.parent.rglob("*") if path.is_file()}
+    return [project.run("git", *args).stdout for args in asked], files
 
 
 # How long it is
@@ -306,7 +409,124 @@ def test_the_short_form_fits_on_one_screen_and_names_the_way_to_the_rest(project
     assert "docs/part-0.md" in compare(project, "--all")
 
 
+def test_long_paths_and_all_that_can_be_said_fit_on_one_screen_too(project: Repo) -> None:
+    long = "a-very-long-name-for-a-folder/" * 3
+    there = start(project)
+    there.write("AGENTS.md", "docs/lost.md " + " ".join(f"{long}part-{number}.md" for number in range(9)))
+    for number in range(9):
+        there.write(f"{long}part-{number}.md", "part " * (number + 1) * 1000)
+    there.commit()
+    said = compare(project)
+    assert sum(len(line) // 80 + 1 for line in said.splitlines()) <= 24
+    assert "part-8.md |" in said
+    assert long not in said
+    assert f"| {long}part-8.md |" in compare(project, "--all")
+
+
 # Links and names
+
+
+@NEEDS_LINKS
+def test_a_note_that_became_a_link_to_another_one_is_still_read(project: Repo) -> None:
+    project.write("CLAUDE.md", RULES)
+    project.commit()
+    there = start(project)
+    (there.path / "CLAUDE.md").unlink()
+    (there.path / "CLAUDE.md").symlink_to("AGENTS.md")
+    there.commit()
+    said = compare(project, "--all")
+    assert read_rows(said)["CLAUDE.md"] == ["now a link", "7", ""]
+    assert "no longer sent" not in said
+
+
+@NEEDS_LINKS
+@pytest.mark.parametrize("commits", [1, 2])
+def test_a_note_that_left_a_link_in_its_old_place_moved(project: Repo, commits: int) -> None:
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    if commits == 2:
+        there.commit()
+    (there.path / "docs/plan.md").symlink_to("deep.md")
+    there.commit()
+    said = compare(project, "--all")
+    assert read_rows(said)["docs/deep.md"] == ["moved from docs/plan.md", "3,000", "3,000"]
+    assert "docs/plan.md" not in read_rows(said)
+    assert "no longer sent" not in said
+
+
+@NEEDS_LINKS
+def test_two_notes_that_became_links_to_one_new_note_did_not_move(project: Repo) -> None:
+    there = start(project)
+    there.write("docs/all.md", "all " * 50)
+    for name in ("plan.md", "how.md"):
+        (there.path / "docs" / name).unlink()
+        (there.path / "docs" / name).symlink_to("all.md")
+    there.commit()
+    rows = read_rows(compare(project))
+    assert [rows[f"docs/{name}.md"][0] for name in ("all", "plan", "how")] == ["new", "now a link", "now a link"]
+
+
+@NEEDS_LINKS
+def test_a_link_that_became_a_note_was_read_before_too(project: Repo) -> None:
+    (project.path / "CLAUDE.md").symlink_to("AGENTS.md")
+    project.commit()
+    there = start(project)
+    (there.path / "CLAUDE.md").unlink()
+    there.write("CLAUDE.md", "@AGENTS.md\n")
+    there.commit()
+    said = compare(project)
+    assert "there already" not in said
+    assert read_rows(said)["CLAUDE.md"] == ["new", "", "1"]
+
+
+@NEEDS_LINKS
+def test_rules_outside_the_project_are_named_and_not_denied(project: Repo) -> None:
+    (project.path.parent / "shared.md").write_text("Read docs/plan.md", encoding="utf-8")
+    (project.path / "AGENTS.md").unlink()
+    (project.path / "AGENTS.md").symlink_to("../shared.md")
+    project.commit()
+    there = start(project)
+    said = compare(project)
+    assert "no rules for agents" not in said
+    assert "words aren't counted: AGENTS.md" in said
+    (there.path / "AGENTS.md").unlink()
+    there.write("AGENTS.md", RULES)
+    there.commit()
+    said = compare(project)
+    assert "there were no rules" not in said
+    assert "words aren't counted: AGENTS.md (only before)" in said
+
+
+@NEEDS_LINKS
+def test_notes_outside_the_project_and_in_a_submodule_are_named(project: Repo) -> None:
+    library = project.at(project.path / "library")
+    library.write("guide.md", "guide " * 50)
+    library.git("init", "-q")
+    library.commit()
+    for number in range(4):
+        (project.path / f"docs/out-{number}.md").symlink_to("../../out.md")
+    project.write("docs/unread.md", "x")
+    (project.path / "docs/unread-link.md").symlink_to("../../out.md")
+    outside = ["library/guide.md", *(f"docs/out-{number}.md" for number in range(4))]
+    project.write("AGENTS.md", f"{RULES}{' '.join(outside)} ../plain.md docs/none.md\n")
+    project.commit()
+    start(project)
+    said = compare(project)
+    assert "words aren't counted: docs/out-0.md, docs/out-1.md and 3 more." in said
+    details = compare(project, "--all").rpartition("words aren't counted:\n")[2]
+    assert [line[4:] for line in details.split("\n\n")[0].splitlines()] == sorted(outside)
+    assert "aren't counted" not in compare_without_links(project)
+
+
+def compare_without_links(project: Repo) -> str:
+    """
+    A new try-out from the same project, in which the rules name nothing outside.
+    """
+    project.keeper("try-out", "remove", "--apply")
+    project.write("AGENTS.md", RULES)
+    project.commit()
+    start(project)
+    return compare(project)
 
 
 @NEEDS_LINKS
@@ -332,6 +552,33 @@ def test_links_count_as_they_do_for_the_reading_map(project: Repo) -> None:
     assert rows["Words that agents are sent to read"] == [before["Together"], after["Together"]]
 
 
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("data.json", b'{"a":1}\r\n' * 3000),
+        ("data.txt", ("\u00e9" * 5000 + "\0").encode()),  # its first 8000 letters are more bytes than Git looks at
+        ("data.txt", b"\xe9" * 7000 + b"\0"),  # no UTF-8
+    ],
+)
+def test_other_files_count_as_they_do_for_the_reading_map(project: Repo, name: str, content: bytes) -> None:
+    (project.path / name).write_bytes(content)
+    project.write("AGENTS.md", f"{RULES}@{name}\n")
+    project.commit()
+    before = count_with_reading_map(project)
+    start(project)
+    assert read_rows(compare(project))["Words that load by themselves"][0] == before["Loads by itself"]
+
+
+def test_an_accent_that_is_written_in_two_ways_leads_to_the_same_note(project: Repo) -> None:
+    project.write("docs/caf\u00e9.md", "x " * 500)
+    project.write("AGENTS.md", f"{RULES}`docs/cafe\u0301.md`\n")
+    project.commit()
+    before = count_with_reading_map(project)["Together"]
+    start(project)
+    assert before == "3,608"
+    assert read_rows(compare(project))["Words that agents are sent to read"][0] == before
+
+
 def test_a_link_with_wrong_capitals_leads_nowhere_on_every_computer(project: Repo) -> None:
     project.write("AGENTS.md", RULES.replace("docs/plan.md", "docs/Plan.md"))
     project.commit()
@@ -344,6 +591,14 @@ def test_a_name_with_an_accent_and_a_space_is_shown_as_it_is(project: Repo) -> N
     there.write("docs/mein café.md", "x")
     there.commit()
     assert read_rows(compare(project, "--all"))["docs/mein café.md"] == ["new", "", "1"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such names")
+def test_a_name_can_not_break_the_table(project: Repo) -> None:
+    there = start(project)
+    there.write("docs/one|two\nthree.md", "x")
+    there.commit()
+    assert "\n| docs/one\\|two three.md | new |  | 1 |\n" in compare(project, "--all")
 
 
 # When there is nothing to compare
@@ -380,9 +635,9 @@ def test_a_project_without_rules_for_agents_can_be_compared(project: Repo) -> No
     project.git("rm", "-q", "AGENTS.md")
     project.commit()
     there = start(project)
-    assert say_first(project) == (
-        "Little changed: before and after, there are no rules for agents, so they are sent to nothing."
-    )
+    said = say_first(project)
+    assert said.startswith("Little changed")
+    assert "there are no rules for agents" in said
     there.write("AGENTS.md", "Read docs/how.md")
     there.commit()
     said = say_first(project)

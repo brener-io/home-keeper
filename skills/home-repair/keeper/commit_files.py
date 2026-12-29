@@ -5,9 +5,11 @@ The files of one commit as Git holds them, without a folder on disk.
 from __future__ import annotations
 
 import posixpath
+from functools import cached_property
 from pathlib import Path
 
-from keeper.git import Notes, git, read_blobs, split_names
+from keeper.files import holds_no_text
+from keeper.git import Notes, git, read_contents, split_names
 from keeper.paths import is_note
 from keeper.reading_map import Note
 
@@ -23,53 +25,105 @@ class CommitFiles:
 
     def __init__(self, root: Path, commit: str) -> None:
         self.root = root
+        self.commit = commit
         self.ids: dict[str, str] = {}  # of every file, by its path
-        self.links: set[str] = set()
+        self.submodules: set[str] = set()  # their folders. The files in them are in another project
+        links = []
         for line in split_names(git(root, "ls-tree", "-r", "-z", "--full-tree", commit)):
             about, _, path = line.partition("\t")
             mode, kind, blob = about.split()
-            if kind == "blob":  # and not a submodule, whose files are in another project
-                self.ids[path] = blob
-                if mode == LINK:
-                    self.links.add(path)
-        self.texts: Notes = {}
-        self.read([path for path in self.ids if is_note(path) or path in self.links])
+            if kind != "blob":
+                self.submodules.add(path)
+                continue
+            self.ids[path] = blob
+            if mode == LINK:
+                links.append(path)
+        self.contents: dict[str, bytes] = {}
+        self.read([*filter(is_note, self.ids), *links])
+        self.links = {path: self.contents[path].decode(errors="surrogateescape") for path in links}
 
-    @property
+    @cached_property
     def notes(self) -> Notes:
-        return {path: text for path, text in self.texts.items() if is_note(path)}
+        """
+        As the rules look at them: of a link only the path in it.
+        """
+        return {path: self.read_text(path) for path in self.ids if is_note(path)}
+
+    @cached_property
+    def own_notes(self) -> Notes:
+        """
+        Without the links, which are only another name for a note.
+        """
+        return {path: text for path, text in self.notes.items() if path not in self.links}
 
     def read(self, paths: list[str]) -> None:
-        blobs = read_blobs(self.root, sorted({self.ids[path] for path in paths}), "")
-        self.texts.update({path: blobs[self.ids[path]] for path in paths})
+        contents = read_contents(self.root, sorted({self.ids[path] for path in paths}), "")
+        self.contents.update({path: contents[self.ids[path]] for path in paths})
+
+    def read_content(self, path: str) -> bytes:
+        if path not in self.contents:
+            self.read([path])
+        return self.contents[path]
+
+    def read_text(self, path: str) -> str:
+        return self.read_content(path).decode(errors="replace")
 
     def find_file(self, path: str) -> str | None:
         """
         The file that a path leads to, also through a link to a file or to a folder.
         """
+        place = self.follow_links(path)
+        return place if place in self.ids and place not in self.links else None
+
+    def follow_links(self, path: str) -> str:
+        """
+        Where a path ends, whether something is there or not. In a ring of links that is one of them.
+        """
         path = posixpath.normpath(path)
         for _ in range(MOST_LINKS):
-            steps = path.split("/")
-            starts = ("/".join(steps[:end]) for end in range(1, len(steps) + 1))
-            link = next((start for start in starts if start in self.links), None)
+            link = next((start for start in find_starts(path) if start in self.links), None)
             if not link:
-                return path if path in self.ids else None
+                break
             rest = path[len(link) :].lstrip("/")
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(link), self.texts[link], rest))
-        return None
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(link), self.links[link], rest))
+        return path
+
+    def leads_out(self, path: str) -> bool:
+        """
+        To where this commit has no files: through a link to outside the project, or into a submodule.
+        """
+        place = self.follow_links(path)
+        is_out = not is_inside(place) or not self.submodules.isdisjoint(find_starts(place))
+        return is_out and is_inside(posixpath.normpath(path))
 
     def open_new(self, paths: list[str], seen: set[str]) -> Note | None:
         """
-        What reading_map.open_new does on disk.
+        What reading_map.open_new does on disk. One that leads out comes back under its own name and without words.
         """
-        for path in filter(None, map(self.find_file, paths)):
-            if path in seen:
-                return None
-            if path not in self.texts:
-                self.read([path])
-            text = self.texts[path]
-            if "\0" in text[:8000] or text.startswith("%PDF-"):
+        for path in paths:
+            leads_out = self.leads_out(path)
+            name = posixpath.normpath(path) if leads_out else self.find_file(path)
+            if not name:
                 continue
-            seen.add(path)
-            return Note(path, text.removeprefix("\ufeff"))
+            if name in seen:
+                return None
+            content = b"" if leads_out else self.read_content(name)
+            if holds_no_text(content):
+                continue
+            seen.add(name)
+            # On disk, Python makes one letter of the two at the end of a line from Windows.
+            text = content.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+            return Note(name, text)
         return None
+
+
+def find_starts(path: str) -> list[str]:
+    """
+    Each folder that it goes through, and the path itself.
+    """
+    steps = path.split("/")
+    return ["/".join(steps[:end]) for end in range(1, len(steps) + 1)]
+
+
+def is_inside(path: str) -> bool:
+    return path.split("/", maxsplit=1)[0] not in ("", "..")
