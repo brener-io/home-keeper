@@ -1165,9 +1165,11 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
 
 ### When the reminder comes
 
-It comes at 75% of the way to the point where your tool shortens a conversation. home-keeper finds that point in the settings of
-Claude Code and Codex, and `home-setup` asks you if it is right. To see it later, ask your agent to run
-`python3 .home-keeper/home_keeper.py handoff point`.
+It comes at 75% of the way to the point where your tool shortens a conversation. If it is over the 75% again right after that,
+you read instead: "this session was just shortened and is already 78% of the way".
+
+home-keeper finds that point in your tool's settings, and `home-setup` asks if it is right. To see it later, ask
+your agent to run `python3 .home-keeper/home_keeper.py handoff point`.
 
 **It says nothing when it can't know the point.** Then set [`handoff.shortened_at`](#settings) yourself. You need that:
 
@@ -1176,8 +1178,8 @@ Claude Code and Codex, and `home-setup` asks you if it is right. To see it later
 - when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
   company sets for its computers
 
-You can miss it in two cases. It comes with a message of yours, so one very long job can go past the point without it. And it
-doesn't come in a conversation that is over the 75% at its first answer already.
+It comes with your message, so one very long job can miss it. A new conversation that starts over the
+75% gets none.
 
 ### What works where
 

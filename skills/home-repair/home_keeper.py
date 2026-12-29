@@ -23,7 +23,7 @@ from types import CodeType
 #     with 1 and a text when somebody changed the copy, which then stays until the person says yes to that text.
 #     With anything else, also a 1 without a text, it failed. Without a 0 the old copy is as it was, and works
 #   - main() in keeper/commands.py, because for a moment this file can start the modules of another version
-VERSION = 1
+VERSION = 2
 
 # Never take these two lines out. The git hooks that projects have already look for "--message" and "check --push" in
 # this file, and when they don't find them they check nothing and say nothing.
