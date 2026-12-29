@@ -11,17 +11,18 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.about import explain
-from keeper.cleanup import find_days_kept, is_in_last_commit, keep_copy
-from keeper.copy_state import NEXT, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
+from keeper.copy_changes import keep_changes
+from keeper.copy_state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
 from keeper.errors import SetupError
 from keeper.files import insist, open_work_folder, take_turn
-from keeper.git import find_changed_files, find_root, git, has_a_commit, split_names
-from keeper.settings import HOME, MODULES, OWN_COMMAND, STARTER, WORK
+from keeper.git import find_root, git, has_a_commit, split_names
+from keeper.settings import HOME, MODULES, STARTER, WORK
 from keeper.trial import try_copy
-from keeper.version import LIST, name_version, read_own_files, read_own_version, write_list
-from keeper.wording import count_as, name_files
+from keeper.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
+from keeper.wording import name_files
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
+IN_NEXT = {".gitignore", STARTER.name, MODULES.name, "old", "before.py", "first.py", *NO_CHANGE}  # what is put there
 YES_TO_CHANGED = "--replace-changed"
 
 
@@ -72,9 +73,14 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
     if copy.state == State.CHANGED and not replaces_changed:
         yes = f"After the person's yes to losing exactly that: renew {shlex.quote(str(root))} {YES_TO_CHANGED}"
         return Outcome(f"{explain(root, copy)} Nothing was copied. {yes}", needs_a_yes=True)
+    others = sorted(path.name for path in waiting.glob("*") if path.name not in IN_NEXT)
     if copy.state in STAYS:
-        shutil.rmtree(waiting, ignore_errors=True)
-        return Outcome(f"{explain(root, copy)} Nothing was copied.")
+        finished = explain_finished(root, copy)
+        if not others:
+            shutil.rmtree(waiting, ignore_errors=True)
+        return Outcome(finished or f"{explain(root, copy)} Nothing was copied.", is_new=bool(finished))
+    if others:
+        raise SetupError(f"{waiting} is the place for a new copy, and it has something else: {name_files(others)}")
     kept = keep_changes(root, copy)
     shutil.rmtree(waiting, ignore_errors=True)
     try:
@@ -97,6 +103,20 @@ def explain_new(home: Path, copy: Copy) -> str:
     return f"The copy of home-keeper in {home} is {now} now. It was {was}. The change is there to commit."
 
 
+def explain_finished(root: Path, copy: Copy) -> str:
+    """
+    Of a renewal that was stopped so late that the new modules were there already, nobody was told yet.
+    """
+    old = root / HOME / NEXT / "old"
+    if copy.state != State.SAME or not old.exists():
+        return ""
+    remember_what_was_put_in(root)
+    listed = read_list(old / LIST)
+    before = Copy(State.OLDER, listed.version if listed else 0)
+    stopped = " It was stopped halfway before, and is finished now."
+    return f"{explain_new(root / HOME, before)}{stopped}{explain_way_back(root, before)}"
+
+
 def remember_what_was_put_in(root: Path) -> None:
     """
     So that an undo is seen as one, also when nobody committed the new copy.
@@ -115,34 +135,6 @@ def explain_way_back(root: Path, copy: Copy) -> str:
     return (
         " If it is in the way of a pull or a switch, this puts the old one back:"
         f" git checkout HEAD -- {' '.join(in_git)} && git clean -fdq {PARTS[1]}"
-    )
-
-
-def keep_changes(root: Path, copy: Copy) -> str:
-    """
-    What Git doesn't have. A copy from before there were versions can't say what was changed in it, but Git can.
-    """
-    changed = [path for path in copy.changed if (root / path).is_file()]
-    if not copy.version and copy.state != State.NONE:
-        parts = (f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}/")
-        changed = [
-            path
-            for path, how in find_changed_files(root).items()
-            if path.startswith(parts) and "M" in how and (root / path).is_file()
-        ]
-    changed = [path for path in changed if not (has_a_commit(root) and is_in_last_commit(root, path))]
-    if not changed:
-        return ""
-    days = find_days_kept(root)
-    if not days:
-        raise SetupError(
-            f"Commit {name_files(changed)} first, because sweep.keep_cleaned_days is 0 and Git has no copy"
-        )
-    for path in changed:
-        keep_copy(root, path, is_removed=False)
-    return (
-        f" Git had no copy of {name_files(changed)} as it was, so one is kept for {count_as(days, 'day')}:"
-        f" {OWN_COMMAND} undo"
     )
 
 

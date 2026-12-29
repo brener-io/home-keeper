@@ -212,6 +212,17 @@ def test_a_yes_to_exactly_that_replaces_it_and_what_git_does_not_have_can_come_b
     assert (repo.path / "mine.txt").read_text(encoding="utf-8") == "x = 'only here'\n"
 
 
+def test_the_yes_that_it_asks_for_also_works_in_a_folder_with_a_space(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.write(MODULE, "x = 1\n")
+    repo.path = repo.path.rename(repo.path.parent / "My Shop")
+    start = make_version(repo, 12)
+    asked = renew(repo, start).stdout.rpartition(": renew ")[2]
+    done = repo.run_line(f"'{sys.executable}' '{start}' renew {asked}")
+    assert done.returncode == 0, done.stderr
+    assert is_from(repo, 12)
+
+
 def test_nothing_is_replaced_when_no_copy_may_be_kept(repo: Repo) -> None:
     repo.configure(sweep={"keep_cleaned_days": 0})
     install_this_one(repo)
@@ -234,6 +245,31 @@ def test_what_somebody_changed_before_there_were_versions_can_come_back(repo: Re
     assert done.returncode == 0, done.stderr
     assert MODULE in done.stdout
     assert MODULE in repo.keeper("undo").stdout
+
+
+@pytest.mark.parametrize("staged", [False, True])
+@pytest.mark.parametrize("name", ["mine.py", "renew.py"])
+def test_a_file_that_somebody_added_before_there_were_versions_can_come_back(
+    repo: Repo, name: str, staged: bool
+) -> None:
+    install_the_one_before_versions(repo)
+    repo.commit()
+    path = f"{HOME}/keeper/{name}"
+    repo.write(path, "x = 1\n")
+    if staged:
+        repo.git("add", path)
+    done = renew(repo, make_version(repo, 12))
+    assert done.returncode == 0, done.stderr
+    assert path in done.stdout
+    assert path in repo.run(sys.executable, COPY, "undo").stdout
+
+
+def test_a_copy_from_before_versions_that_is_in_no_commit_keeps_only_what_is_not_ours(repo: Repo) -> None:
+    install_the_one_before_versions(repo)
+    repo.write(f"{HOME}/keeper/mine.py", "x = 1\n")
+    done = renew(repo, make_version(repo, 12))
+    assert done.returncode == 0, done.stderr
+    assert f"no copy of {HOME}/keeper/mine.py as" in done.stdout
 
 
 # When it can't be done
@@ -266,6 +302,25 @@ def test_a_new_copy_that_does_not_start_does_not_take_the_place(repo: Repo) -> N
         file.write("open(__file__.replace('cost.py', 'more.txt')).close()\n")
     check_the_old_one_stays(repo, start, "more.txt")
     check_it_works(repo)
+
+
+def test_a_new_copy_that_breaks_when_a_session_starts_does_not_take_the_place(repo: Repo) -> None:
+    """
+    That is where a still newer one would come in, so it could never be put right by itself.
+    """
+    install_this_one(repo)
+    start = make_version(repo)
+    with (start.parent / "keeper/hook.py").open("a", encoding="utf-8") as file:
+        file.write("\n\ndef start(event, environment):\n    raise KeyError('oven')\n")
+    check_the_old_one_stays(repo, start, "KeyError: 'oven'")
+
+
+def test_a_file_of_the_person_in_the_waiting_place_stays(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.write(f"{NEXT}/ideas.md", "Bread\n")
+    assert renew(repo, SCRIPT).returncode == 0  # the same version
+    check_the_old_one_stays(repo, make_version(repo), "ideas.md")
+    assert (repo.path / NEXT / "ideas.md").read_text(encoding="utf-8") == "Bread\n"
 
 
 @NEEDS_CLOSED_FILES
@@ -366,6 +421,17 @@ def test_killed_at_any_step_a_later_version_finishes_it(
     done = renew(repo, make_version(repo, 13))
     assert done.returncode == 0, done.stderr
     assert is_from(repo, 13)
+
+
+def test_one_that_was_stopped_late_is_told_as_the_renewal_that_it_was(repo: Repo) -> None:
+    install_this_one(repo)
+    start = make_version(repo, 12)
+    renew_and_stop(repo, start, 3, "killed")
+    line = renew(repo, start).stdout
+    assert "is version 12 now. It was version 1." in line
+    assert "stopped halfway" in line
+    assert "there to commit" in line
+    assert "has the same version" in renew(repo, start).stdout
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])

@@ -49,7 +49,7 @@ STARTED = {
     "keeper.background": {
         "[sys.executable, str(STARTER), 'read']"
     },  # home-keeper itself, which then asks through sweep
-    "keeper.trial": {"[sys.executable, '-B', str(starter), 'version']"},  # a new copy of it
+    "keeper.trial": {"[sys.executable, '-B', str(starter), command]"},  # a new copy of it
     # The newer one that came with the skills
     "keeper.renew_at_start": {"[sys.executable, '-B', str(newer.start_file), 'renew', str(root)]"},
 }
@@ -114,7 +114,8 @@ MAY_ALSO_IMPORT = {
     "about": {"arrival"},
     "copy_in_git": set(),
     "renew_at_start": {"arrival", "copy_in_git"},
-    "renew": {"about", "cleanup", "trial"},
+    "copy_changes": {"cleanup"},
+    "renew": {"about", "copy_changes", "trial"},
     "install": {"renew"},
     "read_hooks": set(),
     "write_hooks": {"install", "read_hooks"},
