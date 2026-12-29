@@ -16,6 +16,7 @@ from keeper.cleanup import remove_old_copies
 from keeper.cost import record_held
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
+from keeper.files import find_place
 from keeper.git import find_root
 from keeper.names import check_message, check_names, hide, read_private_or_say
 from keeper.notes import (
@@ -109,7 +110,7 @@ def check_saved_note(event: dict[str, Any]) -> int:
     config = load_config(root)
     if not is_on(config, "on_save"):
         return 0
-    path = (saved.parent.resolve() / saved.name).relative_to(root.resolve()).as_posix()
+    path = find_place(saved).relative_to(root.resolve()).as_posix()
     now = {key: problem for key, problem in find_problems(notes_on_disk(root), config).items() if key[1] == path}
     now = explain_working_files(root, now, config)
     new, _ = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
