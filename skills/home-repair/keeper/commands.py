@@ -29,6 +29,7 @@ from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
+from keeper.try_out import remove_try_out, show_try_out, start_try_out
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
 
@@ -81,6 +82,10 @@ and out of what agents send to a Git server.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
+  home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
+  home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
+  home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
+                                   is nowhere else
 
 Every rule compares with the last commit: a problem that was already there is
 listed but never refused, unless it gets worse. Needs Python 3.9 and git.
@@ -99,6 +104,14 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do in ("keep", "let-go"):
         return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
     return take_handoff(root, args.session, os.environ) if args.do == "take" else list_handoffs(root)
+
+
+def run_try_out(root: Path, args: argparse.Namespace) -> int:
+    if args.do == "start":
+        return start_try_out(root, os.environ)
+    if args.do == "remove":
+        return remove_try_out(root, args.apply, args.lose_changes, os.environ)
+    return show_try_out(root, os.environ)
 
 
 def talk_in_utf_8() -> None:
@@ -161,6 +174,11 @@ def main(argv: list[str] | None = None) -> int:
     installed = commands.add_parser("install")
     installed.add_argument("repo")
     installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    tried = commands.add_parser("try-out").add_subparsers(dest="do")
+    tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    ended = tried.add_parser("remove", help="show what goes, and remove nothing")
+    ended.add_argument("--apply", action="store_true", help="remove it, only after a yes")
+    ended.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
     saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -197,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_hooks(find_root("."), args.tool, args.write, os.environ)
         if args.command == "read":
             return read_for_a_commit()
+        if args.command == "try-out":
+            return run_try_out(find_root("."), args)
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
         if args.command == "review":

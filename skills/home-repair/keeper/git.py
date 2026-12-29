@@ -135,10 +135,20 @@ def read_setting(root: Path, *args: str) -> str:
         return ""  # not set
 
 
+TRY_OUT = "home-keeper-try-out-"  # a day follows, in the name of its branch and at the end of its folder's name
+
+
 def find_main_folder(root: Path) -> Path:
     """
-    The same in every worktree. Its name is what the person calls the project.
+    The same in every worktree. Its name is what the person calls the project. Only a try-out keeps to itself, because
+    nothing of it may come in the person's own folder.
     """
+    if TRY_OUT in root.resolve().name and is_added_worktree(root):
+        return root.resolve()
+    return find_own_folder(root)
+
+
+def find_own_folder(root: Path) -> Path:
     folder = find_shared_git_folder(root)
     return folder.parent if folder.name == ".git" else folder
 
