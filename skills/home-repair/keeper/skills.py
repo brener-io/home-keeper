@@ -25,6 +25,7 @@ from keeper.agent import (
     is_typed_by_an_agent,
     name_command,
 )
+from keeper.code_blocks import without_blocks_of_code
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Project, Told, find_switched_on
 from keeper.files import open_work_folder, write_whole
@@ -63,7 +64,6 @@ NOT_SURE = re.compile(
     r"\b(?:if|unless|optional(?:ly)?|never|not|without|instead|or|may|might|can|could|example)\b|n't", re.I
 )
 SENTENCE_END = re.compile(r"(?<=[.!?:;])\s+|\n\s*\n|\n\s*(?:[-*]|\d+\.)\s")
-IN_A_FENCE = re.compile(r"^\s*(```|~~~).*?^\s*\1", re.MULTILINE | re.DOTALL)
 IN_BACKTICKS = re.compile(r"`[^`\n]*`")
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 NAME_OF_A_SKILL = re.compile(r"""^name:\s*["']?([\w-]+)""", re.MULTILINE)
@@ -166,7 +166,7 @@ def find_needs(text: str) -> set[str]:
     """
     The skills that this one can't do without.
     """
-    text = IN_A_FENCE.sub("", FRONT_MATTER.sub("", text))
+    text = without_blocks_of_code(FRONT_MATTER.sub("", text))
     text = IN_BACKTICKS.sub(lambda code: "" if " " in code[0] else code[0], text)
     sentences = [" ".join(sentence.split()) for sentence in SENTENCE_END.split(text) if "Skill tool" in sentence]
     return {

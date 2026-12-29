@@ -156,8 +156,15 @@ def test_a_text_of_a_day_ago_is_not_taken(window: Window) -> None:
     place = ask_place(window)
     place.write_text(TEXT, encoding="utf-8")
     os.utime(place, (days_ago(1.1), days_ago(1.1)))
-    assert "no text" in refuse(window)
+    assert f"The text in {place} was more than a day old" in refuse(window)
     assert not place.exists()
+
+
+def test_a_text_of_a_day_ago_that_makes_room_is_named(window: Window) -> None:
+    place = ask_place(window)
+    place.write_text(TEXT, encoding="utf-8")
+    os.utime(place, (days_ago(1.1), days_ago(1.1)))
+    assert "never saved was still there" in window.handoff("place").stdout
 
 
 def test_what_other_sessions_left_behind_does_not_pile_up(window: Window) -> None:

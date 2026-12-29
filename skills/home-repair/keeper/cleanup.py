@@ -19,7 +19,6 @@ from keeper.errors import SetupError
 from keeper.files import (
     DAY,
     MOST_REMEMBERED,
-    find_file,
     find_place,
     find_shared_folder,
     is_no_text,
@@ -29,6 +28,7 @@ from keeper.files import (
     write_whole,
 )
 from keeper.git import find_commit_on_a_branch, find_main_folder, git, name_folder
+from keeper.named_file import find_file
 from keeper.records import make_record
 from keeper.settings import OWN_COMMAND, WORK, load_config_or_defaults
 from keeper.wording import count_as

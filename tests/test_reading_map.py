@@ -68,6 +68,13 @@ def test_a_path_in_a_block_of_code_does_not_count(repo: Repo, block: str, named:
     assert "docs/plan.md" not in read_rows(show(repo))
 
 
+@pytest.mark.parametrize("text", ["Keep it in ~/docs/plan.md.", "`~/docs/plan.md`", "<project>/docs/plan.md"])
+def test_a_path_that_starts_somewhere_else_is_not_one_of_this_project(repo: Repo, text: str) -> None:
+    repo.write("AGENTS.md", text)
+    repo.write("docs/plan.md", "x")
+    assert "docs/plan.md" not in read_rows(show(repo))
+
+
 def test_a_path_after_a_block_of_code_counts(repo: Repo) -> None:
     repo.write("AGENTS.md", "```\ncode\n```\n\nSee docs/plan.md, or ```code``` and\ndocs/other.md")
     repo.write("docs/plan.md", "x")
@@ -216,9 +223,17 @@ def test_a_readme_in_a_folder_is_a_note_like_any_other(repo: Repo) -> None:
     assert read_rows(show(repo))["docs/README.md"][1] == "one link away"
 
 
-def test_it_says_that_nobody_knows_what_was_read(repo: Repo) -> None:
+def test_it_says_where_it_starts_and_that_nobody_knows_what_was_read(repo: Repo) -> None:
     repo.write("AGENTS.md", "x")
-    assert "what an agent can reach, not what it really read" in show(repo)
+    output = show(repo)
+    assert "From AGENTS.md and CLAUDE.md in the root" in output
+    assert "what an agent can reach, not what it really read" in output
+
+
+def test_one_word_is_not_words(repo: Repo) -> None:
+    repo.write("AGENTS.md", "README.md")
+    repo.write("README.md", "x")
+    assert show(repo).endswith("which is for people. 1 word.\n")
 
 
 def test_it_says_that_there_are_no_rules_for_agents(repo: Repo) -> None:
