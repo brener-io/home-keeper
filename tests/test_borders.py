@@ -56,6 +56,7 @@ MAY_ALSO_IMPORT = {
     **READ_COMMANDS,
     "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "notes": set(),
+    "reading_map": {"notes"},
     "cleanup": set(),
     "model": set(),
     "model_yes": {"model"},
@@ -146,6 +147,7 @@ MAY_ALSO_IMPORT = {
         "hook",
         "install",
         "model_yes",
+        "reading_map",
         "reminder",
         "review",
         "skills",
