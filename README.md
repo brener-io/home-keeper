@@ -16,7 +16,7 @@ Notes are text files in your project that your AI helper writes and reads.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no.** Setup first shows you what it would do. After your yes, it shortens notes that are too long. From then on, you get a warning when a note goes wrong.
+**3. Say yes or no.** Setup first shows you what it would do. After your yes, it shortens notes that are too long. From then on, you get a warning when a note is too long or out of place.
 
 <!-- Ticket 88: each install line that worked goes here, with what to type next. -->
 
@@ -40,7 +40,7 @@ A skill is a job your AI helper knows how to do. It starts when you type its nam
 - [What can't it do?](docs/guide/everything.md#what-it-cant-do)
 - [Where are the settings?](docs/guide/everything.md#settings)
 
-Looking for something that used to be on this page? [It is all here now.](docs/guide/everything.md)
+Did you bookmark a part of this page? [It is all here now.](docs/guide/everything.md)
 
 ## Who made this
 
