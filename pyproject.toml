@@ -3,6 +3,7 @@ name = "home-keeper"
 version = "0.1.0"
 description = "Stops a repo's markdown and agent files from bloating"
 readme = "README.md"
+license = "MIT"
 # The script itself runs on the python3 that comes with macOS, with nothing to install.
 requires-python = ">=3.9"
 dependencies = []

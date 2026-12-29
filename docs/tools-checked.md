@@ -79,6 +79,11 @@ of them decides for somebody who can't judge the question and explains it in pla
 
 So it is in our script, with the model that the person's agent has already.
 
+**For the links on the front page and in the guide**, looked at on 2026-12-29, manuals only: lychee can check headings, but its
+manual says nothing about pages that no link reaches, and it is a program to install on each computer. `soplinger/mdwarden` and
+`AlperXDD/mdlinks` find such pages too, but they are weeks old, nearly unused, and the first has no licence. So the short test in
+`tests/test_guide.py` is our own.
+
 ## The architecture layout
 
 The owner shaped it on 2026-12-24. The `home-architecture` skill describes it. The reasons behind it:

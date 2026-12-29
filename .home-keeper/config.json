@@ -1,7 +1,8 @@
 {
   "mode": "block",
   "limits": {
-    "README.md": 18830,
+    "README.md": 400,
+    "docs/guide/everything.md": 18830,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
     "STATUS.md": 700
