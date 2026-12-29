@@ -28,9 +28,28 @@ SHARED = {
     "event",
     "paths",
 }
-MAY_START_PROGRAMS = {"git", "agent", BIG}
+MAY_START_PROGRAMS = {"git", "agent", "model", BIG}
+# What each of them starts, as the code has it. Only model leaves open which program it is.
+STARTED = {
+    # Git, and the modules themselves
+    "home_keeper": {
+        "asked",
+        "importlib.import_module",
+        "importlib.machinery.FileFinder",
+        "importlib.machinery.SourceFileLoader",
+    },
+    "keeper.git": {"['git', '-C', str(root), *args]"},
+    "keeper.agent": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
+    "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
+    f"keeper.{BIG}": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through model
+}
+# Who else may use what starts a model: the one way to ask, and what is for model alone.
+MAY_USE = {"ask_model": {BIG}, "run_and_wait": set(), "stop_with_children": set()}
+# What these jobs may import besides what is shared. So nothing about private names, a yes, the sweep or the handoff.
+MAY_ALSO_IMPORT = {"model": set(), "window": set(), "cost": {"model", "window"}}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
+NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides
 STARTS_IN_OS = ("os.exec", "os.spawn", "os.posix_spawn", "os.system", "os.popen", "os.fork", "os.startfile")
 
 
@@ -102,6 +121,67 @@ def starts_programs(code: ast.Module) -> bool:
     return any(name.split(".")[0] in STARTERS or name.startswith(STARTS_IN_OS) for name in used)
 
 
+def find_started(home: Path) -> dict[str, set[str]]:
+    """
+    The command of each program that a module starts. A start that hides its command is there as a whole, so that it is
+    on no list.
+    """
+    found = {name: read_commands(code) for name, code in read_modules(home).items()}
+    return {name: commands for name, commands in found.items() if commands}
+
+
+def read_commands(code: ast.Module) -> set[str]:
+    nodes = list(ast.walk(code))
+    calls = {node.func: node for node in nodes if isinstance(node, ast.Call)}
+    types = {node.value for node in nodes if isinstance(node, ast.Subscript)}  # such as subprocess.Popen[bytes]
+    parts = {node.value: node for node in nodes if isinstance(node, ast.Attribute)}
+    found = set()
+    for node in nodes:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            line = ast.unparse(node)
+            if "subprocess" in line and line != "import subprocess":  # under another name
+                found.add(line)
+        elif isinstance(node, ast.Name) and node.id == "subprocess":
+            part = parts.get(node)
+            if part in calls:
+                found.add(read_command(calls[part]))
+            elif not part or (part not in types and part.attr not in NO_START):
+                found.add(ast.unparse(part or node))
+    used = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Attribute, ast.Name))} | read_imports(code)
+    others = STARTERS - {"subprocess"}
+    return found | {name for name in used if name.split(".")[0] in others or name.startswith(STARTS_IN_OS)}
+
+
+def read_command(call: ast.Call) -> str:
+    """
+    The whole call, when something else in it can say which program it is.
+    """
+    is_plain = call.args and not any(more.arg in {None, "executable", "shell"} for more in call.keywords)
+    return ast.unparse(call.args[0] if is_plain else call)
+
+
+def find_users(home: Path) -> dict[str, set[str]]:
+    """
+    Which other modules use what starts a model, by its own name or through the module.
+    """
+    found: dict[str, set[str]] = {name: set() for name in MAY_USE}
+    for module, code in read_modules(home).items():
+        used = {node.attr for node in ast.walk(code) if isinstance(node, ast.Attribute)}
+        used |= {name.split(".")[-1] for name in read_imports(code)}
+        for name in found.keys() & used:
+            found[name].add(module)
+    return found
+
+
+def find_wrong_users(home: Path) -> bool:
+    return any(users - MAY_USE[name] for name, users in find_users(home).items())
+
+
+def find_jobs_that_import_too_much(home: Path) -> set[str]:
+    neighbours = find_neighbours(home)
+    return {name for name, more in MAY_ALSO_IMPORT.items() if neighbours.get(name, set()) - SHARED - more}
+
+
 def find_that_start_git(home: Path) -> set[str]:
     """
     By a command that is written down as a list, which is how programs are started here.
@@ -131,6 +211,7 @@ def test_the_modules_are_found() -> None:
     """
     assert {"", BIG, *SHARED} <= set(read_modules(MODULES))
     assert SHARED <= find_neighbours(MODULES)[BIG]
+    assert MAY_ALSO_IMPORT.keys() <= set(read_modules(MODULES))
 
 
 def test_no_modules_import_each_other() -> None:
@@ -147,6 +228,18 @@ def test_what_is_shared_imports_no_job() -> None:
 
 def test_only_these_modules_start_programs() -> None:
     assert find_that_start_programs(MODULES) == MAY_START_PROGRAMS
+
+
+def test_only_one_module_can_start_a_model() -> None:
+    """
+    The others start one program each, which their own code names.
+    """
+    assert find_started(SCRIPT.parent) == STARTED
+    assert find_users(MODULES) == MAY_USE
+
+
+def test_the_models_and_the_cost_import_no_other_job() -> None:
+    assert find_jobs_that_import_too_much(MODULES) == set()
 
 
 def test_only_one_module_starts_git() -> None:
@@ -182,6 +275,12 @@ def test_every_import_can_be_followed() -> None:
         (find_that_start_programs, "notes", "from os import system"),
         (find_that_start_programs, "notes", "__import__('keeper.everything')"),
         (find_that_start_programs, "notes", "from importlib import import_module"),
+        (find_wrong_users, "notes", "from keeper.model import run_and_wait"),
+        (find_wrong_users, "notes", "from keeper.model import ask_model"),
+        (find_wrong_users, "notes", "from keeper.model import ask_model as ask"),
+        (find_wrong_users, "notes", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
+        (find_wrong_users, BIG, "from keeper.model import run_and_wait"),
+        (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_cannot_be_followed, "notes", "from . import git"),
         (find_that_cannot_be_followed, "notes", "from .git import git"),
@@ -210,3 +309,40 @@ def test_a_border_that_is_crossed_is_found(
     assert not find(tmp_path)
     (tmp_path / f"{module}.py").write_text(f"{right[module]}\n{code}\n", encoding="utf-8")
     assert find(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "subprocess.run(['claude', '-p'])",
+        "subprocess.Popen(['codex', 'exec'])",
+        "subprocess.run([tool, *args])",
+        "subprocess.run(command)",
+        "subprocess.run(args=['claude'])",
+        "subprocess.run(['git', 'status'], executable='claude')",
+        "subprocess.run(['git', 'status'], shell=True)",
+        "subprocess.run(['git', 'status'], **more)",
+        "subprocess.check_output(['claude'])",
+        "start = subprocess.run",
+        "start = subprocess",
+        "import subprocess as programs",
+        "from subprocess import run",
+        "os.system('claude -p')",
+        "from os import execvp",
+        "import runpy",
+    ],
+)
+def test_a_module_that_may_start_one_program_cannot_start_another(tmp_path: Path, start: str) -> None:
+    right = """
+import subprocess
+
+def git(process: subprocess.Popen[bytes]) -> None:
+    try:
+        subprocess.run(['git', 'status'], stdout=subprocess.PIPE, check=True)
+    except subprocess.CalledProcessError:
+        pass
+"""
+    (tmp_path / "git.py").write_text(right, encoding="utf-8")
+    assert find_started(tmp_path) == {"git": {"['git', 'status']"}}
+    (tmp_path / "git.py").write_text(f"{right}\n{start}\n", encoding="utf-8")
+    assert find_started(tmp_path) != {"git": {"['git', 'status']"}}

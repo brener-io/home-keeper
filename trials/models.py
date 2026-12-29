@@ -23,7 +23,7 @@ sys.path[:0] = [str(SKILLS / "home-setup"), str(SKILLS / "home-repair")]
 
 # home-setup brings these to other projects, so they are kept there.
 from examples import EXAMPLES, Example  # noqa: E402
-from keeper.everything import MODELS, Finding, Tokens  # noqa: E402
+from keeper.model import MODELS, Finding, Tokens  # noqa: E402
 from try_model import Run, alarm_words, ask_all, count_found, count_left_alone, mark, missed_words  # noqa: E402
 
 # The report
