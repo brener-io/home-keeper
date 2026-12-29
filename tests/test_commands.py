@@ -162,12 +162,17 @@ def test_block_mode_works_from_a_linked_worktree(bare_repo: Repo) -> None:
     assert bare_repo.run("git", "-C", "../tree", "commit", "-qam", "x").returncode == 1
 
 
-def test_every_part_of_the_readme_that_install_names_is_there(bare_repo: Repo) -> None:
-    named = re.findall(r"see '([^']+)'", bare_repo.keeper("install", ".").stdout)
+def test_the_page_and_the_chapter_that_install_names_are_there(bare_repo: Repo) -> None:
+    printed = bare_repo.keeper("install", ".").stdout
+    named = re.search(
+        r"see '([^']+)' in home-keeper's guide: https://github\.com/[^/]+/home-keeper/blob/main/(\S+)", printed
+    )
 
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "Switch a part on yourself" in named
-    assert [name for name in named if not re.search(rf"^#+ {name}$", readme, re.MULTILINE)] == []
+    assert named, printed
+    chapter, page = named.groups()
+    path, _, heading = page.partition("#")
+    assert heading == chapter.lower().replace(" ", "-")
+    assert re.search(rf"^#+ {chapter}$", (ROOT / path).read_text(encoding="utf-8"), re.MULTILINE)
 
 
 def test_installing_again_keeps_your_settings(bare_repo: Repo) -> None:
