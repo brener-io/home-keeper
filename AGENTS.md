@@ -35,14 +35,14 @@ run `npx skills update`. Three things differ here:
 
 ## Matt Pocock's skills
 
-From `mattpocock/skills`, for working on this repo:
+From his plugin `mattpocock-skills`, which updates itself:
 
 - **If a skill exists for a step, run that skill.** Where only the owner can start it, stop and ask them to type it.
-- For a new idea or a change of direction: `/grill-with-docs`, `/to-spec`, `/to-tickets`, then `/implement` for each
-  ticket. The owner answers the questions, not you.
+- For a new idea or a change of direction: `/mattpocock-skills:grill-with-docs`, `:to-spec`, `:to-tickets`, then
+  `:implement` for each ticket. The owner answers the questions, not you.
 - `tdd` for every change to the script, `writing-for-agents` for every change to a skill or to this file.
 - `code-review` by a fresh agent before another repo installs a new version.
-- `/retro` at the end of a long session.
+- `/mattpocock-skills:retro` at the end of a long session.
 
 `TASKS.md` holds the open work until all of it is in tickets or dropped. Then delete it.
 
