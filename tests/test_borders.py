@@ -23,13 +23,14 @@ SHARED = {
     "kinds",
     "marks",
     "person",
+    "programs",
     "agent",
     "event",
     "paths",
 }
 # What a command is about to do. These import only what is beside them here, so no settings and no other job.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "agent", "model", "outgoing"}
+MAY_START_PROGRAMS = {"git", "programs", "model", "outgoing"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -40,7 +41,7 @@ STARTED = {
         "importlib.machinery.SourceFileLoader",
     },
     "keeper.git": {"['git', '-C', str(root), *args]"},
-    "keeper.agent": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
+    "keeper.programs": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
     "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
     "keeper.outgoing": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through sweep
 }

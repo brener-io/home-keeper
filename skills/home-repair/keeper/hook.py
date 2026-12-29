@@ -44,7 +44,8 @@ def start(event: dict[str, Any], environment: Mapping[str, str]) -> int:
         print_at_start("", f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}")
         return 0
     # A session that goes on from an earlier one has it already, and in one that an agent started nobody can answer.
-    skill = find_skill(root, environment) if is_reminder_on(config) and event.get("source") != "resume" else ""
+    is_offered = is_reminder_on(config) and event.get("source") != "resume"
+    skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_offered else ""
     if skill and not is_typed_by_an_agent(environment):
         with_offer = "\n\n".join(filter(None, (agent, OFFER.format(skill=skill))))
         agent = with_offer if len(with_offer.encode()) <= MOST_BYTES else agent

@@ -74,7 +74,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     return (
         f"home-keeper: this session is {now}% of the way to where it gets shortened."
         f" To go on in a new one without losing anything, type"
-        f" {name_command(root, in_codex, environment)}"
+        f" {name_command(root, in_codex, environment, 'home-handoff')}"
     )
 
 
