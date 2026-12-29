@@ -1,7 +1,6 @@
 # home-keeper
 
 One script that other repos copy in, `home_keeper.py` with its folder `keeper`, and five skills in `skills/`.
-`TASKS.md` says what is next.
 
 ## Rules
 
@@ -20,20 +19,21 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
     when the person was asked and didn't answer.
 - **`README.md` is for people.** Open only the chapter about what you change; `grep -n '^#' README.md` finds it. Write how
   things work now: Git keeps what changed when. It is at its word limit, so new text takes the place of old text.
-- **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside, before building anything new.
+- **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
 - **It runs on itself.** The script is in `skills/home-repair/`. `home_keeper.py` in the root and in `.home-keeper/` are
-  links to it. Keep them links, so there is one copy.
+  links to it. Keep them links: one copy.
 - No AI attribution in commits, PRs or docs.
 - Only write down what this project needs. Leave out personal details and other projects, and ask if unsure.
 
 ## Python
 
 Follow the `py-*` skills in `.agents/skills`. They come from `ashbrener/opinionated-python-lite`: change them there, then
-run `npx skills update`. Three things differ here:
+run `npx skills update`. Four things differ here:
 
 - The oldest Python is 3.9, not 3.12.
+- No package as in `py-setup`: a start file with its folder beside it, inside a skill.
 - Tests run the real script on a real, throwaway git repo.
 - `remove` deletes without `--apply`: the file is in Git, or a copy is kept first.
 
