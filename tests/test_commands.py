@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from conftest import CONFIG, ROOT, Repo
-from programs import NEEDS_LINKS, NEEDS_READ_ONLY
+from programs import NEEDS_LINKS, NEEDS_LONG_PATHS, NEEDS_READ_ONLY
 
 TOO_LONG = "word " * 11
 
@@ -60,28 +61,54 @@ def test_a_clean_check_says_how_many_files_it_read(repo: Repo) -> None:
 # Settings
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        "{",
-        "[]",
-        json.dumps({**CONFIG, "mode": "blokc"}),
-        json.dumps({"mode": "warn", "limit": {}}),
-        json.dumps({**CONFIG, "limits": {"STATUS.md": "ten"}}),
-        json.dumps({**CONFIG, "root_allow": "README.md"}),
-        json.dumps({**CONFIG, "working_files": "STATUS.md"}),
-        json.dumps({**CONFIG, "rules": True}),
-        json.dumps({**CONFIG, "rules": {"on_save": "yes"}}),
-        json.dumps({**CONFIG, "setup": {"done": True, "skill_sets": "spec-kit"}}),
-    ],
-)
-def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, bad: str) -> None:
-    repo.write(".home-keeper/config.json", bad)
+WRONG_SETTINGS = [
+    ("{", "the settings are not valid JSON: Expecting property name"),
+    ("[]", "the settings must be one JSON object"),
+    ('{"colour": 1}', "unknown setting colour"),
+    ('{"mode": "loud"}', "mode must be one of off, warn, block"),
+    ('{"limits": {"AGENTS.md": "few"}}', "limits must give each file a whole number of words"),
+    ('{"ignore": "vendor"}', "ignore must be a list"),
+    ('{"root_allow": "README.md"}', "root_allow must be a list"),
+    ('{"working_files": "STATUS.md"}', "working_files must be a list"),
+    ('{"fine_files": {"NOTES.md": "yes"}}', "fine_files must give each file Git's id of its text"),
+    ('{"working_files": ["CLAUDE.md"]}', "working_files can't hold rules for agents (CLAUDE.md)"),
+    ('{"sweep": true}', "ask_again_at_percent and keep_cleaned_days"),  # the longest of all
+    ('{"sweep": {"after_replies": true}}', "unknown setting sweep.after_replies"),
+    ('{"sweep": {"model": "best"}}', "sweep.model must name the tool and then the model, such as"),
+    ('{"handoff": {"pick_up": "yes"}}', "handoff.pick_up must be true or false"),
+    ('{"setup": {"skill_sets": "spec-kit"}}', "setup.skill_sets must be a list"),
+    ('{"review": {"after_days": -1}}', "review.after_days must be 0 or more"),
+]
+
+
+@pytest.mark.parametrize(("settings", "said"), WRONG_SETTINGS)
+def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, settings: str, said: str) -> None:
+    repo.write(".home-keeper/config.json", settings)
     repo.write("STATUS.md", TOO_LONG)
     done = repo.keeper("check")
     assert done.returncode == 2
+    assert said in done.stderr
     assert "config.json" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+@NEEDS_LONG_PATHS
+@pytest.mark.parametrize(("settings", "said"), WRONG_SETTINGS)
+def test_what_is_wrong_with_the_settings_is_said_in_a_folder_with_a_long_path(
+    tmp_path: Path, settings: str, said: str
+) -> None:
+    """
+    A hook has room for one short line, and in a terminal the person also reads which file it is.
+    """
+    deep = tmp_path.resolve() / ("a-folder-with-a-long-name-" * 9) / "repo"
+    deep.mkdir(parents=True)
+    repo = Repo(deep)
+    repo.git("init", "-q", "-b", "main")
+    repo.write(".home-keeper/config.json", settings)
+    assert said in repo.tell_apart("SessionStart", session_id="s1", source="startup")["systemMessage"]
+    told = repo.keeper("check").stderr
+    assert said in told
+    assert str(deep / ".home-keeper/config.json") in told
 
 
 def test_a_glossary_may_sit_in_the_root_unless_the_settings_say_otherwise(bare_repo: Repo) -> None:

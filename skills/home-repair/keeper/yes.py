@@ -151,7 +151,7 @@ def read_fine_files(root: Path, version: str) -> dict[str, str]:
     """
     text = read_blobs(root, [CONFIG], f"{version}:").get(CONFIG, "{}")
     try:
-        return parse_config(text, root / CONFIG)["fine_files"]
+        return parse_config(text)["fine_files"]
     except SetupError:
         return {}
 

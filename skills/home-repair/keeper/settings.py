@@ -73,14 +73,20 @@ OWN_COMMAND = f"{PYTHON} {HOME}/home_keeper.py"  # as an agent or a person types
 
 
 def load_config(root: Path) -> dict[str, Any]:
+    """
+    What is wrong comes before the name of the file, because a hook cuts a long line at its end, and a path can be long.
+    """
     path = root / CONFIG
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise SetupError(f"No {CONFIG} here. Set it up with: home_keeper.py install {root}") from None
     except ValueError as error:
-        raise SetupError(f"{path} is not valid text: {error}") from None
-    return parse_config(text, path)
+        raise SetupError(f"the settings are not valid text: {error}, in {path}") from None
+    try:
+        return parse_config(text)
+    except SetupError as wrong:
+        raise SetupError(f"{wrong}, in {path}") from None
 
 
 def load_config_or_defaults(root: Path | None) -> dict[str, Any]:
@@ -90,54 +96,54 @@ def load_config_or_defaults(root: Path | None) -> dict[str, Any]:
     return load_config(root) if root and (root / CONFIG).is_file() else DEFAULTS
 
 
-def parse_config(text: str, path: Path) -> dict[str, Any]:
+def parse_config(text: str) -> dict[str, Any]:
     try:
         config = json.loads(text)
     except ValueError as error:
-        raise SetupError(f"{path} is not valid JSON: {error}") from None
+        raise SetupError(f"the settings are not valid JSON: {error}") from None
     if not isinstance(config, dict):
-        raise SetupError(f"{path} must hold one JSON object")
+        raise SetupError("the settings must be one JSON object")
     unknown = set(config) - set(DEFAULTS)
     if unknown:
-        raise SetupError(f"{path}: unknown setting {', '.join(sorted(unknown))}")
+        raise SetupError(f"unknown setting {', '.join(sorted(unknown))}")
     config = {**DEFAULTS, **config}
     for group in GROUPS:
-        config[group] = read_group(path, group, config[group])
+        config[group] = read_group(group, config[group])
     if config["mode"] not in MODES:
-        raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
+        raise SetupError(f"mode must be one of {', '.join(MODES)}")
     model = config["sweep"]["model"]
     if model and not read_choice(model):
         example = 'such as "claude haiku" or "codex gpt-6-luna"'
-        raise SetupError(f"{path}: sweep.model must name the tool and then the model, {example}")
+        raise SetupError(f"sweep.model must name the tool and then the model, {example}")
     limits = config["limits"]
     if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
-        raise SetupError(f"{path}: limits must give each file a whole number of words")
+        raise SetupError("limits must give each file a whole number of words")
     for name in ("root_allow", "ignore", "working_files"):
         if not isinstance(config[name], list):
-            raise SetupError(f"{path}: {name} must be a list")
+            raise SetupError(f"{name} must be a list")
     fine = config["fine_files"]
     if not isinstance(fine, dict) or not all(re.fullmatch(r"[0-9a-f]{40,64}", str(text)) for text in fine.values()):
-        raise SetupError(f"{path}: fine_files must give each file Git's id of its text")
+        raise SetupError("fine_files must give each file Git's id of its text")
     rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
     if rules_files:
-        raise SetupError(f"{path}: working_files can't hold rules for agents: {', '.join(rules_files)}")
+        raise SetupError(f"working_files can't hold rules for agents ({', '.join(rules_files)})")
     return config
 
 
-def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
+def read_group(group: str, given: object) -> dict[str, Any]:
     defaults = DEFAULTS[group]
     if not isinstance(given, dict):
-        raise SetupError(f"{path}: {group} must hold {' and '.join(defaults)}")
+        raise SetupError(f"{group} must hold {' and '.join(defaults)}")
     unknown = set(given) - set(defaults)
     if unknown:
-        raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
+        raise SetupError(f"unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
     for name, value in given.items():
         if type(value) is not type(defaults[name]):
             kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
             kind = kinds[type(defaults[name])]
-            raise SetupError(f"{path}: {group}.{name} must be {kind}")
+            raise SetupError(f"{group}.{name} must be {kind}")
         if type(value) is int and value < 0:
-            raise SetupError(f"{path}: {group}.{name} must be 0 or more")
+            raise SetupError(f"{group}.{name} must be 0 or more")
     return {**defaults, **given}
 
 
@@ -155,7 +161,7 @@ def read_committed_config(root: Path) -> dict[str, Any] | None:
     """
     committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
     with suppress(SetupError):
-        return None if committed is None else parse_config(committed, root / CONFIG)
+        return None if committed is None else parse_config(committed)
     return None
 
 

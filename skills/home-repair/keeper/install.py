@@ -18,6 +18,7 @@ from keeper.git_hooks import (
     PRE_COMMIT,
     PRE_PUSH,
 )
+from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.renew import put_copy
 from keeper.settings import (
     CONFIG,
@@ -66,9 +67,11 @@ def add_keep_out(rules: Path, root: Path) -> bool:
 
 def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
     path = find_in_git_folder(root, f"hooks/{name}")
-    now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-    is_older = now in HOOKS_FROM_BEFORE  # with "\r\n" too, because reading turns that into "\n"
-    if now and not is_older:
+    now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else None
+    # With "\r\n" too, because reading turns that into "\n". In home-keeper's own project every hook stays, even
+    # an empty one: everybody at work there shares it, and somebody may have emptied it to switch the check off.
+    may_replace = now in ("", *HOOKS_FROM_BEFORE) and not is_own_project(root)
+    if now is not None and not may_replace:
         if f"$python {HOME}/home_keeper.py {command}" in now:
             print(f"The {name} check is already in {path}")
             return
@@ -83,7 +86,7 @@ def add_git_hook(root: Path, name: str, command: str, script: str, line: str) ->
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
     path.chmod(0o755)
-    print(f"{'Renewed' if is_older else 'Added'} the {name} check: {path}")
+    print(f"{'Renewed' if now else 'Added'} the {name} check: {path}")
 
 
 def is_left_out_by_git(root: Path, path: str) -> bool:
@@ -103,6 +106,7 @@ def explain_commit(root: Path) -> None:
 
 def install(folder: str) -> int:
     root = find_root(folder)
+    refuse_in_own_worktree(root)
     copied = put_copy(root)
     print(f"{copied.said} Settings: {root / CONFIG}")
     if copied.is_new:
