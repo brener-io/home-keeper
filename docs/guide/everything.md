@@ -1165,8 +1165,8 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
 
 ### When the reminder comes
 
-It comes at 75% of the way to the point where your tool shortens a conversation. If it is over the 75% again right after that,
-you read instead: "this session was just shortened and is already 78% of the way".
+It comes at 75% of the way to the point where your tool shortens a conversation. If one is over that again right after it was
+shortened, you read: "this session was just shortened and is already 78% of the way".
 
 home-keeper finds that point in your tool's settings, and `home-setup` asks if it is right. To see it later, ask
 your agent to run `python3 .home-keeper/home_keeper.py handoff point`.

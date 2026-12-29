@@ -61,11 +61,12 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         return ""
     first, now = (100 * reply.tokens // point for reply in (record.first, record.last))
     percent = config["handoff"]["remind_at_percent"]
-    # One that is past the point is shortened somewhere else.
-    if not percent <= now < 100 or is_typed_by_an_agent(environment):
+    if now < percent or is_typed_by_an_agent(environment):
         return ""
     started_full = first >= percent
     if started_full and not record.shortened:  # another new one would be just as full
+        return ""
+    if now >= 100 and not started_full:  # it got past the point, so it is shortened somewhere else
         return ""
     try:
         file = find_session_file(open_work_folder(find_main_folder(root)), event, "reminded")
