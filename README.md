@@ -369,6 +369,21 @@ A markdown link, a path in backticks, a plain path, or an `@path` import, read f
 the root. Naming a folder, such as `docs/adr/`, covers the notes directly inside it but not its subfolders. `AGENTS.md`
 and `CLAUDE.md` need no link in any folder, because agents load them by name.
 
+### How much agents are sent to read
+
+Short notes can be a lot together. This adds them up, biggest first, without tokens:
+
+```bash
+python3 .home-keeper/home_keeper.py reading-map
+```
+
+It starts at `AGENTS.md` and `CLAUDE.md` in the root. Their imports, such as `@path`, load by themselves too. The rest is one link away, or further.
+
+- **It shows what an agent can reach,** not what it really read.
+- **Left out:** paths in blocks of code, folders, and notes outside the project.
+- **Your README is for people,** so it stands apart, with what only it leads to. An imported one counts.
+- **A tool can load only one of the two:** Claude Code `CLAUDE.md`, Codex `AGENTS.md`.
+
 ## Keep private names out
 
 You work for a client, or on something that isn't public yet. You mention it to your agent once, and its name ends up in
@@ -1289,36 +1304,39 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 
 | Command | What it reads | Who runs it |
 | --- | --- | --- |
-| `check` | Every note on disk. Lists old problems as well as new ones, and names a switch that is on without its hook. | You |
+| `check` | Every note on disk, for old and new problems, and switches without their hook | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
-| `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
+| `reading-map` | Rules for agents and [all they lead to](#how-much-agents-are-sent-to-read). Works before `install`. | You |
+| `check --staged` | The commit. Shows only what gets worse, and new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
-| `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
-| `fine file PATH...` | The file. Writes in the settings that [it may stay as it is](#say-that-a-file-is-fine). An agent can't run it. | You |
+| `fine LINE...` | Your list of private names. Adds this project to those lines. | Only you |
+| `fine file PATH...` | The file. Notes that [it may stay as it is](#say-that-a-file-is-fine). | Only you |
 | `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
 | `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
-| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, or when only your agent says so. It never stops a push. | The git hook |
+| `check --push` | The code in a push. Prints a line when nobody but your agent reviewed it. Never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
-| `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
-| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
-| `cost` | What each step wrote down, and your tool's own records of the conversations in this project. [Shows the tokens](#see-what-it-costs). | You, and your agent |
+| `review status` | The same code. Says if it is on, what waits, and which skill reviews. Works before `install`. | You, and `home-setup` |
+| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model). | Only you |
+| `cost` | What each step wrote down, and your tool's records. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
-| `handoff save` | Saves one, and says which old ones it deleted | Your agent |
-| `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
+| `handoff save` | Saves one, and names the old ones it deleted | Your agent |
+| `handoff take ID` | Prints one. It counts as used when another conversation asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
-| `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
-| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
-| `skills` | Which sets of skills the project has, and which skill is missing that another one needs. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
-| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). An agent can't run it. | You, in a new window that no agent started |
-| `hooks`, `hooks --write` | The settings, and the project's own `.claude/settings.json` or `.codex/hooks.json`. Shows what is off, and which hooks are missing for what is on, and [adds them](#switch-a-part-on-yourself). In a terminal, say which: `hooks claude` or `hooks codex`. | `home-setup`, or you |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff or a change in your skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
-| `install REPO` | Copies the script, settings and git hooks into `REPO`. Run it again to update. | You |
+| `handoff hooks` | Your tool's settings, for the pick-up and reminder hooks and others about handoffs. Says where, never what a file holds. | Your agent, and `home-setup` |
+| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one | Only you |
+| `skills` | Your skill sets, and which needed skill is missing. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
+| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). | Only you |
+| `hooks`, `hooks --write` | The settings, and the project's `.claude/settings.json` or `.codex/hooks.json`. Shows what is off or missing, and [adds it](#switch-a-part-on-yourself). In a terminal, say `hooks claude` or `hooks codex`. | `home-setup`, or you |
+| `hook` | The note just saved, text about to be sent, what is new after a reply, a handoff or changed skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
+| `install REPO` | Copies the script, settings and git hooks into `REPO`, or updates them | You |
+
+**Only you:** in a window that no agent started.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something that is switched on doesn't work. `hook` puts its no in what it prints instead. |
-| 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
+| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something switched on doesn't work. `hook` prints its no instead. |
+| 2 | The setup is wrong, such as a misspelt setting |
 
 ## Settings
 

@@ -78,3 +78,8 @@ _Avoid_: restore, import, resume
 One line that says a session is close to being shortened, so that the person can ask for a handoff in time. It isn't a step of
 home-check.
 _Avoid_: warning, alert
+
+**Reading map**:
+Every note an agent can reach from the rules for agents, with how much there is to read. Being on it doesn't mean that a note was
+read.
+_Avoid_: map, context, link tree
