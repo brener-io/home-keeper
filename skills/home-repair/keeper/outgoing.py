@@ -1,15 +1,12 @@
 """
-What a commit, a push or a command sends out.
+What a commit or a command sends out, and holding it when something in it is private.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import posixpath
 import re
-import subprocess
-import sys
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -19,38 +16,19 @@ from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import find_own_tool, is_run_by_an_agent, name_session
+from keeper.agent import find_own_tool, name_session
+from keeper.background import read_in_time
 from keeper.cost import record_held, record_run
 from keeper.errors import SetupError
 from keeper.event import Verdict, find_project, find_swept_project, is_powershell, name_tool
 from keeper.files import find_shared_folder, is_no_text, open_work_folder, read_as_git_does, read_stamp
-from keeper.findings import (
-    KEEP_A_FILE,
-    Fresh,
-    Reading,
-    Waiting,
-    describe_point,
-    keep_for_next_message,
-    read_point,
-    say_are_new,
-)
-from keeper.git import (
-    Change,
-    Notes,
-    find_changed_files,
-    find_main_folder,
-    find_root,
-    git,
-    has_a_commit,
-    read_blobs,
-    read_changes,
-)
+from keeper.findings import KEEP_A_FILE, Reading, describe_point
+from keeper.git import Change, Notes, find_changed_files, find_main_folder, has_a_commit, read_blobs, read_changes
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines
-from keeper.model import MODELS
 from keeper.names import PrivateName, explain_names, find_new_names, hide, list_names, read_private
 from keeper.open_work import explain_open_work
-from keeper.paths import is_note, straighten
+from keeper.paths import straighten
 from keeper.private import (
     Held,
     New,
@@ -62,11 +40,9 @@ from keeper.private import (
     leave_out_double,
     mark_as_told,
 )
-from keeper.settings import DEFAULTS, STARTER, WORK, is_hold_on, is_on, is_sweep_on, load_config
+from keeper.settings import DEFAULTS, is_hold_on, is_on, is_sweep_on, load_config
 from keeper.shell import LINE_GOES_ON, MAY_SEND, RUNS_POWERSHELL, Shell, flatten_powershell
-from keeper.sweep import read_in_turn
-from keeper.wording import count_as, count_words, name_files, shorten_line
-from keeper.written import read_project
+from keeper.wording import shorten_line
 from keeper.yes import find_fine_files
 
 ONLY_FILES = (
@@ -148,7 +124,6 @@ def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> Verdict:
 
 
 COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
-IN_A_SANDBOX = "CODEX_SANDBOX_NETWORK_DISABLED"  # Codex tells its commands so
 
 
 def find_commit_texts(root: Path, config: dict[str, Any], changes: list[Change]) -> Notes:
@@ -364,66 +339,9 @@ def is_named_by(word: str, path: str) -> bool:
     return path.startswith(f"{word}/") or fnmatchcase(path, word) or path.endswith(f"/{word}")
 
 
-def find_reason_in_sandbox(root: Path) -> str:
-    note = root / WORK / "ahead"
-    try:
-        reason = note.read_text(encoding="utf-8")
-        note.unlink()
-    except (OSError, ValueError):
-        return "no hook read it before the command, and Codex's sandbox lets the commit reach no model"
-    return reason or "some of it wasn't there yet when the hook read it, right before the command"
-
-
 def keep_wait(root: Path, step: str, tool: str, began: float, reading: Reading, held: list[Held]) -> None:
     waited = round(time.monotonic() - began, 1)
     record_run(root, step, tool, waited=waited, held=len(held), unread=reading.failed)
-
-
-def read_in_time(root: Path, config: dict[str, Any], tool: str, step: str, texts: Notes, session: str) -> Reading:
-    """
-    A program of its own asks the model, and goes on when nobody waits for it any more. The person at a commit by hand
-    gets what it found. For an agent it is kept for the next message.
-    """
-    limits = config["sweep"]
-    if IN_A_SANDBOX in os.environ:
-        return Reading([], find_reason_in_sandbox(root))
-    if tool not in MODELS and not limits["model"]:
-        return Reading([], "no agent worked here before, so it isn't known which model to ask")
-    left = limits["words"]
-    asked: Notes = {}
-    for path in sorted(texts, key=lambda path: (not is_note(path), count_words(texts[path]))):
-        if count_words(texts[path]) <= left:
-            left -= count_words(texts[path])
-            asked[path] = texts[path]
-    over = f"more than {say_are_new(limits['words'])}, so nobody read {name_files(texts.keys() - asked.keys())}"
-    if not asked:
-        return Reading([], over)
-    # Without what Git tells its hooks. Some of it is about this commit only, which may be over before the reader is.
-    about_this_commit = git(root, "rev-parse", "--local-env-vars").decode().split()
-    reader = subprocess.Popen(
-        [sys.executable, str(STARTER), "read"],
-        cwd=root,
-        env={name: value for name, value in os.environ.items() if name not in about_this_commit},
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    by_hand = not is_run_by_an_agent(os.environ)
-    given = {"texts": asked, "tool": tool, "step": step, "session": session, "by_hand": by_hand}
-    try:
-        said, _ = reader.communicate(json.dumps(given).encode(), timeout=limits["commit_seconds"])
-        points, failed = json.loads(said)
-    except subprocess.TimeoutExpired:
-        if reader.stdout:
-            reader.stdout.close()  # so that the reader knows that nobody waits
-        late = (
-            f"the model needs more than {count_as(limits['commit_seconds'], 'second')}, and goes on in the background"
-        )
-        return Reading([], late)
-    except ValueError:
-        return Reading([], "the reading broke off")
-    return Reading([read_point(point) for point in points], failed or (over if len(asked) < len(texts) else ""))
 
 
 def read_last_tool(root: Path) -> str:
@@ -431,25 +349,3 @@ def read_last_tool(root: Path) -> str:
         return (find_shared_folder(root) / "tool").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return ""
-
-
-def read_for_a_commit() -> int:
-    """
-    The program that asks the model. Who started it may have stopped waiting by the time it is done.
-    """
-    given = json.load(sys.stdin)
-    texts, by_hand, session = given["texts"], given["by_hand"], given["session"]
-    root = find_root(".")
-    config = load_config(root)
-    old = read_blobs(root, list(texts), "HEAD:") if has_a_commit(root) else {}
-    fresh = Fresh(texts, [], read_project(root, config, texts, old), {}, session)
-    points, failed = read_in_turn(root, config, given["tool"], given["step"], fresh)
-    if not by_hand:
-        keep_for_next_message(root / WORK, Waiting(points, []), session)
-    try:
-        print(json.dumps([points if by_hand else [], failed]), flush=True)
-    except BrokenPipeError:
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python tries again when it ends
-        notes = [f"No model read what is new in {name_files(texts)}: {failed}."] if failed else []
-        keep_for_next_message(root / WORK, Waiting(points if by_hand else [], notes), session)
-    return 0

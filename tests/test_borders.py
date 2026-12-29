@@ -30,7 +30,7 @@ SHARED = {
 }
 # What a command is about to do. These import only what is beside them here, so no settings and no other job.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "programs", "model", "outgoing"}
+MAY_START_PROGRAMS = {"git", "programs", "model", "background"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -43,7 +43,9 @@ STARTED = {
     "keeper.git": {"['git', '-C', str(root), *args]"},
     "keeper.programs": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
     "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
-    "keeper.outgoing": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through sweep
+    "keeper.background": {
+        "[sys.executable, str(STARTER), 'read']"
+    },  # home-keeper itself, which then asks through sweep
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
@@ -82,17 +84,16 @@ MAY_ALSO_IMPORT = {
         "outside",
         "private",
     },
+    "background": {"model", "findings", "sweep", "written"},
     "outgoing": {
+        "background",
         "shell",
-        "model",
         "cost",
         "yes",
         "names",
         "findings",
         "open_work",
-        "written",
         "private",
-        "sweep",
     },
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
     "known_reviews": set(),
@@ -134,6 +135,7 @@ MAY_ALSO_IMPORT = {
     },
     "commands": {
         "answers",
+        "background",
         "check",
         "cleanup",
         "cost",
@@ -142,7 +144,6 @@ MAY_ALSO_IMPORT = {
         "hook",
         "install",
         "model_yes",
-        "outgoing",
         "reminder",
         "review",
         "skills",
