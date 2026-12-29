@@ -94,9 +94,10 @@ a limit gets one of 700 words, and a new `docs/ideas.md` gets 400.
 **Too big.** If any note is over its limit, the new limits included, read [CLEAN-UP.md](CLEAN-UP.md) now. It adds a plan
 to what you show in step 2, and the same yes carries it out.
 
-**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`. They are **closed** when a new line would take them over
-their limit, or when the file is a link to one outside this repo, which other projects share. Closed rules stay as they
-are: the person gets the lines to add.
+**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`. They are **closed** when the file is a link to one outside
+this repo, which other projects share, and for each line that would take them over their limit. Setup adds up to three lines,
+in this order: private details, ideas, tests. Count each one together with those before it. A line that they are closed for
+stays out: the person gets it to add.
 
 **The line about tests.** Look for test files, and for what the rules for agents, and the files they import, say about when to
 run tests. Offer the line in step 2 only when there are tests and the rules say nothing about when. Any such line counts, also
@@ -173,7 +174,7 @@ and "I don't ask each time" have to stay, because a yes gives you exactly that. 
   name the way the person types it here, such as `/home-repair` in Claude Code.
 - The root files that setup allows by name.
 - Somebody else's hook is there, or a hook manager: which file gets an extra line.
-- The rules for agents are closed: why, and that they get the lines at the end.
+- The rules for agents are closed: why, for which lines, and that they get those at the end.
 - The line about tests, if step 1 says to offer it: "I also add a line to the rules for agents, so that less time goes to tests:"
   and then the line itself, from step 3. It belongs to "Is this right?", and they can turn it down like a row.
 - The settings have another `mode` already: what it does.
@@ -263,6 +264,8 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it doesn't stop with a message about the settings, and says nothing about "the hooks of what is switched on" or about names that
   "weren't checked"
 - it names no file you left alone, and no file you just wrote
+- the rules for agents hold each line that you showed and they didn't turn down, or you kept it for the person because the
+  rules are closed for it
 - the hook files hold the commit check, unless they turned it down
 - `python3 .home-keeper/home_keeper.py skills` says that `setup.skill_sets` is right already, with nothing to put right that they
   didn't say no to
