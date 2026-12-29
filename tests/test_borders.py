@@ -48,7 +48,12 @@ STARTED = {
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {BIG}, "run_and_wait": set(), "stop_with_children": set()}
 # What these jobs may import besides what is shared. So nothing about private names, a yes, the sweep or the handoff.
-MAY_ALSO_IMPORT = {"model": set(), "window": set(), "cost": {"model", "window"}}
+MAY_ALSO_IMPORT = {
+    "model": set(),
+    "window": set(),
+    "cost": {"model", "window"},
+    "review": {"shell", "pushes", "cost"},
+}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides
@@ -269,7 +274,7 @@ def test_only_one_module_can_start_a_model() -> None:
     assert find_users(MODULES) == MAY_USE
 
 
-def test_the_models_and_the_cost_import_no_other_job() -> None:
+def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
     assert find_jobs_that_import_too_much(MODULES) == set()
 
 
@@ -325,6 +330,7 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users, "notes", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
         (find_wrong_users, BIG, "from keeper.model import run_and_wait"),
         (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
         (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
@@ -350,6 +356,7 @@ def test_a_border_that_is_crossed_is_found(
         "paths": "",
         "shell": "from keeper.paths import join_path",
         "pushes": "from keeper.shell import Shell",
+        "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         BIG: "from keeper.notes import find",
         "jobs/__init__": "",
