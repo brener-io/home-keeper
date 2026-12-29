@@ -18,7 +18,7 @@ from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
 from keeper.git import find_root
-from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, take_handoff
+from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
@@ -53,7 +53,9 @@ and out of what agents send to a Git server.
                                    and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
-  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
+  home_keeper.py handoff place     the file in which an agent writes the text of a handoff
+  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line.
+                                   With --from-place, the text is the one in that file
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
@@ -79,7 +81,9 @@ listed but never refused, unless it gets worse. Needs Python 3.9 and git.
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, sys.stdin.read(), os.environ)
+        return save_handoff(root, None if args.from_place else sys.stdin.read(), os.environ)
+    if args.do == "place":
+        return show_place(root, os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
     if args.do == "hooks":
@@ -143,7 +147,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
-    handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
+    saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    saved.add_argument("--from-place", action="store_true", help="the text is in the file that handoff place named")
     handoffs.add_parser("list", help="every handoff here, newest first")
     handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
     handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
