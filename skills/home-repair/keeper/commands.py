@@ -5,6 +5,7 @@ The command line: reads what was asked, and calls the module that does it.
 from __future__ import annotations
 
 import argparse
+import datetime
 import io
 import os
 import sys
@@ -29,7 +30,8 @@ from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
-from keeper.try_out import remove_try_out, show_try_out, start_try_out
+from keeper.try_out import remove_try_out, start_try_out
+from keeper.try_out_view import show_try_out
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
 
@@ -86,7 +88,7 @@ and out of what agents send to a Git server.
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
   home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
-                                   is nowhere else
+                                   is nowhere else. With --all no list is cut, here and without "remove"
 
 Every rule compares with the last commit: a problem that was already there is
 listed but never refused, unless it gets worse. Needs Python 3.9 and git.
@@ -109,10 +111,10 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
     if args.do == "start":
-        return start_try_out(root, os.environ)
+        return start_try_out(root, datetime.date.today(), os.environ)
     if args.do == "remove":
-        return remove_try_out(root, args.apply, args.lose_changes, os.environ)
-    return show_try_out(root, os.environ)
+        return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
+    return show_try_out(root, args.all, os.environ)
 
 
 def talk_in_utf_8() -> None:
@@ -175,9 +177,12 @@ def main(argv: list[str] | None = None) -> int:
     installed = commands.add_parser("install")
     installed.add_argument("repo")
     installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
-    tried = commands.add_parser("try-out").add_subparsers(dest="do")
+    tried_out = commands.add_parser("try-out")
+    tried_out.add_argument("--all", action="store_true", help="the whole of each list")
+    tried = tried_out.add_subparsers(dest="do")
     tried.add_parser("start", help="make the folder, and set home-keeper up in it")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
+    ended.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
     ended.add_argument("--apply", action="store_true", help="remove it, only after a yes")
     ended.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
