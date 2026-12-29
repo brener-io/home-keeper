@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from keeper.about import show_version
 from keeper.agent import TOOLS
 from keeper.answers import say_fine_in_terminal
 from keeper.background import read_for_a_commit
@@ -24,6 +25,7 @@ from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
 from keeper.reminder import show_point
+from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.write_hooks import run_hooks
@@ -70,7 +72,10 @@ and out of what agents send to a Git server.
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py hooks [TOOL]      which hooks the switches need in the project's file for claude or codex, and which
                                    are missing. With --write it adds those, and leaves everything else as it is
-  home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
+  home_keeper.py version           which version this is, and whether the copy in this project is older or was changed
+  home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
+                                   One that somebody changed stays, unless --replace-changed says otherwise
+  home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks
 
 Every rule compares with the last commit: a problem that was already there is
 listed but never refused, unless it gets worse. Needs Python 3.9 and git.
@@ -141,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("use-model").add_argument("number", type=int)
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
     commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
+    commands.add_parser("version")
+    renewed = commands.add_parser("renew")
+    renewed.add_argument("repo")
+    renewed.add_argument(YES_TO_CHANGED, action="store_true", dest="replaces_changed", help="only after a yes to that")
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -180,6 +189,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_review(find_root("."), args.do, os.environ)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
+        if args.command == "version":
+            return show_version(".")
+        if args.command == "renew":
+            return renew(args.repo, args.replaces_changed)
         return install(args.repo)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)

@@ -1,19 +1,15 @@
 """
-Copies home-keeper into a project, and adds Git's hooks.
+Sets a project up: a copy of home-keeper, its first settings and Git's hooks.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import shutil
-import tempfile
-import time
 from pathlib import Path
 
 from keeper.errors import SetupError
-from keeper.files import DAY, insist
 from keeper.git import find_in_git_folder, find_root, git
+from keeper.renew import put_copy
 from keeper.settings import (
     CONFIG,
     DEFAULTS,
@@ -87,7 +83,6 @@ grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
 """,
 )
-HALFWAY = "installing-"  # starts the name of the folder where a new copy waits until it is whole
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
 
@@ -140,41 +135,6 @@ def add_git_hook(root: Path, name: str, command: str, script: str, line: str) ->
     print(f"{'Renewed' if is_older else 'Added'} the {name} check: {path}")
 
 
-def copy_into(home: Path) -> None:
-    """
-    All of it is there under another name before it takes its place, the modules first and what starts them last. So a
-    copy that stops halfway leaves the one that was there, and no module stays that a newer version doesn't have.
-    """
-    for left in home.glob(f"{HALFWAY}*"):  # by one that was stopped. A newer one may be at work now
-        if time.time() - left.stat().st_mtime > DAY:
-            shutil.rmtree(left, ignore_errors=True)
-    place = Path(tempfile.mkdtemp(prefix=HALFWAY, dir=home))
-    starter, modules = home / STARTER.name, home / MODULES.name
-    new_starter, new, old = place / STARTER.name, place / "new", place / "old"
-    try:
-        (place / ".gitignore").write_text("*\n", encoding="utf-8")
-        for module in MODULES.rglob("*.py"):
-            copy = new / module.relative_to(MODULES)
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(module, copy)
-        shutil.copyfile(STARTER, new_starter)
-        if starter.exists():
-            shutil.copymode(starter, new_starter)
-        try:
-            if modules.exists():
-                insist(lambda: modules.rename(old))
-            insist(lambda: new.rename(modules))
-            insist(lambda: new_starter.replace(starter))
-        except BaseException:  # also when the person stops it
-            if not new.exists():
-                modules.rename(new)
-            if old.exists():
-                old.rename(modules)
-            raise
-    finally:
-        shutil.rmtree(place, ignore_errors=True)
-
-
 def is_left_out_by_git(root: Path, path: str) -> bool:
     try:
         git(root, "check-ignore", "--quiet", "--", path)
@@ -183,19 +143,8 @@ def is_left_out_by_git(root: Path, path: str) -> bool:
     return True
 
 
-def put_copy(root: Path) -> None:
-    home = root / HOME
-    home.mkdir(exist_ok=True)
+def explain_commit(root: Path) -> None:
     starter, modules = f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}"
-    link = next((root / path for path in (starter, modules) if (root / path).is_symlink()), None)
-    if link:
-        print(f"Left {link} as it is: a link to {os.readlink(link)}. Nothing was copied. Settings: {root / CONFIG}")
-        return
-    if (root / starter).resolve() == STARTER:
-        print(f"Left {home} as it is: this is the copy that was started. Nothing was copied. Settings: {root / CONFIG}")
-        return
-    copy_into(home)
-    print(f"Copied into {home}. Settings: {root / CONFIG}")
     print(f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}")
     if is_left_out_by_git(root, f"{modules}/__init__.py") and not is_left_out_by_git(root, starter):
         print(f"Git ignores that folder here. Add it with: git add --force {modules}")
@@ -203,7 +152,10 @@ def put_copy(root: Path) -> None:
 
 def install(folder: str) -> int:
     root = find_root(folder)
-    put_copy(root)
+    is_new, said = put_copy(root)
+    print(f"{said} Settings: {root / CONFIG}")
+    if is_new:
+        explain_commit(root)
     if not (root / CONFIG).exists():
         (root / CONFIG).write_bytes(f"{json.dumps(DEFAULTS, indent=2)}\n".encode())
         ask_agents_to_keep_private_things_out(root)

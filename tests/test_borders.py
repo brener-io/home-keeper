@@ -27,11 +27,12 @@ SHARED = {
     "agent",
     "event",
     "paths",
+    "version",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "programs", "model", "background"}
+MAY_START_PROGRAMS = {"git", "programs", "model", "background", "trial"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -47,6 +48,7 @@ STARTED = {
     "keeper.background": {
         "[sys.executable, str(STARTER), 'read']"
     },  # home-keeper itself, which then asks through sweep
+    "keeper.trial": {"[sys.executable, '-B', str(starter), 'version']"},  # a new copy of it
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
@@ -102,7 +104,10 @@ MAY_ALSO_IMPORT = {
     "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
     "handoff": set(),
     "reminder": {"window"},
-    "install": set(),
+    "trial": set(),
+    "about": set(),
+    "renew": {"about", "cleanup", "trial"},
+    "install": {"renew"},
     "read_hooks": set(),
     "write_hooks": {"install", "read_hooks"},
     "handoff_hooks": {"handoff", "read_hooks", "write_hooks"},
@@ -135,6 +140,7 @@ MAY_ALSO_IMPORT = {
         "written",
     },
     "commands": {
+        "about",
         "answers",
         "background",
         "check",
@@ -146,6 +152,7 @@ MAY_ALSO_IMPORT = {
         "install",
         "model_yes",
         "reminder",
+        "renew",
         "review",
         "skills",
         "write_hooks",

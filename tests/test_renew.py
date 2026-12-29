@@ -1,0 +1,472 @@
+"""
+A copy in a project that a newer version takes the place of.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from before_the_split import COPY, install_the_single_file
+from conftest import SCRIPT, Repo
+from newer import NOW, install_from, install_the_one_before_versions, make_version, renew
+from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
+
+HOME = ".home-keeper"
+MODULE = f"{HOME}/keeper/notes.py"
+NEXT = f"{HOME}/next"
+
+
+def install_this_one(repo: Repo) -> None:
+    install_from(repo, SCRIPT)
+
+
+BEFORE = [install_the_single_file, install_the_one_before_versions, install_this_one]
+
+
+def read_copy(repo: Repo) -> dict[str, bytes]:
+    """
+    Without the work folder, which holds the lock.
+    """
+    home = repo.path / HOME
+    files = {path.relative_to(home).as_posix(): path for path in home.rglob("*") if path.is_file()}
+    return {name: path.read_bytes() for name, path in files.items() if not name.startswith("work/")}
+
+
+def check_it_works(repo: Repo) -> None:
+    repo.write("STATUS.md", "word " * 11)
+    done = repo.run(sys.executable, COPY, "check")
+    assert done.returncode == 1, done.stderr
+    assert "STATUS.md is 11 words" in done.stdout
+
+
+def is_from(repo: Repo, version: int) -> bool:
+    """
+    All of it, and nothing that waits.
+    """
+    start = f"VERSION = {version}\n".encode() in (repo.path / COPY).read_bytes()
+    modules = (repo.path / HOME / "keeper").glob("*.py")
+    return start and all(f"# from version {version}\n".encode() in module.read_bytes() for module in modules)
+
+
+# What it does
+
+
+@pytest.mark.parametrize("install", BEFORE)
+def test_an_older_copy_is_replaced_and_one_line_names_both_versions(
+    repo: Repo, install: Callable[[Repo], object]
+) -> None:
+    install(repo)
+    repo.write("AGENTS.md", "# Rules\n")
+    repo.write(".claude/settings.json", "{}\n")
+    others = [f"{HOME}/config.json", "AGENTS.md", ".claude/settings.json", ".git/hooks/pre-commit"]
+    first = [(repo.path / path).read_bytes() for path in others]
+    done = renew(repo, make_version(repo, 12))
+    assert (done.returncode, done.stderr) == (0, "")
+    (line,) = done.stdout.splitlines()
+    assert "is version 12 now" in line
+    assert (f"version {NOW}" if install == install_this_one else "from before there were versions") in line
+    assert is_from(repo, 12)
+    assert not (repo.path / NEXT).exists()
+    assert [(repo.path / path).read_bytes() for path in others] == first
+    check_it_works(repo)
+    assert renew(repo, make_version(repo, 13)).returncode == 0  # and that one can be renewed again
+    assert is_from(repo, 13)
+
+
+def test_the_same_version_changes_nothing(repo: Repo) -> None:
+    install_this_one(repo)
+    first = read_copy(repo)
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 0
+    assert "has the same version" in done.stdout
+    assert read_copy(repo) == first
+
+
+@pytest.mark.parametrize("command", [["renew", "."], ["renew", ".", "--replace-changed"], ["install", "."]])
+def test_a_newer_copy_is_never_replaced(repo: Repo, command: list[str]) -> None:
+    install_from(repo, make_version(repo, 12))
+    repo.write(MODULE, "x = 1\n")
+    first = read_copy(repo)
+    done = repo.keeper(*command)
+    assert done.returncode == 0
+    assert "is newer: version 12" in done.stdout
+    assert read_copy(repo) == first
+
+
+@pytest.mark.parametrize("command", [["renew", "."], ["renew", ".", "--replace-changed"], ["install", "."]])
+def test_the_copy_that_was_started_is_left_alone(repo: Repo, command: list[str]) -> None:
+    install_this_one(repo)
+    first = read_copy(repo)
+    done = repo.run(sys.executable, COPY, *command)
+    assert done.returncode == 0
+    assert "is the one that was started" in done.stdout
+    assert read_copy(repo) == first
+
+
+def link_the_start_file(repo: Repo) -> Path:
+    (repo.path / COPY).unlink()
+    (repo.path / COPY).symlink_to(SCRIPT)
+    return repo.path / COPY
+
+
+def link_the_modules(repo: Repo) -> Path:
+    (repo.path / HOME / "keeper").rename(repo.path.parent / "keeper")
+    (repo.path / HOME / "keeper").symlink_to(repo.path.parent / "keeper")
+    return repo.path / HOME / "keeper"
+
+
+def link_the_whole_folder(repo: Repo) -> Path:
+    (repo.path / HOME).rename(repo.path.parent / "shared")
+    (repo.path / HOME).symlink_to(repo.path.parent / "shared")
+    return repo.path / HOME
+
+
+@NEEDS_LINKS
+@pytest.mark.parametrize("make_link", [link_the_start_file, link_the_modules, link_the_whole_folder])
+@pytest.mark.parametrize("command", [["renew", "."], ["renew", ".", "--replace-changed"], ["install", "."]])
+def test_a_link_is_left_alone(repo: Repo, make_link: Callable[[Repo], Path], command: list[str]) -> None:
+    install_this_one(repo)
+    link = make_link(repo)
+    first = read_copy(repo)
+    done = repo.run(sys.executable, str(make_version(repo)), *command)
+    assert done.returncode == 0
+    assert f"{link} is a link to " in done.stdout
+    assert link.is_symlink()
+    assert read_copy(repo) == first
+
+
+@NEEDS_LINKS
+def test_a_link_that_git_wrote_as_a_file_is_left_alone(repo: Repo) -> None:
+    """
+    As it does on Windows for somebody who may not make links.
+    """
+    (repo.path / COPY).symlink_to("../skills/home_keeper.py")
+    repo.commit()
+    repo.git("config", "core.symlinks", "false")
+    (repo.path / COPY).unlink()
+    repo.git("checkout", "--", COPY)
+    assert not (repo.path / COPY).is_symlink()
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 0
+    assert "is a link in Git" in done.stdout
+    assert (repo.path / COPY).read_text(encoding="utf-8") == "../skills/home_keeper.py"
+
+
+def test_a_project_without_a_copy_gets_none(repo: Repo) -> None:
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 2
+    assert "no copy of home-keeper" in done.stderr
+    assert not (repo.path / COPY).exists()
+
+
+@pytest.mark.parametrize("gone", ["keeper/notes.py", "keeper", "home_keeper.py"])
+def test_a_copy_that_lost_a_file_is_repaired(repo: Repo, gone: str) -> None:
+    install_this_one(repo)
+    first = read_copy(repo)
+    (repo.path / HOME / gone).rename(repo.path.parent / "gone")
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 0, done.stderr
+    assert "Repaired" in done.stdout
+    assert read_copy(repo) == first
+
+
+# A copy that somebody changed
+
+
+@pytest.mark.parametrize("command", ["renew", "install"])
+def test_a_changed_copy_is_named_and_left(repo: Repo, command: str) -> None:
+    install_this_one(repo)
+    repo.write(MODULE, "x = 1\n")
+    first = read_copy(repo)
+    done = repo.run(sys.executable, str(make_version(repo)), command, ".")
+    assert done.returncode == 0
+    assert f"Somebody changed it since it was put there: {MODULE}." in done.stdout
+    assert "--replace-changed" in done.stdout
+    assert read_copy(repo) == first
+
+
+def test_a_yes_to_exactly_that_replaces_it_and_what_git_does_not_have_can_come_back(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.write(MODULE, "x = 'in Git'\n")
+    repo.commit()
+    repo.write(f"{HOME}/keeper/mine.py", "x = 'only here'\n")
+    done = renew(repo, make_version(repo, 12), "--replace-changed")
+    assert done.returncode == 0, done.stderr
+    assert is_from(repo, 12)
+    assert f"{HOME}/keeper/mine.py" in done.stdout
+    assert MODULE not in done.stdout
+    (number,) = (line.split(":")[0].strip() for line in repo.keeper("undo").stdout.splitlines() if "mine.py" in line)
+    repo.keeper("undo", number, "--to", "mine.txt")
+    assert (repo.path / "mine.txt").read_text(encoding="utf-8") == "x = 'only here'\n"
+
+
+def test_nothing_is_replaced_when_no_copy_may_be_kept(repo: Repo) -> None:
+    repo.configure(sweep={"keep_cleaned_days": 0})
+    install_this_one(repo)
+    repo.write(MODULE, "x = 1\n")
+    first = read_copy(repo)
+    done = renew(repo, make_version(repo), "--replace-changed")
+    assert done.returncode == 2
+    assert "Commit" in done.stderr
+    assert read_copy(repo) == first
+
+
+def test_what_somebody_changed_before_there_were_versions_can_come_back(repo: Repo) -> None:
+    """
+    Nobody can tell whether such a copy was changed, but Git knows what isn't committed.
+    """
+    install_the_one_before_versions(repo)
+    repo.commit()
+    repo.write(MODULE, "x = 'mine'\n")
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 0, done.stderr
+    assert MODULE in done.stdout
+    assert MODULE in repo.keeper("undo").stdout
+
+
+# When it can't be done
+
+
+def check_the_old_one_stays(repo: Repo, start: Path, why: str) -> None:
+    first = read_copy(repo)
+    done = renew(repo, start)
+    assert (done.returncode, done.stdout) == (2, "")
+    (line,) = done.stderr.splitlines()
+    assert why in line
+    assert "The old one is as it was." in line
+    assert read_copy(repo) == first
+
+
+def test_a_new_copy_that_does_not_know_a_setting_does_not_take_the_place(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.configure(colour="blue")
+    check_the_old_one_stays(repo, make_version(repo), "unknown setting colour")
+
+
+def test_a_new_copy_that_does_not_start_does_not_take_the_place(repo: Repo) -> None:
+    """
+    This version works in the skill's folder and not in a project, because it needs a file that isn't copied.
+    """
+    install_this_one(repo)
+    start = make_version(repo)
+    (start.parent / "keeper/more.txt").write_text("x", encoding="utf-8")
+    with (start.parent / "keeper/cost.py").open("a", encoding="utf-8") as file:
+        file.write("open(__file__.replace('cost.py', 'more.txt')).close()\n")
+    check_the_old_one_stays(repo, start, "more.txt")
+    check_it_works(repo)
+
+
+@NEEDS_CLOSED_FILES
+def test_in_a_folder_that_is_closed_the_old_copy_stays(repo: Repo) -> None:
+    install_this_one(repo)
+    start = make_version(repo)
+    home = repo.path / HOME
+    home.chmod(0o555)
+    try:
+        check_the_old_one_stays(repo, start, "Permission denied")
+    finally:
+        home.chmod(0o755)
+    check_it_works(repo)
+
+
+@NEEDS_CLOSED_FILES
+def test_a_version_that_cannot_be_read_leaves_the_old_copy(repo: Repo) -> None:
+    install_this_one(repo)
+    start = make_version(repo)
+    (start.parent / "keeper/later.py").touch(0o000)
+    check_the_old_one_stays(repo, start, "Permission denied")
+
+
+# Stopped halfway
+
+# Stops the script right before one of its renames: as a person does with Ctrl-C, or at once, as a tool does at its
+# time limit.
+STOPPED = """
+import os, pathlib, runpy, sys
+step, how = int(sys.argv[1]), sys.argv[2]
+sys.argv = sys.argv[3:]
+steps = []
+
+def stop_at(does):
+    def rename(*args):
+        if "keeper" in str(args[1]) or "next" in str(args[1]):  # and not a file in the work folder
+            steps.append(does)
+        if len(steps) == step:
+            if how == "killed":
+                os._exit(9)
+            raise KeyboardInterrupt
+        return does(*args)
+    return rename
+
+pathlib.Path.rename = stop_at(pathlib.Path.rename)
+pathlib.Path.replace = stop_at(pathlib.Path.replace)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def renew_and_stop(repo: Repo, start: Path, step: int, how: str) -> None:
+    done = repo.run(sys.executable, "-c", STOPPED, str(step), how, str(start), "renew", ".")
+    assert done.returncode != 0, "It has fewer steps than this test thinks"
+    assert how == "killed" or "KeyboardInterrupt" in done.stderr
+
+
+STEPS = [
+    (install, step) for install in BEFORE for step in ((1, 2) if install == install_the_single_file else (1, 2, 3))
+]
+
+
+@pytest.mark.parametrize(("install", "step"), STEPS)
+def test_a_person_who_stops_it_has_the_copy_that_was_there(
+    repo: Repo, install: Callable[[Repo], object], step: int
+) -> None:
+    install(repo)
+    first = read_copy(repo)
+    renew_and_stop(repo, make_version(repo), step, "stopped")
+    assert read_copy(repo) == first
+    check_it_works(repo)
+
+
+@pytest.mark.parametrize(("install", "step"), STEPS)
+def test_killed_at_any_step_the_copy_works_and_the_next_time_finishes_it(
+    repo: Repo, install: Callable[[Repo], object], step: int
+) -> None:
+    install(repo)
+    repo.commit()
+    renew_and_stop(repo, make_version(repo, 12), step, "killed")
+    check_it_works(repo)
+    done = repo.run("git", "commit", "-q", "--allow-empty", "-m", "x")
+    assert "wasn't checked" not in done.stdout + done.stderr
+    assert "next/" not in repo.run("git", "status", "--porcelain", "--untracked-files=all").stdout
+    for version in (12, 13):  # the same one, and one that came meanwhile
+        done = renew(repo, make_version(repo, version))
+        assert done.returncode == 0, done.stderr
+        assert "Somebody changed" not in done.stdout
+        assert is_from(repo, version)
+        assert not (repo.path / NEXT).exists()
+
+
+@pytest.mark.parametrize(("install", "step"), STEPS)
+def test_killed_at_any_step_a_later_version_finishes_it(
+    repo: Repo, install: Callable[[Repo], object], step: int
+) -> None:
+    install(repo)
+    renew_and_stop(repo, make_version(repo, 12), step, "killed")
+    done = renew(repo, make_version(repo, 13))
+    assert done.returncode == 0, done.stderr
+    assert is_from(repo, 13)
+
+
+@pytest.mark.parametrize("step", [1, 2, 3])
+def test_until_it_is_finished_the_copy_says_the_version_that_runs(repo: Repo, step: int) -> None:
+    """
+    So that whoever compares it with the skills sees that there is still something to do.
+    """
+    install_this_one(repo)
+    renew_and_stop(repo, make_version(repo, 12), step, "killed")
+    told = repo.run(sys.executable, COPY, "version").stdout
+    assert told.startswith(f"home-keeper, version {12 if step == 3 else NOW}\n")
+
+
+@pytest.mark.parametrize("step", [1, 2])
+def test_a_first_copy_that_is_killed_can_be_made_again(repo: Repo, step: int) -> None:
+    done = repo.run(sys.executable, "-c", STOPPED, str(step), "killed", str(SCRIPT), "install", ".")
+    assert done.returncode != 0
+    install_this_one(repo)
+    check_it_works(repo)
+    assert not (repo.path / NEXT).exists()
+
+
+# Another program at the same moment
+
+# Waits, in the middle of loading its modules, until the test goes on.
+PAUSED = """
+import pathlib, runpy, sys, time
+here, go = map(pathlib.Path, sys.argv[1:3])
+sys.argv = sys.argv[3:]
+
+class Pause:
+    def find_spec(self, name, path=None, target=None):
+        if name == "keeper.notes" and not here.exists():
+            here.touch()
+            until = time.monotonic() + 60
+            while not go.exists() and time.monotonic() < until:
+                time.sleep(0.01)
+
+sys.meta_path.insert(0, Pause())
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def wait_for(path: Path) -> None:
+    until = time.monotonic() + 60
+    while not path.exists():
+        assert time.monotonic() < until
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize("step", [0, 3], ids=["the whole renewal", "until between the old and the new"])
+def test_a_check_that_is_starting_at_that_moment_finishes(repo: Repo, step: int) -> None:
+    install_this_one(repo)
+    repo.write("STATUS.md", "word " * 11)
+    start = make_version(repo)
+    for module in (start.parent / "keeper").glob("*.py"):  # so that no old module goes with a new notes.py
+        code = module.read_text(encoding="utf-8")
+        module.write_text(re.sub(r"\bfind_problems\b", "in_another_way", code), encoding="utf-8")
+    here, go = repo.path.parent / "here", repo.path.parent / "go"
+    asked = [sys.executable, "-c", PAUSED, str(here), str(go), COPY, "check"]
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    with subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) as checking:
+        wait_for(here)
+        if step:
+            renew_and_stop(repo, start, step, "killed")
+        else:
+            assert renew(repo, start).returncode == 0
+        go.touch()
+        told, wrong = checking.communicate(timeout=60)
+    assert wrong == ""
+    assert "STATUS.md is 11 words" in told
+
+
+def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
+    install_this_one(repo)
+    asked = [sys.executable, str(make_version(repo, 12)), "renew", "."]
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT}
+    both = [subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) for _ in range(2)]
+    told = sorted((one.communicate(timeout=60)[0] for one in both), key=lambda text: "now" in text)
+    assert [one.returncode for one in both] == [0, 0]
+    assert "has the same version" in told[0]
+    assert "is version 12 now" in told[1]
+    assert is_from(repo, 12)
+
+
+# What comes with it
+
+
+def test_what_a_new_version_can_do_is_off_until_somebody_switches_it_on(bare_repo: Repo) -> None:
+    """
+    A setting that the project's file doesn't have counts as it is here. These three are from the beginning.
+    """
+    bare_repo.keeper("install", ".")
+    settings = json.loads((bare_repo.path / HOME / "config.json").read_text(encoding="utf-8"))
+    on = [f"{group}.{name}" for group, all_of_it in settings.items() if isinstance(all_of_it, dict)
+          for name, value in all_of_it.items() if value is True]  # fmt: skip
+    assert on == ["rules.on_save", "rules.on_commit", "setup.notice_skills"]
+
+
+def test_the_copy_is_renewed_in_the_worktree_that_was_named(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.commit()
+    repo.git("worktree", "add", "-q", "../tree", "-b", "side")
+    done = repo.run(sys.executable, str(make_version(repo, 12)), "renew", os.path.join("..", "tree"))
+    assert done.returncode == 0, done.stderr
+    tree = Repo(repo.path.parent / "tree")
+    assert is_from(tree, 12)
+    assert not is_from(repo, 12)
