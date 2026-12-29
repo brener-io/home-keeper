@@ -1,5 +1,5 @@
 """
-What is wrong with the notes: on disk, in a commit, or in the one that an agent just saved.
+What is wrong in the project, in a commit, or in a note that an agent just saved, and whether that holds the commit.
 """
 
 from __future__ import annotations

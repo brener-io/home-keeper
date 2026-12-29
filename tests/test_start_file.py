@@ -17,7 +17,7 @@ import pytest
 from before_the_split import COPY, install_the_single_file, read_the_single_file
 from conftest import MODULES, SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
-from windows import SESSION_OF_A_COMMAND, Window
+from windows import SESSION_OF_A_COMMAND, Window, add_worktree
 
 COPIED_MODULES = ".home-keeper/keeper"
 NEEDS_CACHE = pytest.mark.skipif(WINDOWS, reason="There is no cache on Windows, so nothing is left open")
@@ -464,3 +464,18 @@ def test_the_cache_is_never_in_the_project_that_a_command_is_about(
     done = there.keeper(*command)
     assert done.returncode == 0, done.stderr
     assert not list((bare_repo.path / "tmp").iterdir())
+
+
+@NEEDS_CACHE
+def test_the_cache_is_never_in_a_worktree_either(bare_repo: Repo) -> None:
+    """
+    There .git is a file and not a folder.
+    """
+    bare_repo.write("shelf.py", "a = 1\n")
+    bare_repo.commit()
+    folder = add_worktree(bare_repo, "../paint") / "tmp"
+    folder.mkdir()
+    bare_repo.env["TMPDIR"] = str(folder)
+    done = bare_repo.keeper("list")
+    assert done.returncode == 0, done.stderr
+    assert not list(folder.iterdir())
