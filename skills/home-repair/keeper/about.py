@@ -4,8 +4,10 @@ Says which version this is, and how the copy in a project compares with it.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from keeper.arrival import explain_arrival
 from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.settings import HOME, load_config_or_defaults
@@ -43,7 +45,7 @@ def show_version(folder: str) -> int:
     except SetupError:
         return 0  # not in a project
     said = explain(root, look_at_copy(root))
-    if said:
-        print(said)
+    for line in filter(None, (said, *explain_arrival(root, os.environ))):
+        print(line)
     load_config_or_defaults(root)
     return 0
