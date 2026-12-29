@@ -282,8 +282,9 @@ to ask in step 5, or with the names still open, does the reply end here.
 
 ## 5. The extras, one at a time
 
-**A task list beside the tickets comes first,** if step 1 found one: the offer in [TASK-LISTS.md](TASK-LISTS.md), and what follows
-from the answer. It is no extra, so "no extras" doesn't answer it. The reply that settles it ends with the first extra's message.
+**A task list beside the tickets comes first,** if step 1 found one. Open [TASK-LISTS.md](TASK-LISTS.md) again now, and copy the
+message under "Offer" to the end of your reply: its first line says why, with two lists, one gets out of date. Then do what the
+answer asks for. It is no extra, so "no extras" doesn't answer it. The reply that settles it ends with the first extra's message.
 
 | Extra | Its file, which you read when its turn comes | Its switches |
 | --- | --- | --- |
