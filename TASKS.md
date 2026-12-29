@@ -9,7 +9,7 @@ The designs live in the issues, not here, and each ticket says what it waits for
 - [ ] [Issue 45](https://github.com/brener-io/home-keeper/issues/45), its last round: tickets 59 to 62, on the branch
       `round-3`. The script is split into modules since 2026-12-29. Now a project gets to renew its own copy.
 - [ ] [Issue 65](https://github.com/brener-io/home-keeper/issues/65): try home-keeper on a branch first, with a way back. It
-      needs tickets, and it is built after 59.
+      is tickets 69 to 76, which start after 61.
 - [ ] [Ticket 43](https://github.com/brener-io/home-keeper/issues/43): the handoff is switched on here since 2026-12-28.
       After a few days of use, its figures go on the ticket, and then 43 and 32 can close.
 - [ ] [Ticket 29](https://github.com/brener-io/home-keeper/issues/29): used here for a few days with everything on, then a
@@ -55,4 +55,4 @@ The aim, agreed on 2026-12-25: the same reach as Matt Pocock's skills.
   missing.
 - Ideas with an issue of their own: [noticing a skipped skill](https://github.com/brener-io/home-keeper/issues/34),
   [too many tests](https://github.com/brener-io/home-keeper/issues/35) and
-  [connectors that are never used](https://github.com/brener-io/home-keeper/issues/37).
+  [a smaller context window](https://github.com/brener-io/home-keeper/issues/77).
