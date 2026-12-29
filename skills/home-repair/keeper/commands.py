@@ -18,14 +18,15 @@ from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, take_handoff
+from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
-from keeper.hooks import run_hooks, show_hooks
 from keeper.install import install
 from keeper.model import use_model_in_terminal
 from keeper.outgoing import read_for_a_commit
 from keeper.reminder import show_point
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
+from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
 
 HELP = """

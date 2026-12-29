@@ -27,9 +27,9 @@ from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Project, Told, find_switched_on
 from keeper.files import open_work_folder, write_whole
 from keeper.git import find_main_folder, git, read_setting, split_names
-from keeper.hooks import read_hook_file
 from keeper.open_work import TRACKER
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
+from keeper.read_hooks import read_hook_file
 from keeper.records import pick
 from keeper.settings import CONFIG, WORK, is_in_use, load_config, load_config_or_defaults
 from keeper.wording import AROUND_A_YES, show

@@ -96,21 +96,23 @@ MAY_ALSO_IMPORT = {
     "review": {"shell", "pushes", "cost"},
     "handoff": set(),
     "reminder": {"window"},
-    "hooks": {"handoff"},
-    "skills": {"hooks", "open_work"},
-    "install": {"hooks"},
+    "install": set(),
+    "read_hooks": set(),
+    "write_hooks": {"install", "read_hooks"},
+    "handoff_hooks": {"handoff", "read_hooks", "write_hooks"},
+    "skills": {"open_work", "read_hooks"},
     "exceptions": {"names", "notes", "yes"},
     "check": {
         "answers",
         "cleanup",
         "cost",
         "exceptions",
-        "hooks",
         "names",
         "notes",
         "outgoing",
         "review",
         "skills",
+        "write_hooks",
     },
     # These two put the jobs together
     "hook": {
@@ -131,21 +133,22 @@ MAY_ALSO_IMPORT = {
         "cleanup",
         "cost",
         "handoff",
+        "handoff_hooks",
         "hook",
-        "hooks",
         "install",
         "model",
         "outgoing",
         "reminder",
         "review",
         "skills",
+        "write_hooks",
         "yes",
     },
 }
-# The handoff and its reminder. Only what puts the jobs together imports them, and hooks, which says how long an old
-# handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it in what is
-# shared.
-MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "hooks", "commands"}, "reminder": {"hook", "commands"}}
+# The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
+# long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
+# in what is shared.
+MAY_IMPORT_A_HANDOFF = {"handoff": {"hook", "handoff_hooks", "commands"}, "reminder": {"hook", "commands"}}
 # All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
 # Without the settings, Git and the files it can't decide anything itself.
 MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
@@ -466,9 +469,9 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users_of_a_handoff, "notes", "from keeper.handoff import find_own_session"),
         (find_wrong_users_of_a_handoff, "notes", "from keeper import reminder"),
         (find_wrong_users_of_a_handoff, "reminder", "def late():\n    from keeper import handoff"),
-        (find_wrong_users_of_a_handoff, "hooks", "from keeper.reminder import remind"),
+        (find_wrong_users_of_a_handoff, "handoff_hooks", "from keeper.reminder import remind"),
         (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
-        (find_jobs_that_import_too_much, "hooks", "from keeper.install import install"),
+        (find_jobs_that_import_too_much, "handoff_hooks", "from keeper.install import install"),
         (find_jobs_that_import_too_much, "commands", "from keeper.names import read_names"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
@@ -503,7 +506,7 @@ def test_a_border_that_is_crossed_is_found(
         "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         "check": "from keeper.notes import find",
-        "hooks": "from keeper.handoff import DAYS_TO_ANSWER",
+        "handoff_hooks": "from keeper.handoff import explain_clearing_up",
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
         "jobs/__init__": "",

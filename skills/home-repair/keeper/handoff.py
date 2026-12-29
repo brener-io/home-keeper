@@ -273,6 +273,16 @@ def find_last_moment(handoff: Handoff, config: dict[str, Any]) -> float:
     return max(handoff.saved + config["handoff"]["delete_after_days"] * DAY, handoff.asked + DAYS_TO_ANSWER * DAY)
 
 
+def explain_clearing_up(config: dict[str, Any]) -> str:
+    old, last = (count_as(config["handoff"][name], "day") for name in ("old_after_days", "delete_after_days"))
+    return (
+        f"Whatever the switches say, saving a handoff deletes old ones: a used one after {old}"
+        " (handoff.old_after_days), or sooner, when the session that got it saves its own. About one that was never"
+        f" used, the person is asked after {old}. Without an answer it is deleted after {last}"
+        f" (handoff.delete_after_days), and never less than {DAYS_TO_ANSWER} days after the question."
+    )
+
+
 def drop_handoff(root: Path, handoff: Handoff) -> None:
     """
     Unless another session changed it a moment ago.

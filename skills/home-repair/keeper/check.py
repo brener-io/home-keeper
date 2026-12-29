@@ -14,7 +14,6 @@ from keeper.cleanup import remove_old_copies
 from keeper.cost import record_held
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
-from keeper.hooks import explain_missing_hooks
 from keeper.names import check_message, check_names, hide, read_private_or_say
 from keeper.notes import (
     explain_working_files,
@@ -34,6 +33,7 @@ from keeper.review import say_at_commit
 from keeper.settings import is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
 from keeper.wording import shorten_line, show
+from keeper.write_hooks import explain_missing_hooks
 
 
 def check(root: Path, staged: bool) -> int:
