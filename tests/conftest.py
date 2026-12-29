@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +17,7 @@ from stand_in import StandIn
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills/home-repair/home_keeper.py"  # not a link to it, which is a text file on some computers
+MODULES = SCRIPT.parent / "keeper"
 CONFIG = {
     "mode": "block",
     "limits": {"AGENTS.md": 10, "STATUS.md": 10},
@@ -33,6 +37,15 @@ def start_apart(
     Run it as in the person's own terminal, where no agent started it.
     """
     return run_apart(args, folder, {name: value for name, value in env.items() if name not in MARKS}, stdin)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """
+    Each copy of the script that a test installs gets a cache of its own, so those go away together after the tests.
+    """
+    tempfile.gettempdir()  # which remembers it, so that pytest's own folders stay where they were
+    os.environ["TMPDIR"] = tempfile.mkdtemp(prefix="home-keeper-tests-")
+    config.add_cleanup(partial(shutil.rmtree, os.environ["TMPDIR"], ignore_errors=True))
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

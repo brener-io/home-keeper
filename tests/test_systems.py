@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import ROOT, SCRIPT, Repo
+from conftest import MODULES, ROOT, SCRIPT, Repo
 from test_hooks import Person, name_hooks
 from test_review import switch_on, write_code
 from test_sending import why_not
@@ -121,8 +121,9 @@ def test_a_line_added_to_a_file_from_windows_ends_as_the_others_do(bare_repo: Re
     assert all(line.endswith(b"\r\n") for line in lines)
 
 
-def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo) -> None:
-    copied = [".gitattributes", "skills/home-repair/home_keeper.py"]
+@pytest.mark.parametrize("file", [SCRIPT, *sorted(MODULES.rglob("*.py"))], ids=lambda file: file.name)
+def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo, file: Path) -> None:
+    copied = [".gitattributes", file.relative_to(ROOT).as_posix()]
     for path in copied:
         repo.write(path, (ROOT / path).read_text(encoding="utf-8"))
     repo.commit()
