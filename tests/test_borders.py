@@ -30,7 +30,7 @@ SHARED = {
 }
 # What a command is about to do. These import only what is beside them here, so no settings and no other job.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "agent", "model", BIG}
+MAY_START_PROGRAMS = {"git", "agent", "model", "outgoing"}
 # What each of them starts, as the code has it. Only model leaves open which program it is.
 STARTED = {
     # Git, and the modules themselves
@@ -43,10 +43,10 @@ STARTED = {
     "keeper.git": {"['git', '-C', str(root), *args]"},
     "keeper.agent": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
     "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
-    f"keeper.{BIG}": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through model
+    "keeper.outgoing": {"[sys.executable, str(STARTER), 'read']"},  # home-keeper itself, which then asks through sweep
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
-MAY_USE = {"ask_model": {BIG}, "run_and_wait": set(), "stop_with_children": set()}
+MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
 # What these jobs may import besides what is shared. So the models and the cost know nothing about private names, a yes,
 # the sweep or the handoff.
 MAY_ALSO_IMPORT = {
@@ -58,9 +58,36 @@ MAY_ALSO_IMPORT = {
     "findings": {"model"},
     "whose": {"findings"},
     "open_work": set(),
-    "written": {"notes", "findings", "whose"},
+    "written": {"notes", "yes", "findings", "whose"},
     "outside": {"names", "whose"},
     "private": {"yes", "names", "clues", "model", "findings", "whose"},
+    "sweep": {
+        "model",
+        "cost",
+        "notes",
+        "cleanup",
+        "yes",
+        "names",
+        "clues",
+        "findings",
+        "whose",
+        "open_work",
+        "written",
+        "outside",
+        "private",
+    },
+    "outgoing": {
+        "shell",
+        "model",
+        "cost",
+        "yes",
+        "names",
+        "findings",
+        "open_work",
+        "written",
+        "private",
+        "sweep",
+    },
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
 }
 # The last three would hide an import from these tests, or run a file as a program of its own.
@@ -339,6 +366,7 @@ def test_every_import_can_be_followed() -> None:
         (find_wrong_users, "notes", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
         (find_wrong_users, BIG, "from keeper.model import run_and_wait"),
         (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
         (find_that_start_git, "notes", "run(['git', 'status'])"),
         (find_that_print, "notes", "print('too long')"),
         (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
@@ -361,6 +389,8 @@ def test_a_border_that_is_crossed_is_found(
         "cost": "",
         "yes": "from keeper.git import git",
         "settings": "",
+        "private": "",
+        "sweep": "from keeper.private import find_unread",
         "paths": "",
         "shell": "from keeper.paths import join_path",
         "pushes": "from keeper.shell import Shell",
