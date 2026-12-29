@@ -12,7 +12,7 @@ from typing import Any
 
 from keeper.agent import TOOLS, find_own_tool
 from keeper.errors import SetupError
-from keeper.handoff import explain_clearing_up
+from keeper.old_handoffs import explain_clearing_up
 from keeper.paths import straighten
 from keeper.read_hooks import STARTS, Hook, find_hooks, fits_each
 from keeper.settings import CONFIG, OWN_COMMAND, is_in_use, load_config_or_defaults

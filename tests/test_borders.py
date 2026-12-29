@@ -109,7 +109,9 @@ MAY_ALSO_IMPORT = {
     "unreviewed": {"known_reviews", "shell"},
     "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
     "handoff_place": set(),
-    "handoff": {"handoff_place"},
+    "kept_handoffs": set(),
+    "old_handoffs": {"kept_handoffs"},
+    "handoff": {"handoff_place", "kept_handoffs", "old_handoffs"},
     "reminder": {"window"},
     "trial": set(),
     "own_plugin": {"read_hooks"},
@@ -124,7 +126,7 @@ MAY_ALSO_IMPORT = {
     "install": {"git_hooks", "renew"},
     "read_hooks": set(),
     "write_hooks": {"git_hooks", "read_hooks"},
-    "handoff_hooks": {"handoff", "read_hooks", "write_hooks"},
+    "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
     "skills": {"open_work", "read_hooks"},
     "exceptions": {"names", "notes", "yes"},
     "check": {
@@ -145,8 +147,10 @@ MAY_ALSO_IMPORT = {
         "answers",
         "check",
         "handoff",
+        "kept_handoffs",
         "model",
         "model_yes",
+        "old_handoffs",
         "outgoing",
         "reminder",
         "review",
@@ -167,6 +171,7 @@ MAY_ALSO_IMPORT = {
         "hook",
         "install",
         "model_yes",
+        "old_handoffs",
         "reading_map",
         "reminder",
         "renew",
@@ -180,7 +185,9 @@ MAY_ALSO_IMPORT = {
 # long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
 # in what is shared.
 MAY_IMPORT_A_HANDOFF = {
-    "handoff": {"hook", "session_start", "handoff_hooks", "commands"},
+    "handoff": {"hook", "session_start", "commands"},
+    "kept_handoffs": {"handoff", "old_handoffs", "hook"},
+    "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
 }
 # All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
@@ -521,7 +528,8 @@ def test_a_border_that_is_crossed_is_found(
         "review": "from keeper.pushes import find_pushes",
         "notes": "from keeper.git import git",
         "check": "from keeper.notes import find",
-        "handoff_hooks": "from keeper.handoff import explain_clearing_up",
+        "handoff_hooks": "from keeper.old_handoffs import explain_clearing_up",
+        "old_handoffs": "",
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
         "jobs/__init__": "",

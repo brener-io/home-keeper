@@ -19,11 +19,12 @@ from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
 from keeper.git import find_root
-from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, show_place, take_handoff
+from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
+from keeper.old_handoffs import answer_in_terminal
 from keeper.reading_map import show_reading_map
 from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
@@ -89,7 +90,9 @@ listed but never refused, unless it gets worse. Needs Python 3.9 and git.
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, None if args.from_place else sys.stdin.read(), os.environ)
+        return (
+            save_from_place(root, os.environ) if args.from_place else save_handoff(root, sys.stdin.read(), os.environ)
+        )
     if args.do == "place":
         return show_place(root, os.environ)
     if args.do == "point":

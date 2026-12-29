@@ -13,9 +13,11 @@ from typing import Any
 from keeper.answers import take_yes
 from keeper.check import check_saved_note
 from keeper.event import Verdict
-from keeper.handoff import bring_home, take_answer, use_handoff
+from keeper.handoff import use_handoff
+from keeper.kept_handoffs import bring_home
 from keeper.model import IN_A_SWEEP
 from keeper.model_yes import take_model
+from keeper.old_handoffs import take_answer
 from keeper.outgoing import look_before_sending, read_ahead
 from keeper.reminder import remind
 from keeper.review import look_before_push, see_other_review
