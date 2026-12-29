@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.git import git, split_names
-from keeper.settings import HOME, MODULES, STARTER
+from keeper.settings import HOME, MODULES, STARTER, WORK
 from keeper.version import LIST, find_own_files, hash_text, read_list, read_own_version, read_version
 
+PUT_IN = "put-in.json"  # in the work folder: the list of files of the last copy that was put in here
 NEXT = "next"  # in the project's folder: where a new copy waits. The start file looks there too
 PARTS = (f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}")
 NO_CHANGE = ("__pycache__", ".DS_Store")  # what computers put in any folder
@@ -46,7 +47,7 @@ def look_at_copy(root: Path) -> Copy:
         modules = waiting
     if not starter.exists() and not modules.exists():
         return Copy(State.NONE)
-    listed, half = read_list(modules / LIST), read_list(waiting / LIST)
+    listed = read_list(modules / LIST)
     here = hash_files(starter, modules)
     if not listed and has_new_start(home):  # the start file is new already, and the modules aren't
         version, changed, is_whole = 0, [], True
@@ -58,8 +59,7 @@ def look_at_copy(root: Path) -> Copy:
         # What came with a newer version is nobody's change: an undo in Git leaves it behind, and so does a renewal
         # that was stopped.
         came = [listed.files]
-        if half:
-            came.append(half.files)
+        came += [other.files for other in (read_list(waiting / LIST), read_list(root / WORK / PUT_IN)) if other]
         if starter.resolve() != STARTER:
             came.append({path: hash_file(file) for path, file in find_own_files().items()})
         changed = [path for path, now in here.items() if all(files.get(path) != now for files in came)]
@@ -90,6 +90,13 @@ def is_between(home: Path) -> bool:
     Whether it was stopped right between the old modules and the new ones.
     """
     return not (home / MODULES.name).exists() and has_new_start(home)
+
+
+def is_unfinished(home: Path) -> bool:
+    """
+    Whether it was stopped after its first step and before its last, which takes the old modules away.
+    """
+    return has_new_start(home) or (home / NEXT / "old").exists()
 
 
 def find_link(root: Path) -> str:

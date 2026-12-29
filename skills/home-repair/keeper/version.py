@@ -16,7 +16,7 @@ from keeper.settings import MODULES, STARTER
 
 # In the folder of modules, so it comes and goes with them: the version, and a hash of each file that came with it.
 LIST = "copied.json"
-LINE = re.compile(rb"^VERSION = (\d+)\s*$", re.MULTILINE)
+LINE = re.compile(r"^VERSION = (\d+)\s*$", re.MULTILINE)
 
 Files = dict[str, bytes]  # path from the folder of the start file -> what is in it
 
@@ -33,7 +33,17 @@ def read_version(start_file: Path) -> int | None:
     listed = read_list(start_file.parent / MODULES.name / LIST)
     if listed:
         return listed.version
-    found = LINE.search(start_file.read_bytes()) if start_file.is_file() else None
+    return find_version("", start_file.read_text(encoding="utf-8", errors="replace")) if start_file.is_file() else None
+
+
+def find_version(listed: str, start_file: str) -> int | None:
+    """
+    In the text of its list of files, or else in that of its start file.
+    """
+    files = understand_list(listed)
+    if files:
+        return files.version
+    found = LINE.search(start_file)
     return int(found[1]) if found else None
 
 
@@ -54,8 +64,7 @@ def understand_list(text: str) -> FileList | None:
 
 
 def write_list(files: Files) -> bytes:
-    found = LINE.search(files[STARTER.name])
-    version = int(found[1]) if found else 0
+    version = find_version("", files[STARTER.name].decode(errors="replace")) or 0
     said = {"version": version, "files": {path: hash_text(content) for path, content in sorted(files.items())}}
     return f"{json.dumps(said, indent=1)}\n".encode()
 

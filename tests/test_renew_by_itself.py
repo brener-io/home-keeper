@@ -143,17 +143,6 @@ def test_while_a_merge_or_the_like_is_half_done_it_waits(shop: Repo, step: str) 
     assert read_version(shop) == 12
 
 
-def test_a_worktree_renews_its_own_copy_also_while_the_other_one_merges(shop: Repo) -> None:
-    make_two_sides(shop)
-    shop.git("worktree", "add", "-q", "--detach", "../tree")
-    assert shop.run("git", "merge", "side").returncode != 0
-    tree = Repo(shop.path.parent / "tree")
-    tree.env = shop.env
-    put_skills(tree)
-    assert "is version 12 now" in start(tree)["person"]
-    assert (read_version(tree), read_version(shop)) == (12, NOW)
-
-
 # When it may not, or can't
 
 

@@ -148,6 +148,14 @@ def find_shared_git_folder(root: Path) -> Path:
     return (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
 
 
+def is_added_worktree(root: Path) -> bool:
+    """
+    Not the main folder, but one that "git worktree add" made. It has the same hooks.
+    """
+    own = git(root, "rev-parse", "--git-dir").decode().rstrip("\n")
+    return (root / own).resolve() != find_shared_git_folder(root)
+
+
 def find_places(root: Path) -> list[Path]:
     """
     Where something can be kept: the main folder, because a worktree goes one day, and its folder with it. Or else this

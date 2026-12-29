@@ -4,17 +4,19 @@ Puts this version of home-keeper in a project, also in the place of an older cop
 
 from __future__ import annotations
 
+import shlex
 import shutil
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
 from keeper.about import explain
 from keeper.cleanup import find_days_kept, is_in_last_commit, keep_copy
-from keeper.copy_state import NEXT, Copy, State, is_between, look_at_copy
+from keeper.copy_state import NEXT, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
 from keeper.errors import SetupError
 from keeper.files import insist, open_work_folder, take_turn
-from keeper.git import find_changed_files, find_root, has_a_commit
-from keeper.settings import HOME, MODULES, OWN_COMMAND, STARTER
+from keeper.git import find_changed_files, find_root, git, has_a_commit, split_names
+from keeper.settings import HOME, MODULES, OWN_COMMAND, STARTER, WORK
 from keeper.trial import try_copy
 from keeper.version import LIST, name_version, read_own_files, read_own_version, write_list
 from keeper.wording import count_as, name_files
@@ -68,7 +70,7 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
         insist(lambda: (waiting / MODULES.name).rename(modules))
     copy = look_at_copy(root)
     if copy.state == State.CHANGED and not replaces_changed:
-        yes = f"After the person's yes to losing exactly that: renew {root} {YES_TO_CHANGED}"
+        yes = f"After the person's yes to losing exactly that: renew {shlex.quote(str(root))} {YES_TO_CHANGED}"
         return Outcome(f"{explain(root, copy)} Nothing was copied. {yes}", needs_a_yes=True)
     if copy.state in STAYS:
         shutil.rmtree(waiting, ignore_errors=True)
@@ -81,7 +83,8 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
         take_the_place(home, waiting)
     finally:
         shutil.rmtree(waiting, ignore_errors=True)
-    return Outcome(f"{explain_new(home, copy)}{kept}", is_new=True)
+    remember_what_was_put_in(root)
+    return Outcome(f"{explain_new(home, copy)}{kept}{explain_way_back(root, copy)}", is_new=True)
 
 
 def explain_new(home: Path, copy: Copy) -> str:
@@ -92,6 +95,27 @@ def explain_new(home: Path, copy: Copy) -> str:
         return f"Repaired the copy of home-keeper in {home}, {now}. The change is there to commit."
     was = name_version(copy.version)
     return f"The copy of home-keeper in {home} is {now} now. It was {was}. The change is there to commit."
+
+
+def remember_what_was_put_in(root: Path) -> None:
+    """
+    So that an undo is seen as one, also when nobody committed the new copy.
+    """
+    with suppress(OSError):  # the new copy is there already, and works without it
+        shutil.copyfile(root / HOME / MODULES.name / LIST, root / WORK / PUT_IN)
+
+
+def explain_way_back(root: Path, copy: Copy) -> str:
+    """
+    A pull or a switch that brings a copy too is refused for as long as this one isn't committed.
+    """
+    in_git = split_names(git(root, "ls-tree", "-z", "--name-only", "HEAD", "--", *PARTS)) if has_a_commit(root) else []
+    if copy.state == State.NONE or not in_git:
+        return ""
+    return (
+        " If it is in the way of a pull or a switch, this puts the old one back:"
+        f" git checkout HEAD -- {' '.join(in_git)} && git clean -fdq {PARTS[1]}"
+    )
 
 
 def keep_changes(root: Path, copy: Copy) -> str:

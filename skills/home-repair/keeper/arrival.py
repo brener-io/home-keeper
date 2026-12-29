@@ -36,17 +36,20 @@ class Arrived(NamedTuple):
     start_file: Path
 
 
-def find_newest(root: Path, environment: Mapping[str, str]) -> Arrived | None:
+def find_arrived(root: Path, environment: Mapping[str, str]) -> list[Arrived]:
+    """
+    One of each version, the highest first.
+    """
     claude, codex = find_settings_folders(environment)
     places = [*find_folders(root, environment), *codex.glob(IN_A_PLUGIN)]
     places += [folder / "skills" for folders in find_in_claude(claude, environment).values() for folder in folders]
-    found = []
+    found: dict[int, Arrived] = {}
     for place in places:
         with suppress(OSError):  # a folder that is closed
             version = read_version(place / SKILL)
             if version is not None:
-                found.append(Arrived(version, place / SKILL))
-    return max(found, key=lambda one: one.version, default=None)
+                found.setdefault(version, Arrived(version, place / SKILL))
+    return sorted(found.values(), reverse=True)
 
 
 def explain_arrival(root: Path, environment: Mapping[str, str]) -> list[str]:

@@ -51,7 +51,7 @@ STARTED = {
     },  # home-keeper itself, which then asks through sweep
     "keeper.trial": {"[sys.executable, '-B', str(starter), 'version']"},  # a new copy of it
     # The newer one that came with the skills
-    "keeper.renew_at_start": {"[sys.executable, '-B', str(newest.start_file), 'renew', str(root)]"},
+    "keeper.renew_at_start": {"[sys.executable, '-B', str(newer.start_file), 'renew', str(root)]"},
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
@@ -112,7 +112,8 @@ MAY_ALSO_IMPORT = {
     "trial": set(),
     "arrival": set(),
     "about": {"arrival"},
-    "renew_at_start": {"arrival"},
+    "copy_in_git": set(),
+    "renew_at_start": {"arrival", "copy_in_git"},
     "renew": {"about", "cleanup", "trial"},
     "install": {"renew"},
     "read_hooks": set(),
