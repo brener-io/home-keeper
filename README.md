@@ -6,7 +6,7 @@ An AI helper forgets everything between conversations, so it relies on notes. Ho
 
 <img src="docs/guide/before-and-after.svg" width="480" alt="One setup turns long, messy notes into short, true ones.">
 
-Notes are text files that your AI helper writes and reads.
+Notes are text files for your AI helper.
 
 ## Start in three steps
 
@@ -22,20 +22,26 @@ to type next. Don't start it yet.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no.** Setup shows its plan first. After your yes, it shortens notes that are too long. Later, it warns you when one is too long or out of place.
+**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. The old text is kept: ask for it any time. Later, it warns you about long or misplaced notes.
 
-Or install it yourself:
+That's all. Or install it yourself. A terminal is a window for typed commands.
 
 <details>
 <summary><b>Claude Code</b></summary>
 
-In Claude Code. Press Enter on the screen that opens:
+In Claude Code:
 
 ```text
 /plugin install home-keeper --marketplace brener-io/home-keeper
 ```
 
-Then type `/home-keeper:home-setup`.
+Press Enter for all your projects. Or in a terminal:
+
+```sh
+claude plugin install home-keeper --marketplace brener-io/home-keeper
+```
+
+Then type `/home-keeper:home-setup`. Unknown? Reopen Claude Code.
 
 </details>
 
@@ -49,34 +55,34 @@ codex plugin marketplace add brener-io/home-keeper
 codex plugin add home-keeper@home-keeper
 ```
 
-Then open Codex and type `$home-keeper:home-setup`.
+Reopen Codex and type `$home-keeper:home-setup`.
 
 </details>
 
 <details>
 <summary><b>Another AI helper</b> (only tried with Codex)</summary>
 
-In a terminal, in your project's folder (needs Node.js):
+In a terminal, in your project's folder, with [Node.js](https://nodejs.org) (free):
 
 ```sh
 npx skills add brener-io/home-keeper
 ```
 
-Then open it and type `/home-setup` (`$home-setup` in Codex).
+Pick all five, keep pressing Enter, but refuse `find-skills`. Reopen your helper and type `/home-setup` (`$home-setup` in Codex).
 
 </details>
 
 ## Five skills
 
-A skill is a job that your AI helper does when you type its name.
+Type a name to start one, often with `home-keeper:` in front.
 
-| Skill | What it does |
-| --- | --- |
-| `home-setup` | Start here, once per project. |
-| `home-repair` | Cleans up all your notes, if setup wasn't enough. |
-| `home-architecture` | Writes down how your project fits together. |
-| `home-best` | Makes a choice you can't judge, and explains it. |
-| `home-handoff` | Lets a new conversation continue the last one. |
+Skill | What it does
+--- | ---
+`home-setup` | Start here, once per project.
+`home-repair` | Cleans up all your notes.
+`home-architecture` | Describes how your project fits together.
+`home-best` | Makes a choice you can't judge.
+`home-handoff` | Lets a new conversation continue the last one.
 
 ## Questions
 
@@ -84,7 +90,6 @@ A skill is a job that your AI helper does when you type its name.
 - [What does it cost?](docs/guide/everything.md#see-what-it-costs)
 - [What leaves my computer?](docs/guide/everything.md#what-leaves-your-machine)
 - [What can't it do?](docs/guide/everything.md#what-it-cant-do)
-- [Where are the settings?](docs/guide/everything.md#settings)
 
 Old bookmark? [It's all here.](docs/guide/everything.md)
 
@@ -92,4 +97,4 @@ Old bookmark? [It's all here.](docs/guide/everything.md)
 
 I'm **[Ash Brener](https://github.com/ashbrener)**. For 25 years I've designed systems, among them planetary-scale platforms where hundreds of millions of people have had hundreds of billions of conversations. I built HomeKeeper because my AI helpers kept drowning in their own notes.
 
-Free to use, under the [MIT licence](LICENSE).
+Free: [MIT licence](LICENSE).

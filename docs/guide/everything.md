@@ -199,31 +199,32 @@ lesson is the same in a small project: write down little, keep it true, and put 
 You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both. On Windows, type `py -3` where it says
 `python3` here, or `python` if there is no `py`.
 
-**1. Add the skills to your agent.** Pick one way for each agent, because two ways give you every
-skill twice:
+**1. Add the skills to your agent.** Pick one way for each agent, because two give you every skill
+twice:
 
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
 | Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | `$home-keeper:home-setup` | `codex plugin marketplace upgrade home-keeper` |
-| Another one (tried: Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all of them | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
+| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | Close Codex, open it again, and type `$home-keeper:home-setup` | `codex plugin marketplace upgrade home-keeper` |
+| Another AI helper (only tried with Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all of them, but not `find-skills` | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
 
-**2. Open your project and type `home-setup`,** the way the table shows. It looks around, shows you what it would do and asks
-if that is right. After your yes, home-check is on. **It only warns you,** except about
+**2. Open your project and type `home-setup`,** as in the table. It shows you what it would do and asks if that is
+right. After your yes, home-check is on. **It only warns you,** except about
 [names you want kept out](#keep-private-names-out).
 
 **3. If it says that other notes are a mess, type `home-repair` next.** Setup shortens only the notes that are too long.
-`home-repair` goes through all of them. It shows you a plan, and changes nothing until you say yes.
+`home-repair` goes through all of them, and changes nothing until you say yes to its plan.
 
 In Claude Code and Codex, a skill here runs only when you ask for it by name.
 
 Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
-In Codex, `home-setup` reached its first question. `home-best` and [the sweep](#what-was-tried) have only been tried
-on small, made-up projects. This repo is private: you need access.
+`home-setup` reached its first question in Codex after `npx skills`, and in Claude Code from the plugin, added to one project.
+Added to all projects, the plugin was only installed, in Claude Code from a local copy of this repo. `home-best` and
+[the sweep](#what-was-tried) were only tried on small, made-up projects. This repo is private: you need access.
 
 ### Without a skill
 
-You can also add home-check by hand. Download this repo, then point it at your project's folder:
+To add home-check by hand, download this repo and point it at your project's folder:
 
 ```sh
 git clone https://github.com/brener-io/home-keeper
@@ -231,19 +232,19 @@ cd home-keeper
 python3 home_keeper.py install ~/path/to/your-project
 ```
 
-If you use Spec-Kit or another tool that writes notes,
-[tell the check to leave them alone](#use-it-with-your-own-way-of-working).
+Does Spec-Kit or another tool write notes?
+[Tell the check to leave them alone](#use-it-with-your-own-way-of-working).
 
 ### What you will see
 
-Go to your project and run:
+In your project, run:
 
 ```sh
 python3 .home-keeper/home_keeper.py check
 ```
 
-It lists what is too long, in the wrong place or not linked. None of that is refused until you switch it to block mode. Then
-a commit that breaks those three rules looks like this:
+It lists what is too long, in the wrong place or not linked. Once you switch it to block mode, a commit
+that breaks those three rules is refused:
 
 ```text
 home-keeper: refused
@@ -252,7 +253,7 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-home-check itself is copied into each project, so updating a skill doesn't update it there. Run `install` again for that.
+home-check is copied into each project. Updating a skill doesn't update that copy: run `install` again.
 
 ## Set up a project
 
@@ -1505,7 +1506,7 @@ Your settings are kept.
 ## Everyday jobs
 
 - **Start refusing commits:** set `mode` to `block`.
-- **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again. Your settings are kept.
+- **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again.
 - **Keep a file that the sweep points at:** type `fine file` and its path to your agent.
 - **Get back a file that was cleaned up:** run `python3 .home-keeper/home_keeper.py undo`.
 - **Allow one more root file:** add its name to `root_allow`.
@@ -1558,7 +1559,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 - **A check that the right skill was used:** notice when an agent does a step by hand that a skill exists for
   ([issue 34](https://github.com/brener-io/home-keeper/issues/34)).
 
-Everything so far has been tried on macOS only. On Linux all tests pass, with Python 3.9 and 3.15, but no real agent worked
+Everything was tried on macOS only. On Linux all tests pass, with Python 3.9 and 3.15, but no real agent worked
 there with it yet. On Windows nothing has run. Both are part of issue 13.
 
 ## Working on it
@@ -1608,7 +1609,7 @@ of them to [another model](#use-another-model) that somebody chose.
 
 ### How a change is made
 
-This is how home-keeper itself is built. You don't need it to use home-keeper.
+You don't need this to use home-keeper.
 
 ```mermaid
 flowchart TD
@@ -1621,7 +1622,7 @@ flowchart TD
     self --> others["Then on others"]
 ```
 
-Specs and tickets are GitHub issues. `docs/agents/` tells the skills that, and where the glossary is.
+`docs/agents/` tells the skills where specs, tickets and the glossary are.
 
 | Skills | Where they are | For |
 | --- | --- | --- |
