@@ -27,9 +27,9 @@ from keeper.settings import (
 )
 
 # A project has only the script and not the guide, so this is a page on the web.
-SWITCH_ON = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/everything.md#switch-a-part-on-yourself"
+SWITCHES_PAGE = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/everything.md#switch-a-part-on-yourself"
 
-# What Git's hooks do first,because Windows often has no python3, or one that only opens a shop. The command follows.
+# What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
 FIND_PYTHON = (
     'for python in python3 python "py -3"; do '
     '$python -c "import sys; sys.exit(sys.version_info < (3, 9))" >/dev/null 2>&1 </dev/null && exec $python'
@@ -215,7 +215,7 @@ def install(folder: str) -> int:
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
     if is_review_on(load_config(root)):
         add_git_hook(root, "pre-push", "check --push", PRE_PUSH, ADD_TO_PUSH_HOOK)
-    print(f"For what else can run by itself, see 'Switch a part on yourself' in home-keeper's guide: {SWITCH_ON}")
+    print(f"For what else can run by itself, see 'Switch a part on yourself' in home-keeper's guide: {SWITCHES_PAGE}")
     hooks = f"{OWN_COMMAND} hooks"
     print(f"Once its switch is on, {hooks} claude --write adds its hooks. For Codex: {hooks} codex --write")
     if not load_config(root)["setup"]["done"]:
