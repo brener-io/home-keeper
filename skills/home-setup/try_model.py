@@ -24,24 +24,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "home-repair"))
 sys.dont_write_bytecode = True  # the skills can be in the project, and nothing may be left there
 
 from examples import EXAMPLES, Example, Problem  # noqa: E402
+from keeper.errors import SetupError  # noqa: E402
 from keeper.everything import (  # noqa: E402
-    CONFIG,
     MODELS,
     PRIVATE,
-    Choice,
     Finding,
     NoAnswer,
-    SetupError,
     Tokens,
     add_up,
     ask_model,
     check_yes,
     describe_new_files,
-    find_root,
-    load_config,
-    read_choice,
     record_run,
 )
+from keeper.git import find_root  # noqa: E402
+from keeper.settings import CONFIG, Choice, load_config, read_choice  # noqa: E402
 
 SOON_ENOUGH = 20  # seconds
 

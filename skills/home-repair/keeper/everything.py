@@ -55,7 +55,6 @@ import json
 import os
 import posixpath
 import re
-import secrets
 import shlex
 import shutil
 import signal
@@ -63,67 +62,125 @@ import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Container, Generator, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from datetime import datetime
 from fnmatch import fnmatch, fnmatchcase
 from functools import cache, partial
 from itertools import islice
 from pathlib import Path
-from typing import Any, NamedTuple, Optional, TypeVar
+from typing import Any, NamedTuple, Optional
 from urllib.parse import unquote
 
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl: Any = None
+from keeper.agent import (
+    SESSION_OF_A_COMMAND,
+    TOOLS,
+    count_agents,
+    find_nearest_agent,
+    find_own_session,
+    find_own_tool,
+    find_session_file,
+    find_settings_folders,
+    find_skill,
+    is_run_by_an_agent,
+    is_typed_by_an_agent,
+    list_programs,
+    name_claude_settings,
+    name_command,
+    name_program,
+    name_session,
+    read_claude_settings,
+)
+from keeper.errors import SetupError
+from keeper.event import (
+    MOST_BYTES,
+    MOST_WAITING,
+    NOTHING,
+    Project,
+    Told,
+    Verdict,
+    find_project,
+    find_swept_project,
+    find_switched_on,
+    is_powershell,
+    name_tool,
+    print_at_start,
+)
+from keeper.files import (
+    DAY,
+    KEPT_DAYS,
+    MOST_REMEMBERED,
+    find_file,
+    find_place,
+    find_shared_folder,
+    insist,
+    is_no_text,
+    open_work_folder,
+    read_as_git_does,
+    read_stamp,
+    remove_old_files,
+    take_turn,
+    write_whole,
+)
+from keeper.git import (
+    END_OF_FILE,
+    SERVER,
+    Change,
+    Hunk,
+    Notes,
+    find_changed_files,
+    find_commit,
+    find_commit_on_a_branch,
+    find_empty_tree,
+    find_in_git_folder,
+    find_main_folder,
+    find_main_on_server,
+    find_parents,
+    find_places,
+    find_root,
+    find_worktrees,
+    git,
+    has_a_commit,
+    name_folder,
+    read_blobs,
+    read_change,
+    read_changes,
+    read_setting,
+    split_names,
+)
+from keeper.kinds import SETTINGS, can_be_added_to, is_swept
+from keeper.marks import add_key, find_added_lines, mark_lines, read_marked, read_secret
+from keeper.paths import SLASH, WHOLE_PATH, find_home, is_note, join_path, spell_path, straighten
+from keeper.person import explain_terminal, explain_typing, refuse_an_agent
+from keeper.records import make_record, pick, read_time
+from keeper.settings import (
+    CONFIG,
+    DEFAULTS,
+    HOME,
+    LOADED_WITHOUT_A_LINK,
+    MODES,
+    MODULES,
+    OWN_COMMAND,
+    STARTER,
+    WORK,
+    Choice,
+    is_hold_on,
+    is_ignored,
+    is_in_use,
+    is_on,
+    is_pick_up_on,
+    is_reminder_on,
+    is_review_on,
+    is_sweep_on,
+    load_config,
+    load_config_or_defaults,
+    parse_config,
+    read_choice,
+    read_committed_config,
+)
+from keeper.wording import AROUND_A_YES, QUOTES, count_as, count_words, name_files, shorten_line, show, tidy
 
-MODULES = Path(__file__).resolve().parent
-STARTER = MODULES.parent / "home_keeper.py"  # what hooks and people run, and what starts the modules
-HOME = ".home-keeper"
-CONFIG = f"{HOME}/config.json"
-DEFAULTS: dict[str, Any] = {
-    "mode": "warn",
-    "limits": {"AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 700},
-    "root_allow": ["AGENTS.md", "CLAUDE.md", "STATUS.md", "README.md", "ARCHITECTURE.md", "GLOSSARY.md"],
-    "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*"],
-    "working_files": [],  # where the agent may take finished entries out by itself, once the person agreed
-    "fine_files": {},  # what the person said may stay: a path, and Git's id of the text that they said it about
-    "rules": {"on_save": True, "on_commit": True, "names": False},
-    # Both off, because a model reads the files. "seconds" is for the model, "commit_seconds" for who waits for it. Once
-    # so much of a file changed, the person's "this file is fine" is over.
-    "sweep": {
-        "after_reply": False,
-        "at_commit": False,
-        "words": 8000,
-        "seconds": 60,
-        "commit_seconds": 20,
-        "model": "",  # the usual one of the tool at work
-        "ask_again_at_percent": 25,
-        "keep_cleaned_days": 30,
-    },
-    # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
-    # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
-    "handoff": {
-        "pick_up": False,
-        "remind": False,
-        "remind_at_percent": 75,
-        "shortened_at": 0,
-        "old_after_days": 14,
-        "delete_after_days": 30,
-    },
-    "setup": {"done": False, "skill_sets": [], "notice_skills": True},
-    # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
-    "review": {"before_push": False, "after_days": 1, "after_lines": 500},
-}
-GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
-MODES = ("off", "warn", "block")  # loosest first
-LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
-# What to type before the script, in the texts for the person and the agent. Windows often has no python3.
-PYTHON = "python3" if sys.platform != "win32" else "py -3" if shutil.which("py") else "python"
-OWN_COMMAND = f"{PYTHON} {HOME}/home_keeper.py"  # as an agent or a person types it in the project
 # What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
 FIND_PYTHON = (
     'for python in python3 python "py -3"; do '
@@ -188,148 +245,14 @@ NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of 
 HALFWAY = "installing-"  # starts the name of the folder where a new copy waits until it is whole
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
-Notes = dict[str, str]  # path -> text
 Problems = dict[tuple[str, str], tuple[int, str]]  # (rule, path) -> (size, message)
-
-
-class SetupError(Exception):
-    """
-    Something is wrong with the setup, not with the notes.
-    """
-
-
-def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
-    done = subprocess.run(
-        ["git", "-C", str(root), *args],
-        input=stdin,
-        capture_output=True,
-        check=False,
-    )
-    if done.returncode:
-        raise SetupError(done.stderr.decode(errors="replace").strip())
-    return done.stdout
-
-
-def find_in_git_folder(root: Path, name: str) -> Path:
-    return root / git(root, "rev-parse", "--git-path", name).decode().rstrip("\n")
-
-
-def find_root(folder: Path | str) -> Path:
-    return Path(git(folder, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
-
-
-def load_config(root: Path) -> dict[str, Any]:
-    path = root / CONFIG
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise SetupError(f"No {CONFIG} here. Set it up with: home_keeper.py install {root}") from None
-    except ValueError as error:
-        raise SetupError(f"{path} is not valid text: {error}") from None
-    return parse_config(text, path)
-
-
-def load_config_or_defaults(root: Path | None) -> dict[str, Any]:
-    """
-    For what also works in a project without settings, or outside of any.
-    """
-    return load_config(root) if root and (root / CONFIG).is_file() else DEFAULTS
-
-
-def parse_config(text: str, path: Path) -> dict[str, Any]:
-    try:
-        config = json.loads(text)
-    except ValueError as error:
-        raise SetupError(f"{path} is not valid JSON: {error}") from None
-    if not isinstance(config, dict):
-        raise SetupError(f"{path} must hold one JSON object")
-    unknown = set(config) - set(DEFAULTS)
-    if unknown:
-        raise SetupError(f"{path}: unknown setting {', '.join(sorted(unknown))}")
-    config = {**DEFAULTS, **config}
-    for group in GROUPS:
-        config[group] = read_group(path, group, config[group])
-    if config["mode"] not in MODES:
-        raise SetupError(f"{path}: mode must be one of {', '.join(MODES)}")
-    model = config["sweep"]["model"]
-    if model and not read_choice(model):
-        example = 'such as "claude haiku" or "codex gpt-6-luna"'
-        raise SetupError(f"{path}: sweep.model must name the tool and then the model, {example}")
-    limits = config["limits"]
-    if not isinstance(limits, dict) or not all(type(limit) is int for limit in limits.values()):
-        raise SetupError(f"{path}: limits must give each file a whole number of words")
-    for name in ("root_allow", "ignore", "working_files"):
-        if not isinstance(config[name], list):
-            raise SetupError(f"{path}: {name} must be a list")
-    fine = config["fine_files"]
-    if not isinstance(fine, dict) or not all(re.fullmatch(r"[0-9a-f]{40,64}", str(text)) for text in fine.values()):
-        raise SetupError(f"{path}: fine_files must give each file Git's id of its text")
-    rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
-    if rules_files:
-        raise SetupError(f"{path}: working_files can't hold rules for agents: {', '.join(rules_files)}")
-    return config
-
-
-def read_group(path: Path, group: str, given: object) -> dict[str, Any]:
-    defaults = DEFAULTS[group]
-    if not isinstance(given, dict):
-        raise SetupError(f"{path}: {group} must hold {' and '.join(defaults)}")
-    unknown = set(given) - set(defaults)
-    if unknown:
-        raise SetupError(f"{path}: unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
-    for name, value in given.items():
-        if type(value) is not type(defaults[name]):
-            kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
-            kind = kinds[type(defaults[name])]
-            raise SetupError(f"{path}: {group}.{name} must be {kind}")
-        if type(value) is int and value < 0:
-            raise SetupError(f"{path}: {group}.{name} must be 0 or more")
-    return {**defaults, **given}
 
 
 # Reading the notes
 
 
-def is_note(path: str) -> bool:
-    return path.lower().endswith((".md", ".mdx"))
-
-
-def split_names(output: bytes) -> list[str]:
-    return output.decode(errors="surrogateescape").split("\0")[:-1]
-
-
 def note_names(output: bytes) -> list[str]:
     return [name for name in split_names(output) if is_note(name)]
-
-
-def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
-    """
-    Read many files from git in one go. The prefix is "HEAD:", ":" for what is staged, or "" to ask by git's own ids.
-    """
-    if not paths:
-        return {}
-    asked = "".join(f"{prefix}{path}\n" for path in paths).encode(errors="surrogateescape")
-    data = git(root, "cat-file", "--batch", stdin=asked)
-    notes: Notes = {}
-    at = 0
-    for path in paths:
-        end = data.index(b"\n", at)
-        header = data[at:end].split()
-        at = end + 1
-        if header[-1] == b"missing":
-            continue
-        size = int(header[-1])
-        notes[path] = data[at : at + size].decode(errors="replace")
-        at += size + 1
-    return notes
-
-
-def has_a_commit(root: Path) -> bool:
-    try:
-        git(root, "rev-parse", "--verify", "--quiet", "HEAD")
-    except SetupError:
-        return False
-    return True
 
 
 def notes_in_last_commit(root: Path) -> Notes:
@@ -345,15 +268,6 @@ def notes_staged(root: Path) -> Notes:
 def notes_on_disk(root: Path) -> Notes:
     listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     return {name: read_as_git_does(root / name) for name in set(note_names(listed)) if (root / name).is_file()}
-
-
-def read_as_git_does(path: Path) -> str:
-    """
-    For a symbolic link, git holds only the name of the file it points to.
-    """
-    if path.is_symlink():
-        return os.readlink(path)
-    return path.read_text(encoding="utf-8", errors="replace")
 
 
 def last_changes(root: Path) -> dict[str, str]:
@@ -381,10 +295,6 @@ def last_changes(root: Path) -> dict[str, str]:
 # A link's target, or a path in backticks, may hold any letters. A plain path ends at the first unusual one.
 MARKED_PATH = re.compile(r"\]\(<([^>\n]+)>|\]\(([^)\s]+)|`([^`\n]+)`")
 PLAIN_PATH = re.compile(r"[\w./%-]+")
-
-
-def is_ignored(path: str, config: dict[str, Any]) -> bool:
-    return any(fnmatchcase(path, pattern) for pattern in config["ignore"])
 
 
 def without_ignored(notes: Notes, config: dict[str, Any]) -> Notes:
@@ -471,10 +381,6 @@ def find_refused(now: Problems, new: list[str], config: dict[str, Any]) -> list[
     return [message for message in new if message not in full]
 
 
-def is_on(config: dict[str, Any], rule: str) -> bool:
-    return config["mode"] != "off" and config["rules"][rule]
-
-
 # Working files
 
 
@@ -515,27 +421,6 @@ def how_to_make_room(root: Path, path: str) -> str:
     )
 
 
-def find_main_on_server(root: Path) -> str | None:
-    """
-    The Git server's main branch as last seen here, such as origin/main. Other branches get deleted after a merge.
-    """
-    lines = git(root, "for-each-ref", "--format=%(refname) %(symref)", "refs/remotes").decode().splitlines()
-    points_to = dict(line.split(" ", 1) for line in lines)
-    remotes = git(root, "remote").decode().split()
-    for remote in sorted(remotes, key=lambda name: name != "origin"):
-        folder = f"refs/remotes/{remote}"
-        for branch in (points_to.get(f"{folder}/HEAD"), f"{folder}/main", f"{folder}/master"):
-            if branch in points_to:
-                return branch.removeprefix("refs/remotes/")
-    return None
-
-
-def find_commit_on_a_branch(root: Path) -> str | None:
-    if not has_a_commit(root) or not git(root, "for-each-ref", "--contains", "HEAD", "refs/heads"):
-        return None
-    return git(root, "rev-parse", "--short=12", "HEAD").decode().strip()
-
-
 # Private names
 
 # What may stand between the words of a private name: two-words, two_words, two.words.
@@ -546,10 +431,7 @@ MOST_PLACES = 10  # to show for each name
 PROJECTS = re.compile(r":(?!//)")  # what comes after a name in the list, which may be a web address
 CUT_LINE = re.compile(r"^. -+ >8 -+$", re.MULTILINE)  # git leaves out what is below it
 COPIED = re.compile(r"(fixup|squash|amend)! ")  # git repeats an older message after it
-SERVER = re.compile(r"^(?:[\w+.-]+://[^/]*/|[^/:]+:)")  # the start of https://host/owner/repo and git@host:owner/repo
 MESSAGE = "the commit message"
-# What the commit changes. A file announced with git add -N isn't part of it.
-STAGED = ("diff-index", "--cached", "--find-renames", "--ita-invisible-in-index")
 
 
 class NoNames(SetupError):
@@ -574,40 +456,7 @@ class Place(NamedTuple):
     line: int  # 0 for the name of the file or folder itself
 
 
-class Hunk(NamedTuple):
-    """
-    Lines that a commit replaces, and what it puts there. Each part ends before its end line.
-    """
-
-    old: int
-    old_end: int
-    new: int
-    new_end: int
-
-
-WHOLE_FILE = Hunk(1, sys.maxsize, 1, sys.maxsize)
-END_OF_FILE = Hunk(sys.maxsize, sys.maxsize, sys.maxsize, sys.maxsize)
 MOST_PAIRS = 10_000  # of lines to compare within one hunk
-
-
-class Change(NamedTuple):
-    """
-    What a commit changes, compared with one parent. A renamed file goes by its new path.
-    """
-
-    before: dict[str, str]
-    now: dict[str, str]
-    hunks: dict[str, list[Hunk]]
-    came: set[str]  # new paths, of files and of folders
-    origins: dict[str, set[str]]  # new path to the old paths of the files that moved to it, or into it
-
-
-@cache
-def tidy(text: str) -> str:
-    """
-    One way to write each accent and apostrophe, because two that look the same can differ.
-    """
-    return unicodedata.normalize("NFC", text).replace("\u2019", "'").replace("\u2018", "'")
 
 
 @cache
@@ -628,13 +477,6 @@ def make_pattern(name: str) -> re.Pattern[str]:
     new_word = r"(?-i:(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))"  # where myName and MYName start a second word
     spaced = f"{SEPARATOR}*".join(r"[ _\-]?".join(map(re.escape, word)) for word in words)
     return re.compile(rf"(?:(?<!{first})|{new_word}){spaced}(?:(?!{last})|{new_word})", re.IGNORECASE)
-
-
-def read_setting(root: Path, *args: str) -> str:
-    try:
-        return git(root, "config", *args).decode().rstrip("\n")
-    except SetupError:
-        return ""  # not set
 
 
 def find_list(root: Path) -> Path:
@@ -704,103 +546,6 @@ def name_project(root: Path) -> list[str]:
     if address:
         names.insert(0, SERVER.sub("", address).strip("/").removesuffix(".git"))
     return [re.sub(r"[,:]", " ", name) for name in names]
-
-
-def find_main_folder(root: Path) -> Path:
-    """
-    The same in every worktree. Its name is what the person calls the project.
-    """
-    folder = find_shared_git_folder(root)
-    return folder.parent if folder.name == ".git" else folder
-
-
-@cache
-def find_shared_git_folder(root: Path) -> Path:
-    return (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
-
-
-def find_places(root: Path) -> list[Path]:
-    """
-    Where something can be kept: the main folder, because a worktree goes one day, and its folder with it. Or else this
-    worktree, because in a sandbox the main folder can be closed.
-    """
-    return list(dict.fromkeys((find_main_folder(root), root.resolve())))
-
-
-def find_parents(root: Path) -> list[str]:
-    """
-    What the next commit is compared with. A merge has more than one parent, and what any of them has is not new.
-    """
-    if not has_a_commit(root):
-        return [git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()]  # nothing at all
-    merging = find_in_git_folder(root, "MERGE_HEAD")
-    return ["HEAD", *(merging.read_text(encoding="utf-8").split() if merging.is_file() else [])]
-
-
-def read_change(root: Path, parent: str) -> Change:
-    before_ids: dict[str, str] = {}
-    now_ids: dict[str, str] = {}
-    origins: dict[str, set[str]] = defaultdict(set)
-    old_files = set(split_names(git(root, "ls-tree", "-r", "-z", "--name-only", parent)))
-    files = set(old_files)
-    fields = iter(split_names(git(root, *STAGED, "--raw", "-z", parent)))
-    for field in fields:
-        _, _, old_id, new_id, status = field.split()
-        path = next(fields)
-        files.discard(path)
-        if status.startswith("R"):
-            old_path, path = path, next(fields)
-            for new_path in with_folders({path}):
-                origins[new_path].add(old_path)
-        if status != "D":
-            files.add(path)
-        before_ids[path], now_ids[path] = old_id, new_id
-    texts = read_blobs(root, sorted({*before_ids.values(), *now_ids.values()}), "")
-    texts = {blob: text for blob, text in texts.items() if "\0" not in text}  # the others are not text
-    found = read_hunks(root, parent)
-    return Change(
-        before={path: texts[blob] for path, blob in before_ids.items() if blob in texts},
-        now={path: texts[blob] for path, blob in now_ids.items() if blob in texts},
-        hunks={
-            path: [] if blob == now_ids[path] else found.get((blob, now_ids[path]), [WHOLE_FILE])
-            for path, blob in before_ids.items()
-        },
-        came=with_folders(files) - with_folders(old_files),
-        origins=origins,
-    )
-
-
-def read_hunks(root: Path, parent: str) -> dict[tuple[str, str], list[Hunk]]:
-    """
-    Which lines changed, for each pair of the ids that git gives a file before and after.
-    """
-    shown = ("--patch", "--unified=0", "--full-index", "--no-ext-diff", "--no-textconv")
-    patch = git(root, *STAGED, *shown, parent)
-    hunks: dict[tuple[str, str], list[Hunk]] = {}
-    current: list[Hunk] = []
-    for found in re.finditer(
-        rb"^(?:index (\w+)\.\.(\w+)|@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@)", patch, re.MULTILINE
-    ):
-        if found[1]:
-            current = hunks.setdefault((found[1].decode(), found[2].decode()), [])
-            current.clear()
-        else:
-            ends: list[int] = []
-            for start, length in ((int(found[3]), int(found[4] or 1)), (int(found[5]), int(found[6] or 1))):
-                first = start if length else start + 1  # with no lines, git gives the line before
-                ends += [first, first + length]
-            current.append(Hunk(*ends))
-    return {pair: found for pair, found in hunks.items() if found}
-
-
-def with_folders(files: set[str]) -> set[str]:
-    paths = set(files)
-    for path in files:
-        folder = posixpath.dirname(path)
-        while folder and folder not in paths:
-            paths.add(folder)
-            folder = posixpath.dirname(folder)
-    return paths
 
 
 def find_lines(name: PrivateName, text: str) -> dict[int, str]:
@@ -931,27 +676,6 @@ def explain_yes(said: Iterable[object], project: str = "", thing: str = "") -> s
     """
     yes = write_yes(said, thing)
     return explain_typing(f"{yes} in {project}" if project else yes, yes, project)
-
-
-def explain_typing(typed: str, command: str, project: str = "") -> str:
-    return (
-        f'They type "{typed}" as their whole message to you, and you are told when it worked. If you aren\'t told,'
-        f" {explain_terminal(command, project)}"
-    )
-
-
-def explain_terminal(command: str, project: str = "") -> str:
-    return (
-        f"they run this in {project or 'the project'}, in a new terminal window that no agent started:"
-        f" {OWN_COMMAND} {command}"
-    )
-
-
-def refuse_an_agent(how: str) -> SetupError:
-    """
-    What an agent gets that answers for the person, with how the person can do it.
-    """
-    return SetupError(f"Only the person can say this. {how[0].upper()}{how[1:]}")
 
 
 def write_yes(said: Iterable[object], thing: str) -> str:
@@ -1108,8 +832,6 @@ def make_fine(root: Path, numbers: list[int]) -> str:
 # The person's yes
 
 
-QUOTES = " \t\r\n\"'`“”‘’"
-AROUND_A_YES = f"{QUOTES}.!"
 SENT_TEXTS = "issues, pull requests and comments"
 ONLY_FILES = (
     "The person said yes to the same text in a file. That counts for the project's files only, so ask them again."
@@ -1120,148 +842,12 @@ YES = re.compile(  # the person's whole message
 )
 FILE = "file"  # and this a path, which every finding that isn't private has instead of a number
 FILE_YES = re.compile(rf"[{AROUND_A_YES}]*fine {FILE}s?[ :]+(\S.*)", re.IGNORECASE)
-AGENTS = ("claude", "codex")
-# What those two put in the environment: of every command that they run, and of such a command but not of a hook.
-RUN_BY_AN_AGENT = ("CLAUDECODE", "CODEX_THREAD_ID")
-RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 
 
 class Yes(NamedTuple):
     said: list[Any]  # numbers: lines of the list of private names, or findings. For a file, its path
     project: str  # as it was typed, or empty when the person didn't say which
     thing: str  # FINDING or FILE, or empty for the names
-
-
-class Program(NamedTuple):
-    pid: str
-    start: str  # when it started, because the system gives a number out again
-    name: str
-
-
-def list_programs() -> dict[str, tuple[str, Program]]:
-    """
-    All that runs now, by number, with the number of what started it.
-    """
-    if os.name == "nt":
-        return list_programs_on_windows()
-    # The same words for a start time, whatever the language and the time zone of who asks.
-    fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
-    listed = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, check=True, env=fixed)
-    line = r"^ *(\d+) +(\d+) +(\S+ +\S+ +\S+ +\S+ +\S+) +(.*)$"
-    lines = re.findall(line, listed.stdout.decode(errors="replace"), re.MULTILINE)
-    return {
-        pid: (parent, Program(pid, " ".join(when.split()), posixpath.basename(name)))
-        for pid, parent, when, name in lines
-    }
-
-
-def list_programs_on_windows() -> dict[str, tuple[str, Program]]:
-    """
-    The same from Windows itself, which has no command for it that is quick and there on every computer.
-    """
-    import ctypes  # noqa: PLC0415 - only needed here, and slow to load
-    from ctypes import wintypes  # noqa: PLC0415
-
-    class Entry(ctypes.Structure):
-        _fields_ = (
-            ("size", wintypes.DWORD),
-            ("usage", wintypes.DWORD),
-            ("pid", wintypes.DWORD),
-            ("heap", ctypes.c_size_t),
-            ("module", wintypes.DWORD),
-            ("threads", wintypes.DWORD),
-            ("parent", wintypes.DWORD),
-            ("priority", wintypes.LONG),
-            ("flags", wintypes.DWORD),
-            ("name", wintypes.WCHAR * 260),
-        )
-
-    system: Any = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)  # noqa: B009 - unknown on other systems
-    system.CreateToolhelp32Snapshot.restype = system.OpenProcess.restype = wintypes.HANDLE
-    system.CloseHandle.argtypes = (wintypes.HANDLE,)
-    system.Process32FirstW.argtypes = system.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
-    system.GetProcessTimes.argtypes = (wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
-
-    def find_start(pid: int) -> int:
-        """
-        0 for a program of the system, which nobody else may look into.
-        """
-        program = system.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not program:
-            return 0
-        times = [wintypes.FILETIME() for _ in range(4)]
-        found = system.GetProcessTimes(program, *map(ctypes.byref, times))
-        system.CloseHandle(program)
-        return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime if found else 0
-
-    entry = Entry(size=ctypes.sizeof(Entry))
-    everything = system.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
-    if not system.Process32FirstW(everything, ctypes.byref(entry)):
-        raise OSError("Windows doesn't say which programs run")
-    found = {}
-    while True:
-        found[entry.pid] = (entry.parent, find_start(entry.pid), entry.name.lower())
-        if not system.Process32NextW(everything, ctypes.byref(entry)):
-            break
-    system.CloseHandle(everything)
-
-    programs = {}
-    for pid, (parent, start, name) in found.items():
-        # The number of a program that ended can belong to a newer one, which didn't start this one.
-        is_parent = parent in found and found[parent][1] <= start
-        program = Program(str(pid), str(start), name[: -len(".exe")] if name.endswith(".exe") else name)
-        programs[str(pid)] = (str(parent) if is_parent else "", program)
-    return programs
-
-
-@cache
-def find_agents() -> list[Program]:
-    """
-    The agents among the programs that started this one, nearest first. One that is made of two programs is there once.
-    """
-    programs = list_programs()
-    found = []
-    at, name = str(os.getpid()), ""
-    while at in programs:
-        child = name
-        at, program = programs.pop(at)
-        name = program.name
-        if name in AGENTS and name != child:
-            found.append(program)
-    return found
-
-
-def find_nearest_agent() -> Program | None:
-    """
-    The one that this runs for, or nothing when nobody can tell. Codex's sandbox refuses the look.
-    """
-    try:
-        return next(iter(find_agents()), None)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-
-
-def count_agents() -> int:
-    """
-    How many agents are among the programs that started this one. They count as one where they can't be seen.
-    """
-    try:
-        return len(find_agents())
-    except FileNotFoundError:  # a small Linux without ps
-        return 0
-    except (OSError, subprocess.CalledProcessError):  # Codex's sandbox refuses it, and a person's terminal doesn't
-        return 1
-
-
-def is_run_by_an_agent(environment: Mapping[str, str]) -> bool:
-    return any(mark in environment for mark in RUN_BY_AN_AGENT) or count_agents() > 0
-
-
-def is_typed_by_an_agent(environment: Mapping[str, str]) -> bool:
-    """
-    An agent typed the message to another one, started that one from a command, or fed the hook itself.
-    """
-    return any(mark in environment for mark in RUN_AS_A_COMMAND) or count_agents() > 1
 
 
 def say_fine(root: Path, yes: Yes, environment: Mapping[str, str]) -> int:
@@ -1342,38 +928,7 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     return settle(root, yes)
 
 
-# Paths as Windows, and the shells on it, write them
-
-ON_A_DRIVE = re.compile(r"[A-Za-z]:(?:[\\/]|$)")
-DRIVE_IN_GIT_BASH = re.compile(r"^/([A-Za-z])(?:/|$)")
-WHOLE_PATH = re.compile(r"[/~]|[A-Za-z]:[\\/]|\\\\")
-SLASH = r"[\\/]+"  # any number, because JSON doubles a "\"
-
-
-def straighten(path: str) -> str:
-    """
-    One way to write a path on a drive, because Windows takes / as well. Any other path stays as it is.
-    """
-    return f"{path[0].upper()}{path[1:]}".replace("\\", "/") if ON_A_DRIVE.match(path) else path
-
-
-def join_path(folder: str, path: str) -> str:
-    """
-    The whole path of a file that a command names, from the folder that the command runs in.
-    """
-    if ON_A_DRIVE.match(folder):
-        path = DRIVE_IN_GIT_BASH.sub(r"\1:/", path.replace("\\", "/"))
-    path = straighten(find_home(path))
-    return posixpath.normpath(path if ON_A_DRIVE.match(path) else posixpath.join(folder, path))
-
-
-def spell_path(path: str) -> str:
-    """
-    A pattern that finds the path however it is written.
-    """
-    drive, rest = (path[0], path[2:]) if ON_A_DRIVE.match(path) else ("", path)
-    start = rf"(?:{drive}:|/(?:mnt/|cygdrive/)?{drive})" if drive else ""
-    return start + SLASH.join(r"(?:\\? |%20)".join(map(re.escape, step.split(" "))) for step in rest.split("/"))
+# The name of a program, however it is written
 
 
 def find_program_name(path: str) -> str:
@@ -2035,16 +1590,6 @@ class Shell:
             self.sent[place] = f"{self.sent[place]}\n{part}" if place in self.sent else part
 
 
-def find_home(path: str) -> str:
-    """
-    Put the home folder in place of a ~.
-    """
-    try:
-        return os.path.expanduser(path)
-    except ValueError:  # no name that a person could have
-        return path
-
-
 def read_text(name: str, place: str) -> Text:
     try:
         text = Path(place).read_text(encoding="utf-8") if Path(place).stat().st_size <= LONGEST_FILE else None
@@ -2251,13 +1796,6 @@ IS_A_PLACE = re.compile(
     rf"|(?<!\S)(?-i:{'|'.join(PLACE_FLAGS)})[\s=]+{QUOTED}|(?<=[\"'])[A-Za-z]:[\\/][^\"'\n]*|(?<!\w)[A-Za-z]:[\\/]\S*",
     re.IGNORECASE,
 )
-
-
-def is_powershell(event: dict[str, Any]) -> bool:
-    """
-    Claude Code has a tool of its own for it. Codex calls every shell Bash, and uses PowerShell on Windows.
-    """
-    return event.get("tool_name") == "PowerShell" or (name_tool(event) == "codex" and sys.platform == "win32")
 
 
 def write_as_sh(command: str) -> str:
@@ -2533,29 +2071,6 @@ def rename_cmdlet(words: list[str]) -> list[str]:
     return [name, *places, *values, *others]
 
 
-def find_project(event: dict[str, Any]) -> Path | None:
-    """
-    The project the agent works in, also when the command runs somewhere else.
-    """
-    for folder in (event.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR")):
-        try:
-            root = find_root(folder) if folder else None
-        except SetupError:
-            continue  # not in a git repo
-        if root and (root / CONFIG).is_file():
-            return root
-    return None
-
-
-class Verdict(NamedTuple):
-    """
-    On a command that an agent is about to run.
-    """
-
-    held: str = ""  # why it isn't run
-    said: str = ""  # when it is
-
-
 def look_before_sending(event: dict[str, Any]) -> Verdict:
     """
     Hold a command that sends a private name, or what a second model finds private. Say so when a part of the text can't
@@ -2703,21 +2218,6 @@ def find_looser_numbers(before: dict[str, Any], now: dict[str, Any]) -> list[str
     return found
 
 
-def count_as(number: float, what: str) -> str:
-    shown = f"{number:g}" if isinstance(number, float) else number
-    return f"{shown} {what}{'s' * (number != 1)}"
-
-
-def read_committed_config(root: Path) -> dict[str, Any] | None:
-    """
-    The settings of the last commit, when it has any that can be read.
-    """
-    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
-    with suppress(SetupError):
-        return None if committed is None else parse_config(committed, root / CONFIG)
-    return None
-
-
 def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[PrivateName]) -> None:
     """
     Name them, so that an agent can't quietly excuse itself. The rules use the settings on disk, so both count.
@@ -2787,10 +2287,6 @@ class NoAnswer(Exception):
     def __init__(self, reason: str, tokens: Tokens | None = None) -> None:
         super().__init__(reason)
         self.tokens = tokens
-
-
-Picked = TypeVar("Picked")
-Kept = TypeVar("Kept", bound=tuple)  # a NamedTuple
 
 
 class Finding(NamedTuple):
@@ -2924,19 +2420,6 @@ def stop_with_children(process: subprocess.Popen[bytes]) -> None:
     process.communicate()
 
 
-def pick(data: object, kind: type[Picked], *names: str) -> Picked:
-    """
-    One value from JSON that another program wrote, or a ValueError when it has another shape.
-    """
-    for name in names:
-        if not isinstance(data, dict) or name not in data:
-            raise ValueError(f"no {name}")
-        data = data[name]
-    if not isinstance(data, kind):
-        raise ValueError(f"{'.'.join(names)} is no {kind.__name__}")
-    return data
-
-
 def read_claude(said: str) -> tuple[str, Tokens]:
     answer = json.loads(said[said.index("{") :])
     result = pick(answer, str, "result")
@@ -2980,8 +2463,6 @@ def read_findings(answer: str) -> list[Finding]:
 
 # Another model
 
-# "claude haiku" or "codex gpt-6-luna". The name goes to the tool as a word of a command, so it can't start with a dash.
-CHOICE = re.compile(r"(claude|codex) ([A-Za-z0-9][\w.:/@\[\]-]*)")
 YES_TO_A_MODEL = "home-keeper.model"  # in Git's settings of this project, on this computer only
 MODEL_YES = re.compile(  # the person's whole message
     rf"[{AROUND_A_YES}]*(?:(?:yes|okay|ok|please),? )?use model (\d+)[{AROUND_A_YES}]*", re.IGNORECASE
@@ -3008,14 +2489,6 @@ ADDRESS = re.compile(r"\bbase URL: *(\S+)", re.IGNORECASE)
 CODEX_FOR_EVERYBODY = Path("/etc/codex")  # settings for the whole computer. The sweep leaves the person's own out
 
 
-class Choice(NamedTuple):
-    tool: str
-    model: str
-
-    def __str__(self) -> str:
-        return f"{self.tool} {self.model}"
-
-
 class Reader(NamedTuple):
     """
     Who gets the text. The company is empty when this computer can't tell, and the address then tells one from another.
@@ -3033,11 +2506,6 @@ class NoYes(NoAnswer):
     def __init__(self, reason: str, is_news: bool) -> None:
         super().__init__(reason)
         self.is_news = is_news  # or the person was told in the last day
-
-
-def read_choice(named: str) -> Choice | None:
-    found = CHOICE.fullmatch(named)
-    return Choice(found[1], found[2]) if found else None
 
 
 def find_reader(tool: str) -> Reader:
@@ -3157,12 +2625,8 @@ def keep_model(root: Path, number: int) -> str:
 
 # The sweep
 
-WORK = f"{HOME}/work"  # Git ignores it, and a full Git clean-up empties it
-SETTINGS = (".json", ".jsonc", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties")
-MADE_BY_A_TOOL = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|[^/]+\.lock)$")
 NOT_FOR_OPEN_WORK = ("README.md", *LOADED_WITHOUT_A_LINK)
 LETTERS_A_WORD = 40  # at most. A file with more for each word the sweep may read is too long to open.
-MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
 IN_A_PATCH = re.compile(r"^\*\*\* (Add File|Update File|Move to): (.+)$")  # Codex writes files with patches
 MEANS = {
     "private": "may hold something private, such as details of a real person, a password or a key",
@@ -3175,12 +2639,9 @@ MEANS = {
 PRIVATE = ("private", "other-project")
 ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
 MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
-MOST_LETTERS = 200  # of what a model says about one finding
-KEPT_DAYS = 30  # for what is known about a session, and about text that was read
 COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 IN_A_SANDBOX = "CODEX_SANDBOX_NETWORK_DISABLED"  # Codex tells its commands so
 WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
-DAY = 24 * 3600  # seconds
 # How the person says that they aren't asked again
 KEEP_A_FILE = (
     'To keep a file and not be asked again, the person can type "fine file" and its path as their whole message.'
@@ -3245,67 +2706,6 @@ class Waiting(NamedTuple):
     notes: list[str]
 
 
-def is_sweep_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and (config["sweep"]["after_reply"] or config["sweep"]["at_commit"])
-
-
-def is_hold_on(root: Path, config: dict[str, Any]) -> bool:
-    """
-    Whether what the sweep found waits for the person. Settings that switch it off count from the commit after them, so
-    that none can let a finding through that is in the same commit.
-    """
-    return is_sweep_on(config) or is_sweep_on(read_committed_config(root) or DEFAULTS)
-
-
-def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | None:
-    root = find_project(event)
-    config = load_config_or_defaults(root)
-    return (root, config) if root and is_sweep_on(config) else None
-
-
-def open_work_folder(root: Path) -> Path:
-    folder = root / WORK
-    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "programs"):
-        (folder / part).mkdir(parents=True, exist_ok=True)
-    if not (folder / ".gitignore").exists():
-        (folder / ".gitignore").write_text("*\n", encoding="utf-8")
-    return folder
-
-
-def insist(step: Callable[[], object]) -> None:
-    """
-    Windows doesn't replace or delete a file while another program reads it, and that is over in a moment.
-    """
-    until = time.monotonic() + 1
-    while os.name == "nt" and time.monotonic() < until:
-        try:
-            step()
-            return
-        except PermissionError:
-            time.sleep(0.02)
-    step()
-
-
-def write_whole(path: Path, content: object) -> None:
-    """
-    Another hook never sees half a file.
-    """
-    part = path.with_name(f"{path.name}.{os.getpid()}.part")
-    part.write_text(json.dumps(content), encoding="utf-8")
-    insist(lambda: part.replace(path))
-
-
-def find_session_file(folder: Path, event: dict[str, Any], suffix: str) -> Path:
-    return folder / "sessions" / f"{name_session(event)}.{suffix}"
-
-
-def name_session(event: dict[str, Any]) -> str:
-    """
-    The session's number, fit for the name of a file.
-    """
-    return re.sub(r"[^A-Za-z0-9-]", "-", str(event.get("session_id")))
-
-
 def read_session(root: Path, event: dict[str, Any]) -> Session | None:
     try:
         kept = read_marked(root, find_session_file(open_work_folder(root), event, "json"), list)
@@ -3330,13 +2730,6 @@ def look_at(root: Path, config: dict[str, Any]) -> Moment:
             left -= size
             lines[path] = mark_lines(root, read_as_git_does(root / path))
     return Moment(commit, seconds, files, lines)
-
-
-def read_stamp(path: Path) -> list[int] | None:
-    if path.is_symlink() or not path.is_file():
-        return None
-    found = path.stat()
-    return [found.st_size, found.st_mtime_ns]
 
 
 def keep_what_was_written(event: dict[str, Any]) -> None:
@@ -3368,13 +2761,6 @@ def name_written(root: Path, event: dict[str, Any]) -> list[str]:
     if event.get("tool_name") == "apply_patch":
         return list(read_patch(root, given.get("command") or ""))
     return [given["file_path"]] if given.get("file_path") else []
-
-
-def find_place(path: str | Path) -> Path:
-    """
-    The same for a file however it is reached. A link stays the link that it is.
-    """
-    return Path(path).parent.resolve() / Path(path).name
 
 
 def find_written(root: Path, event: dict[str, Any]) -> Ignored:
@@ -3543,134 +2929,12 @@ def read_project(
     return project
 
 
-def is_swept(path: str, config: dict[str, Any]) -> bool:
-    return not (is_ignored(path, config) or path.startswith(f"{HOME}/") or MADE_BY_A_TOOL.search(path) or "\n" in path)
-
-
-def can_be_added_to(path: str) -> bool:
-    """
-    Notes and settings. An edit to code that exists already isn't read, unless the person called the file fine and it
-    changed a lot since.
-    """
-    return is_note(path) or path.lower().endswith(SETTINGS) or posixpath.basename(path).startswith(".env")
-
-
-def is_no_text(path: Path) -> bool:
-    """
-    A picture, for example. Git looks for the same sign in the same place.
-    """
-    with path.open("rb") as file:
-        start = file.read(8000)
-    return b"\0" in start or start.startswith(b"%PDF-")
-
-
-def mark_lines(root: Path, text: str) -> list[str]:
-    """
-    A fingerprint of each line, so that no copy of what the person wrote is kept.
-    """
-    lines = (line.encode(errors="surrogatepass") for line in text.splitlines())
-    return add_key(root, (hashlib.blake2b(line, digest_size=6).hexdigest() for line in lines))
-
-
-def add_key(root: Path, marks: Iterable[str]) -> list[str]:
-    """
-    Without the key, a line with only a phone number is found by trying them all.
-    """
-    try:
-        secret = read_secret(root)
-    except OSError:  # it can't be kept now, so they get it when they are read again
-        return [*marks]
-    return [hashlib.blake2b(mark.encode(), key=secret, digest_size=8).hexdigest() for mark in marks]
-
-
-def read_marked(root: Path, file: Path, kind: type[Picked]) -> Picked:
-    """
-    What is kept with fingerprints in it. Those without the key get it here, so that an old one is still known.
-    """
-    kept = file.read_text(encoding="utf-8")
-    now = WITHOUT_KEY.sub(lambda mark: f'"{add_key(root, [mark[1]])[0]}"', kept)
-    if now != kept:
-        with suppress(OSError):
-            before = file.stat()
-            write_whole(file, json.loads(now))
-            os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))  # how old it is counts
-    return pick(json.loads(now), kind)
-
-
-def make_record(example: Kept, kept: object) -> Kept:
-    """
-    One thing that was kept as JSON, or a ValueError or TypeError when its parts are others than those of the example.
-    """
-    one = type(example)(**pick(kept, dict))
-    if [type(part) for part in one] != [type(part) for part in example]:
-        raise ValueError("it has other parts")
-    return one
-
-
-def find_added_lines(root: Path, old: Iterable[str], new: str) -> str:
-    """
-    The lines of a text whose fingerprints aren't among the old ones.
-    """
-    left = Counter(old)  # a Counter given here stays as it is
-    added: list[str] = []
-    for line, mark in zip(new.splitlines(), mark_lines(root, new)):
-        if left[mark]:
-            left[mark] -= 1
-        else:
-            added.append(line)
-    return "\n".join(added)
-
-
-def count_words(text: str) -> int:
-    """
-    Settings and data can be long without a single space.
-    """
-    return max(len(text.split()), len(text) // 8)
-
-
-@contextmanager
-def take_turn(path: Path, wait: bool) -> Generator[Path | None]:
-    """
-    One hook at a time. The system gives the turn back when a hook is killed.
-    """
-    with path.open("a") as file:
-        yield path if lock(file.fileno(), wait) else None
-
-
-FAR = 1 << 30  # Windows closes a locked byte to everybody else, so this is one that no file here has
-
-
-def lock(file: int, wait: bool) -> bool:
-    if fcntl:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return False
-        return True
-    import msvcrt  # noqa: PLC0415 - only Windows has it
-
-    windows: Any = msvcrt
-    while True:
-        os.lseek(file, FAR, os.SEEK_SET)
-        try:
-            windows.locking(file, windows.LK_NBLCK, 1)
-            return True
-        except PermissionError:  # another one has it
-            if not wait:
-                return False
-        time.sleep(0.02)
-
-
 def read_cut_off(running: Path) -> list[str]:
     """
     A sweep empties this list when it is done, so what is left was never read.
     """
     text = running.read_text(encoding="utf-8", errors="replace")
     return [f"A sweep was stopped before it finished, so this wasn't read: {text}."] if text else []
-
-
-def name_files(paths: Iterable[str]) -> str:
-    return ", ".join(paths)
 
 
 def sweep(event: dict[str, Any], can_wake: bool) -> int:
@@ -3717,10 +2981,6 @@ def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> No
     except (SetupError, OSError) as reason:  # a file can go while it is being read
         said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
         keep_for_next_message(folder, Waiting([], [said]), name)
-
-
-def name_tool(event: dict[str, Any]) -> str:
-    return "codex" if "turn_id" in event else "claude"
 
 
 class Reading(NamedTuple):
@@ -3867,14 +3127,6 @@ def describe_point(point: Point) -> str:
     return f"{where} {means}"
 
 
-def shorten_line(text: str) -> str:
-    """
-    Without its own full stop, because most of what it goes in has one.
-    """
-    line = " ".join(text.split()).rstrip(".")
-    return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
-
-
 def keep_for_next_message(folder: Path, waiting: Waiting, session: str = "") -> None:
     """
     The name of the file says which session it waits for, if one is known.
@@ -3983,17 +3235,6 @@ def read_point(kept: object) -> Point:
     return Point(file, kind, line, elsewhere)
 
 
-def remove_old_files(folder: Path, days: int = KEPT_DAYS, but: str = "") -> None:
-    """
-    Except those that have the text in `but`.
-    """
-    for file in folder.iterdir():
-        with suppress(FileNotFoundError, PermissionError):  # another hook was, or is, at work with it
-            is_old = file.stat().st_mtime < time.time() - days * DAY
-            if is_old and not (but and but in file.read_text(encoding="utf-8", errors="replace")):
-                file.unlink()
-
-
 def print_message(
     findings: list[Point],
     notes: list[str],
@@ -4048,8 +3289,6 @@ WORD = re.compile(r"\d(?:[ .()/-]{0,3}\d)*(?![^\W_])|[^\W_]+")
 TELLS_ALL = re.compile(r"\d{9,}|(?=[^\W\d]*\d)(?=\d*[^\W\d])\w{8,}")
 NEXT_TO = 4
 ENOUGH = 0.75
-SECRET = "home-keeper.key"
-WITHOUT_KEY = re.compile(r'(?<!: )"([0-9a-f]{12})"(?!:)')  # a fingerprint, but not a name or a value of its own
 
 
 class Clue(NamedTuple):
@@ -4157,23 +3396,6 @@ def find_clues(root: Path, text: str, words: str) -> list[Clue]:
         return []
 
 
-@cache
-def read_secret(root: Path) -> bytes:
-    """
-    What the fingerprints are made with. It is beside the project's history and not with the fingerprints, so a copy of
-    those alone gives nothing away.
-    """
-    file = find_shared_git_folder(root) / SECRET
-    if not file.exists():
-        # Another hook may make it at the same time, and then that one counts
-        with suppress(FileExistsError), open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as new:  # noqa: PTH123
-            new.write(secrets.token_bytes(32))
-    secret = file.read_bytes()
-    if not secret:
-        raise OSError(f"{SECRET} is still empty")
-    return secret
-
-
 def mark_word(secret: bytes, word: str) -> str:
     word = simplify_word(word)
     return hashlib.blake2b(word.encode(errors="surrogatepass"), key=secret, digest_size=5).hexdigest()
@@ -4203,13 +3425,6 @@ class Private(NamedTuple):
 
 
 ANY_PRIVATE = Private(0, "", "", "", [], [])
-
-
-def find_shared_folder(root: Path) -> Path:
-    """
-    The same for every worktree, because a text can be written in one and committed from another.
-    """
-    return open_work_folder(find_main_folder(root))
 
 
 def read_privates(root: Path) -> list[Private]:
@@ -4531,10 +3746,6 @@ def explain_held(title: str, held: list[Held], project: str) -> str:
     )
 
 
-def read_changes(root: Path) -> list[Change]:
-    return [read_change(root, parent) for parent in find_parents(root)]
-
-
 def find_commit_texts(root: Path, config: dict[str, Any], changes: list[Change]) -> Notes:
     """
     What a model reads of it: what is new for every parent, so that a merge brings nothing in.
@@ -4776,14 +3987,6 @@ def find_texts_named_in(root: Path, config: dict[str, Any], command: str, folder
     return {path: added[path] for path in named if path in added}
 
 
-def find_changed_files(root: Path) -> dict[str, str]:
-    """
-    Every file that isn't as in the last commit, with Git's two letters for what happened to it.
-    """
-    status = ("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
-    return {entry[3:]: entry[:2] for entry in split_names(git(root, *status))}
-
-
 def is_named_by(word: str, path: str) -> bool:
     """
     Seen from the root folder or from one below it. A word that isn't about files hardly ever fits one.
@@ -4982,10 +4185,6 @@ def renew_sign(root: Path, event: dict[str, Any]) -> None:
         os.utime(find_session_file(find_shared_folder(root), event, "seen"))
 
 
-def name_program(program: Program) -> str:
-    return f"{program.pid} {program.start}"
-
-
 def find_whose(root: Path, event: dict[str, Any]) -> Whose:
     folder = find_shared_folder(root) / "sessions"
     writers: dict[str, set[str]] = defaultdict(set)
@@ -5148,19 +4347,6 @@ def find_files(root: Path, said: str) -> list[str]:
         return [find_file(root, said)]
     words = [quoted or plain for quoted, plain in re.findall(r'["“`]([^"”`]+)["”`]|([^\s,]+)', said)]
     return [find_file(root, word) or word.strip(QUOTES) for word in words if word != "and"]
-
-
-def find_file(root: Path, said: str) -> str:
-    """
-    Nothing when it isn't a file of this project.
-    """
-    for one in (said.strip(QUOTES), said.strip(QUOTES).rstrip(AROUND_A_YES)):
-        path = posixpath.normpath(unicodedata.normalize("NFC", one))
-        if path != "." and not path.startswith(("/", "../")) and read_stamp(root / path):
-            listing = ("ls-files", "-z", "--cached", "--others", "--", path)
-            if path in split_names(git(root, "--literal-pathspecs", *listing)):
-                return path
-    return ""
 
 
 def make_files_fine(root: Path, files: list[str]) -> str:
@@ -5512,13 +4698,7 @@ def list_copies(root: Path, copies: list[tuple[Copy, float]]) -> None:
 # The handoff
 
 
-# Where each tool puts the session's number for the commands that its agent runs. Codex comes first, because one that
-# Claude Code started has both.
-SESSION_OF_A_COMMAND = {"codex": "CODEX_THREAD_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
-TOOLS = {"codex": "Codex", "claude": "Claude Code"}
-MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_IN_A_SUBJECT = 100  # letters
-MOST_WAITING = 10  # to name in one line
 DAYS_TO_ANSWER = 7  # at least, before one that was never used is deleted
 TAKE = f"{OWN_COMMAND} handoff take"
 # What each way of getting it begins with, and what comes after that for all of them.
@@ -5532,8 +4712,6 @@ HOW_FAR = (
 )
 
 
-SKILL = "home-handoff/SKILL.md"
-IN_A_PLUGIN = f"plugins/cache/*/home-keeper/*/skills/{SKILL}"  # below the folder of Claude Code or Codex
 # The agent reads this in every session, so each word costs. It can't start a skill that only the person may start.
 OFFER = (
     "home-keeper: when the person's work is finished and nothing of it is open or still to come, end that reply with"
@@ -5569,18 +4747,6 @@ class Handoff(NamedTuple):
 ANY_HANDOFF = Handoff("", "", 0, "", "")
 
 
-class Told(NamedTuple):
-    """
-    What a hook says at the start of a session.
-    """
-
-    agent: str = ""
-    person: str = ""
-
-
-NOTHING = Told()
-
-
 class Link(NamedTuple):
     """
     The session that an agent's program is in.
@@ -5590,10 +4756,6 @@ class Link(NamedTuple):
     session: str
     shared: bool = False  # with other sessions, so nobody can tell which one is cleared
     started: bool = False  # whether the hook for the start of a session ever ran for this program
-
-
-def is_pick_up_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["handoff"]["pick_up"]
 
 
 def find_programs(root: Path) -> Path:
@@ -5701,11 +4863,6 @@ def bring_home(event: dict[str, Any]) -> None:
                     if is_newer(handoff, read_handoff(name_handoff_file(main, handoff.session))):
                         keep_handoff(main, handoff)
                     file.unlink(missing_ok=True)
-
-
-def find_worktrees(root: Path) -> list[Path]:
-    listed = git(root, "worktree", "list", "--porcelain").decode(errors="replace")
-    return [Path(line[len("worktree ") :]).resolve() for line in listed.splitlines() if line.startswith("worktree ")]
 
 
 def save_handoff(root: Path, given: str, environment: Mapping[str, str]) -> int:
@@ -5850,28 +5007,6 @@ def explain_answer_command(number: int) -> str:
     return explain_terminal(f"handoff keep {number}, or handoff let-go {number}.")
 
 
-class Project(NamedTuple):
-    """
-    The project that a hook is about.
-    """
-
-    root: Path
-    config: dict[str, Any]
-
-
-def find_switched_on(event: dict[str, Any], is_switched_on: Callable[[dict[str, Any]], bool]) -> Project | None:
-    """
-    Nothing for a helper that the agent started, because the person talks with the agent itself.
-    """
-    root = None if event.get("agent_id") else find_project(event)
-    config = load_config_or_defaults(root)
-    return Project(root, config) if root and is_switched_on(config) else None
-
-
-def is_in_use(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off"
-
-
 def take_answer(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
     Keep or delete the handoffs that the person's message names. Returns what to tell them.
@@ -5970,23 +5105,6 @@ def take_handoff(root: Path, session: str, environment: Mapping[str, str]) -> in
                     change_handoff(root, handoff, handoff._replace(given=reader, used=int(time.time())))
             return 0
     raise SetupError(f"No handoff {session} here. To see them all: {OWN_COMMAND} handoff list")
-
-
-def find_own_session(environment: Mapping[str, str]) -> str:
-    """
-    Of the agent that runs this command, or empty.
-    """
-    return find_own_tool(environment)[1]
-
-
-def find_own_tool(environment: Mapping[str, str]) -> tuple[str, str]:
-    """
-    The agent that runs this command, and its session. Both are empty when nobody can tell.
-    """
-    nearest = find_nearest_agent()
-    tools = [nearest.name] if nearest else SESSION_OF_A_COMMAND
-    numbers = {tool: environment.get(SESSION_OF_A_COMMAND[tool]) for tool in tools}
-    return next(((tool, name_session({"session_id": number})) for tool, number in numbers.items() if number), ("", ""))
 
 
 def follow_program(root: Path, session: str, starts: bool) -> str:
@@ -6093,41 +5211,6 @@ def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
     )
 
 
-def find_skill(root: Path, environment: Mapping[str, str], skill: str = SKILL) -> str:
-    """
-    Where a skill is, for an agent that works in this folder: the one that makes a handoff, unless another is named.
-    """
-    claude, codex = find_settings_folders(environment)
-    for folder in (".agents/skills", ".claude/skills"):
-        if (root / folder / skill).is_file():
-            return f"{folder}/{skill}"
-    for folder in (claude / "skills", Path.home() / ".agents/skills", codex / "skills"):
-        if (folder / skill).is_file():
-            return str(folder / skill)
-    # An older version of a plugin can still be there.
-    kept = [file for place in (claude, codex) for file in place.glob(IN_A_PLUGIN.replace(SKILL, skill))]
-    return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
-
-
-def name_command(root: Path, in_codex: bool, environment: Mapping[str, str], skill: str = "home-handoff") -> str:
-    """
-    What the person types to start one of home-keeper's skills. Claude Code puts the plugin's name before it.
-    """
-    if in_codex:
-        return f"${skill}"
-    claude, _ = find_settings_folders(environment)
-    is_copied = any((folder / skill / "SKILL.md").is_file() for folder in (root / ".claude/skills", claude / "skills"))
-    return f"/{skill}" if is_copied or not any(claude.glob(IN_A_PLUGIN)) else f"/home-keeper:{skill}"
-
-
-def find_settings_folders(environment: Mapping[str, str]) -> tuple[Path, Path]:
-    """
-    Where Claude Code and Codex keep what belongs to the person.
-    """
-    claude, codex = environment.get("CLAUDE_CONFIG_DIR"), environment.get("CODEX_HOME")
-    return Path(claude or Path.home() / ".claude"), Path(codex or Path.home() / ".codex")
-
-
 def use_handoff(event: dict[str, Any]) -> None:
     """
     With the person's message: what this session got at its start isn't given again by itself.
@@ -6151,10 +5234,6 @@ def explain_handoff(handoff: Handoff, why: str, where: str) -> str:
     branch = f" on branch {handoff.branch}" if handoff.branch else ""
     top = f"Handoff: {handoff.subject}\nWritten {show_time(handoff.saved)}{branch}"
     return f"{top}\n\nhome-keeper: {why}{where} {HOW_FAR}\n\n{handoff.text}"
-
-
-def name_folder(root: Path) -> str:
-    return Path(os.path.relpath(root.resolve(), find_main_folder(root))).as_posix()
 
 
 def find_where(root: Path, handoff: Handoff) -> str:
@@ -6198,15 +5277,6 @@ def show_time(seconds: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(seconds))
 
 
-def print_at_start(agent: str, person: str = "") -> None:
-    output: dict[str, Any] = {}
-    if agent:
-        output["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": agent}
-    if person:
-        output["systemMessage"] = person
-    print(json.dumps(output), flush=True)
-
-
 # The reminder
 
 
@@ -6244,10 +5314,6 @@ class Record(NamedTuple):
     shortened: int  # how often
     first: Reply | None
     last: Reply | None
-
-
-def is_reminder_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["handoff"]["remind"]
 
 
 def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
@@ -6404,20 +5470,6 @@ def find_claude_point(root: Path, reply: Reply, environment: Mapping[str, str]) 
         return min(window or SMALL_WINDOW, SMALL_WINDOW) - BUFFER
     is_new = tuple(map(int, reply.version.split("."))) >= USUAL_SINCE
     return min(window or (USUAL_WINDOW if is_new else LARGE_WINDOW), LARGE_WINDOW) - BUFFER
-
-
-def read_claude_settings(root: Path, environment: Mapping[str, str]) -> list[dict[str, Any]]:
-    """
-    What was set in Claude Code's own files. The first one that has a setting decides.
-    """
-    files = name_claude_settings(root, environment)
-    return [pick(json.loads(file.read_text(encoding="utf-8")), dict) for file in files if file.is_file()]
-
-
-def name_claude_settings(root: Path, environment: Mapping[str, str]) -> tuple[Path, ...]:
-    project = Path(environment.get("CLAUDE_PROJECT_DIR") or root) / ".claude"
-    person, _ = find_settings_folders(environment)
-    return project / "settings.local.json", project / "settings.json", person / "settings.json"
 
 
 class Model(NamedTuple):
@@ -6645,7 +5697,7 @@ def find_hooks(root: Path, tool: str, environment: Mapping[str, str]) -> tuple[l
 
     for file in files:  # the first one that has a plugin decides about it
         look_in(file)
-    for name in [name for name, is_on in plugins.items() if is_on]:
+    for name in [name for name, on in plugins.items() if on]:
         plugin, _, market = map(glob.escape, name.partition("@"))
         versions = list(own.glob(f"plugins/cache/{market}/{plugin}/*"))
         if versions:  # an older one can still be there
@@ -7452,10 +6504,6 @@ def record_held(root: Path, what: str, tool: str, session: str) -> None:
         record_run(root, f"held {what}", tool, session=session, caused="answer")
 
 
-def read_time(given: str) -> float:
-    return datetime.strptime(given, f"%Y-%m-%dT%H:%M:%S{'.%f' if '.' in given else ''}%z").timestamp()
-
-
 def read_run(run: Mapping[str, Any]) -> Run:
     given, since, tool = run.get("tokens"), run.get("since"), pick(run, str, "tool")
     if tool not in TOOLS:
@@ -7818,10 +6866,6 @@ class Push(NamedTuple):
     commits: bool  # the same command commits first
 
 
-def is_review_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["review"]["before_push"]
-
-
 # What was reviewed
 
 
@@ -8091,10 +7135,6 @@ def find_base(root: Path, first: str, tips: list[str]) -> str:
             return git(root, "merge-base", tips[0], main).decode().strip()[:12]
     parents = git(root, "rev-list", "--parents", "--max-count=1", first).decode().split()[1:]
     return parents[0][:12] if parents else find_empty_tree(root)
-
-
-def find_empty_tree(root: Path) -> str:
-    return git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()
 
 
 # An agent is about to push
@@ -8564,20 +7604,7 @@ def is_tag(root: Path, name: str) -> bool:
     return not find_commit(root, f"refs/heads/{name}") and bool(find_commit(root, f"refs/tags/{name}"))
 
 
-def find_commit(root: Path, name: str) -> str:
-    with suppress(SetupError, ValueError):  # what isn't there, or can't be a name
-        return git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}").decode().strip()
-    return ""
-
-
 # Commands
-
-
-def show(title: str, messages: list[str]) -> None:
-    if messages:
-        print(f"home-keeper: {title}")
-        for message in messages:
-            print(f"  - {message}")
 
 
 def check(root: Path, staged: bool) -> int:

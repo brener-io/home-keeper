@@ -1,0 +1,55 @@
+"""
+Short texts and counts, for every message.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from collections.abc import Iterable
+from functools import cache
+
+
+@cache
+def tidy(text: str) -> str:
+    """
+    One way to write each accent and apostrophe, because two that look the same can differ.
+    """
+    return unicodedata.normalize("NFC", text).replace("\u2019", "'").replace("\u2018", "'")
+
+
+QUOTES = " \t\r\n\"'`“”‘’"
+AROUND_A_YES = f"{QUOTES}.!"
+
+
+def count_as(number: float, what: str) -> str:
+    shown = f"{number:g}" if isinstance(number, float) else number
+    return f"{shown} {what}{'s' * (number != 1)}"
+
+
+MOST_LETTERS = 200  # of what a model says about one finding
+
+
+def count_words(text: str) -> int:
+    """
+    Settings and data can be long without a single space.
+    """
+    return max(len(text.split()), len(text) // 8)
+
+
+def name_files(paths: Iterable[str]) -> str:
+    return ", ".join(paths)
+
+
+def shorten_line(text: str) -> str:
+    """
+    Without its own full stop, because most of what it goes in has one.
+    """
+    line = " ".join(text.split()).rstrip(".")
+    return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
+
+
+def show(title: str, messages: list[str]) -> None:
+    if messages:
+        print(f"home-keeper: {title}")
+        for message in messages:
+            print(f"  - {message}")
