@@ -39,7 +39,7 @@ def read_as_git_does(path: Path) -> str:
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "programs"):
+    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "texts", "programs"):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
