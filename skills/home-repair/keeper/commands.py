@@ -202,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
         if args.command == "version":
-            return show_version(".")
+            return show_version(".", os.environ)
         if args.command == "renew":
             return renew(args.repo, args.replaces_changed)
         return install(args.repo)

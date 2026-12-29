@@ -4,14 +4,14 @@ Says which version this is, and how the copy in a project compares with it.
 
 from __future__ import annotations
 
-import os
+from collections.abc import Mapping
 from pathlib import Path
 
-from keeper.arrival import explain_arrival
 from keeper.copy_state import Copy, State, look_at_copy
 from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.settings import HOME, load_config_or_defaults
+from keeper.updates import explain_arrival
 from keeper.version import name_version, read_own_version
 from keeper.wording import name_files
 
@@ -36,7 +36,7 @@ def explain(root: Path, copy: Copy) -> str:
     return said
 
 
-def show_version(folder: str) -> int:
+def show_version(folder: str, environment: Mapping[str, str]) -> int:
     """
     Also reads the settings, because this is what a new copy is tried with before it takes the place of an old one.
     """
@@ -46,7 +46,7 @@ def show_version(folder: str) -> int:
     except SetupError:
         return 0  # not in a project
     said = explain(root, look_at_copy(root))
-    for line in filter(None, (said, *explain_arrival(root, os.environ))):
+    for line in filter(None, (said, *explain_arrival(root, environment))):
         print(line)
     load_config_or_defaults(root)
     return 0

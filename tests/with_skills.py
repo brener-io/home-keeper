@@ -63,7 +63,9 @@ def check_nothing_happens(repo: Repo, source: str = "startup", **more: object) -
     assert read_version(repo) == before
 
 
-def install_in_claude(repo: Repo, *versions: int, listed: int | None = None, folder: str = "../home/.claude") -> None:
+def install_in_claude(
+    repo: Repo, *versions: int, listed: int | None = None, folder: str = "../home/.claude", **more: str
+) -> None:
     """
     The plugin in Claude Code's folder, with each version that is still there, and the one that its list names.
     """
@@ -71,7 +73,7 @@ def install_in_claude(repo: Repo, *versions: int, listed: int | None = None, fol
     for version in versions:
         put_skills(repo, version, cache / f"commit{version}/skills")
     if listed:
-        entry = {"scope": "user", "installPath": str(cache / f"commit{listed}"), "version": f"commit{listed}"}
+        entry = {"scope": "user", "installPath": str(cache / f"commit{listed}"), "version": f"commit{listed}", **more}
         plugins = {"other@home-keeper": [{}], "home-keeper@home-keeper": [entry]}
         text = json.dumps({"version": 2, "plugins": plugins})
         (repo.path / folder / "plugins/installed_plugins.json").write_text(text, encoding="utf-8")

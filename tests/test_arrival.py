@@ -42,6 +42,27 @@ def test_what_it_cannot_read_there_counts_as_off(shop: Repo, text: str | None) -
     assert "Newer versions don't reach Claude Code by themselves yet" in explain(shop)
 
 
+@pytest.mark.parametrize("name", ["DISABLE_UPDATES", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"])
+def test_what_stops_every_update_of_claude_code_is_named_with_the_way_by_hand(shop: Repo, name: str) -> None:
+    install_in_claude(shop, 12, listed=12)
+    set_update(shop, on=True)
+    shop.env[name] = "1"
+    said = explain(shop)
+    assert f"can't reach Claude Code by themselves, because {name} is set" in said
+    assert "claude plugin marketplace update home-keeper && claude plugin update home-keeper@home-keeper" in said
+    shop.env["FORCE_AUTOUPDATE_PLUGINS"] = "1"
+    assert "Newer versions reach Claude Code by themselves" in explain(shop)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_what_the_settings_say_about_updates_goes_first(shop: Repo, on: bool) -> None:
+    install_in_claude(shop, 12, listed=12)
+    set_update(shop, on=not on)
+    text = json.dumps({"extraKnownMarketplaces": {"home-keeper": {"autoUpdate": on}}})
+    (shop.path / "../home/.claude/settings.json").write_text(text, encoding="utf-8")
+    assert ("Newer versions reach Claude Code by themselves" in explain(shop)) is on
+
+
 def test_it_says_how_they_reach_codex_and_a_folder_with_skills(shop: Repo) -> None:
     assert "ewer" not in explain(shop)
     put_skills(shop, 12, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")

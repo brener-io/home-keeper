@@ -16,8 +16,10 @@ from typing import Any, NamedTuple
 
 from keeper.agent import (
     SESSION_OF_A_COMMAND,
+    SKILLS_IN_A_PROJECT,
     count_agents,
     find_nearest_agent,
+    find_own_skill_folders,
     find_settings_folders,
     is_run_by_an_agent,
     is_typed_by_an_agent,
@@ -34,6 +36,7 @@ from keeper.records import pick
 from keeper.settings import CONFIG, WORK, is_in_use, load_config, load_config_or_defaults
 from keeper.wording import AROUND_A_YES, show
 
+IN_A_PLACE = (*SKILLS_IN_A_PROJECT, ".codex/skills")
 SKILL_LOCK = "skills-lock.json"  # where npx skills writes down what it installed
 SAID_ABOUT_SKILLS = "skills.json"  # in the work folder
 SKIPPED = "home-keeper.skip-skills"  # in Git's own settings: what the person said no to. Others on the project may not
@@ -145,9 +148,8 @@ def find_missing(root: Path, environment: Mapping[str, str]) -> dict[str, list[s
     Each skill that isn't here, and the project's own skills that need it. Those of a plugin are left to its tool, which
     knows what a plugin needs.
     """
-    folders = (root / ".agents/skills", root / ".claude/skills", root / ".codex/skills")
     needed: dict[str, set[str]] = defaultdict(set)
-    for file in [file for folder in folders for file in folder.glob("*/SKILL.md")]:
+    for file in [file for own in IN_A_PLACE for file in (root / own).glob("*/SKILL.md")]:
         for name in find_needs(file.read_text(encoding="utf-8", errors="replace")):
             needed[name].add(re.sub(r"[^\w.-]", "-", file.parent.name))  # an agent reads it, so it is no sentence
     missing = needed.keys() - set(BUILT_IN)
@@ -182,8 +184,8 @@ def find_names(root: Path, environment: Mapping[str, str]) -> set[str]:
     """
     places = {root, find_main_folder(root)}
     claude, codex = find_settings_folders(environment)
-    folders = [place / own / "skills" for place in places for own in (".agents", ".claude", ".codex")]
-    folders += [Path.home() / ".agents/skills", claude / "skills", codex / "skills", codex / "skills/.system"]
+    folders = [*find_own_skill_folders(environment), codex / "skills/.system"]
+    folders += [place / own for place in places for own in IN_A_PLACE]
     files = [file for folder in folders for file in folder.glob("*/SKILL.md")]
     listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)**/SKILL.md")
     files += [file for name in split_names(listed) if (file := root / name).is_file()]

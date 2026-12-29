@@ -4,6 +4,8 @@ A copy in a project that is renewed when a session starts, from the skills on th
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 import time
@@ -236,7 +238,9 @@ def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
 def wait_only(repo: Repo, seconds: int) -> None:
     module = repo.path / ".home-keeper/keeper/renew_at_start.py"
     text = module.read_text(encoding="utf-8")
-    module.write_text(re.sub(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE), encoding="utf-8")
+    shorter, times = re.subn(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE)
+    assert times == 1
+    module.write_text(shorter, encoding="utf-8")
 
 
 def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
@@ -256,13 +260,66 @@ def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
         time.sleep(0.05)
 
 
+def test_one_that_took_too_long_is_not_waited_for_again(shop: Repo) -> None:
+    answer_with(shop, "import time\ntime.sleep(8)")
+    wait_only(shop, 3)
+    assert "isn't tried again by itself" in start(shop)["person"]
+    began = time.monotonic()
+    assert start(shop) == SILENT
+    assert time.monotonic() - began < 3
+    put_skills(shop, 13)
+    assert "13" in start(shop)["person"]
+
+
+def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo) -> None:
+    broken = put_skills(shop, 14, "../home/.claude/skills")
+    (broken.parent / "keeper/version.py").unlink()
+    put_skills(shop, 12)
+    assert "is version 12 now" in start(shop)["person"]
+    assert "version 14 came with the skills, but the copy here stays" in start(shop)["person"]
+    assert start(shop) == SILENT
+    assert read_version(shop) == 12
+
+
+def test_a_question_about_the_highest_version_is_not_answered_with_a_lower_one(shop: Repo) -> None:
+    put_skills(shop, 14, "../home/.claude/skills")
+    put_skills(shop, 12)
+    change(shop, "notes.py")
+    assert "version 14 came with the skills. May it" in start(shop)["person"]
+    assert start(shop) == SILENT
+
+
+@NEEDS_READ_ONLY
+def test_a_failure_before_it_starts_is_said_once(shop: Repo) -> None:
+    put_skills(shop, 12)
+    start(shop, "resume")
+    turn = shop.path / ".home-keeper/work/renewing-by-itself"
+    turn.touch(0o444)
+    turn.chmod(0o444)
+    assert "stays as it is" in start(shop)["person"]
+    assert start(shop) == SILENT
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't say that a program was stopped")
+def test_one_that_is_killed_is_told_as_that(shop: Repo) -> None:
+    answer_with(shop, "import os\nos.kill(os.getpid(), 9)")
+    assert "something stopped it halfway" in start(shop)["person"]
+
+
+@pytest.mark.parametrize("text", ["", "[]", '"an older shape"', '{"said": 3, "slow": []}'])
+def test_a_memory_that_is_damaged_stops_nothing(shop: Repo, text: str) -> None:
+    put_skills(shop, 12)
+    shop.write(".home-keeper/work/renewal.json", text)
+    assert "is version 12 now" in start(shop)["person"]
+
+
 def test_one_that_was_stopped_right_between_two_steps_is_finished(shop: Repo) -> None:
     newer = put_skills(shop, 12)
     assert shop.run(sys.executable, str(newer), "renew", ".").returncode == 0
     waiting = shop.path / ".home-keeper/next"
     waiting.mkdir()
     (shop.path / ".home-keeper/keeper").rename(waiting / "keeper")
-    start(shop)
+    assert "stays as it is" not in start(shop)["person"]
     assert read_version(shop) == 12
     assert not waiting.exists()
 
@@ -285,6 +342,39 @@ def test_claude_codes_list_decides_and_not_what_is_left_in_its_folder(shop: Repo
 
 def test_a_plugin_that_was_removed_from_claude_code_is_left_alone(shop: Repo) -> None:
     install_in_claude(shop, 12)
+    check_nothing_happens(shop)
+
+
+def test_a_plugin_that_is_switched_off_for_this_project_is_left_alone(shop: Repo) -> None:
+    install_in_claude(shop, 12, listed=12)
+    person = {"enabledPlugins": {"home-keeper@home-keeper": True}}
+    (shop.path / "../home/.claude/settings.json").write_text(json.dumps(person), encoding="utf-8")
+    off = {"enabledPlugins": {"home-keeper@home-keeper": False}}
+    shop.write(".claude/settings.local.json", json.dumps(off))
+    check_nothing_happens(shop)
+    shop.write(".claude/settings.local.json", "{}")
+    assert "is version 12 now" in start(shop)["person"]
+
+
+def test_a_plugin_that_was_installed_for_another_project_is_left_alone(shop: Repo) -> None:
+    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path / "../another"))
+    check_nothing_happens(shop)
+    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path))
+    assert "is version 12 now" in start(shop)["person"]
+
+
+def test_of_two_versions_in_codex_the_one_that_it_uses_counts(shop: Repo) -> None:
+    cache = "../home/.codex/plugins/cache/home-keeper/home-keeper"
+    put_skills(shop, 14, f"{cache}/1.9.0/skills")
+    put_skills(shop, 12, f"{cache}/1.10.0/skills")
+    assert "is version 12 now" in start(shop)["person"]
+    put_skills(shop, 13, f"{cache}/local/skills")
+    assert "is version 13 now" in start(shop)["person"]
+
+
+def test_a_plugin_that_is_switched_off_in_codex_is_left_alone(shop: Repo) -> None:
+    put_skills(shop, 12, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")
+    (shop.path / "../home/.codex/config.toml").write_text('[plugins."home-keeper@home-keeper"]\nenabled = false\n')
     check_nothing_happens(shop)
 
 
