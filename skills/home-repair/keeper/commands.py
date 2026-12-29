@@ -21,7 +21,7 @@ from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, take
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
-from keeper.model import use_model_in_terminal
+from keeper.model_yes import use_model_in_terminal
 from keeper.outgoing import read_for_a_commit
 from keeper.reminder import show_point
 from keeper.review import look_at_push_by_hand, run_review

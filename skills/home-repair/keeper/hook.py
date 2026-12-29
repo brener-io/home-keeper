@@ -17,7 +17,8 @@ from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Verdict, find_switched_on, print_at_start
 from keeper.git import find_root
 from keeper.handoff import OFFER, bring_home, pick_up, take_answer, use_handoff
-from keeper.model import IN_A_SWEEP, take_model
+from keeper.model import IN_A_SWEEP
+from keeper.model_yes import take_model
 from keeper.notes import explain_working_files, find_problems, notes_in_last_commit, notes_on_disk, split_new_from_old
 from keeper.outgoing import look_before_sending, read_ahead
 from keeper.paths import is_note

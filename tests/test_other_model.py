@@ -293,7 +293,7 @@ def test_a_project_without_home_keeper_has_no_trial(bare_repo: Repo) -> None:
 
 
 def test_an_address_for_the_whole_computer_makes_codex_unknown(talk: Talk, tmp_path: Path) -> None:
-    code = "import sys, pathlib, keeper.model as h; h.CODEX_FOR_EVERYBODY = pathlib.Path(sys.argv[1]); "
+    code = "import sys, pathlib, keeper.model_yes as h; h.CODEX_FOR_EVERYBODY = pathlib.Path(sys.argv[1]); "
     code += "print(h.find_reader('codex').company or 'nobody knows')"
     talk.repo.env["PYTHONPATH"] = str(SCRIPT.parent)
     assert talk.repo.run(sys.executable, "-c", code, str(tmp_path)).stdout == "OpenAI\n"

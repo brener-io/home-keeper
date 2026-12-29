@@ -44,7 +44,8 @@ from keeper.findings import (
     say_are_new,
 )
 from keeper.git import Notes
-from keeper.model import MODELS, Finding, NoAnswer, NoYes, ask_model, check_yes, describe_new_files
+from keeper.model import MODELS, Finding, NoAnswer, ask_model, describe_new_files
+from keeper.model_yes import NoYes, check_yes
 from keeper.names import hide_in_a_hook
 from keeper.notes import find_problems, notes_on_disk
 from keeper.open_work import explain_open_work, find_agreed_lists, find_ideas, find_tracker, is_from_a_skill_set
