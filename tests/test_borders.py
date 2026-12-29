@@ -28,6 +28,7 @@ SHARED = {
     "event",
     "paths",
     "version",
+    "copy_state",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.

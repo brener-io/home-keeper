@@ -8,10 +8,11 @@ import os
 from pathlib import Path
 
 from keeper.arrival import explain_arrival
+from keeper.copy_state import Copy, State, look_at_copy
 from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.settings import HOME, load_config_or_defaults
-from keeper.version import Copy, State, look_at_copy, name_version, read_own_version
+from keeper.version import name_version, read_own_version
 from keeper.wording import name_files
 
 

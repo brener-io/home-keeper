@@ -10,23 +10,13 @@ from typing import NamedTuple
 
 from keeper.about import explain
 from keeper.cleanup import find_days_kept, is_in_last_commit, keep_copy
+from keeper.copy_state import NEXT, Copy, State, is_between, look_at_copy
 from keeper.errors import SetupError
 from keeper.files import insist, open_work_folder, take_turn
 from keeper.git import find_changed_files, find_root, has_a_commit
 from keeper.settings import HOME, MODULES, OWN_COMMAND, STARTER
 from keeper.trial import try_copy
-from keeper.version import (
-    NEXT,
-    PROMISE,
-    Copy,
-    State,
-    is_between,
-    look_at_copy,
-    name_version,
-    read_own_files,
-    read_own_version,
-    write_promise,
-)
+from keeper.version import LIST, name_version, read_own_files, read_own_version, write_list
 from keeper.wording import count_as, name_files
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
@@ -146,7 +136,7 @@ def make_whole_copy(waiting: Path, starter: Path) -> None:
         shutil.copymode(starter, waiting / STARTER.name)
     if read_own_files() != files:
         raise SetupError("the version that it comes from was replaced at that moment")
-    (waiting / MODULES.name / PROMISE).write_bytes(write_promise(files))
+    (waiting / MODULES.name / LIST).write_bytes(write_list(files))
 
 
 def take_the_place(home: Path, waiting: Path) -> None:

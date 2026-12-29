@@ -14,12 +14,13 @@ from typing import Any
 
 from keeper.agent import is_typed_by_an_agent
 from keeper.arrival import Arrived, find_newest
+from keeper.copy_state import find_link_on_disk, is_between
 from keeper.errors import SetupError
 from keeper.event import NOTHING, Told
 from keeper.files import open_work_folder, take_turn, write_whole
 from keeper.git import find_in_git_folder
-from keeper.settings import HOME, MODULES, PYTHON, STARTER, WORK
-from keeper.version import is_between, read_version
+from keeper.settings import HOME, PYTHON, STARTER, WORK
+from keeper.version import read_version
 from keeper.wording import count_as, shorten_line
 
 # What Git keeps while a merge, a rebase or a search is half done. A renewal would get into that.
@@ -81,8 +82,7 @@ def is_older(root: Path, newest: Arrived) -> bool:
     A link is no copy. One that was stopped between the old modules and the new ones already has the new number.
     """
     start_file = root / HOME / STARTER.name
-    is_link = any(path.is_symlink() for path in (start_file.parent, start_file, start_file.parent / MODULES.name))
-    if is_link or not start_file.is_file():
+    if find_link_on_disk(root) or not start_file.is_file():
         return False
     return (read_version(start_file) or 0) < newest.version or is_between(start_file.parent)
 
