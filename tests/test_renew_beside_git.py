@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 from conftest import SCRIPT, Repo
-from newer import NOW, install_from, make_version, renew
+from newer import install_from, make_version, read_now, renew
 from with_skills import SILENT, check_nothing_happens, put_skills, read_version, start
 
 
@@ -46,7 +46,7 @@ def test_a_copy_that_somebody_pushed_is_pulled_and_not_made_here_again(team: Rep
     line = start(team)["person"]
     assert f"origin/main already has version {version}" in line
     assert "git pull" in line
-    assert (read_version(team), is_clean(team)) == (NOW, True)
+    assert (read_version(team), is_clean(team)) == (read_now(), True)
     assert start(team) == SILENT
     team.git("pull", "-q")
     assert read_version(team) == version
@@ -56,7 +56,7 @@ def test_on_another_branch_it_says_to_merge_the_main_branch(team: Repo) -> None:
     team.git("switch", "-q", "-c", "bread")
     push_as_somebody_else(team, 12)
     assert "git merge origin/main" in start(team)["person"]
-    assert (read_version(team), is_clean(team)) == (NOW, True)
+    assert (read_version(team), is_clean(team)) == (read_now(), True)
     team.git("merge", "-q", "origin/main")
     assert read_version(team) == 12
 
@@ -78,7 +78,7 @@ def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo) -> Non
     assert team.run("git", "pull").returncode != 0
     done = team.run_line(line.partition("puts the old one back: ")[2])
     assert (done.returncode, done.stderr) == (0, "")
-    assert (read_version(team), is_clean(team)) == (NOW, True)
+    assert (read_version(team), is_clean(team)) == (read_now(), True)
     team.git("pull", "-q")
     assert read_version(team) == 12
 
@@ -110,7 +110,7 @@ def test_an_added_worktree_can_still_be_renewed_by_hand(team: Repo) -> None:
     tree = Repo(team.path.parent / "tree")
     tree.env = team.env
     done = renew(tree, team.path / "../home/.agents/skills/home-repair" / SCRIPT.name)
-    assert (done.returncode, read_version(tree), read_version(team)) == (0, 12, NOW)
+    assert (done.returncode, read_version(tree), read_version(team)) == (0, 12, read_now())
 
 
 # When somebody undid it
@@ -149,7 +149,7 @@ def test_a_renewal_that_is_on_another_branch_stands_in_the_way_of_nothing(shop: 
     shop.commit()
     shop.git("switch", "-q", "main")
     start(shop)
-    assert (read_version(shop), is_clean(shop)) == (NOW, True)
+    assert (read_version(shop), is_clean(shop)) == (read_now(), True)
     shop.git("switch", "-q", "bread")
 
 

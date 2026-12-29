@@ -6,13 +6,12 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
 import pytest
 from conftest import ROOT, SCRIPT, Repo
-from newer import NOW
+from newer import VERSION_LINE, read_now
 
 
 def ask_git(folder: Path, *args: str) -> str:
@@ -34,7 +33,7 @@ def find_forgotten_number(folder: Path) -> str:
     changed = ask_git(folder, "diff", "--name-only", left, "--", *PARTS)
     changed += ask_git(folder, "ls-files", "--others", "--exclude-standard", "--", *PARTS)
     now, there = (
-        max(map(int, re.findall(r"^VERSION = (\d+)$", text, re.MULTILINE)), default=0)
+        max(map(int, VERSION_LINE.findall(text)), default=0)
         for text in (
             (folder / PARTS[0]).read_text(encoding="utf-8"),
             ask_git(folder, "show", f"origin/main:{PARTS[0]}"),
@@ -63,13 +62,12 @@ def work(bare_repo: Repo) -> Repo:
 
 
 @pytest.mark.parametrize("path", [f"{PARTS[1]}/notes.py", f"{PARTS[1]}/jobs/later.py"])
-@pytest.mark.parametrize("is_committed", [True, False])
-def test_a_changed_script_with_the_same_number_is_found(work: Repo, path: str, is_committed: bool) -> None:
+def test_a_changed_script_with_the_same_number_is_found(work: Repo, path: str) -> None:
     work.write("README.md", "Another text.\n")
     assert not find_forgotten_number(work.path)
     work.write(path, "x = 2\n")
-    if is_committed:
-        work.commit()
+    assert "higher than 4. It is 4." in find_forgotten_number(work.path)
+    work.commit()
     assert "higher than 4. It is 4." in find_forgotten_number(work.path)
     work.write(PARTS[0], '"""Starts."""\nVERSION = 5\n')
     assert not find_forgotten_number(work.path)
@@ -94,7 +92,7 @@ def test_without_the_main_branch_it_fails(work: Repo) -> None:
 
 def test_the_number_is_in_one_place() -> None:
     lines = SCRIPT.read_text(encoding="utf-8").splitlines()
-    assert lines.count(f"VERSION = {NOW}") == 1
+    assert lines.count(f"VERSION = {read_now()}") == 1
     plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
     assert "version" not in plugin
     assert '\nversion = "0" ' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")  # which uv can't do without

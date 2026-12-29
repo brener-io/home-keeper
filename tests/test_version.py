@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from before_the_split import COPY, install_the_single_file
 from conftest import SCRIPT, Repo
-from newer import NOW, install_from, install_the_one_before_versions, make_version
+from newer import install_from, install_the_one_before_versions, make_version, read_now
 from programs import NEEDS_LINKS
 
 A_MODULE = ".home-keeper/keeper/notes.py"
@@ -31,15 +31,15 @@ def ask(repo: Repo, start: str | Path = SCRIPT) -> str:
 def test_a_command_shows_the_version_also_outside_a_project(bare_repo: Repo) -> None:
     outside = Repo(bare_repo.path.parent)
     outside.env = bare_repo.env
-    assert ask(outside) == f"home-keeper, version {NOW}\n"
-    assert ask(bare_repo) == f"home-keeper, version {NOW}\n"
+    assert ask(outside) == f"home-keeper, version {read_now()}\n"
+    assert ask(bare_repo) == f"home-keeper, version {read_now()}\n"
 
 
 def test_it_says_that_the_copy_is_older_with_both_versions(bare_repo: Repo) -> None:
     bare_repo.keeper("install", ".")
     told = ask(bare_repo, make_version(bare_repo, 12))
     assert told.startswith("home-keeper, version 12\n")
-    assert f"The copy in {bare_repo.path / '.home-keeper'} is older: version {NOW}." in told
+    assert f"The copy in {bare_repo.path / '.home-keeper'} is older: version {read_now()}." in told
 
 
 @pytest.mark.parametrize("install", [install_the_single_file, install_the_one_before_versions])
@@ -110,7 +110,7 @@ def test_a_module_that_an_undo_in_git_left_behind_is_no_change(bare_repo: Repo) 
     install_from(bare_repo, start)
     bare_repo.git("checkout", "--", ".")
     assert (bare_repo.path / ".home-keeper/keeper/later.py").exists()
-    assert f"is older: version {NOW}." in ask(bare_repo, start)
+    assert f"is older: version {read_now()}." in ask(bare_repo, start)
 
 
 @NEEDS_LINKS

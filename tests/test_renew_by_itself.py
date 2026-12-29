@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from before_the_split import COPY
 from conftest import Repo
-from newer import NOW, install_from, make_version
+from newer import install_from, make_version, read_now
 from programs import NEEDS_LINKS, NEEDS_READ_ONLY
 from windows import Window
 from with_skills import (
@@ -37,7 +37,7 @@ def test_a_newer_version_among_the_skills_renews_the_copy_and_one_line_says_so(s
     assert read_version(shop) == 12
     (line,) = told["person"].splitlines()
     assert "is version 12 now" in line
-    assert f"It was version {NOW}." in line
+    assert f"It was version {read_now()}." in line
     assert "The change is there to commit." in line
     assert line.removeprefix("home-keeper: ") in told["agent"]
     assert "only when the person asks" in told["agent"]
@@ -62,7 +62,7 @@ def test_it_is_off_until_somebody_switches_it_on(shop: Repo) -> None:
 
 def test_without_skills_or_a_newer_version_it_says_nothing(shop: Repo) -> None:
     check_nothing_happens(shop)
-    put_skills(shop, NOW)
+    put_skills(shop, read_now())
     check_nothing_happens(shop)
     install_from(shop, make_version(shop, 13))
     put_skills(shop, 12)
@@ -101,7 +101,7 @@ def test_a_helper_or_an_agent_that_an_agent_started_renews_nothing(shop: Repo) -
     event = shop.describe("SessionStart", {"session_id": "a1", "source": "startup"})
     done = shop.run(sys.executable, COPY, "hook", stdin=event, env={"CODEX_THREAD_ID": "s1"})
     assert (done.returncode, done.stdout) == (0, "")
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
 
 
 @pytest.mark.parametrize("parts", [["home_keeper.py", "keeper"], ["keeper"], ["."]])
@@ -157,7 +157,7 @@ def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: R
     newer = put_skills(shop, 12)
     change(shop, "notes.py")
     told = start(shop)
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
     assert "# mine" in (shop.path / ".home-keeper/keeper/notes.py").read_text(encoding="utf-8")
     (line,) = told["person"].splitlines()
     assert "version 12 came with the skills. May it take the place of the copy here?" in line
@@ -193,7 +193,7 @@ def test_a_newer_version_that_does_not_work_here_leaves_the_old_one(shop: Repo) 
     told = start(shop)
     (line,) = told["person"].splitlines()
     assert "version 12 came with the skills, but the copy here stays as it is:" in line
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
     assert start(shop) == SILENT
     put_skills(shop, 12)
     assert "is version 12 now" in start(shop)["person"]
@@ -232,7 +232,7 @@ def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
     finally:
         home.chmod(0o755)
     assert "stays as it is" in line
-    assert read_version(shop) == NOW
+    assert read_version(shop) == read_now()
 
 
 def wait_only(repo: Repo, seconds: int) -> None:

@@ -95,10 +95,16 @@ def is_no_text(path: Path) -> bool:
 @contextmanager
 def take_turn(path: Path, wait: bool) -> Generator[Path | None]:
     """
-    One hook at a time. The system gives the turn back when a hook is killed.
+    One hook at a time. The system gives the turn back when a hook is killed. When the folder was made again while this
+    one waited, others wait at another file by now, so it waits there too.
     """
-    with path.open("a") as file:
-        yield path if lock(file.fileno(), wait) else None
+    while True:
+        with path.open("a") as file:
+            has_turn = lock(file.fileno(), wait)
+            if has_turn and path.exists() and not os.path.samestat(os.fstat(file.fileno()), path.stat()):
+                continue
+            yield path if has_turn else None
+            return
 
 
 FAR = 1 << 30  # Windows closes a locked byte to everybody else, so this is one that no file here has

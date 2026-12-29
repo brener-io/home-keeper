@@ -11,18 +11,21 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TextIO
 
 import pytest
 from before_the_split import COPY, install_the_single_file
 from conftest import SCRIPT, Repo
-from newer import NOW, install_from, install_the_one_before_versions, make_version, renew
+from newer import install_from, install_the_one_before_versions, make_version, read_now, renew
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
 
 HOME = ".home-keeper"
 MODULE = f"{HOME}/keeper/notes.py"
 NEXT = f"{HOME}/next"
+TURN = f"{HOME}/work/renewing"
 
 
 def install_this_one(repo: Repo) -> None:
@@ -73,7 +76,7 @@ def test_an_older_copy_is_replaced_and_one_line_names_both_versions(
     assert (done.returncode, done.stderr) == (0, "")
     (line,) = done.stdout.splitlines()
     assert "is version 12 now" in line
-    assert (f"version {NOW}" if install == install_this_one else "from before there were versions") in line
+    assert (f"version {read_now()}" if install == install_this_one else "from before there were versions") in line
     assert is_from(repo, 12)
     assert not (repo.path / NEXT).exists()
     assert [(repo.path / path).read_bytes() for path in others] == first
@@ -310,8 +313,8 @@ def test_a_new_copy_that_breaks_when_a_session_starts_does_not_take_the_place(re
     """
     install_this_one(repo)
     start = make_version(repo)
-    with (start.parent / "keeper/hook.py").open("a", encoding="utf-8") as file:
-        file.write("\n\ndef start(event, environment):\n    raise KeyError('oven')\n")
+    with (start.parent / "keeper/session_start.py").open("a", encoding="utf-8") as file:
+        file.write("\n\ndef answer_start(event, environment):\n    raise KeyError('oven')\n")
     check_the_old_one_stays(repo, start, "KeyError: 'oven'")
 
 
@@ -442,7 +445,7 @@ def test_until_it_is_finished_the_copy_says_the_version_that_runs(repo: Repo, st
     install_this_one(repo)
     renew_and_stop(repo, make_version(repo, 12), step, "killed")
     told = repo.run(sys.executable, COPY, "version").stdout
-    assert told.startswith(f"home-keeper, version {12 if step == 3 else NOW}\n")
+    assert told.startswith(f"home-keeper, version {12 if step == 3 else read_now()}\n")
 
 
 @pytest.mark.parametrize("step", [1, 2])
@@ -482,34 +485,54 @@ def wait_for(path: Path) -> None:
         time.sleep(0.01)
 
 
-@pytest.mark.parametrize("step", [0, 3], ids=["the whole renewal", "until between the old and the new"])
-def test_a_check_that_is_starting_at_that_moment_finishes(repo: Repo, step: int) -> None:
+def start_beside(repo: Repo, *command: str) -> subprocess.Popen[str]:
+    """
+    A program that goes on while the test does something else.
+    """
+    pipe = subprocess.PIPE
+    return subprocess.Popen(
+        [sys.executable, *command], cwd=repo.path, env=repo.env, encoding="utf-8", stdout=pipe, stderr=pipe
+    )
+
+
+@contextmanager
+def check_in_the_middle(repo: Repo) -> Generator[Path]:
+    """
+    Gives a newer version, for the test to put in while a check of the older one loads its modules. That check has to
+    finish. In the newer one a function that notes.py has goes by another name, so no old module goes with a new one.
+    """
     install_this_one(repo)
     repo.write("STATUS.md", "word " * 11)
-    start = make_version(repo)
-    for module in (start.parent / "keeper").glob("*.py"):  # so that no old module goes with a new notes.py
-        code = module.read_text(encoding="utf-8")
-        module.write_text(re.sub(r"\bfind_problems\b", "in_another_way", code), encoding="utf-8")
+    start, renamed = make_version(repo), set()
+    for module in (start.parent / "keeper").glob("*.py"):
+        code, times = re.subn(r"\bfind_problems\b", "in_another_way", module.read_text(encoding="utf-8"))
+        module.write_text(code, encoding="utf-8")
+        renamed |= {module.stem} if times else set()
+    assert {"notes", "check"} <= renamed
     here, go = repo.path.parent / "here", repo.path.parent / "go"
-    asked = [sys.executable, "-c", PAUSED, str(here), str(go), COPY, "check"]
-    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
-    with subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) as checking:
+    with start_beside(repo, "-c", PAUSED, str(here), str(go), COPY, "check") as checking:
         wait_for(here)
-        if step:
-            renew_and_stop(repo, start, step, "killed")
-        else:
-            assert renew(repo, start).returncode == 0
+        yield start
         go.touch()
         told, wrong = checking.communicate(timeout=60)
     assert wrong == ""
     assert "STATUS.md is 11 words" in told
 
 
+def test_a_check_that_is_starting_during_a_whole_renewal_finishes(repo: Repo) -> None:
+    with check_in_the_middle(repo) as start:
+        assert renew(repo, start).returncode == 0
+
+
+def test_a_check_that_is_starting_between_the_old_and_the_new_modules_finishes(repo: Repo) -> None:
+    with check_in_the_middle(repo) as start:
+        renew_and_stop(repo, start, 3, "killed")
+
+
 def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
     install_this_one(repo)
-    asked = [sys.executable, str(make_version(repo, 12)), "renew", "."]
-    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT}
-    both = [subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) for _ in range(2)]
+    start = str(make_version(repo, 12))
+    both = [start_beside(repo, start, "renew", ".") for _ in range(2)]
     told = sorted((one.communicate(timeout=60)[0] for one in both), key=lambda text: "now" in text)
     assert [one.returncode for one in both] == [0, 0]
     assert "has the same version" in told[0]
@@ -517,22 +540,61 @@ def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
     assert is_from(repo, 12)
 
 
-def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Repo) -> None:
+# Says when it is about to wait for its turn.
+WAITING = """
+import fcntl, pathlib, runpy, sys
+here, turn = pathlib.Path(sys.argv[1]), fcntl.flock
+sys.argv = sys.argv[2:]
+
+def wait(file, how):
+    here.touch()
+    turn(file, how)
+
+fcntl.flock = wait
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def hold(turn: TextIO) -> None:
     fcntl = pytest.importorskip("fcntl", reason="Windows doesn't delete a folder with a file that is open")
+    fcntl.flock(turn, fcntl.LOCK_EX)
+
+
+@contextmanager
+def renew_that_waits(repo: Repo) -> Generator[tuple[subprocess.Popen[str], TextIO]]:
+    """
+    With the file of the turn that it waits for. It gets that when the file is closed.
+    """
     install_this_one(repo)
-    asked = [sys.executable, str(make_version(repo, 12)), "renew", "."]
-    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
-    with (repo.path / HOME / "work/renewing").open("a") as turn:
-        fcntl.flock(turn, fcntl.LOCK_EX)
-        with subprocess.Popen(asked, cwd=repo.path, env=repo.env, encoding="utf-8", **pipes) as waiting:
-            time.sleep(1.5)  # it waits by then
-            assert waiting.poll() is None
-            shutil.rmtree(repo.path / HOME)
-            fcntl.flock(turn, fcntl.LOCK_UN)
-            _, wrong = waiting.communicate(timeout=60)
+    start, here = str(make_version(repo, 12)), repo.path.parent / "here"
+    with (repo.path / TURN).open("a") as turn:
+        hold(turn)
+        with start_beside(repo, "-c", WAITING, str(here), start, "renew", ".") as waiting:
+            wait_for(here)
+            yield waiting, turn
+
+
+def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Repo) -> None:
+    with renew_that_waits(repo) as (waiting, turn):
+        shutil.rmtree(repo.path / HOME)
+        turn.close()
+        _, wrong = waiting.communicate(timeout=60)
     assert waiting.returncode == 2
     assert "taken out" in wrong
     assert not (repo.path / HOME).exists()
+
+
+def test_one_that_waited_waits_again_when_the_copy_was_installed_again_meanwhile(repo: Repo) -> None:
+    with renew_that_waits(repo) as (waiting, turn):
+        shutil.rmtree(repo.path / HOME)
+        install_this_one(repo)
+        with (repo.path / TURN).open("a") as new_turn:
+            hold(new_turn)
+            turn.close()
+            with pytest.raises(subprocess.TimeoutExpired):
+                waiting.wait(timeout=2)
+        assert waiting.wait(timeout=60) == 0
+    assert is_from(repo, 12)
 
 
 # What comes with it

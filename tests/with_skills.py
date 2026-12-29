@@ -11,7 +11,7 @@ from pathlib import Path
 
 from before_the_split import COPY
 from conftest import SCRIPT, Repo, start_apart
-from newer import NOW, make_version
+from newer import make_version, read_now
 
 SILENT = {"agent": "", "person": ""}
 IN_THE_PROJECT = ".agents/skills"
@@ -53,7 +53,7 @@ def read_version(repo: Repo) -> int:
     version = int(start_file.split()[-1])
     modules = (repo.path / ".home-keeper/keeper").glob("*.py")
     mark = f"# from version {version}\n".encode()
-    assert version == NOW or all(module.read_bytes().endswith(mark) for module in modules)
+    assert version == read_now() or all(module.read_bytes().endswith(mark) for module in modules)
     return version
 
 
