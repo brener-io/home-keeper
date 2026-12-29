@@ -47,8 +47,18 @@ STARTED = {
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {BIG}, "run_and_wait": set(), "stop_with_children": set()}
-# What these jobs may import besides what is shared. So nothing about private names, a yes, the sweep or the handoff.
-MAY_ALSO_IMPORT = {"model": set(), "window": set(), "cost": {"model", "window"}}
+# What these jobs may import besides what is shared. So the models and the cost know nothing about private names, a yes,
+# the sweep or the handoff.
+MAY_ALSO_IMPORT = {
+    "model": set(),
+    "window": set(),
+    "cost": {"model", "window"},
+    "names": {"yes"},
+    "clues": set(),
+    "findings": {"model"},
+    "whose": {"findings"},
+    "open_work": set(),
+}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides
@@ -269,7 +279,7 @@ def test_only_one_module_can_start_a_model() -> None:
     assert find_users(MODULES) == MAY_USE
 
 
-def test_the_models_and_the_cost_import_no_other_job() -> None:
+def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
     assert find_jobs_that_import_too_much(MODULES) == set()
 
 

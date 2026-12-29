@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # the skills can be in the project, and nothing 
 from examples import EXAMPLES, Example, Problem  # noqa: E402
 from keeper.cost import add_up, record_run  # noqa: E402
 from keeper.errors import SetupError  # noqa: E402
-from keeper.everything import PRIVATE  # noqa: E402
+from keeper.findings import PRIVATE  # noqa: E402
 from keeper.git import find_root  # noqa: E402
 from keeper.model import (  # noqa: E402
     MODELS,

@@ -60,8 +60,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Container, Generator, Iterable, Mapping, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import suppress
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -81,13 +81,12 @@ from keeper.agent import (
     find_skill,
     is_run_by_an_agent,
     is_typed_by_an_agent,
-    list_programs,
     name_claude_settings,
     name_command,
-    name_program,
     name_session,
 )
 from keeper.cleanup import clean_up, remove_old_copies, undo
+from keeper.clues import ENOUGH, Clue, find_clues, find_line_with, find_lines_about, find_spots, find_stretch, mark_word
 from keeper.cost import DAYS_OF_COST, read_days, record_held, record_run, show_cost
 from keeper.errors import SetupError
 from keeper.event import (
@@ -120,11 +119,23 @@ from keeper.files import (
     take_turn,
     write_whole,
 )
+from keeper.findings import (
+    KEEP_A_FILE,
+    MOST_FINDINGS,
+    PRIVATE,
+    Fresh,
+    Point,
+    Reading,
+    Waiting,
+    describe_point,
+    find_point,
+    keep_for_next_message,
+    read_point,
+    read_waiting,
+    say_are_new,
+)
 from keeper.git import (
-    END_OF_FILE,
-    SERVER,
     Change,
-    Hunk,
     Notes,
     find_changed_files,
     find_commit,
@@ -132,7 +143,6 @@ from keeper.git import (
     find_in_git_folder,
     find_main_folder,
     find_main_on_server,
-    find_parents,
     find_places,
     find_root,
     find_worktrees,
@@ -140,7 +150,6 @@ from keeper.git import (
     has_a_commit,
     name_folder,
     read_blobs,
-    read_change,
     read_changes,
     read_setting,
     split_names,
@@ -149,7 +158,6 @@ from keeper.kinds import SETTINGS, can_be_added_to, is_swept
 from keeper.marks import add_key, find_added_lines, mark_lines, read_marked, read_secret
 from keeper.model import (
     IN_A_SWEEP,
-    KINDS,
     MODELS,
     Finding,
     NoAnswer,
@@ -159,6 +167,19 @@ from keeper.model import (
     describe_new_files,
     take_model,
     use_model_in_terminal,
+)
+from keeper.names import (
+    PrivateName,
+    check_message,
+    check_names,
+    explain_names,
+    find_new_names,
+    hide,
+    hide_in_a_hook,
+    list_names,
+    make_fine,
+    read_private,
+    read_private_or_say,
 )
 from keeper.notes import (
     explain_working_files,
@@ -174,7 +195,15 @@ from keeper.notes import (
     split_new_from_old,
     without_ignored,
 )
-from keeper.paths import SLASH, is_note, spell_path, straighten
+from keeper.open_work import (
+    TRACKER,
+    explain_open_work,
+    find_agreed_lists,
+    find_ideas,
+    find_tracker,
+    is_from_a_skill_set,
+)
+from keeper.paths import is_note, straighten
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.pushes import RUNS_GIT, Push, find_pushes
 from keeper.records import make_record, pick, read_time
@@ -203,6 +232,7 @@ from keeper.settings import (
     read_committed_config,
 )
 from keeper.shell import LINE_GOES_ON, LONGEST_FILE, MAY_SEND, RUNS_POWERSHELL, Shell, flatten_powershell
+from keeper.whose import QUIET, Whose, find_own, find_whose, is_for, keep_sign, renew_sign
 from keeper.window import Reply, find_shortening_point, read_claude_reply, read_codex_reply
 from keeper.wording import AROUND_A_YES, QUOTES, count_as, count_words, name_files, shorten_line, show, tidy
 from keeper.yes import (
@@ -278,412 +308,8 @@ grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
 """,
 )
-NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 HALFWAY = "installing-"  # starts the name of the folder where a new copy waits until it is whole
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
-
-
-# Reading the notes
-
-
-# The first three rules, about notes
-
-
-# Working files
-
-
-# Private names
-
-# What may stand between the words of a private name: two-words, two_words, two.words.
-SEPARATOR = r"[\s._\-\u2010-\u2015]"
-SEPARATORS = re.compile(f"{SEPARATOR}+")
-LONG_NAME = 6  # letters
-MOST_PLACES = 10  # to show for each name
-PROJECTS = re.compile(r":(?!//)")  # what comes after a name in the list, which may be a web address
-CUT_LINE = re.compile(r"^. -+ >8 -+$", re.MULTILINE)  # git leaves out what is below it
-COPIED = re.compile(r"(fixup|squash|amend)! ")  # git repeats an older message after it
-MESSAGE = "the commit message"
-
-
-class NoNames(SetupError):
-    """
-    Names can't be checked on this computer. Work goes on.
-    """
-
-
-class PrivateName(NamedTuple):
-    """
-    One entry in the person's list. Messages give its line there, never the name.
-    """
-
-    line: int  # 0 for the place of the list itself
-    squashed: str
-    pattern: re.Pattern[str]
-    is_fine: bool = False  # the person said that this project may mention it
-
-
-class Place(NamedTuple):
-    path: str
-    line: int  # 0 for the name of the file or folder itself
-
-
-MOST_PAIRS = 10_000  # of lines to compare within one hunk
-
-
-@cache
-def squash(text: str) -> str:
-    return SEPARATORS.sub("", tidy(text).lower())
-
-
-def make_pattern(name: str) -> re.Pattern[str]:
-    """
-    A long name is found however it is spaced, and as a part of a name in code. A short one only as a word of its own,
-    or it would turn up inside ordinary words.
-    """
-    words = [word for word in SEPARATORS.split(name) if word]
-    letters = "".join(words)
-    if len(letters) < LONG_NAME:
-        return re.compile(rf"(?<![^\W_]){f'{SEPARATOR}*'.join(map(re.escape, words))}(?![^\W_])", re.IGNORECASE)
-    first, last = (r"\d" if letter.isdigit() else r"[^\W\d_]" for letter in (letters[0], letters[-1]))
-    new_word = r"(?-i:(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))"  # where myName and MYName start a second word
-    spaced = f"{SEPARATOR}*".join(r"[ _\-]?".join(map(re.escape, word)) for word in words)
-    return re.compile(rf"(?:(?<!{first})|{new_word}){spaced}(?:(?!{last})|{new_word})", re.IGNORECASE)
-
-
-def find_list(root: Path) -> Path:
-    """
-    The place is kept in Git's own settings on this computer, so it is never part of a project.
-    """
-    place = read_setting(root, "--type=path", "--get", NAMES_SETTING)
-    if not place:
-        raise NoNames("no list is set on this computer")
-    return Path(place)
-
-
-def read_names(root: Path) -> list[PrivateName]:
-    """
-    Read the list: one name on each line, then a colon and the projects where it is fine.
-    """
-    try:
-        lines = find_list(root).read_text(encoding="utf-8-sig").splitlines()
-    except FileNotFoundError:
-        raise NoNames("the list isn't in its place on this computer") from None
-    except (OSError, UnicodeDecodeError):
-        raise NoNames("the list can't be read as UTF-8 text") from None
-    here = {tidy(project).lower() for project in name_project(root)}
-    names: list[PrivateName] = []
-    for number, line in enumerate(lines, 1):
-        name, projects = [*PROJECTS.split(tidy(line.strip()), maxsplit=1), ""][:2]
-        if squash(name) and not name.startswith("#"):
-            is_fine = any(project.strip().lower() in here for project in projects.split(","))
-            names.append(PrivateName(number, squash(name), make_pattern(name), is_fine))
-    if not names:
-        raise NoNames("the list has no names in it")
-    return names
-
-
-def name_place(place: Path) -> PrivateName:
-    """
-    Where the list is kept is as private as what is in it.
-    """
-    home, tail, start = Path.home(), place, ""
-    if home in place.parents:
-        variable = r"\$\{?(?:env:)?(?:HOME|USERPROFILE)\}?|%USERPROFILE%"
-        tail, start = place.relative_to(home), rf"(?:~|{variable}|{spell_path(tidy(home.as_posix()))}){SLASH}"
-    path = tidy(tail.as_posix())
-    return PrivateName(
-        line=0,
-        squashed=squash(max(re.split("[ /]", path), key=len)),
-        pattern=re.compile(start + spell_path(path), re.IGNORECASE),
-    )
-
-
-def read_private(root: Path) -> list[PrivateName]:
-    """
-    All that has to stay out of this project.
-    """
-    names = [name for name in read_names(root) if not name.is_fine]
-    place = find_list(root)
-    return [*names, *(name_place(path) for path in {place, place.resolve()})]
-
-
-def name_project(root: Path) -> list[str]:
-    """
-    The same in every worktree: the path on the Git server, such as owner/repo, if there is one, and the main folder.
-    The folder still counts once the project gets a server.
-    """
-    names = [str(find_main_folder(root))]
-    address = read_setting(root, "--get", "remote.origin.url").strip()
-    if address:
-        names.insert(0, SERVER.sub("", address).strip("/").removesuffix(".git"))
-    return [re.sub(r"[,:]", " ", name) for name in names]
-
-
-def find_lines(name: PrivateName, text: str) -> dict[int, str]:
-    """
-    Map the number of each line with the name to that line.
-    """
-    if name.squashed not in squash(text):
-        return {}
-    text = tidy(text)
-    lines = text.split("\n")
-    found: dict[int, str] = {}
-    number, at = 1, 0
-    for match in name.pattern.finditer(text):
-        number += text.count("\n", at, match.start())
-        at = match.start()
-        found[number] = lines[number - 1].strip()
-    return found
-
-
-def split_known(old: dict[int, str], new: dict[int, str], hunks: list[Hunk]) -> tuple[list[str], dict[int, str]]:
-    """
-    Pair the lines with a name before and after a commit. Returns the ones that went, and the ones that came.
-    """
-    went: list[str] = []
-    came: dict[int, str] = {}
-    old_left, new_left = deque(old), deque(new)
-    shift = 0  # how much further down an unchanged line is now
-    for hunk in (*hunks, END_OF_FILE):
-        was = {line + shift: old[line] for line in take_until(hunk.old, old_left)}
-        now = {line: new[line] for line in take_until(hunk.new, new_left)}
-        went += [text for line, text in was.items() if line not in now]
-        came.update({line: text for line, text in now.items() if line not in was})
-        replaced = [old[line] for line in take_until(hunk.old_end, old_left)]
-        put_there = {line: new[line] for line in take_until(hunk.new_end, new_left)}
-        went += drop_edited(replaced, put_there)
-        came.update(put_there)
-        shift = hunk.new_end - hunk.old_end
-    return went, came
-
-
-def take_until(end: int, lines: deque[int]) -> list[int]:
-    taken: list[int] = []
-    while lines and lines[0] < end:
-        taken.append(lines.popleft())
-    return taken
-
-
-def drop_edited(old: list[str], new: dict[int, str]) -> list[str]:
-    """
-    Take out of new the line that each old one was most likely edited into. Returns the old lines that are left over.
-    """
-    compare = len(old) * len(new) <= MOST_PAIRS
-    words = {line: set(text.split()) for line, text in new.items()} if compare else {}
-    for at, text in enumerate(old):
-        if not new:
-            return old[at:]
-        likeness = {line: measure_likeness(set(text.split()), words[line]) for line in new} if compare else {}
-        del new[max(new, key=likeness.__getitem__) if compare else min(new)]
-    return []
-
-
-def measure_likeness(one: set[str], other: set[str]) -> float:
-    """
-    From 0, no word in common, to 1, the same words.
-    """
-    return 2 * len(one & other) / (len(one) + len(other) or 1)
-
-
-def find_new_places(name: PrivateName, change: Change) -> list[Place]:
-    """
-    Where the commit adds the name. Text that only moves, or a line that already had it, adds nothing.
-    """
-    moved: Counter[str] = Counter()
-    found: list[tuple[Place, str]] = []
-    for path in sorted({*change.before, *change.now}):
-        old, new = (find_lines(name, texts.get(path, "")) for texts in (change.before, change.now))
-        if old or new:
-            went, came = split_known(old, new, change.hunks.get(path, []))
-            moved.update(went)
-            found += [(Place(path, line), text) for line, text in came.items()]
-    places: list[Place] = []
-    for place, text in found:
-        if moved[text]:
-            moved[text] -= 1
-        else:
-            places.append(place)
-    for path in sorted(change.came):
-        if has_it_in_its_name(name, path) and not any(find_lines(name, old) for old in change.origins.get(path, ())):
-            places.append(Place(path, 0))
-    return places
-
-
-def has_it_in_its_name(name: PrivateName, path: str) -> bool:
-    return bool(find_lines(name, posixpath.basename(path)))
-
-
-def find_added_names(names: list[PrivateName], changes: list[Change]) -> dict[int, list[Place]]:
-    """
-    Map the line of each name that is new to every parent to the places where it was added.
-    """
-    added: dict[int, list[Place]] = {}
-    for name in names:
-        first, *others = (find_new_places(name, change) for change in changes)
-        places = [place for place in first if all(place in other for other in others)]
-        if places:
-            added[name.line] = places
-    return added
-
-
-def hide(text: str, names: list[PrivateName]) -> str:
-    if not names:
-        return text
-    text = tidy(text)
-    for name in names:
-        text = name.pattern.sub("***", text)
-    return text
-
-
-def describe_place(place: Place, names: list[PrivateName]) -> str:
-    path = hide(place.path, names)
-    return f"{path} line {place.line}" if place.line else f"the name of {path}"
-
-
-def list_names(title: str, names: list[PrivateName], added: dict[int, list[Place]]) -> str:
-    """
-    Where each name was found, without repeating it.
-    """
-    messages = [f"home-keeper: {title}"]
-    for line, places in added.items():
-        shown = [describe_place(place, names) for place in places[:MOST_PLACES]]
-        if len(places) > MOST_PLACES:
-            shown.append(f"and {len(places) - MOST_PLACES} more")
-        what = f"the name on line {line} of the list" if line else "where the list is kept"
-        messages.append(f"  - {what}: {', '.join(shown)}")
-    return "\n".join((*messages, "  Agents: keep the list closed, and write the name nowhere else."))
-
-
-def explain_names(title: str, names: list[PrivateName], added: dict[int, list[Place]], project: str = "") -> str:
-    """
-    Where each name was found, and what to do about it.
-    """
-    messages = [list_names(title, names, added)]
-    lines = [line for line in added if line]
-    if lines:
-        messages.append(
-            "  Take each one out, or let the person say that it is fine in this project."
-            f" {explain_yes(lines, project)}\n"
-            "  Agents: ask the person which of the two they want, tell them what to type, and end your reply there."
-            " If they want it left out, take it out: text without the name goes through."
-        )
-    else:
-        messages.append("  Take it out.")
-    return "\n".join(messages)
-
-
-def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) -> bool:
-    """
-    True if there is any name, and then the commit has to wait.
-    """
-    if added:
-        title = "this commit waits, because it adds private names"
-        print(explain_names(title, names, added, find_main_folder(root).name))
-    return bool(added)
-
-
-def hide_in_a_hook(root: Path, text: str) -> str:
-    """
-    A path can hold a private name too, and a hook tells it the way a commit does.
-    """
-    try:
-        return hide(text, read_private(root))
-    except SetupError:  # no list on this computer
-        return text
-
-
-def read_private_or_say(root: Path) -> list[PrivateName] | None:
-    """
-    None, and one line about why, when this computer has no list that can be read.
-    """
-    try:
-        return read_private(root)
-    except NoNames as reason:
-        print(f"home-keeper: private names weren't checked: {reason}. home-setup puts that right.")
-        return None
-
-
-def check_names(root: Path) -> list[PrivateName]:
-    """
-    Returns what the rest of the output has to hide while the commit waits. Nothing if it may go on.
-    """
-    names = read_private_or_say(root)
-    if names is None:
-        return []
-    changes = [read_change(root, parent) for parent in find_parents(root)]
-    place = os.path.realpath(find_list(root))
-    if any(os.path.realpath(root / path) == place for change in changes for path in change.now):
-        show("this commit waits", ["it holds the list of private names itself. Keep that outside every project."])
-        return names
-    return names if hold(root, names, find_added_names(names, changes)) else []
-
-
-def check_message(root: Path, file: Path, edited: bool) -> int:
-    """
-    The commit message, which Git shows only to its commit-msg hook.
-    """
-    if not is_on(load_config(root), "names"):
-        return 0
-    try:
-        text = file.read_text(encoding="utf-8", errors="replace")
-    except OSError as problem:
-        raise SetupError(f"I can't read the commit message in {file}: {problem.strerror}") from None
-    try:
-        names = read_private(root)
-    except NoNames:
-        return 0  # the check of the files said so
-    text = drop_what_git_added(root, text, edited)
-    return 1 if hold(root, names, find_new_names(names, {MESSAGE: text})) else 0
-
-
-def drop_what_git_added(root: Path, message: str, edited: bool) -> str:
-    """
-    Leave only new text: no help for the editor, and no lines that git took from an older message.
-    """
-    if edited:
-        message = CUT_LINE.split(message, maxsplit=1)[0]
-        if read_setting(root, "--get", "commit.cleanup") not in ("scissors", "whitespace", "verbatim"):
-            message = git(root, "stripspace", "--strip-comments", stdin=message.encode()).decode()
-    known = {line.strip() for line in read_older_messages(root).split("\n")}
-    return "\n".join("" if line.strip() in known or COPIED.match(line) else line for line in message.split("\n"))
-
-
-def read_older_messages(root: Path) -> str:
-    """
-    What git offers as the message when a commit is amended, picked, reverted or squashed.
-    """
-    messages = [git(root, "log", "-1", "--format=%B").decode(errors="replace")] if has_a_commit(root) else []
-    files = [find_in_git_folder(root, "SQUASH_MSG")]
-    if any(find_in_git_folder(root, name).is_file() for name in ("CHERRY_PICK_HEAD", "REVERT_HEAD")):
-        files.append(find_in_git_folder(root, "MERGE_MSG"))
-    messages += [file.read_text(encoding="utf-8", errors="replace") for file in files if file.is_file()]
-    return "\n".join(messages)
-
-
-def make_fine(root: Path, numbers: list[int]) -> str:
-    """
-    Remember, in the person's own list, that this project may mention these names. Returns what to tell them.
-    """
-    names = {name.line: name for name in read_names(root)}
-    for number in numbers:
-        if number not in names:
-            raise SetupError(f"There is no name on line {number} of the list of private names")
-    place = find_list(root)
-    with place.open(encoding="utf-8", newline="") as file:
-        lines = file.read().splitlines(keepends=True)
-    for number in dict.fromkeys(numbers):
-        if not names[number].is_fine:
-            entry = lines[number - 1].rstrip()
-            ending = lines[number - 1][len(entry) :]
-            joined = f"{entry}, " if PROJECTS.search(entry) else f"{entry}: "
-            lines[number - 1] = f"{joined}{name_project(root)[0]}{ending}"
-    try:
-        with place.open("w", encoding="utf-8", newline="") as file:
-            file.write("".join(lines))
-    except OSError as problem:
-        raise SetupError(f"The list of private names can't be changed: {problem.strerror}") from None
-    where = f"line {', '.join(map(str, numbers))} of the list of private names"
-    return f"Fine in {find_main_folder(root).name} from now on: {where}."
 
 
 # The person's yes
@@ -829,10 +455,6 @@ def look_before_sending(event: dict[str, Any]) -> Verdict:
     return Verdict(said=told)
 
 
-def find_new_names(names: list[PrivateName], texts: Notes) -> dict[int, list[Place]]:
-    return find_added_names(names, [Change(before={}, now=texts, hunks={}, came=set(), origins={})])
-
-
 def turn_back(root: Path, event: dict[str, Any], reasons: list[str]) -> Verdict:
     record_held(root, "text", name_tool(event), str(event.get("session_id") or ""))
     return Verdict(held="\n".join(filter(None, reasons)))
@@ -942,27 +564,11 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
 
 # The sweep
 
-NOT_FOR_OPEN_WORK = ("README.md", *LOADED_WITHOUT_A_LINK)
 LETTERS_A_WORD = 40  # at most. A file with more for each word the sweep may read is too long to open.
 IN_A_PATCH = re.compile(r"^\*\*\* (Add File|Update File|Move to): (.+)$")  # Codex writes files with patches
-MEANS = {
-    "private": "may hold something private, such as details of a real person, a password or a key",
-    "other-project": "may tell about another project, client or employer",
-    "task-list": "reads like a list of open work or ideas",
-    "copy": "may say again what is written elsewhere",
-    "not-needed": "may be a leftover that nobody needs",
-    "wrong-place": "may be in the wrong folder",
-}
-PRIVATE = ("private", "other-project")
-ON_A_LINE = (*PRIVATE, "copy")  # the others are about a whole file
-MOST_FINDINGS = 10  # in one message. Codex cuts a long one short.
 COMMITS = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 IN_A_SANDBOX = "CODEX_SANDBOX_NETWORK_DISABLED"  # Codex tells its commands so
 WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
-# How the person says that they aren't asked again
-KEEP_A_FILE = (
-    'To keep a file and not be asked again, the person can type "fine file" and its path as their whole message.'
-)
 
 Stamps = dict[str, list[int]]  # path -> size and time of its last change
 Ignored = dict[str, Optional[list[str]]]  # path -> fingerprints of the lines the agent put there, None for a new file
@@ -987,40 +593,6 @@ class Session(NamedTuple):
     before: Moment
     replying: bool  # the agent hasn't finished what it was asked
     told: list[list[str]]  # file and kind of each finding that the agent has had
-
-
-class Fresh(NamedTuple):
-    """
-    What an agent just wrote, and what the project held before.
-    """
-
-    texts: Notes
-    unread: list[str]  # too much for one sweep
-    project: Notes
-    ignored: Iterable[str]  # by Git
-    session: str = ""  # that has it read, or empty when nobody can tell
-
-
-class Point(NamedTuple):
-    """
-    What is kept of a finding until the next message.
-
-    None of what the model said about it, because any kind of finding can repeat private words.
-    """
-
-    file: str
-    kind: str
-    line: int  # 0 when it is about the whole file, or the line wasn't found
-    elsewhere: str  # the file that says the same already, if the model named one
-
-
-class Waiting(NamedTuple):
-    """
-    What the next message brings along.
-    """
-
-    points: list[Point]
-    notes: list[str]
 
 
 def read_session(root: Path, event: dict[str, Any]) -> Session | None:
@@ -1300,15 +872,6 @@ def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> No
         keep_for_next_message(folder, Waiting([], [said]), name)
 
 
-class Reading(NamedTuple):
-    """
-    What came of asking a model. What may be private isn't in it, because that is kept until the person answers.
-    """
-
-    points: list[Point]
-    failed: str
-
-
 def read_in_turn(root: Path, config: dict[str, Any], tool: str, step: str, fresh: Fresh) -> Reading:
     folder = open_work_folder(root)
     with take_turn(folder / "running", wait=True) as running:
@@ -1372,10 +935,6 @@ def read_fresh(root: Path, config: dict[str, Any], tool: str, step: str, fresh: 
     return Reading(points, failed)
 
 
-def say_are_new(words: int) -> str:
-    return f"{count_as(words, 'word')} {'is' if words == 1 else 'are'} new"
-
-
 def name_the_file(finding: Finding, texts: Notes) -> Finding:
     """
     A model that gives a text another name means the one with its words in it, or the only one that it read.
@@ -1412,45 +971,6 @@ def drop_known(
         if not settled:
             kept.append(finding)
     return kept
-
-
-def find_agreed_lists(config: dict[str, Any]) -> list[str]:
-    named = [path for path in config["limits"] if not re.search(r"[*?[]", path)]
-    return [path for path in named if posixpath.basename(path) not in NOT_FOR_OPEN_WORK] + config["working_files"]
-
-
-def match_path(path: str) -> re.Pattern[str]:
-    """
-    Finds it as a whole path, and not as a part of another one.
-    """
-    return re.compile(rf"(?<![\w./-])(?:\./)?{re.escape(path)}(?![\w/-]|\.\w)")
-
-
-def find_point(root: Path, finding: Finding, paths: Iterable[str]) -> Point:
-    line, elsewhere = 0, ""
-    if finding.kind in ON_A_LINE and finding.words.strip():
-        first = finding.words.strip().split("\n")[0]
-        lines = read_as_git_does(root / finding.file).splitlines()
-        line = next((number for number, line in enumerate(lines, 1) if first in line), 0)
-    if finding.kind == "copy":
-        why = match_path(finding.file).sub(" ", finding.why)  # its own path may have that of another file in it
-        elsewhere = max((path for path in paths if match_path(path).search(why)), key=len, default="")
-    return Point(finding.file, finding.kind, line, elsewhere)
-
-
-def describe_point(point: Point) -> str:
-    where = f"{point.file}, line {point.line}," if point.line else point.file
-    means = f"may say again what {point.elsewhere} says" if point.elsewhere else MEANS[point.kind]
-    return f"{where} {means}"
-
-
-def keep_for_next_message(folder: Path, waiting: Waiting, session: str = "") -> None:
-    """
-    The name of the file says which session it waits for, if one is known.
-    """
-    if waiting.points or waiting.notes:
-        name = f"{time.time_ns()}.{session}" if session else str(time.time_ns())
-        write_whole(folder / "waiting" / f"{name}.json", waiting)
 
 
 def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
@@ -1520,38 +1040,6 @@ def pass_findings_on(event: dict[str, Any], said: str, reminder: str) -> int:
     return 0
 
 
-def read_waiting(files: list[Path]) -> Waiting:
-    """
-    What two sessions found in the same file is there twice, and is said once.
-    """
-    points: dict[tuple[str, str, int], Point] = {}
-    notes: dict[str, None] = {}
-    for file in files:
-        try:
-            kept = json.loads(file.read_text(encoding="utf-8"))
-            if not (isinstance(kept, list) and len(kept) == 2 and all(isinstance(part, list) for part in kept)):
-                raise ValueError("not what the sweep keeps")
-            found = [read_point(one) for one in kept[0]]
-        except ValueError:
-            notes["Something the sweep had kept for this message was damaged and couldn't be read."] = None
-            continue
-        for point in found:
-            points.setdefault((point.file, point.kind, point.line), point)
-        notes.update(dict.fromkeys(map(str, kept[1])))
-    return Waiting(list(points.values()), list(notes))
-
-
-def read_point(kept: object) -> Point:
-    if not (isinstance(kept, list) and len(kept) == len(Point._fields)):
-        raise ValueError("not a finding")
-    file, kind, line, elsewhere = kept
-    if not (isinstance(file, str) and isinstance(kind, str) and kind in KINDS):
-        raise ValueError("not a finding")
-    if not (isinstance(line, int) and isinstance(elsewhere, str)):
-        return Point(file, kind, 0, "")  # from an older home-keeper, which kept words of the model too
-    return Point(file, kind, line, elsewhere)
-
-
 def print_message(
     findings: list[Point],
     notes: list[str],
@@ -1596,126 +1084,6 @@ def print_message(
         answer["systemMessage"] = "\n".join(filter(None, shown))
     if answer:
         print(json.dumps(answer), flush=True)
-
-
-# The same words after a small change
-
-# A number written in groups is one word, however it is spaced: 06-12 34 and 0612 34
-WORD = re.compile(r"\d(?:[ .()/-]{0,3}\d)*(?![^\W_])|[^\W_]+")
-# A key or the number of a phone or an account says enough by itself
-TELLS_ALL = re.compile(r"\d{9,}|(?=[^\W\d]*\d)(?=\d*[^\W\d])\w{8,}")
-NEXT_TO = 4
-ENOUGH = 0.75
-
-
-class Clue(NamedTuple):
-    """
-    What makes a text the same as before after a small change: most of what was pointed at, and most of that with the
-    words next to it. The words are fingerprints, in no order.
-    """
-
-    named: list[str]  # the names and numbers that the model pointed at, or all of its words when it has none
-    around: list[str]
-    size: int  # of the stretch that they are from, in words
-
-
-class Spot(NamedTuple):
-    at: int  # which word of the text it is
-    line: int
-
-
-def split_words(text: str) -> list[tuple[str, Spot]]:
-    found: list[tuple[str, Spot]] = []
-    for line, words in enumerate(tidy(text).splitlines()):
-        found += [(word[0], Spot(len(found) + at, line)) for at, word in enumerate(WORD.finditer(words))]
-    return found
-
-
-def simplify_word(word: str) -> str:
-    return re.sub(r"[ .()/-]", "", word).casefold()
-
-
-def find_spots(text: str, mark: Callable[[str], str], wanted: Container[str]) -> dict[str, list[Spot]]:
-    """
-    Where the wanted words are in a text.
-    """
-    spots: dict[str, list[Spot]] = defaultdict(list)
-    at = 0
-    for line, words in enumerate(tidy(text).splitlines()):
-        for word in WORD.findall(words):
-            at += 1
-            marked = mark(word)
-            if marked in wanted:
-                spots[marked].append(Spot(at, line))
-    return spots
-
-
-def find_stretch(clue: Clue, spots: dict[str, list[Spot]], share: float = ENOUGH) -> list[int]:
-    """
-    The lines with the part of the text that has the most of these words close together, when that is enough of them.
-    """
-    named, words = set(clue.named), {*clue.named, *clue.around}
-    if len(named & spots.keys()) < share * len(named):
-        return []
-    hits = sorted((spot, word) for word in words for spot in spots.get(word, ()))
-    widest = clue.size + max(2, clue.size // 3)
-    seen: Counter[str] = Counter()
-    first, best = 0, (0, 0)
-    lines: list[int] = []
-    for last, (spot, word) in enumerate(hits):
-        seen[word] += 1
-        while seen[hits[first][1]] > 1 or spot.at - hits[first][0].at >= widest:
-            seen[hits[first][1]] -= 1
-            first += 1
-        there = {word for word, count in seen.items() if count}
-        score = (len(there), hits[first][0].at - spot.at)
-        if score > best and len(there) >= share * len(words) and len(there & named) >= share * len(named):
-            best, lines = score, sorted({spot.line for spot, _ in hits[first : last + 1]})
-    return lines
-
-
-def find_lines_about(text: str, words: str) -> list[int]:
-    """
-    The numbers of the lines that a model pointed at, also when it didn't copy the words exactly.
-    """
-    line = find_line_with(text, words)
-    if line:
-        first = text.splitlines().index(line)
-        return [*range(first, first + len(words.strip().splitlines()))]
-    wanted = [simplify_word(word) for word, _ in split_words(words)]
-    return find_stretch(Clue(wanted, [], len(wanted)), find_spots(text, simplify_word, wanted)) if wanted else []
-
-
-def make_clues(text: str, words: str, mark: Callable[[str], str]) -> list[Clue]:
-    """
-    Only a few words of the text are kept, as fingerprints. None when it can't be told which ones matter.
-    """
-    lines = find_lines_about(text, words)
-    there = [word for word, spot in split_words(text) if spot.line in lines]
-    wanted = {simplify_word(word) for word, _ in split_words(words)}
-    pointed_at = [at for at, word in enumerate(there) if simplify_word(word) in wanted] or [*range(len(there))]
-    if not there:
-        return []
-    named = {simplify_word(there[at]) for at in pointed_at if re.search(r"\d", there[at]) or not there[at].islower()}
-    named = named or {simplify_word(there[at]) for at in pointed_at}
-    stretch = there[max(0, pointed_at[0] - NEXT_TO) : pointed_at[-1] + NEXT_TO + 1]
-    around = {simplify_word(word) for word in stretch} - named
-    clues = [Clue([mark(word)], [], 1) for word in sorted(named) if TELLS_ALL.fullmatch(word)]
-    if len(named | around) > 1:  # one ordinary word is in too many texts
-        clues.append(Clue(sorted(map(mark, named)), sorted(map(mark, around)), len(stretch)))
-    return clues
-
-
-def find_clues(root: Path, text: str, words: str) -> list[Clue]:
-    try:
-        return make_clues(text, words, partial(mark_word, read_secret(root)))
-    except OSError:  # the secret can't be kept, so only the same lines are known again
-        return []
-
-
-def mark_word(secret: bytes, word: str) -> str:
-    word = simplify_word(word)
-    return hashlib.blake2b(word.encode(errors="surrogatepass"), key=secret, digest_size=5).hexdigest()
 
 
 # What may be private
@@ -1831,14 +1199,6 @@ def find_marks(root: Path, text: str, words: str) -> list[str]:
     lines = text.splitlines()
     line = find_line_with(text, words) or "\n".join(lines[at] for at in find_lines_about(text, words))
     return mark_lines(root, line or "\n".join(line for line in dict.fromkeys(lines) if line.strip()))
-
-
-def find_line_with(text: str, words: str) -> str:
-    def squeeze(part: str) -> str:
-        return " ".join(part.split()).casefold()
-
-    first = next(filter(None, map(squeeze, words.split("\n"))), "")
-    return next((line for line in text.splitlines() if first and first in squeeze(line)), "")
 
 
 def find_unread(root: Path, texts: Notes, everywhere: bool) -> Notes:
@@ -2402,183 +1762,6 @@ def read_for_a_commit() -> int:
     return 0
 
 
-# Where open work goes
-
-
-TRACKER = "docs/agents/issue-tracker.md"  # says where tickets are, if the project has it
-IDEAS = "docs/ideas.md"
-RULE_ABOUT_IDEAS = re.compile(r"Ideas and work to do go in `([^`\n]+)`")  # as home-setup writes it
-LIST_OF_IDEAS = re.compile(r"idea|to-?do|task|backlog", re.IGNORECASE)
-# What a skill set keeps on purpose, and what shows that it is here.
-KEPT_BY_SKILL_SETS = {"specs/": ".specify", ".specify/": ".specify", ".scratch/": ".scratch"}
-
-
-def is_from_a_skill_set(root: Path, path: str) -> bool:
-    return any(path.startswith(folder) and (root / sign).is_dir() for folder, sign in KEPT_BY_SKILL_SETS.items())
-
-
-def find_tracker(root: Path) -> str:
-    """
-    How to find the project's tickets, or empty when it has none. An address isn't named: it can hold a password.
-    """
-    if (root / TRACKER).is_file():
-        return f"as {TRACKER} says"
-    remotes = read_setting(root, "--get-regexp", r"^remote\..*\.url$").splitlines()
-    addresses = [line.partition(" ")[2] for line in remotes]
-    if any(SERVER.match(address) and not re.match(r"file:|[A-Za-z]:", address) for address in addresses):
-        return "on the Git server that it is pushed to"
-    return ""
-
-
-def find_ideas(root: Path, config: dict[str, Any]) -> str:
-    """
-    The one list of ideas and open work that a project without a tracker has, or could have.
-    """
-    for name in LOADED_WITHOUT_A_LINK:
-        said = RULE_ABOUT_IDEAS.search(read_as_git_does(root / name)) if (root / name).is_file() else None
-        if said:
-            return posixpath.normpath(said[1])
-    lists = [path for path in find_agreed_lists(config) if LIST_OF_IDEAS.search(posixpath.basename(path))]
-    return next((path for path in lists if (root / path).is_file()), IDEAS)
-
-
-def explain_open_work(root: Path, config: dict[str, Any]) -> str:
-    """
-    What to do with a stray list of open work.
-    """
-    tracker = find_tracker(root)
-    if tracker:
-        return (
-            f"Open work and ideas belong in this project's tickets, {tracker}. So your line about such a list asks"
-            " the person, also if they wanted the list: shall I make a ticket for each point that still counts, and can"
-            " the file go then? Make no ticket and remove nothing before their yes."
-        )
-    ideas = find_ideas(root, config)
-    is_new = "" if (root / ideas).is_file() else " That is a new kind of file here, so your question says so."
-    return (
-        f"This project has no issue tracker, so open work and ideas go in one short list, {ideas}.{is_new} Your line"
-        " about such a list anywhere else asks the person, also if they wanted the list: shall I move what"
-        f" still counts to {ideas}, and can the file go then? Add, move and remove nothing before their yes."
-    )
-
-
-# Whose file it is
-
-
-QUIET = 3600  # seconds without a sign of a session. If nobody can see whether it is open, it counts as gone then.
-
-
-class Sign(NamedTuple):
-    """
-    Of a session, at the person's last message in it.
-    """
-
-    program: str  # its number and when it started, or empty when nobody can tell
-    tool: str
-    seconds: float
-
-
-class Whose(NamedTuple):
-    """
-    What it takes to see which session a finding is for.
-    """
-
-    session: str  # that asks
-    open: set[str]  # sessions that can still hear it
-    writers: dict[str, set[str]]  # of each file that an agent wrote with its own tool
-
-
-def keep_sign(root: Path, event: dict[str, Any]) -> None:
-    program = find_nearest_agent()
-    sign = Sign(name_program(program) if program else "", name_tool(event), time.time())
-    write_whole(find_session_file(find_shared_folder(root), event, "seen"), sign)
-
-
-def renew_sign(root: Path, event: dict[str, Any]) -> None:
-    """
-    A reply can take longer than a session may be quiet.
-    """
-    with suppress(OSError):  # no message yet
-        os.utime(find_session_file(find_shared_folder(root), event, "seen"))
-
-
-def find_whose(root: Path, event: dict[str, Any]) -> Whose:
-    folder = find_shared_folder(root) / "sessions"
-    writers: dict[str, set[str]] = defaultdict(set)
-    for file in folder.glob("*.files"):
-        for place in read_places(file):
-            writers[place].add(file.stem)
-    return Whose(name_session(event), find_open(folder), writers)
-
-
-def read_places(file: Path) -> list[str]:
-    """
-    Of the files that a session wrote, each once.
-    """
-    places: dict[str, None] = {}
-    with suppress(OSError):
-        for line in file.read_text(encoding="utf-8", errors="replace").splitlines():
-            with suppress(ValueError):  # damaged, and then nobody is known to have written it
-                places[str(json.loads(line))] = None
-    return list(places)
-
-
-def find_open(folder: Path) -> set[str]:
-    """
-    The sessions that can still hear something. One is over when its program is, or when Claude Code went on to another
-    one in the same program. Codex can have several open in one program, so there the time has to tell.
-    """
-    signs: dict[str, Sign] = {}
-    heard_of: set[str] = set()
-    for file in folder.glob("*.seen"):
-        with suppress(OSError, ValueError, TypeError):  # damaged, or just removed
-            signs[file.stem] = Sign(*json.loads(file.read_text(encoding="utf-8")))
-            if file.stat().st_mtime > time.time() - QUIET:
-                heard_of.add(file.stem)
-    last = {sign.program: sign for sign in sorted(signs.values(), key=lambda sign: sign.seconds)}
-    try:
-        running = {name_program(program) for _, program in list_programs().values()}
-    except (OSError, subprocess.CalledProcessError):
-        return heard_of
-    return {
-        session
-        for session, sign in signs.items()
-        if (sign.program in running and last[sign.program] == sign)
-        or (session in heard_of and (not sign.program or (sign.program in running and sign.tool == "codex")))
-    }
-
-
-def is_for(whose: Whose, file: Path, finder: str) -> bool:
-    """
-    A finding goes to who wrote the file, or else to who had it read. When those are gone, whoever comes first hears it.
-    """
-    for theirs in (whose.writers.get(str(find_place(file)), set()), {finder}):
-        if whose.session in theirs:
-            return True
-        if theirs & whose.open:
-            return False
-    return True
-
-
-def find_own(root: Path, whose: Whose) -> list[Path]:
-    """
-    The files with what waits for this session. What another one has to hear goes into a file of its own first.
-    """
-    own: list[Path] = []
-    for file in sorted((root / WORK / "waiting").glob("*.json")):
-        finder = file.stem.partition(".")[2]
-        waiting = read_waiting([file])
-        points = [point for point in waiting.points if is_for(whose, root / point.file, finder)]
-        rest = [point for point in waiting.points if point not in points]
-        notes = waiting.notes if is_for(whose, root, finder) else []
-        if rest and (points or notes):
-            keep_for_next_message(root / WORK, Waiting(rest, [] if notes else waiting.notes), finder)
-            write_whole(file, Waiting(points, notes))
-        if points or notes:
-            own.append(file)
-    return own
-
-
 # Files outside the project
 
 
@@ -2692,9 +1875,6 @@ def hold_unsaid(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -
         )
         print(hide(told, hidden))
     return bool(unsaid)
-
-
-# Cleaned-up files
 
 
 # The handoff
