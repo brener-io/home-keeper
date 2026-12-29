@@ -6,17 +6,14 @@ from __future__ import annotations
 
 import json
 import os
-import posixpath
 import time
-import unicodedata
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
-from keeper.git import find_main_folder, git, split_names
+from keeper.git import find_main_folder
 from keeper.settings import WORK
-from keeper.wording import AROUND_A_YES, QUOTES
 
 try:
     import fcntl
@@ -26,6 +23,7 @@ except ImportError:  # Windows
 MOST_REMEMBERED = 5_000_000  # letters in files that aren't committed yet, read at each message
 KEPT_DAYS = 30  # for what is known about a session, and about text that was read
 DAY = 24 * 3600  # seconds
+TEXTS = "texts"  # the folder for texts of handoffs that aren't saved yet
 
 
 def read_as_git_does(path: Path) -> str:
@@ -39,7 +37,7 @@ def read_as_git_does(path: Path) -> str:
 
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
-    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", "programs"):
+    for part in ("sessions", "waiting", "private", "read", "fine", "cleaned", "handoffs", TEXTS, "programs"):
         (folder / part).mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -95,10 +93,16 @@ def is_no_text(path: Path) -> bool:
 @contextmanager
 def take_turn(path: Path, wait: bool) -> Generator[Path | None]:
     """
-    One hook at a time. The system gives the turn back when a hook is killed.
+    One hook at a time. The system gives the turn back when a hook is killed. When the folder was made again while this
+    one waited, others wait at another file by now, so it waits there too.
     """
-    with path.open("a") as file:
-        yield path if lock(file.fileno(), wait) else None
+    while True:
+        with path.open("a") as file:
+            has_turn = lock(file.fileno(), wait)
+            if has_turn and path.exists() and not os.path.samestat(os.fstat(file.fileno()), path.stat()):
+                continue
+            yield path if has_turn else None
+            return
 
 
 FAR = 1 << 30  # Windows closes a locked byte to everybody else, so this is one that no file here has
@@ -141,16 +145,3 @@ def find_shared_folder(root: Path) -> Path:
     The same for every worktree, because a text can be written in one and committed from another.
     """
     return open_work_folder(find_main_folder(root))
-
-
-def find_file(root: Path, said: str) -> str:
-    """
-    Nothing when it isn't a file of this project.
-    """
-    for one in (said.strip(QUOTES), said.strip(QUOTES).rstrip(AROUND_A_YES)):
-        path = posixpath.normpath(unicodedata.normalize("NFC", one))
-        if path != "." and not path.startswith(("/", "../")) and read_stamp(root / path):
-            listing = ("ls-files", "-z", "--cached", "--others", "--", path)
-            if path in split_names(git(root, "--literal-pathspecs", *listing)):
-                return path
-    return ""

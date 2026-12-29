@@ -123,6 +123,7 @@ def test_with_home_keeper_off_no_switch_is_said_to_wait(shop: Repo) -> None:
         (["rules.on_save"], {"PostToolUse": SAVES}, None),
         (["rules.names"], *[{"PreToolUse": COMMANDS, "UserPromptSubmit": ""}] * 2),
         (["setup.notice_skills"], *[{"SessionStart": "", "UserPromptSubmit": ""}] * 2),
+        (["setup.renew_copy"], *[{"SessionStart": ""}] * 2),
         (
             ["sweep.after_reply"],
             {"Stop": " asyncRewake", "UserPromptSubmit": "", "PostToolUse": SAVES},
@@ -401,8 +402,8 @@ def test_what_is_off_is_told_apart_from_what_is_new_in_this_project(shop: Repo) 
         in said
     )
     assert (
-        "off, and new since this project was set up, so nobody was asked yet: sweep.at_commit and review.before_push\n"
-        in said
+        "off, and new since this project was set up, so nobody was asked yet: setup.renew_copy, sweep.at_commit and"
+        " review.before_push\n" in said
     )
 
 

@@ -10,7 +10,7 @@ Run `python3 <the script> review status` first. It names the review skill that w
 send this, with that filled in:
 
 ```markdown
-**Extra 3 of 3: finished code gets reviewed before I push it.** It is off until you say yes.
+**Extra 3 of 4: finished code gets reviewed before I push it.** It is off until you say yes.
 
 - **It costs the most of everything here:** a few agents read the code each time. Looking if there is code to review is free.
 - `code-review` does it, and then a fresh agent looks for a clearly better way.
@@ -29,11 +29,13 @@ way."
 Only after a yes to the message above. If you asked in other words, that yes doesn't count: send this message now, and wait.
 
 1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
-2. Then run `python3 <the script> install .` again, also when it ran before. With the switch on, it adds the `pre-push` hook
+2. Then run `python3 .home-keeper/home_keeper.py install .`, also when it ran before. With the switch on, it adds the `pre-push` hook
    file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
-4. Go on with step 6 of [SKILL.md](SKILL.md) in this same reply. This was the last extra.
+4. If this setup offers the fourth extra too, go on with it in this same reply: open [RENEWAL.md](RENEWAL.md) first,
+   because only that file has its message, and end with it. If not, go on with step 6 of [SKILL.md](SKILL.md).
 
 **Done when** [HOOKS.md](HOOKS.md) is done for it, the `pre-push` file holds `home_keeper.py check --push`, and
-`python3 .home-keeper/home_keeper.py review status` says that the review is on.
+`python3 .home-keeper/home_keeper.py review status` says that the review is on, and your reply ends with the
+fourth extra's message, or with step 6 when that extra isn't offered.

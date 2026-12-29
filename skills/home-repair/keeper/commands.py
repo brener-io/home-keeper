@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from keeper.about import show_version
 from keeper.agent import TOOLS
 from keeper.answers import say_fine_in_terminal
 from keeper.background import read_for_a_commit
@@ -18,12 +19,15 @@ from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
 from keeper.git import find_root
-from keeper.handoff import answer_in_terminal, list_handoffs, save_handoff, take_handoff
+from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
+from keeper.old_handoffs import answer_in_terminal
+from keeper.reading_map import show_reading_map
 from keeper.reminder import show_point
+from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.write_hooks import run_hooks
@@ -35,6 +39,7 @@ and out of what agents send to a Git server.
 
   home_keeper.py check             everything on disk, old problems included
   home_keeper.py list              every note: size, last change, links to it, rules it breaks
+  home_keeper.py reading-map       how much an agent can be sent to read from the rules for agents, the biggest first
   home_keeper.py check --staged    only what this commit makes worse, and new exceptions (git pre-commit)
   home_keeper.py check --message FILE   private names in a commit message (git commit-msg)
   home_keeper.py fine LINE...      the names on these lines of the person's list are fine here (never for an agent)
@@ -49,11 +54,13 @@ and out of what agents send to a Git server.
                                    (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
                                    sweep, the handoff, the reminder to make one and a review that they start), the end
                                    of a reply (Stop, for the sweep and the handoff), and a session that starts
-                                   (SessionStart, for the handoff, the offer to make one, what changed about the skills,
-                                   and code that nobody reviewed)
+                                   (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
+                                   about the skills, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
-  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line
+  home_keeper.py handoff place     the file in which an agent writes the text of a handoff
+  home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line.
+                                   With --from-place, the text is the one in that file
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
@@ -70,7 +77,11 @@ and out of what agents send to a Git server.
   home_keeper.py cost              the tokens that home-keeper used here in the last 7 days, or in the last --days N
   home_keeper.py hooks [TOOL]      which hooks the switches need in the project's file for claude or codex, and which
                                    are missing. With --write it adds those, and leaves everything else as it is
-  home_keeper.py install REPO      copy into REPO, in warn mode; run again to update
+  home_keeper.py version           which version this is, and whether the copy in this project is older or was changed,
+                                   and how newer ones get to this computer
+  home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
+                                   One that somebody changed stays, unless --replace-changed says otherwise
+  home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks
 
 Every rule compares with the last commit: a problem that was already there is
 listed but never refused, unless it gets worse. Needs Python 3.9 and git.
@@ -79,7 +90,11 @@ listed but never refused, unless it gets worse. Needs Python 3.9 and git.
 
 def run_handoff(root: Path, args: argparse.Namespace) -> int:
     if args.do == "save":
-        return save_handoff(root, sys.stdin.read(), os.environ)
+        return (
+            save_from_place(root, os.environ) if args.from_place else save_handoff(root, sys.stdin.read(), os.environ)
+        )
+    if args.do == "place":
+        return show_place(root, os.environ)
     if args.do == "point":
         return show_point(root, os.environ)
     if args.do == "hooks":
@@ -119,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     moment.add_argument("--message", type=Path)
     moment.add_argument("--push", action="store_true")
     commands.add_parser("list")
+    commands.add_parser("reading-map")
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
@@ -141,9 +157,15 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("use-model").add_argument("number", type=int)
     commands.add_parser("cost").add_argument("--days", type=read_days, default=DAYS_OF_COST)
     commands.add_parser("review").add_argument("do", nargs="?", choices=("done", "status"))
+    commands.add_parser("version")
+    renewed = commands.add_parser("renew")
+    renewed.add_argument("repo")
+    renewed.add_argument(YES_TO_CHANGED, action="store_true", dest="replaces_changed", help="only after a yes to that")
     commands.add_parser("install").add_argument("repo")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
-    handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
+    saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
+    saved.add_argument("--from-place", action="store_true", help="the text is in the file that handoff place named")
     handoffs.add_parser("list", help="every handoff here, newest first")
     handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
     handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
@@ -157,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_check(find_root("."), args)
         if args.command == "list":
             return list_notes(find_root("."))
+        if args.command == "reading-map":
+            return show_reading_map(find_root("."))
         if args.command == "skills":
             root = find_root(".")
             return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
@@ -180,6 +204,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_review(find_root("."), args.do, os.environ)
         if args.command == "handoff":
             return run_handoff(find_root("."), args)
+        if args.command == "version":
+            return show_version(".", os.environ)
+        if args.command == "renew":
+            return renew(args.repo, args.replaces_changed)
         return install(args.repo)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)

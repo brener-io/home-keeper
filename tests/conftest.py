@@ -91,7 +91,7 @@ class Repo:
         Whoever runs these tests may have told the tools to look in other places.
         """
         self.env.update(HOME=str(folder), USERPROFILE=str(folder))
-        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CODEX_HOME"):
             self.env.pop(name, None)
 
     def run(
@@ -204,6 +204,21 @@ def repo(bare_repo: Repo) -> Repo:
     """
     bare_repo.configure()
     return bare_repo
+
+
+@pytest.fixture
+def shop(repo: Repo) -> Repo:
+    """
+    A project with a copy of this version that renews itself, on a computer without any skills.
+    """
+    home = repo.path.parent / "home"
+    home.mkdir()
+    repo.set_home(home)
+    done = repo.keeper("install", ".")
+    assert done.returncode == 0, done.stderr
+    repo.configure(setup={"done": True, "renew_copy": True})
+    repo.commit()
+    return repo
 
 
 @pytest.fixture

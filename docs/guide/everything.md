@@ -204,9 +204,9 @@ twice:
 
 | Your agent | Install | Then type | Updates |
 | --- | --- | --- | --- |
-| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, once you turn on auto-update for it in `/plugin`, under Marketplaces |
-| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | Close Codex, open it again, and type `$home-keeper:home-setup` | `codex plugin marketplace upgrade home-keeper` |
-| Another AI helper (only tried with Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all of them, but not `find-skills` | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
+| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, [once you turn that on](#how-updates-reach-you) |
+| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | Close Codex, open it again, and type `$home-keeper:home-setup` | By themselves |
+| Another AI helper (only tried with Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all but `find-skills` | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
 
 **2. Open your project and type `home-setup`,** as in the table. It shows you what it would do and asks if that is
 right. After your yes, home-check is on. **It only warns you,** except about
@@ -253,12 +253,9 @@ home-keeper: refused
   - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
 ```
 
-home-check is copied into each project. Updating a skill doesn't update that copy: run `install` again.
-
 ## Set up a project
 
-[`/home-setup`](../../skills/home-setup/SKILL.md) finds out for itself what it can. You answer two questions, and one for
-each extra that you want to hear about.
+[`/home-setup`](../../skills/home-setup/SKILL.md) finds out what it can. You answer two questions, and one for each extra.
 
 ```mermaid
 flowchart TD
@@ -271,7 +268,7 @@ flowchart TD
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
     clean --> write["Add home-check, its settings<br/>and its hooks, and run it once"]
-    write --> extras{"Three extras, one at a time:<br/>do you want this one?"}
+    write --> extras{"Four extras, one at a time:<br/>do you want this one?"}
     extras -- "yes" --> on["Switch that one on"] --> extras
     extras -- "no" --> extras
     extras -- "no extras, or all asked" --> done["Done"]
@@ -281,8 +278,8 @@ flowchart TD
   tells home-check to skip the files they write.
 - **It starts by warning only,** except about private names. Settings you already have are kept.
 - **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
-- **Notes that are too big get a plan there and then,** made the way [`home-repair`](#repair-a-messy-repo) does it. The same
-  yes carries it out, and a second agent looks for lost facts. Other messy notes wait until you type `home-repair`.
+- **Notes that are too big get a plan there and then,** as in [`home-repair`](#repair-a-messy-repo). The same yes carries it
+  out, and a second agent looks for lost facts. Other messy notes wait for `home-repair`.
 - **It can [keep your working files short](#keep-working-files-short)**.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
@@ -290,14 +287,14 @@ flowchart TD
   all once before a pull request.
 - **On a new computer,** type it again. Git doesn't copy the commit check, so it offers to switch that on. It also asks
   where your list of private names is.
-- **In a project that was set up earlier,** type it again for what is missing, and for new extras.
+- **Set up earlier?** Type it again to renew an older copy, and for what is missing or new.
 
-It runs `install`, which adds [these files](#how-it-works), and then `hooks`, which adds the hooks for
-[what you switched on](#switch-a-part-on-yourself). Where your project needs them, it also adds a list for ideas and a one-line
-`CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`. You see all of it before you say yes.
+It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
+project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
 The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
-that would see the text, and [the review](#review-before-a-push), which costs the most.
+that would see the text, [the review](#review-before-a-push), which costs the most, and
+[a copy that stays up to date](#how-updates-reach-you).
 
 ### When your skills change
 
@@ -371,6 +368,22 @@ counts as a new one.
 A markdown link, a path in backticks, a plain path, or an `@path` import, read from the linking file's folder or from
 the root. Naming a folder, such as `docs/adr/`, covers the notes directly inside it but not its subfolders. `AGENTS.md`
 and `CLAUDE.md` need no link in any folder, because agents load them by name.
+
+### How much agents are sent to read
+
+Short notes can be a lot together. This adds them up, biggest first, without tokens:
+
+```bash
+python3 .home-keeper/home_keeper.py reading-map
+```
+
+It starts at `AGENTS.md` and `CLAUDE.md` in the root. Their imports, such as `@path`, load by themselves too. Other files
+that a tool loads, such as `.claude/rules/`, aren't counted.
+
+- **It shows what an agent can reach,** not what it really read.
+- **Left out:** paths in blocks of code, folders, and notes outside the project.
+- **Your README is for people,** so it stands apart, with what only it leads to. An imported one counts.
+- **A tool can load only one of the two:** Claude Code `CLAUDE.md`, Codex `AGENTS.md`.
 
 ## Keep private names out
 
@@ -893,8 +906,7 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
 
 ### What it can't do yet
 
-- **It can be wrong,** both ways. It is a model's judgement. That is why the agent looks at the file first, and why it asks you
-  about any file that it didn't just make.
+- **It can be wrong,** both ways, so the agent looks at the file first, and asks you about any file that it didn't just make.
 - **It needs one message first.** It compares with how the project looked when you sent your message, so it can't look at a
   reply that was under way when you turned it on.
 - **It can take your words for the agent's.** That happens with what you type in a file while the agent works. It also
@@ -902,10 +914,10 @@ To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
 - **It skips a long note that you hadn't committed.** Without a fingerprint of each line, it can't tell your lines from the
   agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
   letters in one note, or 5 million in everything you haven't committed.
-- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in with its old date.
+- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in.
 - **After `/clear` in Codex,** the new conversation can hear up to an hour later what the old one missed. Codex can have several
   conversations open in one program, so nobody can see that the old one is over.
-- **Not tried on Windows yet.** The commands for it are there, but nobody ran them on a Windows computer.
+- **Nobody tried it on Windows yet.**
 
 ### What was tried
 
@@ -918,22 +930,19 @@ On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up pro
 | A harmless new note | Nothing was said | Nothing was said |
 | An entry added to the agreed `TASKS.md` | Nothing was said | Nothing was said |
 
-- **The agent can get the last step wrong.** In one try, Codex said that it had deleted the script, and it hadn't. Since then
-  the message asks the agent to look first. A small model was doing the work.
-- **Codex often didn't pass it on.** With the older message it told the person in 6 of 12 tries, and in none of the 4 where a
-  script was left behind and the person had asked a short question. With the message as it is now, both tools told it in 6 of 6.
-- **The models were scored before that,** on made-up examples. [Working on it](#working-on-it) says how to run that trial.
+- **The agent can get the last step wrong.** In one try, a small model in Codex said that it had deleted the script, and it
+  hadn't.
+- **Both tools pass it on:** in 6 of 6 tries.
 - **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
   sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
   at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
-  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. In 3 of 5 first replies, Luna said that the yes was only
-  for the trial. It is for the sweep too, and the line that you get after your yes says so. The yes itself, and what comes after
-  it, only ran in the script's own tests.
+  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. The yes itself, and what comes
+  after it, only ran in the script's own tests.
 - **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
   confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
   ignores.
 
-On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models doing the work:
+On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models:
 
 | | Claude Code | Codex |
 | --- | --- | --- |
@@ -965,9 +974,7 @@ person had a list of tasks written down, in the other a list of ideas and a note
   model now names ideas too. On made-up lists of ideas, both models then found all 9 of 9. Before, Codex found 2 and Claude
   Code 5.
 - **With the new question, Sonnet passed all four marks on the made-up examples. GPT 6.2 Sol passed three.** It answered within
-  20 seconds in 86 of 102 tries, and 95% is needed. The old question was as slow in the same night: 88 of 99. The day before,
-  all 84 were in time. When it's too slow, you get a line that says what wasn't read.
-- **An agent can name more than it was told.** Once, one saw the other's list by itself and asked about that too.
+  20 seconds in 86 of 102 tries, and 95% is needed. When it's too slow, you get a line that says what wasn't read.
 - **Closed in the same second as its reply, Codex didn't look at all,** and the next conversation heard nothing. The commit did
   wait.
 - **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
@@ -988,9 +995,6 @@ On the same day, with `fine file` and the copies of cleaned-up files, in three s
   message says that this doesn't count, and in the next session it asked.
 - **When the sweep had told it nothing,** Codex cleaned up with `rm`, twice, and wrote the script again from memory. No copy was
   kept.
-- **In a second worktree,** Codex couldn't keep a copy. The file stayed where it was, and the agent said why.
-- In Codex, the trial waited for the look after each reply before it went on. In its normal window that look runs beside your
-  work.
 
 ## Review before a push
 
@@ -1108,8 +1112,8 @@ your conversations in this project. It prints only numbers, and sends nothing.
 ## Go on in a new conversation
 
 A conversation with your agent costs more as it grows, because the agent reads all of it again each time. When it is nearly full,
-Claude Code and Codex shorten it by themselves: they replace it with a summary, and you don't choose what gets lost. A new
-conversation is small again, but it knows nothing of the old one.
+Claude Code and Codex replace it with a summary by themselves, and you don't choose what gets lost. A new conversation is small
+again, but it knows nothing of the old one.
 
 So you say when, and you see first what would be lost:
 
@@ -1129,9 +1133,8 @@ flowchart TD
     clear --> fresh["The new conversation gets it,<br/>and goes on where you were"]
 ```
 
-**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, type
-`/resume` and choose it from the list. Claude Code deletes old ones only after a number of days, which is
-`cleanupPeriodDays` in its settings.
+**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, choose it
+with `/resume`. Claude Code deletes it only after the days in its setting `cleanupPeriodDays`.
 
 ### What can run by itself
 
@@ -1152,13 +1155,13 @@ in [`home-setup`](#set-up-a-project), and you can have one without the other:
   About one that was never used, you are asked after 14 days, when you save one or start a conversation. Type `keep handoff 1`
   or `let go of handoff 1` as your whole message to the agent, with the number that it names. If you don't answer, it is deleted
   after 30 days, and never less than a week after the question.
-- **A full Git clean-up deletes waiting handoffs.** Git ignores the folder they are in, and `git clean -fdx` deletes everything
-  that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
-- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. The switches are in the project's settings, so
-  you share those with everyone on the project.
+- **A full Git clean-up deletes waiting handoffs.** `git clean -fdx` deletes everything that Git ignores. Without the
+  `x`, it leaves them alone.
+- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. Your agent writes the text in a file there, so a
+  guard on long commands doesn't stop it. The switches are in the project's settings, which everyone on the project shares.
 - **You have a handoff hook of your own already?** Then a new conversation can get two handoffs. `home-setup` tells you when it
-  sees such a hook, and leaves it as it is. Keep the one you like best. It looks with a command that says only in which file
-  a hook is, because such a file can hold passwords.
+  sees such a hook, and leaves it as it is. Keep the one you like best. It only learns in which file a hook is, because such a
+  file can hold passwords.
 
 ### When the reminder comes
 
@@ -1203,7 +1206,7 @@ isn't.
 `/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
 for the list.
 
-You can also [switch both on yourself](#switch-a-part-on-yourself), with `handoff.pick_up` and `handoff.remind`.
+You can also [switch both on yourself](#switch-a-part-on-yourself).
 
 ## Repair a messy repo
 
@@ -1292,36 +1295,41 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 
 | Command | What it reads | Who runs it |
 | --- | --- | --- |
-| `check` | Every note on disk. Lists old problems as well as new ones, and names a switch that is on without its hook. | You |
+| `check` | Every note on disk, for old and new problems, and switches without their hook | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
-| `check --staged` | What is about to be committed. Shows only what gets worse, and any new exceptions. | The git hook |
+| `reading-map` | Rules for agents and [all they lead to](#how-much-agents-are-sent-to-read). Works before `install`. | You |
+| `check --staged` | The commit. Shows only what gets worse, and new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
-| `fine LINE...` | Nothing in the project. Adds this project to one or more lines in your list of private names. An agent can't run it. | You |
-| `fine file PATH...` | The file. Writes in the settings that [it may stay as it is](#say-that-a-file-is-fine). An agent can't run it. | You |
+| `fine LINE...` | Your list of private names. Adds this project to those lines. | Only you |
+| `fine file PATH...` | The file. Notes that [it may stay as it is](#say-that-a-file-is-fine). | Only you |
 | `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
 | `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
-| `check --push` | The code that a push sends. Prints one line when nobody reviewed it, or when only your agent says so. It never stops a push. | The git hook |
+| `check --push` | The code in a push. Prints a line when nobody but your agent reviewed it. Never stops a push. | The git hook |
 | `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
-| `review status` | The same code. Says if the review is on, what waits, and which skill would review it. Works before `install`. | You, and `home-setup` |
-| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model) that home-keeper told you about. An agent can't run it. | You, in a new window that no agent started |
-| `cost` | What each step wrote down, and your tool's own records of the conversations in this project. [Shows the tokens](#see-what-it-costs). | You, and your agent |
+| `review status` | The same code. Says if it is on, what waits, and which skill reviews. Works before `install`. | You, and `home-setup` |
+| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model). | Only you |
+| `cost` | What each step wrote down, and your tool's records. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
-| `handoff save` | Saves one, and says which old ones it deleted | Your agent |
-| `handoff take ID` | Prints one. It counts as used when another conversation than its own asks for it. | Your agent, or you |
+| `handoff place`, `handoff save` | The file for its text, and saving that. Names the old ones it deleted. | Your agent |
+| `handoff take ID` | Prints one. It counts as used when another conversation asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
-| `handoff hooks` | The settings of the tool that runs it: are the hooks for the pick-up and the reminder there, and does another hook seem to be about a handoff? It prints where, never what a file holds. | Your agent, and `home-setup` |
-| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one. An agent can't run it. | You, in a new window that no agent started |
-| `skills` | Which sets of skills the project has, and which skill is missing that another one needs. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
-| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). An agent can't run it. | You, in a new window that no agent started |
-| `hooks`, `hooks --write` | The settings, and the project's own `.claude/settings.json` or `.codex/hooks.json`. Shows what is off, and which hooks are missing for what is on, and [adds them](#switch-a-part-on-yourself). In a terminal, say which: `hooks claude` or `hooks codex`. | `home-setup`, or you |
-| `hook` | The one note that was just saved, the text that a command is about to send, what is new after a reply, a handoff or a change in your skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
-| `install REPO` | Copies the script, settings and git hooks into `REPO`. Run it again to update. | You |
+| `handoff hooks` | Your tool's settings, for the pick-up and reminder hooks and others about handoffs. Says where, never what a file holds. | Your agent, and `home-setup` |
+| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one | Only you |
+| `skills` | Your skill sets, and which needed skill is missing. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
+| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). | Only you |
+| `hooks`, `hooks --write` | The settings, and the project's `.claude/settings.json` or `.codex/hooks.json`. Shows what is off or missing, and [adds it](#switch-a-part-on-yourself). In a terminal, say `hooks claude` or `hooks codex`. | `home-setup`, or you |
+| `hook` | The note just saved, text about to be sent, what is new after a reply, a handoff or changed skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
+| `version` | The project's copy, and how [newer ones](#how-updates-reach-you) get to this computer | You, and `home-setup` |
+| `renew REPO` | The copy in `REPO`. Puts this version in its place, unless somebody changed it. | `home-setup`, or you |
+| `install REPO` | Copies the script, settings and git hooks into `REPO` | You |
+
+**Only you:** in a window that no agent started.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something that is switched on doesn't work. `hook` puts its no in what it prints instead. |
-| 2 | The setup is wrong, such as a misspelt setting. The message says what to fix. |
+| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something switched on doesn't work. `hook` prints its no instead. |
+| 2 | The setup is wrong, such as a misspelt setting |
 
 ## Settings
 
@@ -1358,6 +1366,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
 | `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
+| `setup.renew_copy` | `true` or `false`: let a newer version [take the place of the copy here](#how-updates-reach-you) by itself. It also needs the hook `SessionStart`. | `false` |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
@@ -1492,21 +1501,44 @@ In a repo that holds several projects, install it once, in the root. The default
 
 ## How updates reach you
 
-The skills and the check are updated separately:
+Your skills come first, then the copy in each project:
 
 ```mermaid
 flowchart LR
     repo["A new version<br/>of home-keeper"] -- "your agent's plugin update,<br/>or npx skills update" --> skills["The skills"]
-    repo -- "git pull, then install<br/>on each repo again" --> check["The check<br/>in that repo"]
+    skills -- "by itself after one yes,<br/>or each time you say yes" --> check["The check<br/>in that repo"]
     check -- "commit .home-keeper/" --> team["Everyone who<br/>uses that repo"]
 ```
 
-Your settings are kept.
+**The skills:**
+
+- **Claude Code** updates them once you turn that on: type `/plugin`, choose Marketplaces, then home-keeper, then
+  "Turn on auto-update", and start Claude Code again. It fetches a newer version during a conversation,
+  for the next one.
+- **Codex** updates the plugin when it starts after a restart of the computer.
+- **Added with `npx skills`?** Only by hand: `npx skills update`.
+
+Neither tool tells you when it can't fetch them, but `version` says what switches that off. This repo is private, so Git has to remember your sign-in:
+`gh auth setup-git`.
+
+**The copy:** `home-setup` asks once for each project if it may stay up to date by itself. Then the start of a
+conversation renews it, and you see one line:
+
+```text
+home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
+```
+
+Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.py renew` and your project's folder.
+
+- **It never commits,** and changes no settings, hooks or rules. If it blocks a pull, its line says how to undo it.
+- **It does nothing** when the branch that you pull from has a newer copy, in an added worktree, or for a version that you
+  undid.
+- **The new copy is tried there first.** If it doesn't work, the old one stays.
+- **Did somebody change the copy?** Then it needs your yes to exactly that.
 
 ## Everyday jobs
 
 - **Start refusing commits:** set `mode` to `block`.
-- **Update a repo to a newer home-keeper:** pull here, then run `install` on that repo again.
 - **Keep a file that the sweep points at:** type `fine file` and its path to your agent.
 - **Get back a file that was cleaned up:** run `python3 .home-keeper/home_keeper.py undo`.
 - **Allow one more root file:** add its name to `root_allow`.

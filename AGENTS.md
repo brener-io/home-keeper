@@ -6,24 +6,26 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
 
 - **One folder of small modules, with nothing to install: standard library only, Python 3.9.** Repos copy it and run it
   with the `python3` macOS ships. `home_keeper.py` only starts it, and keeps the words that Git hooks look for.
-  `uv`, `ruff`, `pyrefly` and `pytest` are for working on it, never for running it.
+  `uv`, `ruff`, `pyrefly` and `pytest` are only for working on it.
 - **A module in `keeper/` does one job,** and its first line says which. A new one goes on the lists in
   `tests/test_borders.py`. `commands.py` decides nothing itself.
+- **A change to the script raises `VERSION`** in `home_keeper.py`. A test checks that.
 - **Four rules, five skills.** One more of either needs the owner's yes. Skill names start with `home-`.
-- **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Three
+- **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Four
   exceptions:
   - A yes to `working_files` lets the agent take finished entries out of those files later, without asking again, once a
     safe copy is in Git. home-check says which copy counts.
+  - A yes to `setup.renew_copy` lets a newer version replace a project's copy by itself. It never commits.
   - `home-best` decides when the person asks it to, writes that down as the agent's, and makes small, safe changes.
-  - `home-handoff` deletes old handoffs by itself: a used one once it is replaced or after 14 days, and an unused one only
-    when the person was asked and didn't answer.
+  - `home-handoff` deletes by itself: a text that was never saved, a used handoff once it is replaced or after 14 days,
+    and an unused one only after a question without an answer.
 - **`README.md` and `docs/guide/` are for people.** Open only the chapter about what you change; `grep -n '^#' docs/guide/*`
   finds it. Write how things work now: Git keeps what changed when. Both are full, so new text replaces old text.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
-- **Nothing about the repos that use it goes in here**: no names, no paths, no examples taken from them.
-- **It runs on itself.** The script is in `skills/home-repair/`. `home_keeper.py` in the root and in `.home-keeper/` are
-  links to it. Keep them links: one copy.
+- **Nothing about the repos that use it goes in here**: no names, paths or examples.
+- **It runs on itself.** The script is in `skills/home-repair/`. `home_keeper.py` in the root and in `.home-keeper/` stay
+  links to it.
 - No AI attribution in commits, PRs or docs.
 - Only write down what this project needs. Leave out personal details and other projects, and ask if unsure.
 
@@ -76,9 +78,9 @@ python3 .home-keeper/home_keeper.py check                                # its o
 
 Everything reaches `main` through a pull request, small things too, and each one needs the owner's yes.
 
-Join all the work first, then mark the pull request as ready for review. From then on the workflow `Own machines` runs the
-checks and every test on both Pythons by itself, now and after each push. Other projects use those machines too, so keep it
-a draft while you still push often. Nothing started? Then it is a draft, or it has a conflict with `main`. GitHub cancels a
-job that waited 24 hours for a machine: start that run again with `gh run rerun <number>`.
+Join all the work first, then mark it ready for review. From then on the workflow `Own machines` runs the
+checks and every test on both Pythons, now and after each push. Other projects use those machines too, so keep it
+a draft while you push often. Nothing started? It is a draft, or conflicts with `main`. GitHub cancels a job that
+waited 24 hours: `gh run rerun <number>`.
 
 By hand, for a branch: `gh workflow run boxes.yml --ref <branch>`. That run doesn't count for the pull request.

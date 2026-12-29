@@ -10,14 +10,13 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from conftest import MARKS, SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_PS, put_under, stub_ps
-from windows import NOTHING, Window, add_worktree
+from windows import NOTHING, Window, add_worktree, days_ago, refuse_to_write
 
 ON = {"pick_up": True}
 PS = shutil.which("ps")  # the real one
@@ -46,20 +45,6 @@ def day(days: float) -> str:
     The date, so many days from now.
     """
     return time.strftime("%Y-%m-%d", time.localtime(time.time() + days * 24 * 3600))
-
-
-def days_ago(days: float) -> int:
-    return int(time.time() - days * 24 * 3600)
-
-
-@contextmanager
-def refuse_to_write(folder: Path) -> Generator[None]:
-    """
-    As the sandbox of Codex does for a command in a worktree, with the main folder. A hook isn't in the sandbox.
-    """
-    folder.chmod(0o555)
-    yield
-    folder.chmod(0o755)
 
 
 @pytest.fixture
@@ -503,7 +488,9 @@ def test_one_that_cannot_be_kept_with_the_main_folder_yet_goes_there_by_itself(
         window.say()
     there.session = "w1"
     with refuse_to_write(window.repo.path / closed):
-        assert "don't remove this worktree" in there.save("The shed", "Next: paint the door.")
+        assert "Where home-keeper's hooks for the agent run, they move it" in there.save(
+            "The shed", "Next: paint the door."
+        )
         assert "waiting" in there.handoff("list").stdout
         there.session = "w0"
         assert there.handoff("take", "w1").returncode == 0

@@ -10,7 +10,8 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -112,3 +113,17 @@ class Window:
 def add_worktree(repo: Repo, path: str = ".claude/worktrees/paint") -> Path:
     repo.git("worktree", "add", "-q", "-b", Path(path).name, path)
     return (repo.path / path).resolve()
+
+
+def days_ago(days: float) -> int:
+    return int(time.time() - days * 24 * 3600)
+
+
+@contextmanager
+def refuse_to_write(folder: Path) -> Generator[None]:
+    """
+    As the sandbox of Codex does for a command in a worktree, with the main folder. A hook isn't in the sandbox.
+    """
+    folder.chmod(0o555)
+    yield
+    folder.chmod(0o755)

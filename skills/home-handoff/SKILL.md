@@ -46,7 +46,9 @@ Two things stay off the list, and go only in the handoff:
 - a question that waits, or something they still think about or have to find out
 - what ends with this session, such as "no code yet" or "start the server". A permission for later goes on the list.
 
-Then look at the project as it is now, whatever was said about it before:
+Then look at the project as it is now, whatever was said about it before. **Run each command by itself**, here and in step 2,
+because a guard can refuse a long or joined one. When one is refused, go on with the next, save the handoff all the same, and
+name in your reply what didn't run:
 
 ```bash
 git status --short -uall                            # not committed
@@ -86,7 +88,7 @@ changes, because the script does these:
 - Don't save the text where his skill says.
 - Leave out the date, the time and the warning that things may have changed.
 
-**If his isn't there**, tell the person so in one line, and write only the parts below.
+**If his isn't there**, or the search was refused, tell the person so in one line, and write only the parts below.
 
 These parts are always in it, each under its own heading:
 
@@ -107,27 +109,39 @@ written elsewhere**, such as a spec, a ticket, a commit or a file, and don't rep
 **Leave out** passwords, keys and personal details: names, addresses, phone numbers and the path of the home folder. Write
 "the person" for whoever you work for, and paths from the project's root.
 
-Run this from the project's root, with a subject of at most 100 letters on the first line:
+Save it from the project's root, in three steps:
+
+1. Run `python3 .home-keeper/home_keeper.py handoff place`. It names the file for the text. Ask again before each handoff,
+   because that empties the file.
+2. Write the text in that file **with your tool for writing files**, because a guard on long commands can refuse one that holds
+   the text. The first line is the subject, at most 100 letters, by which the person recognises it in a list. Below it, after an
+   empty line, comes the text.
+3. Run `python3 .home-keeper/home_keeper.py handoff save --from-place`. It checks the text, saves it and removes the file.
+
+On Windows, type `py -3` in the place of `python3`, or `python` if there is no `py`.
+
+**Only if you have no such tool, or the script doesn't know `place`,** give it the text directly:
 
 ```bash
 python3 .home-keeper/home_keeper.py handoff save <<'END_OF_HANDOFF'
-The subject, so that the person recognises it in a list
+The subject
 
 The text
 END_OF_HANDOFF
 ```
 
-On Windows, type `py -3` in the place of `python3`, or `python` if there is no `py`. PowerShell has no `<<`, so there it is:
+PowerShell has no `<<`, so there it is:
 
 ```powershell
 $OutputEncoding = [Text.UTF8Encoding]::new()
 @'
-The subject, so that the person recognises it in a list
+The subject
 
 The text
 '@ | py -3 .home-keeper/home_keeper.py handoff save
 ```
 
+- **The text is refused:** the file stays. Change it there, and run step 3 again.
 - **Too long:** it says by how much. Shorten what is written elsewhere to a link, and keep the list and the questions whole.
 - **The script isn't there, or doesn't know `handoff`:** show the handoff in your reply, say that it wasn't saved, and that
   `home-setup` sets the project up or updates it.

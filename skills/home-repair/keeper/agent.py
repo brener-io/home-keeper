@@ -23,6 +23,7 @@ RUN_AS_A_COMMAND = ("CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
 # Claude Code started has both.
 SESSION_OF_A_COMMAND = {"codex": "CODEX_THREAD_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
+SKILLS_IN_A_PROJECT = (".agents/skills", ".claude/skills")
 IN_A_PLUGIN = "plugins/cache/*/home-keeper/*/skills"  # below the folder of Claude Code or Codex
 
 
@@ -109,10 +110,10 @@ def find_skill(root: Path, environment: Mapping[str, str], skill: str) -> str:
     Where a skill is, for an agent that works in this folder.
     """
     claude, codex = find_settings_folders(environment)
-    for folder in (".agents/skills", ".claude/skills"):
+    for folder in SKILLS_IN_A_PROJECT:
         if (root / folder / skill).is_file():
             return f"{folder}/{skill}"
-    for folder in (claude / "skills", Path.home() / ".agents/skills", codex / "skills"):
+    for folder in find_own_skill_folders(environment):
         if (folder / skill).is_file():
             return str(folder / skill)
     # An older version of a plugin can still be there.
@@ -130,6 +131,14 @@ def name_command(root: Path, in_codex: bool, environment: Mapping[str, str], ski
     is_copied = any((folder / skill / "SKILL.md").is_file() for folder in (root / ".claude/skills", claude / "skills"))
     is_in_a_plugin = any(claude.glob(f"{IN_A_PLUGIN}/{skill}/SKILL.md"))
     return f"/{skill}" if is_copied or not is_in_a_plugin else f"/home-keeper:{skill}"
+
+
+def find_own_skill_folders(environment: Mapping[str, str]) -> list[Path]:
+    """
+    Where the person's own skills are, for every project. No plugin brought those.
+    """
+    claude, codex = find_settings_folders(environment)
+    return [claude / "skills", Path.home() / ".agents/skills", codex / "skills"]
 
 
 def find_settings_folders(environment: Mapping[str, str]) -> tuple[Path, Path]:

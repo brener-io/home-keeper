@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers two questions: "Is this right?", and which names must stay out. After that come three **extras**, one
+The person answers two questions: "Is this right?", and which names must stay out. After that come four **extras**, one
 message each, with a yes or a no of its own. Everything that can be looked up, you look up first. Steps 1 and 2 only read: the
 project and the computer stay exactly as they are until a yes.
 
@@ -32,7 +32,7 @@ read `python3`. With none, everything else waits, and your reply is only this:
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to the one that this file is in. You
 opened this file by a path: put `home-repair/home_keeper.py` in place of `home-setup/SKILL.md` at its end. With this file in
 `.agents/skills/home-setup/SKILL.md`, the script is `.agents/skills/home-repair/home_keeper.py`. That one is `<the script>`
-everywhere below, also when the project has a copy in `.home-keeper`: a copy can be older, and can't renew itself. Run `ls`
+everywhere below, also when the project has a copy in `.home-keeper`: that one can be older, and only yours can renew it. Run `ls`
 on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be
 installed too, the same way as this skill, and stop.
 
@@ -42,7 +42,7 @@ it can't tell you that there is none:
 | Settings file | Do this |
 | --- | --- |
 | None | Go on with this step |
-| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. |
+| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
 
 **The commit check.** It goes in two **hook files**:
@@ -144,8 +144,8 @@ They only warn. Only a private name holds up a commit, until it is out or you sa
 2. **Which names must stay out of this project?** A client, for example. Names you type here go to [Anthropic or OpenAI].
    You can also write them in a file yourself. I would keep them in [`~/Dropbox/private-names.txt`]. "None" is fine.
 
-There are three extras: a note for the next session, a second model that reads along, and a code review before a push. All
-three are off. After this I ask about them one at a time. Say "no extras" to skip them.
+There are four extras: a note for the next session, a second model that reads along, a code review before a push, and
+home-keeper keeping itself up to date. All are off. After this I ask about them one at a time. Say "no extras" to skip them.
 ````
 
 **The tree** has only what fits this project, with `new` at what doesn't exist yet:
@@ -285,6 +285,7 @@ names still open, does the reply end here.
 | 1. A note for the next session | [HANDOFF.md](HANDOFF.md) | `handoff.pick_up`, `handoff.remind` |
 | 2. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
 | 3. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
+| 4. A copy that stays up to date | [RENEWAL.md](RENEWAL.md) | `setup.renew_copy` |
 
 For each one, in this order:
 
@@ -300,7 +301,7 @@ What their answer does:
 - **A question:** answer it in plain words, and ask that extra's question again.
 - **"No extras",** "stop" or a no to all of them: leave out the rest and go to step 6.
 
-**Done when** each of the three has an answer, or they skipped the rest.
+**Done when** each of the four has an answer, or they skipped the rest.
 
 ## 6. Say what is on
 
