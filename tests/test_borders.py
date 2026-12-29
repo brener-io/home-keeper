@@ -28,6 +28,8 @@ SHARED = {
     "event",
     "paths",
 }
+# What a command is about to do. These import only what is beside them here, so no settings and no other job.
+READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
 MAY_START_PROGRAMS = {"git", "agent", BIG}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
@@ -96,6 +98,11 @@ def find_jobs_that_the_yes_uses(home: Path) -> set[str]:
     return find_neighbours(home)["yes"] - SHARED
 
 
+def find_command_readers_that_know_more(home: Path) -> set[str]:
+    neighbours = find_neighbours(home)
+    return {name for name, known in READ_COMMANDS.items() if neighbours[name] - known}
+
+
 def find_that_start_programs(home: Path) -> set[str]:
     return {name for name, code in read_modules(home).items() if starts_programs(code)}
 
@@ -142,7 +149,7 @@ def test_the_modules_are_found() -> None:
     """
     Or everything below would pass on nothing.
     """
-    assert {"", BIG, *SHARED} <= set(read_modules(MODULES))
+    assert {"", BIG, *SHARED, *READ_COMMANDS} <= set(read_modules(MODULES))
     assert SHARED <= find_neighbours(MODULES)[BIG]
 
 
@@ -163,6 +170,10 @@ def test_the_yes_imports_no_job() -> None:
     Private names, the sweep and the handoff ask it whether something is agreed, and it asks them nothing.
     """
     assert find_jobs_that_the_yes_uses(MODULES) == set()
+
+
+def test_what_reads_a_command_knows_no_settings_and_no_other_job() -> None:
+    assert find_command_readers_that_know_more(MODULES) == set()
 
 
 def test_only_these_modules_start_programs() -> None:
@@ -206,6 +217,9 @@ def test_every_import_can_be_followed() -> None:
         (find_shared_that_use_a_job, "errors", "from keeper.everything import main"),
         (find_jobs_that_the_yes_uses, "yes", "from keeper.notes import find"),
         (find_jobs_that_the_yes_uses, "yes", "def late():\n    from keeper import cost"),
+        (find_command_readers_that_know_more, "shell", "from keeper.notes import find"),
+        (find_command_readers_that_know_more, "shell", "from keeper.git import git"),
+        (find_command_readers_that_know_more, "pushes", "from keeper.settings import load_config"),
         (find_that_start_programs, "notes", "import subprocess"),
         (find_that_start_programs, "notes", "from subprocess import run"),
         (find_that_start_programs, "notes", "import os\nos.execvp('git', ['git'])"),
@@ -233,6 +247,10 @@ def test_a_border_that_is_crossed_is_found(
         "git": "from keeper.errors import SetupError",
         "cost": "",
         "yes": "from keeper.git import git",
+        "settings": "",
+        "paths": "",
+        "shell": "from keeper.paths import join_path",
+        "pushes": "from keeper.shell import Shell",
         "notes": "from keeper.git import git",
         BIG: "from keeper.notes import find",
         "jobs/__init__": "",
