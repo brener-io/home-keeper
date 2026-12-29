@@ -1,0 +1,390 @@
+"""
+A project before and after a try-out, side by side as Git has them.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from conftest import Repo
+from programs import NEEDS_LINKS
+
+KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
+RULES = "# Rules\n\nRead docs/plan.md and docs/how.md first.\n"
+
+
+@pytest.fixture
+def project(bare_repo: Repo) -> Repo:
+    """
+    A project without home-keeper, with one note that is far too long.
+    """
+    bare_repo.write("AGENTS.md", RULES)
+    bare_repo.write("docs/plan.md", "plan " * 3000)
+    bare_repo.write("docs/how.md", "how " * 100)
+    bare_repo.write("docs/lost.md", "lost " * 40)
+    bare_repo.commit()
+    return bare_repo
+
+
+def start(project: Repo) -> Repo:
+    """
+    The separate folder of a new try-out.
+    """
+    done = project.keeper("try-out", "start")
+    assert (done.returncode, done.stderr) == (0, "")
+    listed = project.run("git", "worktree", "list", "--porcelain").stdout
+    return project.at(Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1]))
+
+
+def compare(repo: Repo, *more: str) -> str:
+    done = repo.keeper("try-out", "compare", *more)
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def read_rows(output: str) -> dict[str, list[str]]:
+    """
+    The cells of each line in the tables, by their first one.
+    """
+    lines = [line.strip("|").split("|") for line in output.splitlines() if line.startswith("|")]
+    return {first.strip(): [cell.strip() for cell in rest] for first, *rest in lines}
+
+
+def count_with_reading_map(repo: Repo) -> dict[str, str]:
+    """
+    The words, by how far away they are, that the other command counts in a folder on disk.
+    """
+    rows = read_rows(repo.keeper("reading-map").stdout)
+    return {name: rows[name][1] for name in ("Loads by itself", "Together")}
+
+
+def test_it_counts_what_agents_are_sent_to_read_as_the_reading_map_does(project: Repo) -> None:
+    before = count_with_reading_map(project)
+    there = start(project)
+    there.write("docs/plan.md", "plan " * 500 + "more in `deep.md`")
+    there.write("docs/deep.md", "deep " * 70)
+    there.commit()
+    after = count_with_reading_map(there)
+    rows = read_rows(compare(project))
+    assert before["Together"] == "3,107"
+    assert rows["Words that load by themselves"] == [before["Loads by itself"], after["Loads by itself"]]
+    assert rows["Words that agents are sent to read"] == [before["Together"], after["Together"]]
+    assert compare(there) == compare(project)
+
+
+def test_it_shows_what_happened_to_each_note_with_its_words(project: Repo) -> None:
+    project.write("docs/old.md", "old " * 60)
+    project.write("docs/same.md", "same " * 30)
+    project.commit()
+    there = start(project)
+    there.write("docs/plan.md", "plan " * 700)
+    there.write("docs/how.md", "how " * 130)
+    there.write("docs/new.md", "new " * 80)
+    there.write("docs/same.md", "other " * 30)
+    there.write("code.txt", "no note")
+    there.git("rm", "-q", "docs/lost.md")
+    there.git("mv", "docs/old.md", "docs/deep.md")
+    there.commit()
+    rows = read_rows(compare(project, "--all"))
+    assert rows["docs/plan.md"] == ["shortened", "3,000", "700"]
+    assert rows["docs/how.md"] == ["longer", "100", "130"]
+    assert rows["docs/new.md"] == ["new", "", "80"]
+    assert rows["docs/lost.md"] == ["gone", "40", ""]
+    assert rows["docs/deep.md"] == ["moved from docs/old.md", "60", "60"]
+    assert rows["docs/same.md"] == ["changed", "30", "30"]
+    assert rows.keys().isdisjoint({"docs/old.md", "code.txt"})
+
+
+def test_a_note_that_was_moved_and_then_cut_a_lot_is_still_the_same_note(project: Repo) -> None:
+    """
+    Only seen commit by commit, because the first and the last one have too little in common.
+    """
+    long = "".join(f"line {number} of the plan\n" for number in range(200))
+    project.write("docs/plan.md", long)
+    project.commit()
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/first.md")
+    there.commit()
+    there.git("mv", "docs/first.md", "docs/second.md")
+    there.commit()
+    there.write("docs/second.md", long[:300])
+    there.commit()
+    said = compare(project, "--all")
+    assert read_rows(said)["docs/second.md"][0] == "moved from docs/plan.md"
+    assert read_rows(said)["docs/second.md"][1] == "1,000"
+    assert "docs/first.md" not in said
+
+
+def test_a_name_that_is_used_again_after_a_move_is_no_second_move(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    there.commit()
+    there.write("docs/plan.md", "See deep.md")
+    there.commit()
+    rows = read_rows(compare(project))
+    assert rows["docs/plan.md"] == ["shortened", "3,000", "2"]
+    assert rows["docs/deep.md"] == ["new", "", "3,000"]
+
+
+def test_after_newer_work_was_merged_in_the_moves_on_both_sides_are_known(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/plan.md", "docs/deep.md")
+    there.commit()
+    project.git("mv", "docs/how.md", "docs/way.md")
+    project.commit()
+    there.git("merge", "-q", "--no-edit", "main")
+    there.write("docs/deep.md", "x")
+    there.commit()
+    rows = read_rows(compare(project, "--all"))
+    assert rows["docs/deep.md"] == ["moved from docs/plan.md", "3,000", "1"]
+    assert rows["docs/way.md"] == ["moved from docs/how.md", "100", "100"]
+
+
+def test_how_far_a_try_out_is_also_says_how_to_compare_it(project: Repo) -> None:
+    start(project)
+    assert "home_keeper.py try-out compare\n" in project.keeper("try-out").stdout
+
+
+# What it says first
+
+
+def change_plan(there: Repo, words: int) -> None:
+    """
+    To this many words. With the other notes, agents are then sent to 107 more.
+    """
+    there.write("docs/plan.md", "other " * words)
+    there.commit()
+
+
+def say_first(repo: Repo) -> str:
+    return compare(repo).partition("\n\n")[0]
+
+
+@pytest.mark.parametrize(
+    ("words", "is_little"),
+    [(3000, True), (2688, True), (2687, False), (500, False)],  # the tenth part of 3,125 is 312.5
+)
+def test_it_says_first_when_little_changed(project: Repo, words: int, is_little: bool) -> None:
+    """
+    That is less than 10% less for agents to read, and no more notes that follow the rules.
+    """
+    project.write(".gitignore", "x\n")
+    project.write("AGENTS.md", RULES + "\n" + KEEP_OUT + "\n")  # so that the setup adds no words of its own
+    project.commit()
+    there = start(project)
+    before = 3125
+    change_plan(there, words)
+    said = say_first(project)
+    assert f"{before - 3000 + words:,} words" in said
+    assert ("Little changed" in said) == is_little
+
+
+def test_it_is_not_little_when_more_notes_follow_the_rules(project: Repo) -> None:
+    there = start(project)
+    there.write("docs/how.md", "how " * 10 + "`lost.md`")
+    there.commit()
+    said = compare(project)
+    assert read_rows(said)["Notes that follow the rules"] == ["3 of 4", "4 of 4"]
+    assert "Little changed" not in said
+
+
+def test_it_says_first_when_agents_are_sent_to_read_more(project: Repo) -> None:
+    there = start(project)
+    change_plan(there, 9000)
+    said = say_first(project)
+    assert said.startswith("Agents are sent to read more than before")
+    assert "Little changed" not in said
+
+
+def test_with_only_the_setup_little_changed_and_there_is_a_bit_more_to_read(project: Repo) -> None:
+    start(project)
+    said = say_first(project)
+    assert said.startswith("Little changed")
+    assert "more than before" in said
+
+
+def test_it_says_what_agents_can_find_now_and_what_they_no_longer_can(project: Repo) -> None:
+    """
+    Because more to read can be a note that nobody found, and less to read one that nobody finds any more.
+    """
+    there = start(project)
+    there.write("AGENTS.md", RULES.replace("docs/plan.md", "docs/deep.md"))
+    there.git("mv", "docs/lost.md", "docs/deep.md")
+    there.commit()
+    said = compare(project)
+    assert "1 note was there already, but agents weren't sent to it before: 40 words" in said
+    assert "1 note is still there, but agents are no longer sent to it: 3,000 words" in said
+    details = compare(project, "--all")
+    assert "  - docs/deep.md\n" in details
+    assert "  - docs/plan.md\n" in details
+
+
+def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
+    there = start(project)
+    there.write("docs/plan.md", "plan " * 100)
+    there.write("docs/one.md", "x")
+    there.write("docs/two.md", "x")
+    there.commit()
+    assert say_first(project).startswith("More notes break a rule than before: 3, and it was 1.")
+    assert "docs/two.md: no other note links to it" in compare(project, "--all")
+
+
+def test_both_sides_are_judged_by_the_settings_of_the_try_out(project: Repo) -> None:
+    there = start(project)
+    limits = json.loads((there.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
+    limits["limits"]["docs/*"] = 200
+    there.write(".home-keeper/config.json", json.dumps(limits))
+    there.write("docs/plan.md", "plan " * 150)
+    there.commit()
+    assert read_rows(compare(project))["Notes that follow the rules"] == ["2 of 4", "3 of 4"]
+
+
+def test_settings_that_can_not_be_read_are_named(project: Repo) -> None:
+    there = start(project)
+    there.write(".home-keeper/config.json", "{")
+    there.commit()
+    done = project.keeper("try-out", "compare")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "not valid JSON" in done.stderr
+    assert ".home-keeper/config.json" in done.stderr
+
+
+# The same every time
+
+
+def test_work_that_is_not_committed_changes_nothing_and_the_text_is_always_the_same(project: Repo) -> None:
+    there = start(project)
+    change_plan(there, 500)
+    first, all_of_it = compare(project), compare(project, "--all")
+    for repo in (project, there):
+        repo.write("docs/plan.md", "word " * 9000)
+        repo.write("docs/loose.md", "word " * 9000)
+        repo.write("AGENTS.md", "docs/loose.md")
+        repo.write(".home-keeper/config.json", "{")
+    project.git("add", "docs")
+    for setting in ("diff.renames=false", "diff.renameLimit=1", "color.ui=always", "log.showSignature=true"):
+        project.git("config", *setting.split("="))
+    assert compare(project) == compare(there) == first
+    assert compare(project.at(project.path / "docs")) == first
+    shutil.rmtree(there.path)
+    assert compare(project, "--all") == all_of_it
+
+
+def test_it_changes_nothing_itself(project: Repo) -> None:
+    there = start(project)
+    change_plan(there, 500)
+    seen = [project.run("git", *args).stdout for args in (["for-each-ref"], ["status", "--porcelain", "--ignored"])]
+    files = sorted(project.path.parent.rglob("*"))
+    compare(project)
+    assert sorted(project.path.parent.rglob("*")) == files
+    assert seen == [
+        project.run("git", *args).stdout for args in (["for-each-ref"], ["status", "--porcelain", "--ignored"])
+    ]
+
+
+# How long it is
+
+
+def test_the_short_form_fits_on_one_screen_and_names_the_way_to_the_rest(project: Repo) -> None:
+    there = start(project)
+    there.write("AGENTS.md", "docs/lost.md " + " ".join(f"docs/part-{number}.md" for number in range(40)))
+    for number in range(40):
+        there.write(f"docs/part-{number}.md", "part " * (number + 1) * 10)
+    there.write("docs/loose.md", "x")
+    there.write("docs/other.md", "x")
+    there.commit()
+    said = compare(project)
+    assert sum(len(line) // 80 + 1 for line in said.splitlines()) <= 24
+    assert "docs/part-39.md" in said
+    assert "docs/part-0.md" not in said
+    more = said.splitlines()[-1].partition(": ")[2]
+    assert more == "home_keeper.py try-out compare --all"
+    assert "docs/part-0.md" in compare(project, "--all")
+
+
+# Links and names
+
+
+@NEEDS_LINKS
+def test_links_count_as_they_do_for_the_reading_map(project: Repo) -> None:
+    (project.path / "CLAUDE.md").symlink_to("docs/rules/agents.md")
+    (project.path / "more").symlink_to("docs/rules")
+    (project.path / "ring.md").symlink_to("ring.md")
+    project.write(
+        "docs/rules/agents.md", "\ufefffour words @near.md more/far.md @../../data.json ring.md ../../../out.md"
+    )
+    project.write("docs/rules/near.md", "x x x")
+    project.write("docs/rules/far.md", "x x x x")
+    project.write("data.json", "x" * 800)
+    project.write("picture.md", "\0")
+    project.write("README.md", "docs/lost.md")
+    project.write("docs/how.md", "../README.md ../picture.md how")
+    project.commit()
+    before = count_with_reading_map(project)
+    there = start(project)
+    after = count_with_reading_map(there)
+    rows = read_rows(compare(project))
+    assert rows["Words that load by themselves"] == [before["Loads by itself"], after["Loads by itself"]]
+    assert rows["Words that agents are sent to read"] == [before["Together"], after["Together"]]
+
+
+def test_a_link_with_wrong_capitals_leads_nowhere_on_every_computer(project: Repo) -> None:
+    project.write("AGENTS.md", RULES.replace("docs/plan.md", "docs/Plan.md"))
+    project.commit()
+    start(project)
+    assert read_rows(compare(project))["Words that agents are sent to read"][0] == "107"
+
+
+def test_a_name_with_an_accent_and_a_space_is_shown_as_it_is(project: Repo) -> None:
+    there = start(project)
+    there.write("docs/mein café.md", "x")
+    there.commit()
+    assert read_rows(compare(project, "--all"))["docs/mein café.md"] == ["new", "", "1"]
+
+
+# When there is nothing to compare
+
+
+def test_without_a_try_out_it_says_how_to_start_one(project: Repo) -> None:
+    said = compare(project)
+    assert "There is no try-out here" in said
+    assert "try-out start" in said
+
+
+@pytest.mark.parametrize("name", ["home-keeper-try-out", "before-home-keeper"])
+def test_a_branch_that_is_gone_is_named(project: Repo, name: str) -> None:
+    there = start(project)
+    branches = project.run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{name}-*").stdout.split()
+    there.git("switch", "-q", "--detach")
+    project.git("branch", "-q", "-D", *branches)
+    done = project.keeper("try-out", "compare")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert f"{branches[0]} is gone" in done.stderr
+
+
+def test_a_try_out_that_was_stopped_has_nothing_to_compare(project: Repo) -> None:
+    start(project)
+    mark = project.run("git", "for-each-ref", "--format=%(refname)", "refs/home-keeper").stdout.strip()
+    project.git("update-ref", mark, "HEAD")  # where it is until the setup is in
+    done = project.keeper("try-out", "compare")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "stopped while it was being made" in done.stderr
+    assert "try-out remove" in done.stderr
+
+
+def test_a_project_without_rules_for_agents_can_be_compared(project: Repo) -> None:
+    project.git("rm", "-q", "AGENTS.md")
+    project.commit()
+    there = start(project)
+    assert say_first(project) == (
+        "Little changed: before and after, there are no rules for agents, so they are sent to nothing."
+    )
+    there.write("AGENTS.md", "Read docs/how.md")
+    there.commit()
+    said = say_first(project)
+    assert said.startswith("Agents are sent to read more than before: 102 words, and it was 0.")
+    assert "Before, there were no rules for agents" in said

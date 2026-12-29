@@ -20,6 +20,8 @@ def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
     one = find_try_out(root)
     if one:
         tell_about(root, one, shows_all)
+        if one.setup:
+            print(f"To see what it made of the notes, before and after: {COMMAND} compare")
         print(f"To take it away again: {COMMAND} remove")
     else:
         tell_there_is_none()
