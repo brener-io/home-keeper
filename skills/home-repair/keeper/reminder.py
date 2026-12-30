@@ -10,7 +10,7 @@ from typing import Any
 
 from keeper.agent import TOOLS, find_own_tool, name_command
 from keeper.errors import SetupError
-from keeper.event import find_switched_on, name_tool
+from keeper.event import find_switched_on, is_asking_for_handoff, name_tool
 from keeper.fullness import find_full_session, mark_once
 from keeper.session_record import find_record, read_record
 from keeper.settings import CONFIG, is_reminder_on, is_saving_on, load_config_or_defaults
@@ -35,7 +35,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         return ""
     if not mark_once(project.root, event, "reminded", full.shortened):
         return ""
-    if "home-handoff" in str(event.get("prompt")):
+    if is_asking_for_handoff(event):
         return ""  # the person does it already
     how_full = (
         f"was just shortened and is already {full.percent}% of the way to the next time"

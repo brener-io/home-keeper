@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,10 @@ from keeper.settings import CONFIG, is_sweep_on, load_config_or_defaults
 
 MOST_BYTES = 10_000  # that both tools give to an agent whole
 MOST_WAITING = 10  # to name in one line
+# Both tools give the line as it was typed. In VS Code, Claude Code puts what is open or selected there before it.
+ASKS_FOR_A_HANDOFF = re.compile(
+    r"\s*(?:<(ide_\w+)[^>]*>.*?</\1>\s*)*[/$](?:home-keeper:)?home-handoff(?![\w/-])", re.DOTALL
+)
 
 
 def is_powershell(event: dict[str, Any]) -> bool:
@@ -57,6 +62,13 @@ def find_swept_project(event: dict[str, Any]) -> tuple[Path, dict[str, Any]] | N
 
 def name_tool(event: dict[str, Any]) -> str:
     return "codex" if "turn_id" in event else "claude"
+
+
+def is_asking_for_handoff(event: dict[str, Any]) -> bool:
+    """
+    The person's message starts the skill itself. One that only names it is about something else.
+    """
+    return bool(ASKS_FOR_A_HANDOFF.match(str(event.get("prompt"))))
 
 
 class Told(NamedTuple):

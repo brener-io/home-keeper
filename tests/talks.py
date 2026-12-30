@@ -24,6 +24,19 @@ SET_BY_THE_PERSON = (
 )
 SKILL = "home-handoff/SKILL.md"
 A_MINUTE_AGO = -1 / 60  # in hours. A handoff knows only the second in which it was saved
+# What a hook hears when the person types the skill. Both tools give the line as it was typed, but in VS Code, Claude
+# Code puts the file that is open there before it.
+COMMANDS = (
+    "/home-handoff the shed",
+    "/home-keeper:home-handoff",
+    "$home-handoff",
+    "<ide_opened_file>The user opened the file /shed/plan.md in the IDE.</ide_opened_file>\n/home-handoff",
+)
+MENTIONS = (
+    "Fix the typo in skills/home-handoff/SKILL.md, line 3",
+    "Why does it tell me to type /home-handoff?",
+    "/home-handoff-notes",
+)
 
 
 def set_nothing(repo: Repo, folder: Path) -> None:

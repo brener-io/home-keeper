@@ -12,7 +12,7 @@ from typing import Any
 
 from keeper.agent import find_session_file, find_skill
 from keeper.errors import SetupError
-from keeper.event import NOTHING, Project, Told, find_switched_on, name_tool
+from keeper.event import NOTHING, Project, Told, find_switched_on, is_asking_for_handoff, name_tool
 from keeper.files import open_work_folder
 from keeper.fullness import Full, find_full_session, has_room, mark_once
 from keeper.git import find_main_folder, find_root_without_git
@@ -77,7 +77,7 @@ def begin_reply(event: dict[str, Any], environment: Mapping[str, str]) -> None:
         project = find_switched_on(event, is_saving_on)
         for mark in find_marks_of_saving(project.root, event) if project else []:
             mark.unlink(missing_ok=True)
-        if project and "home-handoff" in str(event.get("prompt")):
+        if project and is_asking_for_handoff(event):
             stop_expecting(project.root, event)
             full = find_past_the_point(project, event, environment)
             if full:

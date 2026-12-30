@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
-from talks import SKILL, CodexTalk, Talk, set_nothing
+from talks import COMMANDS, MENTIONS, SKILL, CodexTalk, Talk, set_nothing
 from windows import NOTHING, Told, add_worktree
 
 IN_A_PLUGIN = f"plugins/cache/shed/home-keeper/1.0/skills/{SKILL}"
@@ -536,10 +536,17 @@ def test_a_message_that_an_agent_typed_does_not_use_it_up(on: Repo, talk: Talk) 
     assert is_reminder(talk.say())
 
 
-def test_it_does_not_come_when_the_person_does_it_already(talk: Talk) -> None:
+@pytest.mark.parametrize("message", COMMANDS)
+def test_it_does_not_come_when_the_person_does_it_already(talk: Talk, message: str) -> None:
     fill(talk)
-    assert talk.say("/home-handoff the shed") == NOTHING
+    assert talk.say(message) == NOTHING
     assert talk.say() == NOTHING
+
+
+@pytest.mark.parametrize("message", MENTIONS)
+def test_it_comes_when_the_person_only_names_the_skill(talk: Talk, message: str) -> None:
+    fill(talk)
+    assert is_reminder(talk.say(message))
 
 
 def test_it_comes_once_when_the_agent_goes_to_a_worktree(on: Repo, talk: Talk) -> None:
