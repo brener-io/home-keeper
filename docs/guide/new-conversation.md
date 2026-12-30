@@ -33,17 +33,19 @@ flowchart TD
     fresh --> back
 ```
 
-- **It is saved at [75%](settings-and-commands.md#handoffs) of the way** to where the conversation is shortened, and again at 90%
+- **It is saved at [75%](settings-and-commands.md#handoffs) of the way** to where the conversation is shortened, and again later
   if there was more work. That also happens in the middle of a long job. You read "Handoff saved."
 - **Go on, or type `/clear`** when a piece of work is finished.
-- **It costs one or two extra steps** of your helper while the conversation is almost full, twice at most for each shortening.
+- **It costs [a little of your plan](what-it-costs.md).**
+- **A conversation that is past that point as it begins** isn't saved by itself: a new one would be just as full.
 - **Your helper can ask once if the save may run.** You can allow it there. HomeKeeper changes no permission.
 
 **Wasn't it saved in time?** Then you read that after the shortening, and what to type. An older handoff can be out of date, so
 your helper only hears that it is there.
 
-**Full again right after a shortening?** Then you read that this conversation is worn out, once the handoff is saved. The message waits while something runs in the background. In Claude Code, a program that never stops, such as a web
-server that your helper started, keeps it away. Codex can't tell what runs, so look for yourself there.
+**Full again right after a shortening?** Then you read that this conversation is worn out, once all of it is in the handoff. The
+message waits while something runs in the background. In Claude Code, a program that never stops, such as a web server that your
+helper started, keeps it away. Codex can't tell what runs, so look for yourself there.
 
 ## Save one yourself
 
@@ -96,12 +98,10 @@ They stay on your computer, and are never saved in a commit. HomeKeeper clears u
 - **You have another tool that passes on a summary?** Then a new conversation can get two. Setup says how to switch each one off, or
   asks if it may keep it quiet where HomeKeeper saves.
 
-**Does a reminder still tell you to type `/home-handoff`?** Then your project was set up before this existed. Do the setup again, and
-the automatic handoff takes its place.
+**Does a reminder still tell you to type `/home-handoff`?** Then the automatic handoff is off in your project. Do the setup again, and
+it takes the reminder's place.
 
 ## Only if you know your way around commands
-
-Everything above works without this.
 
 - **To see what is really on,** ask your helper to run `python3 .home-keeper/home_keeper.py handoff hooks`, and read what it
   prints. An AI can say that all is on when it isn't.
@@ -118,5 +118,5 @@ Everything above works without this.
 
 ## Where to go next
 
-- [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
+- [What leaves your computer](what-it-costs.md#what-leaves-your-computer)
 - [Let the agent decide](let-the-agent-decide.md), when there is a choice that you can't judge
