@@ -34,8 +34,8 @@ flowchart TD
     write --> extras["It offers four extras,<br/>one at a time"]
 ```
 
-First you get the plan: a small drawing of your folders, and a table of what will run by itself. Is something unclear? Ask your
-helper. The plan ends with two questions:
+First you get the plan, because a tool that you don't understand soon gets switched off. It has a small drawing of your folders,
+and a table of what will run by itself. Is something unclear? Ask your helper. The plan ends with two questions:
 
 1. **Is this right?** You can say yes, say no to one row of the table, or ask for a change.
 2. **Which names must stay out of this project?** A client's name, for example. "None" is a fine answer.
