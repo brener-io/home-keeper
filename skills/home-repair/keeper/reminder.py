@@ -10,11 +10,9 @@ from typing import Any
 
 from keeper.agent import TOOLS, find_own_tool, name_command
 from keeper.errors import SetupError
-from keeper.event import find_switched_on, is_asking_for_handoff, name_tool
-from keeper.fullness import find_full_session, mark_once
-from keeper.session_record import find_record, read_record
+from keeper.event import Project, find_switched_on, is_asking_for_handoff, name_tool
+from keeper.fullness import find_full_session, find_own_point, mark_once
 from keeper.settings import CONFIG, is_reminder_on, is_saving_on, load_config_or_defaults
-from keeper.window import find_shortening_point
 
 
 def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
@@ -28,7 +26,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         return ""
     if not project or is_saving_on(project.config):  # then missed_handoff.py speaks, and only if nothing was saved
         return ""
-    full = find_full_session(*project, event, environment)
+    full = find_full_session(project, event, environment)
     if not full:
         return ""
     if full.percent >= 100 and not full.from_the_start:  # it got past the point, so it is shortened somewhere else
@@ -56,16 +54,14 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     """
     config = load_config_or_defaults(root)
     given, percent = config["handoff"]["shortened_at"], config["handoff"]["remind_at_percent"]
-    tool, session = find_own_tool(environment)
-    record = find_record(tool, session, environment)
-    last = read_record(record).last if record else None
-    point = given or (find_shortening_point(root, last, tool == "codex", environment) if last else 0)
+    point = find_own_point(Project(root, config), environment)
     if not point:
         print(
             "home-keeper: nobody can say where this session gets shortened, or it never is. Nothing is saved by itself,"
             f" and no reminder comes, until handoff.shortened_at in {CONFIG} gives that point, in tokens."
         )
         return 0
+    tool, _ = find_own_tool(environment)
     who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
     print(f"home-keeper: {who} at about {point:,} tokens.")
     figure = f"{point * percent // 100:,} tokens"

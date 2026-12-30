@@ -8,11 +8,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import find_session_file, name_command, name_session
+from keeper.agent import name_command, name_session
 from keeper.event import name_tool
-from keeper.files import open_work_folder, write_whole
-from keeper.fullness import mark_once
-from keeper.git import find_main_folder, find_places
+from keeper.files import write_whole
+from keeper.fullness import find_main_session_file, mark_once
+from keeper.git import find_places
 from keeper.kept_handoffs import find_newest
 
 NOT_SAVED = "home-keeper: Your handoff wasn't saved. To save one now, type {command}"
@@ -57,4 +57,4 @@ def say_not_saved(root: Path, event: dict[str, Any], environment: Mapping[str, s
 
 
 def name_file(root: Path, event: dict[str, Any]) -> Path:
-    return find_session_file(open_work_folder(find_main_folder(root)), event, "expected")
+    return find_main_session_file(root, event, "expected")

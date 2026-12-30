@@ -10,12 +10,11 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import find_session_file, find_skill
+from keeper.agent import find_skill
 from keeper.errors import SetupError
 from keeper.event import NOTHING, Project, Told, find_switched_on, is_asking_for_handoff, name_tool
-from keeper.files import open_work_folder
-from keeper.fullness import Full, find_full_session, has_room, mark_once
-from keeper.git import find_main_folder, find_root_without_git
+from keeper.fullness import Full, find_full_session, find_main_session_file, has_room, mark_once
+from keeper.git import find_root_without_git
 from keeper.kept_handoffs import find_marks_of_saving
 from keeper.missed_handoff import expect_handoff, is_missing, say_not_saved, stop_expecting
 from keeper.settings import is_saving_on
@@ -51,7 +50,7 @@ def ask_to_save(event: dict[str, Any], environment: Mapping[str, str]) -> int:
 
 def decide(event: dict[str, Any], environment: Mapping[str, str]) -> Told:
     project = find_switched_on(event, is_saving_on, find_root_without_git)
-    if not project or has_room(*project, event, environment):  # as after most steps
+    if not project or has_room(project, event, environment):  # as after most steps
         return NOTHING
     full = find_past_the_point(project, event, environment)
     if not full:
@@ -85,8 +84,7 @@ def begin_reply(event: dict[str, Any], environment: Mapping[str, str]) -> None:
 
 
 def find_past_the_point(project: Project, event: dict[str, Any], environment: Mapping[str, str]) -> Full | None:
-    kept = find_session_file(open_work_folder(find_main_folder(project.root)), event, "record")
-    return find_full_session(*project, event, environment, kept)
+    return find_full_session(project, event, environment, find_main_session_file(project.root, event, "record"))
 
 
 def write_request(project: Project, event: dict[str, Any], environment: Mapping[str, str], full: Full) -> str:
