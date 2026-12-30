@@ -75,7 +75,7 @@ def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
     changed = [one for one in judge.changed if one not in back]
     back, linked, broken = follow_links(now, judge.start.notes, back)
     named = find_lines_that_name(root, name_what_goes(back), now)
-    return OldNotes(record.commit, back, changed, [*judge.stays, *linked], broken, named)
+    return OldNotes(record.commit, back, changed, [*judge.stays.values(), *linked], broken, named)
 
 
 class Judge:
@@ -96,7 +96,7 @@ class Judge:
         self.moved = {first: now for now, first in record.moved.items() if first in ids and now not in taken}
         self.back: list[OldNote] = []
         self.changed: list[OldNote] = []
-        self.stays: list[str] = []
+        self.stays: dict[str, str] = {}  # what is said about each one, by its path
         self.done: set[str] = set()  # what is back already
 
     def find_instead(self) -> dict[str, str]:
@@ -139,7 +139,7 @@ class Judge:
         path, now, there, here = note.path, note.now, note.there, note.here
         closed = next((found.why for found in (there, here) if found.kind == CLOSED), "")
         if closed:
-            self.stays.append(f"{path} can't come back: {closed}")
+            self.stays[path] = f"{path} can't come back: {closed}"
             return
         is_back = is_same(self.root, path, there, self.start.ids[path])
         is_apart = now not in ("", path)
@@ -151,7 +151,7 @@ class Judge:
         try:
             note = note._replace(content=self.read_old(path), mode=self.start.modes[path])
         except SetupError as problem:
-            self.stays.append(f"{path} can't come back: {put_in_one_line(str(problem))}")
+            self.stays[path] = f"{path} can't come back: {put_in_one_line(str(problem))}"
             return
         if is_left and has_room:
             self.back.append(note)
@@ -166,11 +166,11 @@ class Judge:
         if self.is_as_left(now, here, self.left[now]):
             kept_out = self.find_kept_out(now)
             if kept_out:
-                self.stays.append(f"{now}, which the clean-up made: it is in the place of {kept_out}")
+                self.stays[now] = f"{now}, which the clean-up made: it is in the place of {kept_out}"
             else:
                 self.back.append(OldNote("", now, here=here))
         elif here.kind != NOTHING:
-            self.stays.append(f"{now}, which the clean-up made: {here.why or 'it changed since'}")
+            self.stays[now] = f"{now}, which the clean-up made: {here.why or 'it changed since'}"
 
     def find_kept_out(self, now: str) -> str:
         """
@@ -214,8 +214,8 @@ def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
             continue
         note = next((one for one in judge.changed if path in (one.path, one.now)), None)
         if not note:
-            why = next((f": {line}" for line in judge.stays if line.startswith(path)), "")
-            raise SetupError(f"{path} is no old note that can come back{why}. Nothing was changed.")
+            why = judge.stays.get(path, "")
+            raise SetupError(f"{path} is no old note that can come back{why and f': {why}'}. Nothing was changed.")
         if note.only_here:
             raise SetupError(
                 f"{name_files(note.only_here)} would be lost, because the last commit doesn't have it as it is now."

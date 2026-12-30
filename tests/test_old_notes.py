@@ -313,6 +313,8 @@ def test_a_folder_with_something_else_in_it_keeps_the_note_where_it_is(kept: Tri
     commit(kept.there, "5: A folder for the plan")
     mine = take_in(kept)
     (mine.path / "PLAN.md/drawings").mkdir()
+    for name, why in (("PLAN.md", ": PLAN.md can't come back: PLAN.md is a folder now"), ("PLAN", "")):
+        assert f"{name} is no old note that can come back{why}. Nothing was changed." in refuse(mine, *BACK, name)
     for _ in range(2):
         assert "  - PLAN.md can't come back: PLAN.md is a folder now\n" in run(mine, *BACK)
         assert (mine.path / "PLAN.md/plan.md").read_text(encoding="utf-8") == PLAN
