@@ -88,10 +88,7 @@ choose the old one. Notes that you wrote later stay too.
 Look at it first: your helper only commits it after your yes. The five skills that you installed stay until you [delete those
 too](when-something-goes-wrong.md#take-it-out).
 
-## What we tried, and what we didn't
+## What nobody tried yet
 
-We did this on a Mac in Claude Code, in made-up projects, without the plugin: keep all, keep a part, keep nothing, stop halfway,
-and take it out with the old notes back. After each one we compared the files with those of before.
-
-In Codex we only saw the plan, a try-out that it found again, and the list of what goes. The rest should work there too, once you
-allow it, but nobody tried that. Nor did we try Windows, a pull request, or a Git server on the internet.
+Nobody tried this on Windows, with a pull request, or with a Git server on the internet. In Codex we only saw the plan, a try-out
+that it found again, and the list of what goes. The rest should work there too, once you allow it.
