@@ -30,6 +30,9 @@ changes only the try-out. What it can say:
 
 - **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
   which they want: leave that one out too, or you take this one out by hand, the way it says.
+- **They want a number back after all:** `git revert --no-edit` the commit that says "Take out", in `<folder>`. Then run `--apply`
+  again, with `--except` for the other numbers of that commit. Once their newest work came in, leave it: putting it back is then
+  ordinary work, for after step 4.
 - **A note still names one that went:** put that right in `<folder>`, commit it, and run `--apply` again without `--except`.
 - **Git can't join a note:** for each one, show the person the part that differs, both ways, and ask which they want, or
   both. Where the try-out moved a part to another note, the person's change can belong there: look for that part in the notes of
