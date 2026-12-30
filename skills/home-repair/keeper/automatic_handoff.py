@@ -63,6 +63,8 @@ def decide(event: dict[str, Any], environment: Mapping[str, str]) -> Told:
         return Told(agent=text)
     if is_missing(project.root, event):
         return Told(person=say_not_saved(project.root, event, environment))
+    if not is_all_saved(project.root, event, full):  # /clear would lose what came after it
+        return NOTHING
     return Told(person=say_worn_out(project.root, event, full))
 
 

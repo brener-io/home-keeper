@@ -540,6 +540,29 @@ def test_a_session_that_is_full_again_at_once_is_called_worn_out_when_its_handof
         assert say_at_the_end(talk) == ""
 
 
+def test_a_handoff_that_is_saved_at_the_end_of_a_reply_is_called_saved(talk: Talk) -> None:
+    talk.shorten()
+    talk.answer(80_000)
+    assert end(talk)
+    save_when_asked(talk)
+    talk.answer(81_000)  # "Handoff saved."
+    assert say_at_the_end(talk) == {"claude": WORN_OUT, "codex": WORN_OUT_BUT}[talk.tool]
+
+
+def test_work_after_the_save_is_not_called_saved(talk: Talk) -> None:
+    """
+    The handoff at 90% saves that too, and then it is true.
+    """
+    wear_out(talk)
+    assert step(talk) == ""
+    talk.answer(85_000)
+    assert say_at_the_end(talk) == ""
+    talk.answer(91_000)
+    assert end(talk)
+    save_when_asked(talk)
+    assert say_at_the_end(talk) == {"claude": WORN_OUT, "codex": WORN_OUT_BUT}[talk.tool]
+
+
 @pytest.fixture
 def claude(on: Repo) -> Iterator[Talk]:
     opened = Talk(on)
@@ -557,6 +580,17 @@ def test_nobody_is_told_to_clear_while_work_still_runs(claude: Talk, waiting: st
     assert say_at_the_end(claude, **{waiting: [RUNNING]}) == ""
     assert say_at_the_end(claude, **{waiting: [RUNNING]}) == ""
     assert ask(claude, "Stop", stop_hook_active=False) == {"systemMessage": WORN_OUT}
+    assert say_at_the_end(claude) == ""
+
+
+def test_what_the_person_said_after_the_save_is_not_called_saved(claude: Talk) -> None:
+    """
+    The line waited for what ran in the background, and then the person went on.
+    """
+    wear_out(claude)
+    assert say_at_the_end(claude, background_tasks=[RUNNING]) == ""
+    claude.say("We agreed: sell the shed.")
+    claude.answer(82_000)
     assert say_at_the_end(claude) == ""
 
 
