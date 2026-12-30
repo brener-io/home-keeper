@@ -196,6 +196,21 @@ with files that aren't committed. Send nothing to the server unless the person a
 
 If you do more work after this, save the handoff again.
 
+## Save without being asked
+
+Only for when home-keeper told you to, because the session is nearly full. The person didn't ask, so all they see of it is one
+line.
+
+1. Skip the question about setup at the top, and do [step 1](#1-find-what-was-never-written-down) and
+   [step 2](#2-save-the-handoff) in full. What those steps have you tell or ask the person goes in the handoff instead, under
+   **Never written down** or **Questions**.
+2. Stop there. Nobody said yes to the list yet, so each note stays as it is and nothing is committed.
+3. Say "Handoff saved." on a line of its own, and go on with what you were doing. If your reply was finished, that line ends
+   it.
+
+**Done when** the script said "Saved" and the person has that line. If it can't be saved, say why in one line in its place,
+and leave it at that one try.
+
 ## Get one back
 
 `python3 .home-keeper/home_keeper.py handoff list` shows them all, newest first, also the ones that were used. Ask which one

@@ -70,6 +70,10 @@ _Avoid_: audit
 The short text that one session leaves for the next, with only what is written nowhere else.
 _Avoid_: handover, summary, resume prompt
 
+**Automatic handoff**:
+A handoff that the agent saves without being asked, shortly before a session is shortened.
+_Avoid_: autosave, snapshot
+
 **Pick-up**:
 A new session gets the handoff by itself, or hears that one is waiting. It isn't a step of home-check.
 _Avoid_: restore, import, resume

@@ -48,7 +48,7 @@ OWN_FILES = {
     ),
     **dict.fromkeys(("fine", "handoffs", "private", "programs", "read", "reviews", "stopped", "waiting"), ("*.json",)),
     "cleaned": ("*.copy", "*.json"),
-    "sessions": ("*.files", "*.json", "*.reminded", "*.seen", "*.wrote"),
+    "sessions": ("*.asked", "*.files", "*.json", "*.reminded", "*.saved", "*.seen", "*.wrote"),
     TEXTS: ("*",),  # an agent writes there
     "try-out": ("facts.md", "plan.json"),
 }

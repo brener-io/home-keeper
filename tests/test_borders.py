@@ -118,7 +118,9 @@ MAY_ALSO_IMPORT = {
     "kept_handoffs": set(),
     "old_handoffs": {"kept_handoffs"},
     "handoff": {"handoff_place", "kept_handoffs", "old_handoffs"},
-    "reminder": {"window"},
+    "fullness": {"window"},
+    "reminder": {"fullness", "window"},
+    "automatic_handoff": {"fullness", "kept_handoffs"},
     "trial": set(),
     "own_plugin": {"read_hooks"},
     "arrival": {"own_plugin"},
@@ -238,6 +240,7 @@ MAY_ALSO_IMPORT = {
     "session_start": {"handoff", "renew_at_start", "review", "skills"},
     "hook": {
         "answers",
+        "automatic_handoff",
         "check",
         "handoff",
         "kept_handoffs",
@@ -287,9 +290,10 @@ MAY_ALSO_IMPORT = {
 # session, a settings folder or the agent's own tool finds it in what is shared.
 MAY_IMPORT_A_HANDOFF = {
     "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {"handoff", "old_handoffs", "hook", "uninstall_loss"},
+    "kept_handoffs": {"handoff", "old_handoffs", "automatic_handoff", "hook", "uninstall_loss"},
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
+    "automatic_handoff": {"hook"},
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
 # are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.

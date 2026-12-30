@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from keeper.answers import take_yes
+from keeper.automatic_handoff import ask_to_save, begin_reply
 from keeper.check import check_saved_note
 from keeper.event import Verdict
 from keeper.handoff import use_handoff
@@ -47,7 +48,7 @@ def answer_before_command(event: dict[str, Any], environment: Mapping[str, str])
     return 0
 
 
-def hook(can_wake: bool) -> int:
+def hook(can_wake: bool, saves: bool = False) -> int:
     if os.environ.get(IN_A_SWEEP):
         return 0
     try:
@@ -57,7 +58,7 @@ def hook(can_wake: bool) -> int:
     except ValueError:
         return tell_what_failed("it couldn't read what the tool told it")
     try:
-        return answer_event(event, can_wake)
+        return ask_to_save(event, os.environ) if saves else answer_event(event, can_wake)
     except OSError as reason:  # such as its own folder, when that can't be written in
         return tell_what_failed(shorten_line(str(reason)))
 
@@ -84,6 +85,7 @@ def answer_event(event: dict[str, Any], can_wake: bool) -> int:
         return answer_start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
+        begin_reply(event)
         said = (
             take_yes(event, os.environ)
             or take_answer(event, os.environ)

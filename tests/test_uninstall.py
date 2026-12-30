@@ -75,7 +75,12 @@ def put_in(repo: Repo, **more: object) -> None:
     """
     keep(repo, "install", ".")
     settings = repo.path / ".home-keeper/config.json"
-    switches = {"sweep": {"after_reply": True}, "review": {"before_push": True}, **more}
+    switches = {
+        "sweep": {"after_reply": True},
+        "review": {"before_push": True},
+        "handoff": {"save_by_itself": True},
+        **more,
+    }
     settings.write_text(json.dumps({**json.loads(settings.read_text()), **switches}), encoding="utf-8")
     keep(repo, "install", ".")
     for tool in ("claude", "codex"):
@@ -263,7 +268,7 @@ def test_a_hook_of_an_agent_that_somebody_changed_stays_with_a_word_about_it(pro
     put_in(project)
     file = project.path / ".claude/settings.json"
     settings = json.loads(file.read_text())
-    (ours,) = [entry for group in settings["hooks"]["Stop"] for entry in group["hooks"] if entry["command"] != "ding"]
+    ours, _ = [entry for group in settings["hooks"]["Stop"] for entry in group["hooks"] if entry["command"] != "ding"]
     ours["command"] += " && ding"
     file.write_text(json.dumps(settings))
     assert ".claude/settings.json, the hook on Stop: somebody changed" in uninstall(project, "--apply")

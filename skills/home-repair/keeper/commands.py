@@ -67,6 +67,8 @@ and out of what agents send to a Git server.
                                    (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
                                    about the skills, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
+  home_keeper.py hook --save       for a second Stop hook, which the agent waits for: it asks the agent to save a
+                                   handoff when the session is nearly full
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff place     the file in which an agent writes the text of a handoff
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line.
@@ -189,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
-    commands.add_parser("hook").add_argument("--wake", action="store_true")
+    heard = commands.add_parser("hook")
+    heard.add_argument("--wake", action="store_true")
+    heard.add_argument("--save", action="store_true")
     fitted = commands.add_parser("hooks")
     fitted.add_argument("tool", nargs="?", choices=TOOLS, help="whose hooks. Without it, those of the agent at work")
     fitted.add_argument("--write", action="store_true", help="write them. Without this, it only shows them")
@@ -280,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "undo":
             return undo(find_root("."), args.number, args.to)
         if args.command == "hook":
-            return hook(args.wake)
+            return hook(args.wake, args.save)
         if args.command == "hooks":
             return run_hooks(find_root("."), args.tool, args.write, os.environ)
         if args.command == "read":

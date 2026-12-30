@@ -42,11 +42,12 @@ DEFAULTS: dict[str, Any] = {
         "ask_again_at_percent": 25,
         "keep_cleaned_days": 30,
     },
-    # Both off, because they need hooks of their own. An old one that was used goes, and the person is asked about the
-    # others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
+    # All three off, because they need hooks of their own. An old one that was used goes, and the person is asked about
+    # the others. The reminder looks up where a session gets shortened, unless this gives it, in tokens.
     "handoff": {
         "pick_up": False,
         "remind": False,
+        "save_by_itself": False,  # the agent saves one at that same point, and it is given back too
         "remind_at_percent": 75,
         "shortened_at": 0,
         "old_after_days": 14,
@@ -203,7 +204,10 @@ def is_hold_on(root: Path, config: dict[str, Any]) -> bool:
 
 
 def is_pick_up_on(config: dict[str, Any]) -> bool:
-    return config["mode"] != "off" and config["handoff"]["pick_up"]
+    """
+    What the agent saves by itself is given back too.
+    """
+    return config["mode"] != "off" and (config["handoff"]["pick_up"] or is_saving_on(config))
 
 
 def is_in_use(config: dict[str, Any]) -> bool:
@@ -212,6 +216,10 @@ def is_in_use(config: dict[str, Any]) -> bool:
 
 def is_reminder_on(config: dict[str, Any]) -> bool:
     return config["mode"] != "off" and config["handoff"]["remind"]
+
+
+def is_saving_on(config: dict[str, Any]) -> bool:
+    return config["mode"] != "off" and config["handoff"]["save_by_itself"]
 
 
 def is_review_on(config: dict[str, Any]) -> bool:

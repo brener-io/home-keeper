@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 
 import pytest
@@ -175,6 +176,68 @@ def test_only_the_sweep_can_wake_claude_code(shop: Repo) -> None:
     write(shop)
     commands = {event: groups[0]["hooks"][0]["command"] for event, groups in read(shop)["hooks"].items()}
     assert {event for event, command in commands.items() if " hook --wake;" in command} == {"Stop"}
+
+
+def list_at_the_end(repo: Repo, tool: str) -> list[tuple[str, str]]:
+    """
+    Each hook on Stop: which one it is, and how it runs beside the agent when it does.
+    """
+    entries = [entry for group in read(repo, tool)["hooks"]["Stop"] for entry in group["hooks"]]
+    which = [re.search(r" hook(?: --(\w+))?(?:;|$)", entry["command"]) for entry in entries]
+    return [
+        (found[1] or "", "".join(name for name in ("async", "asyncRewake") if name in entry))
+        for found, entry in zip(which, entries)
+        if found
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tool", "alone", "with_the_sweep"),
+    [("claude", ("", "async"), ("wake", "asyncRewake")), ("codex", ("", "async"), ("", "async"))],
+)
+def test_the_agent_waits_only_for_the_hook_that_can_ask_it_to_save(
+    shop: Repo, tool: str, alone: tuple[str, str], with_the_sweep: tuple[str, str]
+) -> None:
+    switch(shop, "handoff.save_by_itself")
+    write(shop, tool)
+    assert list(read(shop, tool)["hooks"]) == ["SessionStart", "UserPromptSubmit", "Stop"]
+    assert list_at_the_end(shop, tool) == [alone, ("save", "")]
+    switch(shop, "handoff.save_by_itself", "sweep.after_reply")
+    said = write(shop, tool)
+    assert list_at_the_end(shop, tool) == [with_the_sweep, ("save", "")]
+    assert "Stop, to save a handoff" not in said
+    assert "added" not in write(shop, tool)
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_a_project_that_has_hooks_gets_the_one_that_can_ask(shop: Repo, tool: str) -> None:
+    switch(shop, "handoff.pick_up")
+    write(shop, tool)
+    before = read(shop, tool)["hooks"]["Stop"]
+    switch(shop, "handoff.pick_up", "handoff.save_by_itself")
+    said = write(shop, tool)
+    assert "added Stop, to save a handoff" in said
+    assert "renewed" not in said
+    assert read(shop, tool)["hooks"]["Stop"][:-1] == before
+    assert list_at_the_end(shop, tool) == [("", "async"), ("save", "")]
+
+
+def test_the_hook_that_can_ask_works_on_windows_in_codex_too(shop: Repo) -> None:
+    switch(shop, "handoff.save_by_itself")
+    write(shop, "codex")
+    assert "py -3 $keeper hook --save;" in read(shop, "codex")["hooks"]["Stop"][-1]["hooks"][0]["commandWindows"]
+
+
+@pytest.mark.parametrize("others", [[], ["handoff.pick_up"]], ids=["alone", "beside the pick-up"])
+def test_the_hook_that_can_ask_stays_and_is_named_when_its_switch_is_off(shop: Repo, others: list[str]) -> None:
+    switch(shop, "handoff.save_by_itself")
+    write(shop)
+    before = read(shop)
+    switch(shop, "rules.names", *others)
+    said = write(shop)
+    assert "Stop, to save a handoff is there, and nothing that is switched on needs it" in said
+    assert ("Stop is there, and nothing that is switched on needs it" in said) == (not others)
+    assert read(shop)["hooks"]["Stop"] == before["hooks"]["Stop"]
 
 
 def test_codex_is_told_everything_that_the_person_has_to_do_first(shop: Repo) -> None:
@@ -402,8 +465,8 @@ def test_what_is_off_is_told_apart_from_what_is_new_in_this_project(shop: Repo) 
         in said
     )
     assert (
-        "off, and new since this project was set up, so nobody was asked yet: setup.renew_copy, sweep.at_commit and"
-        " review.before_push\n" in said
+        "off, and new since this project was set up, so nobody was asked yet: setup.renew_copy, sweep.at_commit,"
+        " handoff.save_by_itself and review.before_push\n" in said
     )
 
 
@@ -521,4 +584,25 @@ def test_check_says_that_it_could_not_look(shop: Repo) -> None:
 
 def test_check_is_silent_about_hooks_when_home_keeper_is_off(shop: Repo) -> None:
     switch(shop, "handoff.pick_up", mode="off")
+    assert look(shop) == ""
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_check_misses_the_hook_that_can_ask_the_agent_to_save(shop: Repo, tool: str) -> None:
+    switch(shop, "handoff.pick_up", "handoff.remind")
+    write(shop, tool)
+    switch(shop, "handoff.pick_up", "handoff.remind", "handoff.save_by_itself")
+    assert f"no hook on Stop, to save a handoff in {FILES[tool]}, for handoff.save_by_itself" in look(shop)
+    write(shop, tool)
+    assert look(shop) == ""
+
+
+def test_the_hook_that_can_ask_does_not_count_as_the_other_one(shop: Repo) -> None:
+    switch(shop, "handoff.save_by_itself")
+    write(shop)
+    settings = read(shop)
+    settings["hooks"]["Stop"] = settings["hooks"]["Stop"][-1:]
+    give(shop, settings)
+    assert "no hook on Stop in" in look(shop)
+    assert "added Stop\n" in write(shop)
     assert look(shop) == ""

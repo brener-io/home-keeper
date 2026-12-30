@@ -17,9 +17,17 @@ from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told, find_switched_
 from keeper.files import open_work_folder, remove_old_files, write_whole
 from keeper.git import find_main_folder, git, name_folder
 from keeper.handoff_place import close_place, name_place, open_place, read_place
-from keeper.kept_handoffs import Handoff, change_handoff, name_handoff, read_handoffs, show_time, write_handoff
+from keeper.kept_handoffs import (
+    Handoff,
+    change_handoff,
+    mark_saving,
+    name_handoff,
+    read_handoffs,
+    show_time,
+    write_handoff,
+)
 from keeper.old_handoffs import ask_once_about_old, clear_up, explain_answer, name_question
-from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, load_config
+from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, is_saving_on, load_config
 
 MOST_IN_A_SUBJECT = 100  # letters
 TAKE = f"{OWN_COMMAND} handoff take"
@@ -109,6 +117,9 @@ def finish_saving(root: Path, handoff: Handoff, is_home: bool) -> int:
     except OSError as reason:
         print(f"The file with its text couldn't be removed, so delete it before the next one: {reason}")
     config = load_config(root)
+    if is_saving_on(config):
+        with suppress(SetupError, OSError):  # without it, the agent is asked to save once more
+            mark_saving(root, session, is_home)
     gone = "; ".join(map(name_handoff, clear_up(root, config)))
     if gone:
         print(f"Deleted, because they were used or nobody answered about them: {gone}.")

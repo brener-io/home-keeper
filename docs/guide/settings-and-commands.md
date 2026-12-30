@@ -104,7 +104,7 @@ Your AI helper uses these when it tidies up, and [you can too](when-something-go
 | --- | --- |
 | `remove FILE...` | Deletes a file. If Git doesn't have this text yet, a copy is kept first. |
 | `copy FILE...` | Only keeps that copy, for right before a part of the file is cut |
-| `undo [NUMBER...]` | Without a number it lists the copies. With one it puts that file back. If something else is in its place now, choose another: `undo 3 --to old/plan.md`. |
+| `undo [NUMBER...]` | Lists the copies. With a number it puts that file back. If something else is in its place now, choose another: `undo 3 --to old/plan.md`. |
 
 ### Go on in a new conversation
 
@@ -128,7 +128,7 @@ You never have to type these. You may see them in a settings file or a message.
 | `check --staged` | Looks at a commit, only for what gets worse | Git, at each commit |
 | `check --message FILE` | Looks for private names in the words that go with a commit | Git, at each commit |
 | `check --push` | Says in one line when code goes out that nobody reviewed. It never stops a push. | Git, at each push, if the review was on at `install` |
-| `hook` | Looks at what just happened, such as a saved note or your message. With `--wake` it can also call your AI helper back, for something private. | Your AI helper |
+| `hook` | Looks at what just happened, such as a saved note or your message. With `--wake` it can also call your AI helper back, for something private. With `--save` it can ask for a handoff. | Your AI helper |
 | `read` | Has the sweep read the new text that a commit waits for | HomeKeeper |
 | `review` | Tells your AI helper how to have its code reviewed | Your AI helper |
 | `review done` | Marks that code as reviewed | Your AI helper |
@@ -185,7 +185,7 @@ This is [the second AI model that reads along](check-after-each-reply.md).
 | `sweep.model` | [Another AI model](check-after-each-reply.md#use-another-model) than [the usual one](what-it-costs.md#which-company-it-is): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
 | `sweep.ask_again_at_percent` | How much of a file that you called fine has to change before you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days a deleted file that Git doesn't have can come back. With 0 no copy is kept, and such a file isn't deleted without asking you. | 30 |
-| `fine_files` | The files that you called fine. Don't fill it in yourself: it is done when you type `fine file`. | none |
+| `fine_files` | The files that you called fine. `fine file` fills it in. | none |
 
 ### Handoffs
 
@@ -195,7 +195,8 @@ These belong to [a new conversation](new-conversation.md).
 | --- | --- | --- |
 | `handoff.pick_up` | Gives a handoff to the new conversation. It needs hooks. | `false` |
 | `handoff.remind` | Tells you once that a conversation is about to be shortened, and lets your AI helper offer a handoff when work is finished. It needs hooks. | `false` |
-| `handoff.remind_at_percent` | When that reminder comes, in percent of the way to where the conversation is shortened | 75 |
+| `handoff.save_by_itself` | Has your AI helper save a handoff at that point, and gives it to the new conversation. It needs hooks. | `false` |
+| `handoff.remind_at_percent` | When that point comes, in percent of the way to where the conversation is shortened | 75 |
 | `handoff.shortened_at` | Where a conversation is shortened, in tokens. With 0, HomeKeeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted, if you don't answer. You always get a week to answer. | 30 |

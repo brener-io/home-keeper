@@ -11,6 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from keeper.agent import find_session_file
 from keeper.errors import SetupError
 from keeper.event import find_project
 from keeper.files import open_work_folder, write_whole
@@ -102,6 +103,19 @@ def write_handoff(root: Path, handoff: Handoff) -> bool:
 def keep_handoff(folder: Path, handoff: Handoff) -> None:
     open_work_folder(folder)
     write_whole(name_handoff_file(folder, handoff.session), handoff._asdict())
+
+
+def mark_saving(root: Path, session: str, is_home: bool) -> None:
+    """
+    That this session saved one, until the person's next message. It is kept where the handoff is.
+    """
+    folder = find_main_folder(root) if is_home else root
+    write_whole(find_session_file(open_work_folder(folder), {"session_id": session}, "saved"), "")
+
+
+def find_marks_of_saving(root: Path, event: dict[str, Any]) -> list[Path]:
+    files = [find_session_file(place / WORK, event, "saved") for place in (find_main_folder(root), root)]
+    return [file for file in files if file.is_file()]
 
 
 def change_handoff(root: Path, before: Handoff, now: Handoff) -> bool:
