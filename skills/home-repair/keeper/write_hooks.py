@@ -19,7 +19,7 @@ from keeper.git_hooks import FIND_PYTHON, NO_PYTHON
 from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
-from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, load_config
+from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, is_saving_on, load_config
 from keeper.try_out_place import refuse_in_try_out
 from keeper.wording import join_words, shorten_line, show
 
@@ -33,9 +33,14 @@ Whether that was done can't be seen from here."""
 SWITCHES = {
     "pick_up": ("pick-up", ("SessionStart", "UserPromptSubmit", "Stop")),
     "remind": ("reminder", ("SessionStart", "UserPromptSubmit")),
+    "save_by_itself": ("automatic handoff", ("SessionStart", "UserPromptSubmit", "Stop")),
 }
+# The hooks that can ask for a handoff, beside another one on the same event. The agent waits for these, because one
+# that runs beside it can't ask it for anything. A long job is mostly commands, so they are for each of its tools.
+TO_SAVE = {"Stop, to save a handoff": "Stop", "PostToolUse, to save a handoff": "PostToolUse"}
 SAVES, COMMANDS = "Write|Edit", "Bash|PowerShell"
-# The events that each switch needs a hook for, and for which of the agent's tools. One hook for an event does for all.
+# The events that each switch needs a hook for, and for which of the agent's tools. One hook for an event does for all,
+# but for TO_SAVE.
 NEEDS = {
     "rules.on_save": {"PostToolUse": SAVES},
     "rules.names": {"PreToolUse": COMMANDS, "UserPromptSubmit": ""},
@@ -44,6 +49,7 @@ NEEDS = {
     "sweep.after_reply": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES},
     "sweep.at_commit": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES, "PreToolUse": COMMANDS},
     **{f"handoff.{switch}": dict.fromkeys(events, "") for switch, (_, events) in SWITCHES.items()},
+    "handoff.save_by_itself": dict.fromkeys((*SWITCHES["save_by_itself"][1], *TO_SAVE), ""),
     "review.before_push": {"PreToolUse": f"{COMMANDS}|Skill", "UserPromptSubmit": "", "SessionStart": ""},
 }
 RUN_IN_CLAUDE = (
@@ -58,6 +64,9 @@ RUN_IN_CODEX_ON_WINDOWS = (
     "if (Test-Path $keeper) { py -3 $keeper hook; exit $LASTEXITCODE }"
 )
 WAKE_CLAUDE = RUN_IN_CLAUDE.replace(" hook;", " hook --wake;")
+SAVE_IN_CLAUDE, SAVE_IN_CODEX, SAVE_IN_CODEX_ON_WINDOWS = (
+    command.replace(" hook", " hook --save") for command in (RUN_IN_CLAUDE, RUN_IN_CODEX, RUN_IN_CODEX_ON_WINDOWS)
+)
 SET_BY_US = ("type", "command", "commandWindows", "async", "asyncRewake")
 # The commands that home-keeper had for its hooks before, and one that somebody copied with a slip: "hooks". With
 # anything more in it, somebody else wrote a part.
@@ -100,7 +109,9 @@ def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
     """
     if not is_in_use(config):
         return []
-    off = [switch for switch in NEEDS if not is_switched_on(config, switch)]
+    # The automatic handoff does the work of the other two, so with that on they aren't off for the person.
+    done_already = ("handoff.pick_up", "handoff.remind") if is_saving_on(config) else ()
+    off = [switch for switch in NEEDS if not is_switched_on(config, switch) and switch not in done_already]
     written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     new = [switch for switch in off if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
     lines = {
@@ -142,7 +153,11 @@ def explain_no_push_file(root: Path, config: dict[str, Any]) -> list[str]:
 def write_command(event: str, need: Need, tool: str) -> dict[str, Any]:
     """
     What home-keeper sets in its hook. A reply never waits at its end, and with the sweep that can wake the agent.
+    Only the hook that can ask for a handoff is waited for, and it is quick.
     """
+    if event in TO_SAVE:
+        in_codex = {"command": SAVE_IN_CODEX, "commandWindows": SAVE_IN_CODEX_ON_WINDOWS}
+        return {"type": "command", **(in_codex if tool == "codex" else {"command": SAVE_IN_CLAUDE})}
     if tool == "codex":
         beside = {"async": True} if event == "Stop" else {}
         return {"type": "command", "command": RUN_IN_CODEX, "commandWindows": RUN_IN_CODEX_ON_WINDOWS, **beside}
@@ -166,9 +181,9 @@ def fit_hooks(settings: dict[str, Any], needs: dict[str, Need], tool: str) -> tu
     changes, left = [], []
     hooks = settings.setdefault("hooks", {}) if needs else settings.get("hooks", {})
     for event, need in needs.items():
-        groups = hooks.setdefault(event, [])
+        groups = hooks.setdefault(find_event(event), [])
         command = write_command(event, need, tool)
-        ours = [(group, entry) for group in groups for entry in group["hooks"] if runs_home_keeper(entry)]
+        ours = [(group, entry) for group in groups for entry in group["hooks"] if is_ours_for(event, entry)]
         if not ours:
             groups.append({**set_matcher("|".join(need.tools)), "hooks": [command]})
             changes.append(HookChange("add", name_event(event, "|".join(need.tools))))
@@ -192,8 +207,9 @@ def fit_hooks(settings: dict[str, Any], needs: dict[str, Need], tool: str) -> tu
                 group.update(set_matcher(matcher))
     left += [
         f"{event} is there, and nothing that is switched on needs it. It does nothing, so I left it"
-        for event, groups in hooks.items()
-        if event not in needs and any(runs_home_keeper(entry) for group in groups for entry in group["hooks"])
+        for event in [*hooks, *(name for name in TO_SAVE if find_event(name) in hooks)]
+        if event not in needs
+        and any(is_ours_for(event, entry) for group in hooks[find_event(event)] for entry in group["hooks"])
     ]
     return changes, left
 
@@ -239,6 +255,27 @@ def widen(matcher: str, event: str, tools: list[str]) -> str:
     return "|".join([matcher, *(tool for tool in tools if not fits_each(matcher, [tool]))])
 
 
+def find_event(event: str) -> str:
+    """
+    What the tool calls it.
+    """
+    return TO_SAVE.get(event, event)
+
+
+def name_need(event: str, command: str) -> str:
+    """
+    What NEEDS calls the moment of a hook that runs this. One that saves doesn't do the work of the other one there.
+    """
+    return next((need for need, own in TO_SAVE.items() if own == event and " hook --save" in command), event)
+
+
+def is_ours_for(event: str, entry: dict[str, Any]) -> bool:
+    """
+    One that runs home-keeper, and not the other one on the same event.
+    """
+    return runs_home_keeper(entry) and (" hook --save" in entry["command"]) == (event in TO_SAVE)
+
+
 def runs_home_keeper(entry: dict[str, Any]) -> bool:
     command = str(entry.get("command"))
     return "home_keeper.py" in command and bool(AS_A_HOOK.search(command) or FROM_BEFORE.fullmatch(command))
@@ -246,6 +283,8 @@ def runs_home_keeper(entry: dict[str, Any]) -> bool:
 
 def is_only_ours(entry: dict[str, Any]) -> bool:
     command = entry["command"]
+    if command in (SAVE_IN_CLAUDE, SAVE_IN_CODEX):
+        return entry.get("commandWindows", SAVE_IN_CODEX_ON_WINDOWS) == SAVE_IN_CODEX_ON_WINDOWS
     is_known = command in (RUN_IN_CLAUDE, WAKE_CLAUDE, RUN_IN_CODEX) or FROM_BEFORE.fullmatch(command)
     return bool(is_known) and entry.get("commandWindows", RUN_IN_CODEX_ON_WINDOWS) == RUN_IN_CODEX_ON_WINDOWS
 
@@ -364,7 +403,9 @@ def explain_missing_hooks(root: Path, config: dict[str, Any], environment: Mappi
         except SetupError as problem:
             lines.append(str(problem))
             continue
-        missing = [event for event, need in needs.items() if not is_heard(event, need, hooks.get(event, []))]
+        missing = [
+            event for event, need in needs.items() if not is_heard(event, need, hooks.get(find_event(event), []))
+        ]
         switches = dict.fromkeys(switch for event in missing for switch in needs[event].switches)
         if missing:
             lines.append(
@@ -380,7 +421,7 @@ def is_heard(event: str, need: Need, groups: list[dict[str, Any]]) -> bool:
     """
     names = [[tool] for tool in need.tools] or [STARTS if event == "SessionStart" else ()]
     return any(
-        runs_home_keeper(entry)
+        is_ours_for(event, entry)
         and AS_A_HOOK.search(entry["command"])
         and any(fits_each(str(group.get("matcher") or ""), some) for some in names)
         for group in groups

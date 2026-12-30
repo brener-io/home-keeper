@@ -2,7 +2,7 @@
 
 [Back to the front page](../../README.md)
 
-With a new tool, you often can't tell what it will change, or what it will do by itself later. So HomeKeeper's setup looks at
+With a new tool, you often can't tell what it will change or do by itself. So HomeKeeper's setup looks at
 your project first. It shows you what it would do, and changes nothing before you say yes.
 
 A **project** is a folder with work that belongs together, such as a website, on which an AI helper works with you. You do the
@@ -31,17 +31,19 @@ flowchart TD
     show --> right{"Is this right?"}
     right -- "no" --> stop["Nothing changes"]
     right -- "yes" --> write["It does what<br/>the plan says"]
-    write --> extras["It offers four extras,<br/>one at a time"]
+    write --> extras["It offers three extras,<br/>one at a time"]
 ```
 
-First you get the plan, because a tool that you don't understand soon gets switched off. It has a small drawing of your folders,
-and a table of what will run by itself. Is something unclear? Ask your helper. The plan ends with two questions:
+First you get the plan. It has a drawing of your folders, and a table of what will run by itself. It also says when
+[a handoff](new-conversation.md) is saved, a short note with which your helper goes on when a conversation gets too long, and what
+that costs. Is something unclear? Ask your helper. The plan ends with two questions:
 
-1. **Is this right?** You can say yes, say no to one row of the table, or ask for a change.
+1. **Is this right?** You can say yes, say no to one row of the table, or ask for a change. "Without the handoff" leaves that out.
 2. **Which names must stay out of this project?** A client's name, for example. "None" is a fine answer.
    [More about private names](private-names.md), also if you don't want to type them to your helper.
 
-It can also ask if it may install a skill that another one needs, and what to do with [two lists of work](#two-lists-of-work).
+It can also ask if it may install a missing skill, what to do with [two lists of work](#two-lists-of-work), and if an old handoff
+script of yours may stay quiet.
 
 **Read one row of the table with care,** if it is there: your helper takes finished entries out of files such as `STATUS.md`. A
 yes to the plan means that it does this later without asking each time.
@@ -77,14 +79,13 @@ it later? [Take it out](when-something-goes-wrong.md#take-it-out).
 ## What stays off until you say yes
 
 With only the plan, home-check watches [four rules](how-it-works.md#the-four-rules). That is free and uses no AI, and mostly you
-only [get a warning](how-it-works.md#what-happens-when-a-note-breaks-a-rule). There are four extras, and each gets a yes of its
+only [get a warning](how-it-works.md#what-happens-when-a-note-breaks-a-rule). There are three extras, and each gets a yes of its
 own:
 
 | Extra | What it does | AI use |
 | --- | --- | --- |
-| [The handoff](new-conversation.md), a short text for the next conversation, and a reminder to make it | You start fresh, and your helper knows where you were | Only reading that text |
 | [The sweep](check-after-each-reply.md), a second AI model that reads along | It points at private details and things that don't belong | Some, each time |
-| [The review](check-after-each-reply.md#before-a-push) of finished code | Other helpers check the code before it is shared | The most of all four |
+| [The review](check-after-each-reply.md#before-a-push) of finished code | Other helpers check the code before it is shared | The most of all three |
 | [A copy that stays up to date](install.md#the-copy-in-your-project) | A newer HomeKeeper takes the place of the older one | None |
 
 "No extras" skips them all. If you want one later, ask your helper for it. [What each one costs](what-it-costs.md#what-uses-ai).
@@ -98,7 +99,8 @@ Everything else waits for your yes. These don't, and you can get most of it back
 - With the sweep on, it [deletes a leftover](check-after-each-reply.md#when-it-finds-something) that it just made.
 - With the review on, it [fixes what clearly breaks your rules and makes small, safe
   improvements](check-after-each-reply.md#before-a-push), and commits them.
-- [Old handoffs](new-conversation.md#what-happens-to-old-handoffs) are deleted. Those are gone.
+- With the handoff on, your helper saves one by itself. [Old ones](new-conversation.md#what-happens-to-old-handoffs) are deleted,
+  and those are gone.
 - With the last extra on, the copy of HomeKeeper is renewed.
 - When you type `home-best`, it makes [small, safe changes](let-the-agent-decide.md#what-waits-for-your-yes).
 
@@ -118,7 +120,7 @@ everything, so each of them does this once, and so do you on a second computer:
    and their own list of private names.
 3. In Codex, trust the hooks.
 
-**The switches are shared.** An extra that you switched on is on for everybody, also when it uses their AI plan. So tell them.
+**The switches are shared.** What you switched on is on for everybody, also when it uses their AI plan. So tell them.
 
 **Set up long ago?** Type `home-setup` again. It offers to renew what is older and to add what is missing. An extra that you
 turned down doesn't come back.

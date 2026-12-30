@@ -27,6 +27,7 @@ from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
 from keeper.old_handoffs import answer_in_terminal
+from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.reading_map import show_reading_map
 from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
@@ -67,15 +68,19 @@ and out of what agents send to a Git server.
                                    (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
                                    about the skills, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
+  home_keeper.py hook --save       for a second hook on Stop and on PostToolUse, which the agent waits for: it asks the
+                                   agent to save a handoff when the session is nearly full, and once more at 90%
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff place     the file in which an agent writes the text of a handoff
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line.
                                    With --from-place, the text is the one in that file
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
-  home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
-  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and which other
-                                   hooks seem to be about a handoff (only where they are, never what they hold)
+  home_keeper.py handoff point     where this session gets shortened, and when a handoff is saved before that
+  home_keeper.py handoff hooks     whether the handoff has the hooks that it needs, and what each
+                                   other hook about a handoff does (never a line of what it holds)
+  home_keeper.py handoff quiet NUMBER   the lines that keep the script of that old hook quiet where home-keeper
+                                   saves. --apply CODE puts them in after a yes, and --undo FILE takes them out
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
@@ -129,6 +134,10 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
         return show_point(root, os.environ)
     if args.do == "hooks":
         return show_hooks(root, os.environ)
+    if args.do == "quiet":
+        if args.undo:
+            return undo_quiet(args.undo)
+        return make_quiet(root, args.apply, os.environ) if args.apply else show_quiet(root, args.number, os.environ)
     if args.do in ("keep", "let-go"):
         return answer_in_terminal(root, args.number, args.do == "keep", os.environ)
     return take_handoff(root, args.session, os.environ) if args.do == "take" else list_handoffs(root)
@@ -189,7 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
-    commands.add_parser("hook").add_argument("--wake", action="store_true")
+    heard = commands.add_parser("hook")
+    heard.add_argument("--wake", action="store_true")
+    heard.add_argument("--save", action="store_true")
     fitted = commands.add_parser("hooks")
     fitted.add_argument("tool", nargs="?", choices=TOOLS, help="whose hooks. Without it, those of the agent at work")
     fitted.add_argument("--write", action="store_true", help="write them. Without this, it only shows them")
@@ -255,8 +266,13 @@ def main(argv: list[str] | None = None) -> int:
     saved.add_argument("--from-place", action="store_true", help="the text is in the file that handoff place named")
     handoffs.add_parser("list", help="every handoff here, newest first")
     handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
-    handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
+    handoffs.add_parser("point", help="where this session gets shortened, and when a handoff is saved before that")
     handoffs.add_parser("hooks", help="whether its hooks are there, and which others seem to be about a handoff")
+    hushed = handoffs.add_parser("quiet", help="keep an old handoff script quiet where home-keeper saves")
+    which = hushed.add_mutually_exclusive_group(required=True)
+    which.add_argument("number", type=int, nargs="?", help="of the old hook. It shows the lines, and changes nothing")
+    which.add_argument("--apply", metavar="CODE", help="put them in, only after a yes to what was shown")
+    which.add_argument("--undo", metavar="FILE", help="take them out of this script again")
     for name, does in (("keep", "keep"), ("let-go", "delete")):
         asked = handoffs.add_parser(name, help=f"{does} one that home-keeper asked about (never for an agent)")
         asked.add_argument("number", type=int, nargs="+")
@@ -280,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "undo":
             return undo(find_root("."), args.number, args.to)
         if args.command == "hook":
-            return hook(args.wake)
+            return hook(args.wake, args.save)
         if args.command == "hooks":
             return run_hooks(find_root("."), args.tool, args.write, os.environ)
         if args.command == "read":

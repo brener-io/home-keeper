@@ -16,8 +16,8 @@ A try-out is there already? Go to "Pick it up again".
 
 ## 1. Look
 
-Do step 1 of [SKILL.md](SKILL.md), without its question about a missing skill and without "The private names": setup's other
-questions come when somebody keeps the result. Read [CLEAN-UP.md](CLEAN-UP.md) and follow "While you look", with these changes:
+Do step 1 of [SKILL.md](SKILL.md), without its question about a missing skill and without "The private names" and "The handoff":
+setup's other questions come when somebody keeps the result. Read [CLEAN-UP.md](CLEAN-UP.md) and follow "While you look", with these changes:
 
 - **Work that isn't committed** holds nothing up here. Run `git status --short`: those files are no part of the try-out.
 - **Open work with a tracker** stays in its note. No issue is created in a try-out.
@@ -66,7 +66,7 @@ stays in its note. When the plan changes, show the screen again and ask again. A
 2. Do step 5 of `home-repair` for the plan, in `<folder>` and on the branch that is open there. **Each number is one commit, and
    its message starts with that number,** such as `2: Move the plan to docs`. The number is how a later session sees what is done.
 3. Then do points 1, 3 and 5 of step 3 of setup in `<folder>`, as one commit that starts with `Setup:`. Three things differ:
-   - `setup.done` stays `false`, because the names, the hooks and the extras wait until somebody keeps this.
+   - `setup.done` stays `false`, because the names, the handoff, the hooks and the extras wait until somebody keeps this.
    - A note that the plan adds has its own number already.
    - Rules for agents that are new, or that have room only now, get this line if they don't have it:
      `Only write down what this project needs. Leave out personal details and other projects, and ask if unsure.`

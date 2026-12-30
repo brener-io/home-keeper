@@ -1,4 +1,4 @@
-# The third extra: the review
+# The second extra: the review
 
 Finished code is reviewed once before an agent pushes it. The script turns the agent's push back, and says what to do: fresh
 agents review the code with the project's own review skill, and then one asks if there is a clearly better way. It uses more of
@@ -10,7 +10,7 @@ Run `python3 <the script> review status` first. It names the review skill that w
 send this, with that filled in:
 
 ```markdown
-**Extra 3 of 4: finished code gets reviewed before I push it.** It is off until you say yes.
+**Extra 2 of 3: finished code gets reviewed before I push it.** It is off until you say yes.
 
 - **It costs the most of everything here:** a few agents read the code each time. Looking if there is code to review is free.
 - `code-review` does it, and then a fresh agent looks for a clearly better way.
@@ -33,9 +33,9 @@ Only after a yes to the message above. If you asked in other words, that yes doe
    file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
    such as `.husky/pre-push`.
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
-4. If this setup offers the fourth extra too, go on with it in this same reply: open [RENEWAL.md](RENEWAL.md) first,
+4. If this setup offers the third extra too, go on with it in this same reply: open [RENEWAL.md](RENEWAL.md) first,
    because only that file has its message, and end with it. If not, go on with step 6 of [SKILL.md](SKILL.md).
 
 **Done when** [HOOKS.md](HOOKS.md) is done for it, the `pre-push` file holds `home_keeper.py check --push`, and
 `python3 .home-keeper/home_keeper.py review status` says that the review is on, and your reply ends with the
-fourth extra's message, or with step 6 when that extra isn't offered.
+third extra's message, or with step 6 when that extra isn't offered.

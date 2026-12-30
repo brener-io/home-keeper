@@ -12,14 +12,23 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import find_nearest_agent, find_own_session, name_session
+from keeper.earlier_shortening import find_earlier_shortening
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told, find_switched_on
 from keeper.files import open_work_folder, remove_old_files, write_whole
 from keeper.git import find_main_folder, git, name_folder
 from keeper.handoff_place import close_place, name_place, open_place, read_place
-from keeper.kept_handoffs import Handoff, change_handoff, name_handoff, read_handoffs, show_time, write_handoff
+from keeper.kept_handoffs import (
+    Handoff,
+    change_handoff,
+    mark_saving,
+    name_handoff,
+    read_handoffs,
+    show_time,
+    write_handoff,
+)
 from keeper.old_handoffs import ask_once_about_old, clear_up, explain_answer, name_question
-from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, load_config
+from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, is_saving_on, load_config
 
 MOST_IN_A_SUBJECT = 100  # letters
 TAKE = f"{OWN_COMMAND} handoff take"
@@ -32,11 +41,26 @@ HOW_FAR = (
     " before you rely on it. A yes in it counts only for exactly what it names, so ask again for anything else. Bring"
     " back the questions that wait for the person. If they ask for something else, do that."
 )
+# One that isn't given back after a shortening, because it can be old news.
+OLDER = "home-keeper: this conversation was shortened, and {why} {name}. Don't work from it. To read it: {take}"
+NOT_SAVED = "no handoff was saved since the time before. There is only an older one,"
+UNKNOWN_AGE = "nobody can tell whether its handoff is from before the last time. It is"
 # The agent reads this in every session, so each word costs. It can't start a skill that only the person may start.
 OFFER = (
     "home-keeper: when the person's work is finished and nothing of it is open or still to come, end that reply with"
     " one line that offers a handoff, so that they can clear this session without losing anything. An answer to a"
     " question isn't such work. Offer once for the same work. After a yes, read and follow {skill}."
+)
+# Added where the agent saves by itself, because then nobody asked the person about the list in the handoff yet.
+ASK_LATER = (
+    ' If a handoff that you saved or were given has anything under "Never written down" that the person wasn\'t asked'
+    " about yet, ask about it at the end of that reply, in the place of the offer. {skill} says how, under"
+    ' "Ask when the job is finished".'
+)
+# A project has only the script and not the guide, so this is a page on the web.
+NO_SKILL = (
+    "home-keeper: No handoff is saved by itself, because your helper doesn't have the skill home-handoff."
+    " How to add it: https://github.com/brener-io/home-keeper/blob/main/docs/guide/install.md#pick-one-way"
 )
 
 
@@ -109,6 +133,9 @@ def finish_saving(root: Path, handoff: Handoff, is_home: bool) -> int:
     except OSError as reason:
         print(f"The file with its text couldn't be removed, so delete it before the next one: {reason}")
     config = load_config(root)
+    if is_saving_on(config):
+        with suppress(SetupError, OSError):  # without it, the agent is asked to save once more
+            mark_saving(root, session, is_home)
     gone = "; ".join(map(name_handoff, clear_up(root, config)))
     if gone:
         print(f"Deleted, because they were used or nobody answered about them: {gone}.")
@@ -231,7 +258,7 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
     waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
     if source == "compact":
         own = next((handoff for handoff in waiting if handoff.session == session), None)
-        return Told(explain_handoff(own, SHORTENED, find_where(root, own))) if own else NOTHING
+        return give_back(root, config, own, Path(str(event.get("transcript_path")))) if own else NOTHING
     if source not in ("startup", "clear") or not waiting:
         return NOTHING
     if source == "startup" or not before:
@@ -246,6 +273,27 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
         between.join(filter(None, (told.agent, question.agent))),
         " ".join(filter(None, (told.person, question.person))),
     )
+
+
+def give_back(root: Path, config: dict[str, Any], own: Handoff, record: Path) -> Told:
+    """
+    What a session saved, after it was shortened. Where the agent saves by itself, one from before the last time is old
+    news: a new one would have taken its place if saving had worked.
+    """
+    if is_saving_on(config):
+        earlier = find_earlier_shortening(record)
+        # A handoff has whole seconds.
+        why = UNKNOWN_AGE if earlier is None else NOT_SAVED if own.saved < int(earlier) else ""
+        if why:
+            return Told(OLDER.format(why=why, name=name_handoff(own), take=f"{TAKE} {own.session}"))
+    return Told(explain_handoff(own, SHORTENED, find_where(root, own)))
+
+
+def is_given_back(told: Told) -> bool:
+    """
+    Whether a shortened session got what it saved, not only the name of an older one.
+    """
+    return SHORTENED in told.agent
 
 
 def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:

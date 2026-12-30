@@ -117,8 +117,14 @@ MAY_ALSO_IMPORT = {
     "handoff_place": set(),
     "kept_handoffs": set(),
     "old_handoffs": {"kept_handoffs"},
-    "handoff": {"handoff_place", "kept_handoffs", "old_handoffs"},
-    "reminder": {"window"},
+    "session_record": {"window"},
+    "earlier_shortening": {"session_record"},
+    "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "old_handoffs"},
+    "fullness": {"session_record", "window"},
+    "reminder": {"fullness"},
+    "missed_handoff": {"fullness", "kept_handoffs"},
+    "worn_out": {"fullness", "kept_handoffs"},
+    "automatic_handoff": {"fullness", "kept_handoffs", "missed_handoff", "worn_out"},
     "trial": set(),
     "own_plugin": {"read_hooks"},
     "arrival": {"own_plugin"},
@@ -193,7 +199,15 @@ MAY_ALSO_IMPORT = {
     "old_notes_view": {"old_note_places", "old_notes"},
     "read_hooks": set(),
     "write_hooks": {"git_hooks", "own_project", "read_hooks", "try_out_place"},
-    "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
+    "script_work": {"shell"},
+    "shell_script": {"script_work", "shell"},
+    "python_script": {"script_work"},
+    "quiet_lines": {"python_script"},
+    "own_file": set(),
+    "hook_work": {"python_script", "quiet_lines", "script_work", "shell", "shell_script"},
+    "old_handoff_hooks": {"hook_work", "read_hooks", "script_work"},
+    "quiet_script": {"fullness", "hook_work", "old_handoff_hooks", "own_file", "quiet_lines"},
+    "handoff_hooks": {"old_handoff_hooks", "old_handoffs", "quiet_script", "read_hooks", "write_hooks"},
     "skills": {"open_work", "read_hooks"},
     "panel": set(),
     "note_tree": set(),
@@ -235,9 +249,10 @@ MAY_ALSO_IMPORT = {
         "write_hooks",
     },
     # These put the jobs together
-    "session_start": {"handoff", "renew_at_start", "review", "skills"},
+    "session_start": {"handoff", "missed_handoff", "renew_at_start", "review", "skills"},
     "hook": {
         "answers",
+        "automatic_handoff",
         "check",
         "handoff",
         "kept_handoffs",
@@ -265,6 +280,7 @@ MAY_ALSO_IMPORT = {
         "install",
         "model_yes",
         "old_handoffs",
+        "quiet_script",
         "reading_map",
         "reminder",
         "renew",
@@ -287,9 +303,19 @@ MAY_ALSO_IMPORT = {
 # session, a settings folder or the agent's own tool finds it in what is shared.
 MAY_IMPORT_A_HANDOFF = {
     "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {"handoff", "old_handoffs", "hook", "uninstall_loss"},
+    "kept_handoffs": {
+        "handoff",
+        "old_handoffs",
+        "automatic_handoff",
+        "missed_handoff",
+        "worn_out",
+        "hook",
+        "uninstall_loss",
+    },
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
+    "missed_handoff": {"automatic_handoff", "session_start"},
+    "automatic_handoff": {"hook"},
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
 # are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.
@@ -530,7 +556,8 @@ def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
 
 
 def test_no_other_job_imports_the_handoff() -> None:
-    assert MAY_IMPORT_A_HANDOFF.keys() <= find_neighbours(MODULES)["hook"]
+    neighbours = find_neighbours(MODULES)
+    assert MAY_IMPORT_A_HANDOFF.keys() <= neighbours["hook"] | neighbours["session_start"]
     assert find_wrong_users_of_a_handoff(MODULES) == set()
 
 
@@ -623,7 +650,8 @@ def test_a_border_that_is_crossed_is_found(
         "cost": "",
         "window": "",
         "handoff": "from keeper.git import git",
-        "reminder": "from keeper.window import find_shortening_point",
+        "fullness": "from keeper.window import find_shortening_point",
+        "reminder": "from keeper.fullness import find_full_session",
         "yes": "from keeper.git import git",
         "settings": "",
         "private": "",

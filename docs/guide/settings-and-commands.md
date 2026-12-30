@@ -58,11 +58,11 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 
 | Command | What it does |
 | --- | --- |
-| `try-out` | Says how far the try-out is, and where it is. Long lists are cut, and `--all` shows all of them. |
-| `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. With `--all` you see every note. |
-| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder, for whoever goes on with it. |
-| `try-out result` | Draws your notes before and after, on one screen. With `--all` you see every note. |
-| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. With `--all` you see every note. |
+| `try-out` | Says how far the try-out is, and where it is. `--all` shows the whole of long lists. |
+| `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. `--all` shows every note. |
+| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder. |
+| `try-out result` | Draws your notes before and after, on one screen. `--all` shows every note. |
+| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. `--all` shows every note. |
 | `try-out keep` | Shows which numbers of the clean-up you can keep, and how far that is. `--apply` makes it ready for your branch, with your newest commits in it. `--except 2 4` leaves those two out. |
 | `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` is for deleting it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
 | `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows the whole of each list. `--apply` removes it. If something in it exists nowhere else, it stays until you add `--lose-changes` too. |
@@ -104,7 +104,7 @@ Your AI helper uses these when it tidies up, and [you can too](when-something-go
 | --- | --- |
 | `remove FILE...` | Deletes a file. If Git doesn't have this text yet, a copy is kept first. |
 | `copy FILE...` | Only keeps that copy, for right before a part of the file is cut |
-| `undo [NUMBER...]` | Without a number it lists the copies. With one it puts that file back. If something else is in its place now, choose another: `undo 3 --to old/plan.md`. |
+| `undo [NUMBER...]` | Lists the copies. With a number it puts that file back. If something else is in its place now, choose another: `undo 3 --to old/plan.md`. |
 
 ### Go on in a new conversation
 
@@ -113,22 +113,23 @@ Your AI helper uses these when you ask for a [handoff](new-conversation.md).
 | Command | What it does |
 | --- | --- |
 | `handoff list` | Lists every handoff in this project, the newest first |
-| `handoff take ID` | Shows one. The list gives its `ID`. When a new conversation asks for it, it counts as used. |
+| `handoff take ID` | Shows one. The list gives its `ID`. A new conversation that asks for it uses it up. |
 | `handoff place` | Names the file in which your AI helper writes the text |
-| `handoff save` | Saves the text that it is given, and deletes handoffs that are too old. With `--from-place` it takes the text from that file. |
-| `handoff point` | Says when this conversation gets shortened, and when you are reminded |
-| `handoff hooks` | Says if the hooks for handoffs are there, and which other hooks seem to do the same. Only your AI helper can run it. |
+| `handoff save` | Saves the text that it is given, or with `--from-place` that file, and deletes handoffs that are too old |
+| `handoff point` | Says when this conversation gets shortened, and when a handoff is saved |
+| `handoff hooks` | Checks the hooks for handoffs, and lists your old ones. Only your AI helper can run it. |
+| `handoff quiet NUMBER` | Shows lines that keep your old script quiet where HomeKeeper saves. After your yes, `--apply` adds them. `--undo` takes them out. |
 
 ### What runs by itself
 
-You never have to type these. You may see them in a settings file or a message.
+You never type these. You may see them in a settings file or a message.
 
 | Command | What it does | What runs it |
 | --- | --- | --- |
 | `check --staged` | Looks at a commit, only for what gets worse | Git, at each commit |
 | `check --message FILE` | Looks for private names in the words that go with a commit | Git, at each commit |
 | `check --push` | Says in one line when code goes out that nobody reviewed. It never stops a push. | Git, at each push, if the review was on at `install` |
-| `hook` | Looks at what just happened, such as a saved note or your message. With `--wake` it can also call your AI helper back, for something private. | Your AI helper |
+| `hook` | Looks at what just happened, such as a saved note or your message. With `--wake` it can also call your AI helper back, for something private. With `--save` it can ask for a handoff. | Your AI helper |
 | `read` | Has the sweep read the new text that a commit waits for | HomeKeeper |
 | `review` | Tells your AI helper how to have its code reviewed | Your AI helper |
 | `review done` | Marks that code as reviewed | Your AI helper |
@@ -185,7 +186,7 @@ This is [the second AI model that reads along](check-after-each-reply.md).
 | `sweep.model` | [Another AI model](check-after-each-reply.md#use-another-model) than [the usual one](what-it-costs.md#which-company-it-is): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
 | `sweep.ask_again_at_percent` | How much of a file that you called fine has to change before you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days a deleted file that Git doesn't have can come back. With 0 no copy is kept, and such a file isn't deleted without asking you. | 30 |
-| `fine_files` | The files that you called fine. Don't fill it in yourself: it is done when you type `fine file`. | none |
+| `fine_files` | The files that you called fine. `fine file` fills it in. | none |
 
 ### Handoffs
 
@@ -193,9 +194,10 @@ These belong to [a new conversation](new-conversation.md).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
-| `handoff.pick_up` | Gives a handoff to the new conversation. It needs hooks. | `false` |
-| `handoff.remind` | Tells you once that a conversation is about to be shortened, and lets your AI helper offer a handoff when work is finished. It needs hooks. | `false` |
-| `handoff.remind_at_percent` | When that reminder comes, in percent of the way to where the conversation is shortened | 75 |
+| `handoff.save_by_itself` | Has your AI helper save a handoff before a conversation is shortened, and gives it back. It replaces the next two, and needs hooks. | `false` |
+| `handoff.pick_up` | Only gives a handoff to the new conversation. It needs hooks. | `false` |
+| `handoff.remind` | Only tells you before a conversation is shortened, and lets your AI helper offer a handoff. It needs hooks. | `false` |
+| `handoff.remind_at_percent` | When that happens, in percent of the way to the shortening. A second save comes at 90%. | 75 |
 | `handoff.shortened_at` | Where a conversation is shortened, in tokens. With 0, HomeKeeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted, if you don't answer. You always get a week to answer. | 30 |

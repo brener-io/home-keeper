@@ -1,8 +1,8 @@
 # A project that is set up already
 
 You are here because `setup.done` is `true` in the settings. The person gets the same short treatment as in a new project: what
-runs, one question about what is older, one about what is missing, one about a task list beside the tickets, and then the
-extras that are new here, one at a time.
+runs, one question about what is older, one about what is missing, one about the handoff that saves itself, one about a task
+list beside the tickets, and then the extras that are new here, one at a time.
 
 ## 1. Look
 
@@ -27,8 +27,9 @@ be older.
    [SKILL-SETS.md](SKILL-SETS.md). That is all when they only came for that line.
 8. **What is off, and what is new.** Point 3 printed that too. What it calls "switched off" was asked about before.
    Working files that aren't in `working_files` belong with those. Only what it calls "off, and new since this project was set
-   up" was never asked, and the table in step 5 of [SKILL.md](SKILL.md) says which extra each of those belongs to. When it has
-   no such line, no extra is new here.
+   up" was never asked. **Is `handoff.save_by_itself` in that line?** Then the handoff is new here: do "Look" in
+   [HANDOFF.md](HANDOFF.md). It is no extra. For the others, the table in step 5 of [SKILL.md](SKILL.md) says which extra each
+   belongs to. When it names no switch from that table, no extra is new here.
 9. **Task lists beside the tickets.** With a tracker, as step 1 of [SKILL.md](SKILL.md) finds it, do "Look" in
    [TASK-LISTS.md](TASK-LISTS.md). A list that is in `working_files` counts too.
 
@@ -36,7 +37,7 @@ be older.
 
 ## 2. Show it and ask
 
-At most 300 words, in this order:
+At most 300 words, and 150 more when the handoff is new here, in this order:
 
 - "This project is set up." Then a table with What and When, in the words of step 2 of [SKILL.md](SKILL.md): only the rows that
   really run here, with the switch on and nothing missing. In Codex, the row of the rules says only "At each commit", because
@@ -50,21 +51,24 @@ At most 300 words, in this order:
   takes those changes out. **Shall I replace them?**" Say the versions here. A yes to anything else leaves this copy alone.
 - What is missing, a line for each: what it does, when, and that it is free. One question covers them all: **"Shall I switch on
   what is missing?"**
+- Only if the handoff is new here: its paragraph and three points from step 2 of [SKILL.md](SKILL.md), with what "In the plan" in
+  [HANDOFF.md](HANDOFF.md) adds, and **"Shall I switch this on?"** When the copy is older, say that this needs the newer one. A yes to
+  the whole message covers it, and "without the handoff" leaves it out.
 - With `rules.names` on and its list missing: the question from [PRIVATE-NAMES.md](PRIVATE-NAMES.md).
 - If a note is over its limit: the plan from [CLEAN-UP.md](CLEAN-UP.md), with "Is this right?".
 - With a task list beside the tickets: the offer from [TASK-LISTS.md](TASK-LISTS.md), word for word, as the last question.
 - Only if an extra is new here: which ones, that they are off, that you ask about them one at a time after this, and that "no
   extras" skips them.
 
-**No extra is new here,** so `hooks` printed no line "off, and new since this project was set up": the person said no to the
+**No extra is new here,** so `hooks` named none under "off, and new since this project was set up": the person said no to the
 extras before, and asking again is nagging. Send no extra's message, and open no extra's file. With nothing else to ask, say so
 and stop.
 
 **An extra is new here:** its own message comes after they answered this one. Only when nothing above is a question, end this same
 reply with it, and follow step 5 of [SKILL.md](SKILL.md).
 
-When they ask for something that is off, an extra gets its message from step 5 of [SKILL.md](SKILL.md) first, private names get
-their question, and working files the words of their row. Switch it on after a yes to that.
+When they ask for something that is off, an extra gets its message from step 5 of [SKILL.md](SKILL.md) first, the handoff its
+paragraph and points as above, private names their question, and working files the words of their row. Switch it on after a yes to that.
 
 ## 3. After the answer
 
@@ -82,21 +86,25 @@ With a yes to anything, do all of this in one reply:
    switch that it doesn't know: take that switch out again, and say that it needs the newer copy.
 3. For the working files, fill in `working_files` and `limits` the way step 3 of [SKILL.md](SKILL.md) says. For names, do what
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says to set up.
-4. With a yes to the older hooks or to what is missing, do the hooks the way [HOOKS.md](HOOKS.md) says. The command adds those of
+4. **The handoff, if it was new here.** With a yes, do "Switch it on" in [HANDOFF.md](HANDOFF.md). When the copy stayed older, it
+   doesn't know the switch: leave the settings as they are, and say so. With a no or "without the handoff", set
+   `handoff.save_by_itself` to `false`, so that setup doesn't ask again. Leave their other `handoff` settings as they are.
+5. With a yes to the older hooks, to what is missing or to the handoff, do the hooks the way [HOOKS.md](HOOKS.md) says. The command adds those of
    everything that is on, and renews the older ones, both at once. So first set the switch of each thing that they turned down
    to `false`, and say that this counts for everybody on the project. If they want only one of the two, say that it does both,
    and run it only after a yes to that. The copy writes them in the form that it knows. So when an older copy stays, its older
    hooks stay too: say that.
-5. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
+6. A clean-up they said yes to: points 1 and 4 of "After the yes" in [CLEAN-UP.md](CLEAN-UP.md), and what you switched on goes on
    that same branch, in a commit after it.
-6. Do what [TASK-LISTS.md](TASK-LISTS.md) says about their answer to its offer. After a yes, end this same reply with "Show
-   the tickets". Without that yes, or once the list is settled, end it with the message of the first extra that is new here. The
-   person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
+7. Do what [TASK-LISTS.md](TASK-LISTS.md) says about their answer to its offer. After a yes, end this same reply with "Show
+   the tickets". Without that yes, or once the list is settled, end it with the first question of "Old scripts, one at a time" in
+   [HANDOFF.md](HANDOFF.md), if a script can stay quiet and that part lets you ask now. Once those are answered, or without any, end it with
+   the message of the first extra that is new here. The person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
    new here, and its step 6. A no to an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
 **Done when** `python3 <the script> version` and `hooks` name nothing older that they said yes to, `check` names no missing hook
-that they said yes to, and your reply ends with the next question: about the tickets, or from the file of the first extra that
-is new here. With none left, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
+that they said yes to, not both `handoff.save_by_itself` and `handoff.remind` are `true`, and your reply ends with the next
+question: about the tickets, an old script, or from the file of the first extra that is new here. With none left, or after "no extras", it ends with step 6 of [SKILL.md](SKILL.md).
 
 **The sweep or the review is on, and its hooks are missing:** somebody on the project switched it on, and that is no yes from
 this person. Send its message from step 5 of [SKILL.md](SKILL.md) before you add any hook.

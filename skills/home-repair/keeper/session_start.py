@@ -11,10 +11,11 @@ from typing import Any
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Told, find_switched_on, print_at_start
-from keeper.handoff import OFFER, pick_up
+from keeper.handoff import ASK_LATER, NO_SKILL, OFFER, is_given_back, pick_up
+from keeper.missed_handoff import say_not_saved
 from keeper.renew_at_start import renew_by_itself
 from keeper.review import say_what_waits
-from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on
+from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on, is_saving_on
 from keeper.skills import notice_skills
 from keeper.wording import shorten_line
 
@@ -41,16 +42,22 @@ def gather(root: Path, config: dict[str, Any], event: dict[str, Any], environmen
     renewed = renew_by_itself(root, config, event, environment)
     try:
         picked = pick_up(root, config, event) if is_pick_up_on(config) else NOTHING
+        was_shortened = event.get("source") == "compact" and is_saving_on(config)
+        # The shortening can come right after the second question, before the agent can answer it. That is no loss.
+        is_lost = was_shortened and not is_given_back(picked)
+        missed = say_not_saved(root, event, environment) if is_lost else ""
     except (SetupError, OSError) as reason:
         failed = f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}"
         return Told(renewed.agent, join_lines(renewed.person, failed))
-    told = Told(picked.agent, join_lines(renewed.person, picked.person))
+    told = Told(picked.agent, join_lines(renewed.person, picked.person, missed))
     if not is_typed_by_an_agent(environment):  # in a session that an agent started, nobody can answer
         source = event.get("source")
-        # One that goes on from an earlier one has the offer already.
-        is_offered = is_reminder_on(config) and source != "resume"
-        skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_offered else ""
-        told = add(told, Told(OFFER.format(skill=skill)) if skill else NOTHING)
+        is_saved = is_saving_on(config)
+        skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_saved or is_reminder_on(config) else ""
+        if skill and source != "resume":  # one that goes on from an earlier one has the offer already
+            told = add(told, Told((f"{OFFER}{ASK_LATER}" if is_saved else OFFER).format(skill=skill)))
+        elif is_saved and not skill and source != "compact":
+            told = add(told, Told(person=NO_SKILL))
         if source in ("startup", "clear"):
             told = add(told, notice_skills(root, config, environment, count_room(told)))
         if source != "compact":

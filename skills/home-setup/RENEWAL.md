@@ -1,4 +1,4 @@
-# The fourth extra: the copy stays up to date
+# The third extra: the copy stays up to date
 
 home-keeper sits in each project as a copy, and the skills on this computer bring newer versions. With this switch, a session
 that starts puts the newer version in the place of the older copy by itself. Nothing else here changes files without asking each
@@ -27,7 +27,7 @@ sign-in for it: `gh auth login`, then `gh auth setup-git`.
 Send this, with the last point from that table:
 
 ```markdown
-**Extra 4 of 4: home-keeper stays up to date in this project.** It is off until you say yes.
+**Extra 3 of 3: home-keeper stays up to date in this project.** It is off until you say yes.
 
 - When a session starts and this computer has a newer version, that one takes the place of the copy here. One line tells you
   the old and the new version.

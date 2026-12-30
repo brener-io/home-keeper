@@ -196,6 +196,37 @@ with files that aren't committed. Send nothing to the server unless the person a
 
 If you do more work after this, save the handoff again.
 
+## Save without being asked
+
+Only for when home-keeper told you to, because the session is nearly full. The person didn't ask, so all they see of it is one
+line.
+
+1. Skip the question about setup at the top, and do [step 1](#1-find-what-was-never-written-down) and
+   [step 2](#2-save-the-handoff) in full. What those steps have you tell or ask the person goes in the handoff instead, under
+   **Never written down** or **Questions**.
+2. Stop there. Nobody said yes to the list yet, so each note stays as it is and nothing is committed.
+3. Say "Handoff saved." on a line of its own, and go on with what you were doing. If your reply was finished, that line ends
+   it, unless the whole job is: then [ask](#ask-when-the-job-is-finished) below it.
+4. If a helper or a program was still busy with this work, save once more when it is done, with what came out of it.
+
+**Done when** the script said "Saved" and the person has that line. If it can't be saved, say why in one line in its place,
+and leave it at that one try.
+
+## Ask when the job is finished
+
+Only for a handoff that was saved without being asked, by you or by the session before. Its list under **Never written down**
+waits for the person's answer. The job is finished when nothing of it is open or still to come.
+
+1. Look up each line of the list again, because it can be written down or out of date by now. Add what came after it.
+2. If nothing is left, make the offer that home-keeper told you about at the start, and stop here.
+3. End the reply that finishes the job with **Never written down**: each line that is left, with its number and its place. Then
+   one question: shall I do all of this, commit it, and leave a handoff for a new conversation? It takes the place of the
+   offer. They can change or leave out any line.
+4. Ask once. Without an answer the list stays in the handoff, and you go on with what they ask for.
+5. After their answer, do [step 4](#4-after-their-answer).
+
+**Done when** the person has seen each line that is left, once. After an answer, step 4 says when.
+
 ## Get one back
 
 `python3 .home-keeper/home_keeper.py handoff list` shows them all, newest first, also the ones that were used. Ask which one

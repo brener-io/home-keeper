@@ -1,4 +1,4 @@
-# The second extra: the sweep
+# The first extra: the sweep
 
 A second model reads new text and points at what doesn't belong. It has two switches: one for after each reply, and one for
 right before a commit or a text you send. Their text goes to a company and it uses their plan, so only a yes after the message
@@ -21,7 +21,7 @@ Send this, with the company and the figure from your column, and with the whole 
 names:
 
 ```markdown
-**Extra 2 of 4: a second model reads what I write.** It looks for private details, and for things that don't belong, such as a
+**Extra 1 of 3: a second model reads what I write.** It looks for private details, and for things that don't belong, such as a
 leftover script or a stray list. It is off until you say yes.
 
 - **After each reply**, or **before each commit** and before I send text. The second can take up to 20 seconds.
@@ -46,7 +46,7 @@ Only after a yes to the message above. If you asked in other words, that yes doe
 3. Tell them two things. It starts with their next message, so you haven't seen it work yet. And with `sweep.after_reply`, you
    also name each file that you wrote outside the project, once: that comes from what your own tools report, nobody opens those
    files, and no model sees them.
-4. If this setup offers the third extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md) first, because
+4. If this setup offers the second extra too, go on with it in this same reply: open [REVIEW.md](REVIEW.md) first, because
    only that file has its message, and end with it.
 
 **Done when** [HOOKS.md](HOOKS.md) is done for each one that they said yes to, the other one is `false`, and your reply ends with
