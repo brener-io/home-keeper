@@ -30,11 +30,17 @@ from keeper.try_out_newest import (
     find_shared_notes,
     is_merging,
 )
-from keeper.try_out_numbers import Numbers, find_builders, find_placed, read_numbers
+from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, read_numbers
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
 from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
-from keeper.try_out_way_in import tell_files_in_the_way, tell_how_to_catch_up, tell_ways_in, tell_what_comes_along
+from keeper.try_out_way_in import (
+    find_files_a_merge_takes,
+    tell_files_in_the_way,
+    tell_how_to_catch_up,
+    tell_ways_in,
+    tell_what_comes_along,
+)
 from keeper.wording import count_as, name_files, print_some
 
 KEEP = f"{COMMAND} keep"
@@ -110,6 +116,7 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
             f"there is work in {one.folder} that isn't committed: {name_files(changed)}. Look at that first. "
             "Nothing was changed."
         )
+    insist_nothing_is_overwritten(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
@@ -118,6 +125,21 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
         record_try_out(root, one)
     if not is_part_of(root, mine, one.branch_ref):
         bring_in_newest(one, mine)
+
+
+def insist_nothing_is_overwritten(one: TryOut, mine: str, going: list[Commit]) -> None:
+    """
+    Git writes over a file that it ignores without a word, and no option stops that where it makes a commit. Taking a
+    commit out is a merge too: from that commit to the one before it.
+    """
+    steps = [(git(one.folder, "merge-base", "HEAD", mine).decode().strip(), mine)]
+    steps += [(commit.commit, f"{commit.commit}^") for commit in going]
+    files = {path for start, coming in steps for path in find_files_a_merge_takes(one.folder, start, coming)}
+    if files:
+        raise SetupError(
+            f"these are only in {one.folder}, Git has no copy, and another file would take their place: "
+            f"{name_files(sorted(files))}. Ask where each one can go, and move it there. Nothing was changed."
+        )
 
 
 def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:

@@ -5,12 +5,15 @@ Says how a try-out gets into the person's branch, and what would happen to their
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from pathlib import Path
 
 from keeper.commit_files import find_starts
+from keeper.errors import SetupError
 from keeper.git import find_main_on_server, git, split_names
 from keeper.try_out_kept import is_part_of, name_branch
 from keeper.try_out_loss import read_commits
+from keeper.try_out_newest import FOLLOWING
 from keeper.try_out_place import TryOut
 from keeper.try_out_view import COMMAND
 from keeper.wording import print_some
@@ -69,6 +72,18 @@ def tell_files_in_the_way(root: Path, mine: str, coming: str) -> bool:
         print_some(files, "")
         print(f"Ask where each one can go, and move it there. Then look again: {COMMAND} keep")
     return bool(files)
+
+
+def find_files_a_merge_takes(folder: Path, start: str, coming: str) -> set[str]:
+    """
+    Before Git brings what changed from the start to there into the branch that is open in this folder.
+    """
+    steps = [(start, coming)]
+    asked = f"{start} -- HEAD {coming}\n".encode()
+    with suppress(SetupError):  # an older Git can't tell. It matters for a file whose folder has another name by now
+        said = split_names(git(folder, *FOLLOWING, "merge-tree", "--write-tree", "--stdin", stdin=asked))
+        steps.append(("HEAD", said[1]))
+    return {path for before, after in steps for path in find_files_in_the_way(folder, before, after)}
 
 
 def find_files_in_the_way(root: Path, mine: str, coming: str) -> list[str]:

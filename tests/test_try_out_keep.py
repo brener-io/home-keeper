@@ -478,6 +478,48 @@ def test_bringing_their_branch_up_to_date_does_not_overwrite_it_either(tried: Tr
     assert "is in main." in keep_well(tried)
 
 
+ONLY_THERE = "a list that is only in the separate folder\n"
+
+
+def test_their_newest_work_never_overwrites_a_file_that_git_ignores_in_the_folder(tried: Tried) -> None:
+    tried.mine.write(".git/info/exclude", "STATUS.md\n")
+    tried.there.write("STATUS.md", ONLY_THERE)
+    tried.mine.write("STATUS.md", "# Status\n\nNothing yet.\n")
+    tried.mine.git("add", "-f", "STATUS.md")
+    tried.mine.git("commit", "-q", "--no-verify", "-m", "My own work")
+    for more in ([], ["--except", "4"]):
+        assert "STATUS.md" in refuse(tried, "--apply", *more)
+        assert (tried.there.path / "STATUS.md").read_text(encoding="utf-8") == ONLY_THERE
+    (tried.there.path / "STATUS.md").rename(tried.mine.path.parent / "my-list.md")
+    keep_well(tried, "--apply")
+    assert "Nothing yet." in (tried.there.path / "STATUS.md").read_text(encoding="utf-8")
+
+
+def test_taking_a_number_out_never_overwrites_one_either(tried: Tried) -> None:
+    tried.mine.write(".git/info/exclude", "docs/old.md\n")
+    tried.there.write("docs/old.md", ONLY_THERE)  # where number 4 removed a note
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    assert "docs/old.md" in refuse(tried, "--apply", "--except", "1", "4")
+    keep_well(tried, "--apply")  # nothing comes in its place, so it holds nothing up
+    assert (tried.there.path / "docs/old.md").read_text(encoding="utf-8") == ONLY_THERE
+
+
+def test_it_is_also_found_where_the_clean_up_gave_the_folder_another_name(tried: Tried) -> None:
+    tried.mine.write(".git/info/exclude", "notes/new.md\nnotes/old.md\n")
+    tried.there.git("mv", "docs", "notes")
+    commit(tried.there, "5: Give the folder a better name")
+    tried.mine.write("docs/new.md", "# New\n")
+    commit(tried.mine, "My own work")
+    tried.there.write("notes/old.md", ONLY_THERE)
+    tried.there.write("notes/new.md", ONLY_THERE)
+    assert "notes/new.md, notes/old.md" in refuse(tried, "--apply", "--except", "4")
+    said = refuse(tried, "--apply")
+    assert "notes/new.md" in said
+    assert "notes/old.md" not in said
+    for name in ("new.md", "old.md"):
+        assert (tried.there.path / "notes" / name).read_text(encoding="utf-8") == ONLY_THERE
+
+
 # Merged by hand, without the command
 
 

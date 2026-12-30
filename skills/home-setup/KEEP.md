@@ -30,9 +30,10 @@ changes only the try-out. What it can say:
 
 - **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
   which they want: leave that one out too, or you take this one out by hand, the way it says.
-- **They want a number back after all:** `git revert --no-edit` the commit that says "Take out", in `<folder>`. Then run `--apply`
-  again, with `--except` for the other numbers of that commit. Once their newest work came in, leave it: putting it back is then
-  ordinary work, for after step 4.
+- **They want a number back after all:** `git revert --no-edit` the commit that says "Take out", in `<folder>`. What that commit
+  deleted comes back, over a file that Git ignores in the same place: look for one first, and ask where it can go. Then run
+  `--apply` again, with `--except` for the other numbers of that commit. Once their newest work came in, leave it: putting it
+  back is then ordinary work, for after step 4.
 - **A note still names one that went:** put that right in `<folder>`, commit it, and run `--apply` again without `--except`.
 - **Git can't join a note:** for each one, show the person the part that differs, both ways, and ask which they want, or
   both. Where the try-out moved a part to another note, the person's change can belong there: look for that part in the notes of
@@ -43,8 +44,8 @@ changes only the try-out. What it can say:
   would go into `main` too. Is that fine?" After a no, the person goes to the branch where that work belongs, and you look again
   from there. The yes counts for the branch that the script names. Does a pull request go into another one? Then look yourself, with
   `git log <that branch>..<the branch of the try-out>`.
-- **Files that are only in the person's own folder:** Git has no copy of them, and the merge would put others in their place. Ask
-  where each one can go, move it there, and look again.
+- **Files that are only in the person's own folder, or only in `<folder>`:** Git has no copy of them, and
+  others would take their place. Ask where each one can go, move it there, and do the same step again.
 - **Their work was merged into it by hand, and nobody can tell any more how the clean-up left a note:** say so, and ask before you
   take that merge out, the way it says. Settle the same lines again while you put the later commits back.
 - **All of it is in a branch, but no settings there remember where it began:** ask for a yes to write that in the try-out. Then
