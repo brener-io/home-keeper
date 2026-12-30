@@ -1,18 +1,17 @@
 """
-Finds everything that home-keeper put into a project, with for each part how to take it out.
+Finds everything that home-keeper put into a project, with for each part the step that takes it out.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
 from keeper.copy_state import NEXT, NO_CHANGE
 from keeper.errors import SetupError
-from keeper.files import insist, open_work_folder, take_turn
 from keeper.git import (
     find_in_git_folder,
     find_main_folder,
@@ -31,6 +30,7 @@ from keeper.settings import CONFIG, HOME, LOADED_WITHOUT_A_LINK, MODULES, STARTE
 from keeper.skills import SKIPPED
 from keeper.try_out_place import find_try_out
 from keeper.uninstall_loss import Kept, find_kept, find_uncommitted
+from keeper.uninstall_steps import clear, forget_setting, read, remove_file, rewrite
 from keeper.wording import count_as, name_files
 from keeper.write_hooks import HOOK_FILES, open_settings, take_out_hooks, write_settings
 
@@ -218,60 +218,3 @@ def find_mentions(root: Path) -> list[str]:
 def find_git_settings(root: Path) -> list[Step]:
     names = [name for name in (YES_TO_A_MODEL, SKIPPED) if read_setting(root, "--local", "--get-all", name)]
     return [Step(f"{name} in Git's settings", partial(forget_setting, root, name)) for name in names]
-
-
-# What the steps do
-
-
-def read(file: Path) -> str:
-    """
-    With its own line ends, and with letters that aren't UTF-8 as they are.
-    """
-    return file.read_bytes().decode(errors="surrogateescape")
-
-
-def rewrite(file: Path, text: str) -> None:
-    if text:
-        file.write_bytes(text.encode(errors="surrogateescape"))
-    else:
-        file.unlink()
-
-
-def forget_setting(root: Path, name: str) -> None:
-    git(root, "config", "--local", "--unset-all", name)
-
-
-def remove_file(file: Path) -> None:
-    file.unlink()
-    remove_if_empty(file.parent)
-
-
-def remove_if_empty(folder: Path) -> None:
-    if folder.is_dir() and not any(folder.iterdir()):
-        folder.rmdir()
-
-
-def clear(root: Path, part: str, but: Iterable[Path]) -> None:
-    """
-    In its turn, because a newer copy can be on its way in. That one looks again after it waited, and stays out.
-    """
-    turn = open_work_folder(root) / "renewing"
-    with take_turn(turn, wait=True):
-        remove_all(root / part, {*but, turn})
-    remove_all(root / part, set(but))
-    remove_if_empty(root / HOME)
-
-
-def remove_all(folder: Path, but: set[Path]) -> None:
-    """
-    All but these files and folders. The script goes last, so that it can be run again after a stop.
-    """
-    last = (MODULES.name, STARTER.name)
-    for path in sorted(folder.iterdir(), key=lambda path: last.index(path.name) if path.name in last else -1):
-        if path in but:
-            continue
-        if path.is_dir() and not path.is_symlink():
-            remove_all(path, but)
-        elif path.name != ".gitignore" or not any(folder in one.parents for one in but):
-            insist(path.unlink)
-    remove_if_empty(folder)
