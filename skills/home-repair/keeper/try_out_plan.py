@@ -103,11 +103,16 @@ def make_rows(project: str, plan: Plan, shown: set[str], gets_line: str) -> list
 
 def find_rules_that_get_a_line(files: CommitFiles) -> str:
     """
-    The note to which the setup itself adds a line, or nothing.
+    The note to which the setup itself adds a line, or nothing. As install.find_rules, which takes the first one that is
+    there. When that is a link to outside the project, no note gets the line.
     """
-    name = next((name for name in LOADED_WITHOUT_A_LINK if files.find_file(name)), "")
-    path = files.find_file(name) if name else None
-    return path if path and has_room_for_keep_out(name, files.read_text(path)) else ""
+    for name in LOADED_WITHOUT_A_LINK:
+        path = files.find_file(name)
+        if path:
+            return path if has_room_for_keep_out(name, files.read_text(path)) else ""
+        if files.is_outside(name):
+            break
+    return ""
 
 
 def count_words(words: int) -> str:

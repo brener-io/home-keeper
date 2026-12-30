@@ -108,6 +108,13 @@ class CommitFiles:
         is_out = not is_inside(place) or not self.submodules.isdisjoint(find_starts(place))
         return is_out and is_inside(posixpath.normpath(path))
 
+    def is_outside(self, path: str) -> bool:
+        """
+        Whether a link leads to a file on this computer that is not in the project.
+        """
+        place = self.follow_links(path)
+        return not is_inside(place) and (self.root / place).is_file()
+
     def open_new(self, paths: list[str], seen: set[str]) -> Note | None:
         """
         What reading_map.open_new does on disk. One that leads out comes back under its own name and without words.
