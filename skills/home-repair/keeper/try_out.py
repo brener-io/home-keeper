@@ -19,7 +19,8 @@ from keeper.files import open_work_folder, take_turn
 from keeper.git import find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
 from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
-from keeper.settings import CONFIG, HOME, STARTER, WORK
+from keeper.settings import CONFIG, HOME, OWN_COMMAND, STARTER, WORK
+from keeper.try_out_kept import is_starting_point_needed
 from keeper.try_out_loss import find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
@@ -79,9 +80,11 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
             return 0
         if applies:
             insist_it_can_go(root, one)
-        losses = find_losses(root, one)
+        losses, stays = find_losses(root, one), is_starting_point_needed(root, one)
         print("This goes when the try-out is removed:")
-        tell_parts(root, one)
+        tell_parts(root, one, but_start=stays)
+        if stays:
+            print(f"This stays: {one.starting_point}, the starting point, because the try-out was kept.")
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
@@ -90,14 +93,26 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
             print(f"Nothing was removed. After the person's yes to all of that: {COMMAND} remove --apply{more}")
             return 1 if applies else 0
         try:
-            take_away(root, one)
+            take_away(root, one, but_start=stays)
         except (OSError, SetupError, KeyboardInterrupt) as problem:
             raise SetupError(
                 f"not all of the try-out could be removed: {explain(problem)}. "
                 f"What is left can still be removed: {COMMAND} remove"
             ) from None
     print("The try-out is removed. Your own folder, your branch and every hook are as they were.")
+    if stays:
+        tell_way_back(one)
     return 0
+
+
+def tell_way_back(one: TryOut) -> None:
+    """
+    For the person, who can need it months later.
+    """
+    print(f"How to go back: the branch {one.starting_point} has every file as it was before the try-out.")
+    print(f"  look at an old note: git show {one.starting_point}:PATH")
+    print(f"  put one back, over the one that is there now: git checkout {one.starting_point} -- PATH")
+    print(f"  take home-keeper out: {OWN_COMMAND} uninstall")
 
 
 # Before anything is made or removed
@@ -114,7 +129,7 @@ def take_the_only_turn(root: Path) -> Generator[None]:
         except OSError as problem:
             raise SetupError(f"Git's folder can't be changed from here: {explain(problem)}") from None
         if not turn:
-            raise SetupError("another try-out is being started or removed here. Wait until that is done.")
+            raise SetupError("a try-out is being started, kept or removed here. Wait until that is done.")
         yield
 
 
@@ -226,7 +241,7 @@ def clear_up(root: Path, one: TryOut, is_made: bool) -> str:
     return NOTHING_LEFT
 
 
-def take_away(root: Path, one: TryOut) -> None:
+def take_away(root: Path, one: TryOut, but_start: bool = False) -> None:
     """
     Whatever is there of it.
     """
@@ -238,16 +253,16 @@ def take_away(root: Path, one: TryOut) -> None:
         git(root, *QUIETLY, "worktree", "remove", "--force", "--force", str(one.folder))
     if os.path.lexists(one.folder):
         raise SetupError(f"{one.folder} is still there, and Git doesn't know it")
-    delete_names(root, one)
+    delete_names(root, one, but_start)
 
 
-def delete_names(root: Path, one: TryOut) -> None:
+def delete_names(root: Path, one: TryOut, but_start: bool = False) -> None:
     """
     The mark goes last, so that a removal that is stopped can be finished. Without it, the branches aren't ours.
     """
     if find_commit(root, one.mark):
         for branch, ref in ((one.starting_point, one.starting_ref), (one.branch, one.branch_ref)):
-            if find_commit(root, ref):
+            if find_commit(root, ref) and not (but_start and ref == one.starting_ref):
                 git(root, *QUIETLY, "branch", "--quiet", "-D", branch)
         git(root, *QUIETLY, "update-ref", "-d", one.mark)
     for name in LEFT_BY_GIT:

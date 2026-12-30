@@ -16,6 +16,7 @@ from keeper.note_tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
+from keeper.try_out_numbers import read_numbers
 from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 
@@ -40,7 +41,8 @@ def show_result(root: Path, shows_all: bool, columns: int, env: Mapping[str, str
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
-    choices = [*([] if reason else ["Keep nothing"]), "Decide later"]
+    some = ["Keep all except..."] if read_numbers(root, one).kept else []
+    choices = ["Decide later"] if reason else ["Keep all", *some, "Keep nothing"]
     if len(shown) < len(ranked):
         changes = sum(bool(change.kinds) for change in ranked[len(shown) :])
         parts.append(Section("", [Line(text=say_not_shown(changes, len(ranked) - len(shown) - changes))]))

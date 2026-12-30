@@ -45,7 +45,8 @@ it can't tell you that there is none:
 | Settings file | Do this |
 | --- | --- |
 | None | Ask "Now, or try it first" right below, before you look at anything else |
-| There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
+| There, `setup.done` isn't `true`, and `try_out.starting_commit` is filled in | A try-out was kept, and the hooks are still missing. Go on with step 4 of [KEEP.md](KEEP.md). |
+| There, `setup.done` isn't `true` in any other case | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
 
 **Now, or try it first.** Only without a settings file. Run `python3 <the script> try-out`. If it names a try-out, open

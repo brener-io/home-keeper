@@ -60,11 +60,12 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         tell_losses(unsaved, how)
 
 
-def tell_parts(root: Path, one: TryOut) -> None:
+def tell_parts(root: Path, one: TryOut, but_start: bool = False) -> None:
     gone = " (this branch is gone)"
     print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
     print(f"  branch: {one.branch}{'' if find_commit(root, one.branch_ref) else gone}")
-    print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
+    if not but_start:
+        print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
     if one.plan.is_file():
         print(f"  its plan: {one.plan}")
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -276,3 +277,116 @@ def test_work_that_came_later_can_still_come_in(tried: Tried) -> None:
     done = keep(tried, "--apply", "--except", "1")
     assert done.returncode == 2
     assert "no number can be taken out any more" in done.stderr
+
+
+def test_making_it_ready_leaves_their_branch_alone_and_runs_no_hook(tried: Tried) -> None:
+    for name in ("pre-commit", "post-commit", "post-merge", "commit-msg", "post-checkout"):
+        tried.mine.write(f".git/hooks/{name}", f"#!/bin/sh\necho ran >>'{tried.mine.path.parent}/ran'\n")
+        (tried.mine.path / ".git/hooks" / name).chmod(0o755)
+    head = read(tried.mine, "rev-parse", "main")
+    keep_well(tried, "--apply")
+    assert not (tried.mine.path.parent / "ran").exists()
+    assert read(tried.mine, "rev-parse", "main") == head
+
+
+# Into their branch, and what is left then
+
+
+def look_at_remove(tried: Tried, *more: str) -> str:
+    done = tried.mine.keeper("try-out", "remove", *more)
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def merge_here(tried: Tried) -> None:
+    """
+    With the command that keep prints.
+    """
+    asked = re.findall(r"^  merge it here: git (.+)$", keep_well(tried), re.MULTILINE)[0]
+    tried.mine.git(*asked.split())
+
+
+def squash_here(tried: Tried) -> None:
+    """
+    As a Git server does it with a pull request, when a project wants one commit for each.
+    """
+    tried.mine.git("merge", "-q", "--squash", tried.branch)
+    tried.mine.git("commit", "-q", "--no-verify", "-m", "Set home-keeper up")
+
+
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+def test_once_it_is_in_their_branch_it_goes_without_a_second_yes(tried: Tried, go_in: Callable[[Tried], None]) -> None:
+    start = read(tried.mine, "rev-parse", "HEAD")
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    keep_well(tried, "--apply", "--except", "4")
+    tried.mine.write("loose.md", "half a tho")
+    go_in(tried)
+    assert "is in main" in keep_well(tried)
+    said = look_at_remove(tried)
+    assert "nowhere else" not in said
+    assert "--lose-changes" not in said
+    said = look_at_remove(tried, "--apply")
+    assert list_branches(tried.mine) == [tried.starting_point, "main"]
+    assert read(tried.mine, "rev-parse", tried.starting_point) == start
+    assert not tried.there.path.exists()
+    assert "There is no try-out here" in tried.mine.keeper("try-out").stdout
+    assert (tried.mine.path / "loose.md").read_text(encoding="utf-8") == "half a tho"
+    assert (tried.mine.path / "docs/plan.md").read_text(encoding="utf-8") == PLAN
+    assert (tried.mine.path / "docs/old.md").exists()
+    back = re.findall(r"git (show .+:)", said)[0]
+    assert read(tried.mine, *f"{back}PLAN.md".split()) == PLAN.strip()
+
+
+def test_when_it_is_not_sure_that_all_of_it_is_in_the_second_yes_stays(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    squash_here(tried)
+    tried.there.write("docs/how.md", "# How\n\nShort.\n")
+    commit(tried.there, "One more thing")
+    said = look_at_remove(tried)
+    assert "One more thing" in said
+    assert "--lose-changes" in said
+    look_at_remove(tried, "--apply", "--lose-changes")
+    assert list_branches(tried.mine) == [tried.starting_point, "main"]
+
+
+def test_a_way_of_merging_that_the_person_made_up_makes_it_unsure(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    squash_here(tried)
+    assert "--lose-changes" not in look_at_remove(tried)
+    tried.mine.git("config", "merge.mine.driver", "true")
+    assert "--lose-changes" in look_at_remove(tried)
+
+
+def test_work_in_the_folder_still_needs_a_second_yes_when_the_rest_is_in(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    squash_here(tried)
+    tried.there.write("new.md", "x")
+    said = look_at_remove(tried)
+    assert "  - new.md\n" in said
+    assert "Move the plan to docs" not in said
+    assert "--lose-changes" in said
+
+
+def test_the_starting_point_also_stays_when_only_the_git_server_has_the_result(tried: Tried) -> None:
+    server = tried.mine.path.parent / "server.git"
+    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
+    tried.mine.git("remote", "add", "origin", str(server))
+    keep_well(tried, "--apply")
+    tried.mine.git("push", "-q", "origin", tried.branch)
+    assert "This stays" not in look_at_remove(tried)
+    tried.mine.git("push", "-q", "origin", f"{tried.branch}:main")
+    assert f"This stays: {tried.starting_point}" in look_at_remove(tried)
+    assert "is in origin/main." in keep_well(tried)
+    look_at_remove(tried, "--apply")
+    assert list_branches(tried.mine) == [tried.starting_point, "main"]
+
+
+def test_a_try_out_that_nobody_kept_in_the_end_leaves_no_starting_point(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    look_at_remove(tried, "--apply", "--lose-changes")
+    assert list_branches(tried.mine) == ["main"]
+
+
+def test_from_its_own_folder_its_work_does_not_count_as_kept(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    assert "--lose-changes" in tried.there.keeper("try-out", "remove").stdout

@@ -14,6 +14,7 @@ from keeper.note_moves import find_moves
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
 from keeper.try_out import QUIETLY
+from keeper.try_out_kept import find_start
 from keeper.try_out_place import TryOut
 
 
@@ -35,7 +36,7 @@ def describe_notes(root: Path, one: TryOut) -> dict[str, Any]:
     """
     Only of the notes that are not as they were. Links to a note count too.
     """
-    start = find_commit(root, one.starting_ref)
+    start = find_start(root, one)
     old, new = CommitFiles(root, start), CommitFiles(root, find_commit(root, one.branch_ref))
     paths = (path for path in sorted({*old.ids, *new.ids}) if is_note(path) and not path.startswith(f"{HOME}/"))
     return {

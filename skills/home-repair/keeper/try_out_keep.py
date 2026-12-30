@@ -14,7 +14,7 @@ from keeper.git import find_changed_files, find_commit, git, split_names
 from keeper.notes import find_links
 from keeper.settings import OWN_COMMAND
 from keeper.try_out import explain, insist_it_can_go, take_the_only_turn
-from keeper.try_out_kept import find_own_branch, find_where_it_is, is_part_of, name_branch, read_starting_commit
+from keeper.try_out_kept import find_own_branch, find_where_it_is, is_part_of, name_branch, read_starting_commits
 from keeper.try_out_newest import (
     FOLLOWING,
     bring_in_newest,
@@ -43,8 +43,10 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int], env: Mapping[
         if not can_be_compared(root, one):
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
         mine = find_own_branch(root)
-        if not mine:
-            raise SetupError("you are not on a branch, so there is nothing for it to go into. Go to one first.")
+        if mine in ("", one.branch_ref, one.starting_ref):
+            raise SetupError(
+                "you are not on a branch of your own, so there is nothing for it to go into. Go to one first."
+            )
         numbers = read_numbers(root, one)
         unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
         if unknown:
@@ -125,7 +127,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
             "These still name a note that went with what was taken out. Put them right in the try-out, and commit that:"
         )
         print_some(broken, "")
-    if not read_starting_commit(root, one.branch_ref):
+    if not read_starting_commits(root, [one.branch_ref])[0]:
         if numbers.out:
             print(f"Then go on: {KEEP} --apply")
             return 0
