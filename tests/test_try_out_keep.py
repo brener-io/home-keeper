@@ -360,6 +360,19 @@ def test_settings_that_cannot_be_read_stop_it_when_all_of_it_is_in_their_branch(
     refuse_unread_settings(tried)
 
 
+def test_broken_settings_that_come_in_with_their_newest_work_are_not_called_ready(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    merge_here(tried)
+    tried.mine.write(".home-keeper/config.json", "{,}\n")
+    commit(tried.mine, "Break the settings")
+    tried.there.write("more.txt", "x\n")
+    commit(tried.there, "Add a file")
+    done = keep(tried, "--apply")
+    assert done.returncode == 2
+    assert "not valid JSON" in done.stderr
+    assert "It is ready" not in done.stdout
+
+
 def refuse_as_a_whole(tried: Tried) -> str:
     """
     Where it says the same with and without a yes, and has nothing that it could have changed.

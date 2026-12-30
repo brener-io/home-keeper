@@ -173,7 +173,7 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
 def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: FoundStage, applies: bool) -> int:
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
-        if found.stage is Stage.IN_PROJECT_NOT_FINISHED:
+        if found.stage is not Stage.IN_PROJECT:
             print("But no settings there remember where it began, and the way back needs that.")
             print(
                 f"After the person's yes, this writes it in the try-out, to go into a branch once more: {KEEP} --apply"
@@ -194,6 +194,8 @@ def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: Foun
             "These still name a note that went with what was taken out. Put them right in the try-out, and commit that:"
         )
         print_some(broken, "")
+    if found.stage is Stage.CANNOT_TELL:  # since their newest work came in
+        raise SetupError(found.why)
     if found.stage is Stage.PARTS_TAKEN_OUT:
         print(f"Then go on: {KEEP} --apply")
         return int(applies)
