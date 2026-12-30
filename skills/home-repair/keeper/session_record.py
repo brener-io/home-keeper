@@ -103,18 +103,33 @@ def add_line(record: Record, line: bytes) -> Record:
     with suppress(ValueError):  # half a line, or one of another shape
         entry = json.loads(line.decode("utf-8", errors="replace"))
         kind = pick(entry, str, "type")
-        if kind == "compacted" or (kind == "system" and entry.get("subtype") == "compact_boundary"):
+        if is_shortening(entry):
             return Record(record.shortened + 1, None, None, find_time(entry), record.worked_at)
         if is_step(kind, entry):
             record = record._replace(worked_at=find_time(entry))
-        reply = None
-        if kind == "assistant" and not entry.get("isSidechain"):
-            reply = read_claude_reply(entry)
-        elif kind == "event_msg" and pick(entry, str, "payload", "type") == "token_count":
-            reply = read_codex_reply(entry)
+        reply = read_reply(entry)
         if reply:
             return record._replace(first=record.first or reply, last=reply)
     return record
+
+
+def is_shortening(entry: dict[str, Any]) -> bool:
+    return entry.get("type") == "compacted" or (
+        entry.get("type") == "system" and entry.get("subtype") == "compact_boundary"
+    )
+
+
+def read_reply(entry: dict[str, Any]) -> Reply | None:
+    """
+    An answer of the agent itself, and not of a helper that it started.
+    """
+    kind = entry.get("type")
+    with suppress(ValueError):  # such as one of Codex with only news about the limits of the plan
+        if kind == "assistant" and not entry.get("isSidechain"):
+            return read_claude_reply(entry)
+        if kind == "event_msg" and pick(entry, str, "payload", "type") == "token_count":
+            return read_codex_reply(entry)
+    return None
 
 
 def is_step(kind: str, entry: dict[str, Any]) -> bool:

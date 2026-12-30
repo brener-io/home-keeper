@@ -118,7 +118,7 @@ MAY_ALSO_IMPORT = {
     "kept_handoffs": set(),
     "old_handoffs": {"kept_handoffs"},
     "session_record": {"window"},
-    "earlier_shortening": {"window"},
+    "earlier_shortening": {"session_record"},
     "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "old_handoffs"},
     "fullness": {"session_record", "window"},
     "reminder": {"fullness", "session_record", "window"},

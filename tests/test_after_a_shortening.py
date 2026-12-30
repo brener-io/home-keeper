@@ -62,6 +62,16 @@ def test_two_shortenings_with_nothing_in_between_count_as_one(talk: Talk) -> Non
         assert talk.hear_of_shortening(hours).agent.startswith("Handoff: The shed\n")
 
 
+def test_what_only_a_helper_said_in_between_does_not_count(on: Repo) -> None:
+    talk = Talk(on)
+    talk.answer(20_000)
+    talk.window.save("The shed")
+    for hours in (1, 2):
+        assert talk.hear_of_shortening(hours).agent.startswith("Handoff: The shed\n")
+        talk.answer(30_000, isSidechain=True)
+    talk.window.close()
+
+
 def test_each_session_gets_its_own(on: Repo, talk: Talk) -> None:
     talk.window.save("The shed")
     talk.shorten(hours=1)

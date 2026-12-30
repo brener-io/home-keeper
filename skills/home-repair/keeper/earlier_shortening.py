@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from keeper.records import pick, read_time
-from keeper.window import read_claude_reply, read_codex_reply
+from keeper.session_record import is_shortening, read_reply
 
 COUNTS = re.compile('"(?:assistant|compact_boundary|compacted|token_count)"')  # a line that can say something here
 
@@ -28,7 +28,7 @@ def find_earlier_shortening(record: Path) -> float | None:
                 if is_shortening(entry):
                     before = last if has_replied else before
                     last, has_replied = read_time(pick(entry, str, "timestamp")), False
-                elif is_reply(entry):
+                elif read_reply(entry):
                     has_replied = was_ever_used = True
     except (OSError, ValueError):  # it isn't there, or a shortening has no time that can be read
         return None
@@ -44,18 +44,3 @@ def read_entry(line: str) -> dict[str, Any]:
         return pick(json.loads(line), dict)
     except ValueError:  # half a line, or one of another shape
         return {}
-
-
-def is_shortening(entry: dict[str, Any]) -> bool:
-    return entry.get("type") == "compacted" or (
-        entry.get("type") == "system" and entry.get("subtype") == "compact_boundary"
-    )
-
-
-def is_reply(entry: dict[str, Any]) -> bool:
-    try:
-        if entry.get("type") == "assistant":
-            return bool(read_claude_reply(entry))
-        return pick(entry, str, "payload", "type") == "token_count" and bool(read_codex_reply(entry))
-    except ValueError:  # such as one of Codex with only news about the limits of the plan
-        return False
