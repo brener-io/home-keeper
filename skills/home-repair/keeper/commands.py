@@ -94,7 +94,8 @@ and out of what agents send to a Git server.
   home_keeper.py try-out plan FILE
                                    draw what one would do, from a plan that an agent wrote, and make nothing. It is
                                    refused when it doesn't fit the notes. With --all every note is on it
-  home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
+  home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are. With
+                                   --plan FILE the plan is kept in its folder, for who goes on with it later
   home_keeper.py try-out result    draw what it made of the notes, on one screen. With --all every note is on it
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
                                    after, and the notes that changed most. With --all every one of them, and more
@@ -124,7 +125,7 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
     if args.do == "start":
-        return start_try_out(root, datetime.date.today(), os.environ)
+        return start_try_out(root, datetime.date.today(), args.plan, os.environ)
     if args.do == "plan":
         return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
     if args.do == "result":
@@ -201,7 +202,8 @@ def main(argv: list[str] | None = None) -> int:
     tried = tried_out.add_subparsers(dest="do")
     planned = tried.add_parser("plan", help="draw what a try-out would do, and make nothing")
     planned.add_argument("file", type=Path, help="the plan of the clean-up, as JSON")
-    tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    started = tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    started.add_argument("--plan", type=Path, help="the plan that the person said yes to, to keep in that folder")
     resulted = tried.add_parser("result", help="draw what it made of the notes, on one screen")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")

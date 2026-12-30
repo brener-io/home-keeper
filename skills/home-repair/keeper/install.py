@@ -31,6 +31,7 @@ from keeper.settings import (
     is_review_on,
     load_config,
 )
+from keeper.try_out_place import refuse_in_try_out
 
 # A project has only the script and not the guide, so this is a page on the web.
 SWITCHES_PAGE = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/everything.md#switch-a-part-on-yourself"
@@ -135,6 +136,8 @@ def put_files(root: Path) -> list[str]:
 def install(folder: str, leaves_hooks: bool) -> int:
     root = find_root(folder)
     refuse_in_own_worktree(root)
+    if not leaves_hooks:
+        refuse_in_try_out(root)
     print("\n".join(put_files(root)))
     if leaves_hooks:
         print(

@@ -404,6 +404,42 @@ def test_a_mistake_in_home_keeper_shows_where_it_is_and_leaves_nothing(tmp_path:
     assert look(project) == first
 
 
+PLAN = '{"notes": [{"note": "docs/plan.md", "do": "shorten", "words": 20}]}'
+
+
+def test_it_keeps_the_plan_that_the_person_said_yes_to(project: Repo) -> None:
+    """
+    In the folder of the try-out, so that a later session can go on with it and nothing stays when it is removed.
+    """
+    before = look(project)
+    first = look_at_own_folder(project)
+    file = project.path.parent.parent / "plan.json"
+    file.write_text(PLAN, encoding="utf-8")
+    done = project.keeper("try-out", "start", "--plan", str(file))
+    assert (done.returncode, done.stderr) == (0, "")
+    file.unlink()
+    said = next(line for line in project.keeper("try-out").stdout.splitlines() if line.startswith("  its plan: "))
+    kept = Path(said.removeprefix("  its plan: "))
+    assert kept.read_text(encoding="utf-8") == PLAN
+    assert find_folder(project) in kept.parents
+    assert read(project, "-C", str(find_folder(project)), "status", "--porcelain") == ""
+    assert look_at_own_folder(project) == first
+    assert remove(project, "--apply").returncode == 0  # the plan is no work of the person
+    assert look(project) == before
+
+
+@pytest.mark.parametrize("text", [None, "{", PLAN.replace("20", "2000")], ids=["no file", "no plan", "doesn't fit"])
+def test_with_a_plan_that_does_not_fit_nothing_is_made(project: Repo, text: str | None) -> None:
+    first = look(project)
+    file = project.path.parent.parent / "plan.json"
+    if text:
+        file.write_text(text, encoding="utf-8")
+    done = project.keeper("try-out", "start", "--plan", str(file))
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "plan" in done.stderr
+    assert look(project) == first
+
+
 # How far it is
 
 
@@ -449,6 +485,23 @@ def test_what_home_keeper_does_in_it_stays_in_it(project: Repo) -> None:
     done = remove(project, "--apply")
     assert done.returncode == 1
     assert "that home-keeper kept there itself" in done.stdout
+
+
+@pytest.mark.parametrize("command", [["install", "."], ["hooks", "claude", "--write"], ["hooks", "codex", "--write"]])
+def test_no_hook_can_be_added_from_inside_it(project: Repo, command: list[str]) -> None:
+    """
+    Git's hooks are in one folder for all worktrees, so one from here would run in the person's own folder too.
+    """
+    start(project)
+    there = project.at(find_folder(project))
+    there.keeper("list")  # which makes the work folder
+    first = look(project)
+    done = there.keeper(*command)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "this is the folder of a try-out" in done.stderr
+    assert look(project) == first
+    assert there.keeper("install", ".", "--without-hooks").returncode == 0
+    assert there.keeper("hooks", "claude").returncode == 0
 
 
 # Removing

@@ -23,7 +23,7 @@ from keeper.git import (
     git,
     is_added_worktree,
 )
-from keeper.settings import CONFIG
+from keeper.settings import CONFIG, WORK
 
 # A name proves nothing: a person can have a branch with such a name, or get one from somebody else. So a start leaves a
 # mark in this project, a name of Git's own that no branch list shows and no ordinary push, fetch or clone takes along.
@@ -57,6 +57,13 @@ class TryOut(NamedTuple):
     def mark(self) -> str:
         return f"{TRY_OUT_MARKS}{self.branch}"
 
+    @property
+    def plan(self) -> Path:
+        """
+        What the person said yes to. It can be missing.
+        """
+        return self.folder / WORK / "try-out" / "plan.json"
+
 
 def refuse_when_sent_elsewhere(env: Mapping[str, str]) -> None:
     found = [name for name in SENT_ELSEWHERE if name in env]
@@ -81,6 +88,19 @@ def find_try_out(root: Path) -> TryOut | None:
         one = one._replace(folder=next(moved, one.folder))
     is_set_up = git(root, "ls-tree", "--full-tree", "--name-only", one.mark, "--", CONFIG)
     return one._replace(setup=find_commit(root, one.mark)) if is_set_up else one
+
+
+def refuse_in_try_out(root: Path) -> None:
+    """
+    Comes before the first change to a hook. Git's hooks are in one folder for all worktrees, so one that is added from
+    a try-out runs in the person's own folder too, and stays there when the try-out is gone.
+    """
+    one = find_try_out(root)
+    if one and is_same_folder(root, one.folder):
+        raise SetupError(
+            f"nothing was changed in {root}, because this is the folder of a try-out. No hook goes on in a try-out: "
+            "Git's are for the whole project, so they would run in the person's own folder too."
+        )
 
 
 def name_try_out(root: Path, day: str) -> TryOut:

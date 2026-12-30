@@ -20,6 +20,7 @@ from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, load_config
+from keeper.try_out_place import refuse_in_try_out
 from keeper.wording import shorten_line, show
 
 HOOK_FILES = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}  # that everybody on the project shares
@@ -293,6 +294,7 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     """
     if writes:
         refuse_in_own_worktree(root)
+        refuse_in_try_out(root)
     command = f"{OWN_COMMAND} hooks"
     tool = tool or find_own_tool(environment)[0]
     if not tool:

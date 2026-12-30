@@ -62,6 +62,8 @@ def tell_parts(root: Path, one: TryOut) -> None:
     print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
     print(f"  branch: {one.branch}{'' if find_commit(root, one.branch_ref) else gone}")
     print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
+    if one.plan.is_file():
+        print(f"  its plan: {one.plan}")
 
 
 def tell_losses(losses: list[Loss], how: str) -> None:

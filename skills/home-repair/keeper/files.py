@@ -26,7 +26,7 @@ DAY = 24 * 3600  # seconds
 TEXTS = "texts"  # the folder for texts of handoffs that aren't saved yet
 # The parts of the work folder. What is in the second row can't be made again: each yes, files that were taken away,
 # handoffs, and the text of one that isn't saved yet. So whoever deletes a work folder names those first.
-PASSING_PARTS = ("sessions", "waiting", "private", "read", "programs")
+PASSING_PARTS = ("sessions", "waiting", "private", "read", "programs", "try-out")
 KEPT_PARTS = ("fine", "cleaned", "handoffs", TEXTS)
 
 

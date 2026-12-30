@@ -12,8 +12,10 @@ from collections.abc import Generator, Mapping
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from pathlib import Path
 
+from keeper.clean_up_plan import read_plan
+from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.files import take_turn
+from keeper.files import open_work_folder, take_turn
 from keeper.git import find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
 from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
@@ -43,7 +45,7 @@ QUIETLY = (
 LEFT_BY_GIT = ("worktrees", "refs/home-keeper", "logs/refs/home-keeper", "logs/refs/heads", "logs/refs", "logs")
 
 
-def start_try_out(root: Path, today: datetime.date, env: Mapping[str, str]) -> int:
+def start_try_out(root: Path, today: datetime.date, plan: Path | None, env: Mapping[str, str]) -> int:
     refuse_when_sent_elsewhere(env)
     refuse_in_own_worktree(root)
     with take_the_only_turn(root):
@@ -53,9 +55,11 @@ def start_try_out(root: Path, today: datetime.date, env: Mapping[str, str]) -> i
             tell_about(root, one)
             return 0
         branch = insist_it_can_start(root)
+        if plan:
+            read_plan(plan, CommitFiles(root, "HEAD"))  # which refuses one that doesn't fit
         left_out = sorted({*find_changed_files(root), *find_overlooked_files(root)})
         one = name_try_out(root, today.isoformat())
-        make(root, one)
+        make(root, one, plan.read_bytes() if plan else None)
     print("Started a try-out of home-keeper. Your own folder, your branch and every hook are as they were.")
     tell_parts(root, one)
     print(f"The starting point is {branch} as it was at its last commit.")
@@ -167,7 +171,7 @@ def insist_it_can_go(root: Path, one: TryOut) -> None:
 # Making and taking away
 
 
-def make(root: Path, one: TryOut) -> None:
+def make(root: Path, one: TryOut, plan: bytes | None) -> None:
     is_made = False
     try:
         # All or none, and never over one that is there
@@ -179,6 +183,9 @@ def make(root: Path, one: TryOut) -> None:
         git(root, *QUIETLY, "worktree", "add", "--quiet", str(one.folder), one.branch)
         put_files(one.folder)
         commit_files(one.folder)
+        if plan is not None:
+            open_work_folder(one.folder)
+            one.plan.write_bytes(plan)
         setup = find_commit(one.folder, "HEAD")
         git(root, *QUIETLY, "update-ref", one.mark, setup, commit)
     except (OSError, SetupError, KeyboardInterrupt) as problem:
