@@ -52,18 +52,22 @@ These change nothing.
 
 ### Try it before you decide
 
-A try-out is the whole setup in a separate folder. Your own folder stays as it is, so you can compare the two. HomeKeeper isn't
-in your project yet then. So [download it](install.md#only-home-check-without-skills), and name that place in front:
-`python3 ~/home-keeper/home_keeper.py try-out start`. `list`, `reading-map` and `review status` work that way too.
+With `home-setup` you can [try HomeKeeper in a separate folder first](try-it-first.md). Your AI helper then runs these. HomeKeeper
+isn't in your project yet, so to type one yourself, [download it](install.md#only-home-check-without-skills) and name that place
+in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` and `review status` work that way too.
 
 | Command | What it does |
 | --- | --- |
 | `try-out` | Says how far the try-out is, and where it is. Long lists are cut, and `--all` shows all of them. |
-| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. |
-| `try-out compare` | Shows in numbers what it made of your notes, before and after. With `--all` you see every note. |
+| `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. With `--all` you see every note. |
+| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder, for whoever goes on with it. |
+| `try-out result` | Draws your notes before and after, on one screen. With `--all` you see every note. |
+| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. With `--all` you see every note. |
+| `try-out keep` | Shows which numbers of the clean-up you can keep, and how far that is. `--apply` makes it ready for your branch, with your newest commits in it. `--except 2 4` leaves those two out. |
+| `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` is for deleting it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
 | `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows the whole of each list. `--apply` removes it. If something in it exists nowhere else, it stays until you add `--lose-changes` too. |
 
-### Put it in a project, and keep it up to date
+### Put it in a project, keep it up to date, and take it out
 
 `REPO` is the folder of a project. A dot means the folder that you are in.
 
@@ -75,6 +79,7 @@ in your project yet then. So [download it](install.md#only-home-check-without-sk
 | `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
+| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows the whole of each list. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if that one changed since. |
 
 ### Give your answer
 
@@ -216,6 +221,9 @@ Here [other helpers check finished code](check-after-each-reply.md#before-a-push
 | `setup.notice_skills` | Tells you once when something changed about your skills. Only after setup, and it needs hooks to say so at the start of a conversation. | `true` |
 | `setup.kept_lists` | The lists of open work that you want to keep [beside your tickets](set-up-a-project.md#two-lists-of-work). Take one out to be asked about it again. | none |
 | `setup.renew_copy` | Lets a newer version of HomeKeeper take the place of the one here by itself. It needs a hook. | `false` |
+| `try_out.starting_commit` | After a try-out that you kept: the commit that it began from, so that your old notes can come back | none |
+| `try_out.notes` | The notes that it changed, as it left them, to see which ones changed since | none |
+| `try_out.moved` | Which notes it moved, and from where | none |
 
 ## Switch a part on yourself
 

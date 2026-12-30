@@ -19,7 +19,7 @@ from keeper.files import is_no_text
 from keeper.notes import find_paths
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK
-from keeper.wording import count_as, count_note, count_words
+from keeper.wording import count_as, count_note, count_words, say_words
 
 MOST_STEPS = 4  # that Claude Code follows from one import to the next
 IMPORT = re.compile(r"(?:^|\s)@((?:[^\s\\]|\\ )+)")  # as Claude Code reads it: a space in a path has a backslash
@@ -143,7 +143,7 @@ def show_reading_map(root: Path) -> int:
     if found.readme:
         more = f", and {count_as(len(found.behind), 'note')} that only it leads to" if found.behind else ""
         words = count(found.readme + found.behind)
-        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {words:,} word{'s' * (words != 1)}.")
+        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {say_words(words)}.")
     return 0
 
 

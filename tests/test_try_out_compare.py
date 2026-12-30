@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 from pathlib import Path
 
 import pytest
 from conftest import Repo
 from programs import NEEDS_LINKS
+from try_outs import find_folder
 
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nRead docs/plan.md and docs/how.md first.\n"
@@ -37,8 +37,7 @@ def start(project: Repo) -> Repo:
     """
     done = project.keeper("try-out", "start")
     assert (done.returncode, done.stderr) == (0, "")
-    listed = project.run("git", "worktree", "list", "--porcelain").stdout
-    return project.at(Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1]))
+    return project.at(find_folder(project))
 
 
 def compare(repo: Repo, *more: str) -> str:

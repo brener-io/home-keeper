@@ -18,7 +18,7 @@ Were you sent here by an old bookmark? Here is where each subject is:
 | --- | --- |
 | How to install it, and how you get newer versions | [Install HomeKeeper](install.md) |
 | What the setup asks and changes, and where ideas and tasks go | [Set up a project](set-up-a-project.md) |
-| How to try it in a separate folder before you decide | [Settings and commands](settings-and-commands.md#try-it-before-you-decide) |
+| How to try it before you decide, go back, and take it out | [Try it first](try-it-first.md) |
 | The four rules for notes, and when they are checked | [How it works](how-it-works.md) |
 | How to clean up all your notes, or keep `STATUS.md` short | [Clean up notes](clean-up-notes.md) |
 | How to keep the name of a client out | [Keep private names out](private-names.md) |

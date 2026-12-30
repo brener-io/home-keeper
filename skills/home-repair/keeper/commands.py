@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from keeper.check import check, check_commit, check_message_of_commit, list_note
 from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
-from keeper.git import find_root
+from keeper.git import find_root, refuse_when_sent_elsewhere
 from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
@@ -33,7 +34,12 @@ from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
+from keeper.try_out_keep import keep_try_out
+from keeper.try_out_plan import plan_try_out
+from keeper.try_out_result import show_result
+from keeper.try_out_send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_out_view import show_try_out
+from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
 
@@ -87,10 +93,23 @@ and out of what agents send to a Git server.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
+  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
+                                   first: --apply is for after their yes to it, and --lose-changes for after a yes
+                                   to losing what is nowhere else. It never commits, and skills stay. After a kept
+                                   try-out, --old-notes puts the notes from before it back too, for a yes to that
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
-  home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
+  home_keeper.py try-out plan FILE
+                                   draw what one would do, from a plan that an agent wrote, and make nothing. It is
+                                   refused when it doesn't fit the notes. With --all every note is on it
+  home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are. With
+                                   --plan FILE the plan is kept in its folder, for who goes on with it later
+  home_keeper.py try-out result    draw what it made of the notes, on one screen. With --all every note is on it
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
                                    after, and the notes that changed most. With --all every one of them, and more
+  home_keeper.py try-out keep      what of it can be kept, and how far that is. With --apply it is made ready for your
+                                   branch, together with your newest commits. --except NUMBER... leaves those out
+  home_keeper.py try-out send      what it means when the starting point goes to the Git server too. With --apply it
+                                   goes there, and with --delete it goes away there
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
                                    is nowhere else. With --all no list is cut, here and without "remove"
 
@@ -116,13 +135,24 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 
 
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
+    refuse_when_sent_elsewhere(os.environ)
     if args.do == "start":
-        return start_try_out(root, datetime.date.today(), os.environ)
+        return start_try_out(root, datetime.date.today(), args.plan)
+    if args.do == "plan":
+        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns)
+    if args.do == "result":
+        return show_result(root, args.all, shutil.get_terminal_size().columns)
+    if args.do == "keep":
+        return keep_try_out(root, args.apply, args.leaves_out)
+    if args.do == "send":
+        if args.delete:
+            return delete_sent_copy(root, args.apply, args.seconds)
+        return send_starting_point(root, args.apply, args.without_names, args.seconds)
     if args.do == "remove":
-        return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
+        return remove_try_out(root, args.apply, args.lose_changes, args.all)
     if args.do == "compare":
-        return compare_try_out(root, args.all, os.environ)
-    return show_try_out(root, args.all, os.environ)
+        return compare_try_out(root, args.all)
+    return show_try_out(root, args.all)
 
 
 def talk_in_utf_8() -> None:
@@ -185,16 +215,40 @@ def main(argv: list[str] | None = None) -> int:
     installed = commands.add_parser("install")
     installed.add_argument("repo")
     installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    taken_out = commands.add_parser("uninstall", help="show what goes when it is taken out, and change nothing")
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
     tried = tried_out.add_subparsers(dest="do")
-    tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    planned = tried.add_parser("plan", help="draw what a try-out would do, and make nothing")
+    planned.add_argument("file", type=Path, help="the plan of the clean-up, as JSON")
+    started = tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    started.add_argument("--plan", type=Path, help="the plan that the person said yes to, to keep in that folder")
+    resulted = tried.add_parser("result", help="draw what it made of the notes, on one screen")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
+    kept = tried.add_parser("keep", help="show what of it can be kept, and change nothing")
+    kept.add_argument("--apply", action="store_true", help="do it, only after a yes")
+    kept.add_argument(
+        "--except", dest="leaves_out", metavar="NUMBER", type=int, nargs="+", default=[], help="leave these out"
+    )
+    sent = tried.add_parser("send", help="show what it means to send the starting point, and send nothing")
+    sent.add_argument("--without-names", action="store_true", help="only when the person says there are no such names")
+    sent.add_argument("--delete", action="store_true", help="the copy on the Git server, in place of sending one")
+    sent.add_argument("--seconds", type=int, default=LONGEST, help="how long it may take. Without it: %(default)s")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
-    for one in (compared, ended):
+    for one in (planned, resulted, compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
-    ended.add_argument("--apply", action="store_true", help="remove it, only after a yes")
-    ended.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
+    for one in (sent, ended, taken_out):
+        one.add_argument("--apply", action="store_true", help="do it, only after a yes")
+    for one in (ended, taken_out):
+        one.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
+    taken_out.add_argument("--all", action="store_true", help="the whole of each list")
+    taken_out.add_argument(
+        "--old-notes",
+        metavar="CHANGED",
+        nargs="*",
+        help="also put the notes from before a try-out back, after a yes to that. Name the ones here that changed since"
+        " and have to come back too",
+    )
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
     saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -233,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
             return read_for_a_commit()
         if args.command == "try-out":
             return run_try_out(find_root("."), args)
+        if args.command == "uninstall":
+            return uninstall(find_root("."), args.apply, args.lose_changes, args.old_notes, args.all, os.environ)
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
         if args.command == "review":

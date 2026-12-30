@@ -1,0 +1,290 @@
+"""
+Keeps a try-out, all of it or without some numbers of its clean-up, up to where it can go into the person's branch.
+"""
+
+from __future__ import annotations
+
+from contextlib import nullcontext
+from pathlib import Path
+
+from keeper.commit_files import CommitFiles
+from keeper.errors import SetupError
+from keeper.git import find_changed_files, find_commit, git, split_names
+from keeper.notes import find_links
+from keeper.settings import OWN_COMMAND
+from keeper.try_out import explain, insist_it_can_go, take_the_only_turn
+from keeper.try_out_kept import (
+    find_own_branch,
+    find_where_it_is,
+    is_part_of,
+    is_remembered,
+    name_branch,
+    read_starting_commit,
+)
+from keeper.try_out_loss import has_lost_git
+from keeper.try_out_newest import (
+    FOLLOWING,
+    bring_in_newest,
+    find_conflicts,
+    find_last_merge,
+    find_shared_notes,
+    is_merging,
+)
+from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, read_numbers
+from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_record import is_up_to_date, record_try_out
+from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
+from keeper.try_out_way_in import (
+    find_files_a_merge_takes,
+    tell_files_in_the_way,
+    tell_how_to_catch_up,
+    tell_ways_in,
+    tell_what_comes_along,
+)
+from keeper.wording import count_as, join_words, name_files, print_some
+
+KEEP = f"{COMMAND} keep"
+
+
+def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
+    with take_the_only_turn(root) if applies else nullcontext():
+        one = find_try_out(root)
+        if not one:
+            tell_there_is_none()
+            return 0
+        insist_it_can_go(root, one)
+        if not can_be_compared(root, one):
+            raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
+        mine = find_own_branch(root)
+        if mine in ("", one.branch_ref, one.starting_ref):
+            raise SetupError(
+                "you are not on a branch of your own, so there is nothing for it to go into. Go to one first."
+            )
+        numbers = read_numbers(root, one)
+        unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
+        if unknown:
+            raise SetupError(f"the clean-up has no number {join_words(unknown)}. Nothing was changed.")
+        place = find_where_it_is(root, one)
+        is_done = bool(place) and is_remembered(root, one)
+        if not is_done:
+            insist_it_can_be_read(root, one)
+        still_in = [number for number in numbers.kept if number in leaves_out]  # so the same command can run twice
+        if still_in:
+            insist_they_can_go(root, one, place, still_in, applies)
+        if applies and not is_merging(one) and not is_done:
+            make_ready(root, one, mine, still_in, numbers)
+            numbers = read_numbers(root, one)
+    return tell_state(root, one, mine, numbers, applies)
+
+
+# What it does, in this order
+
+
+def insist_it_can_be_read(root: Path, one: TryOut) -> None:
+    """
+    Its settings, and that its folder has its own branch open. Otherwise the work would land on another one.
+    """
+    is_there = one.folder.exists() and not has_lost_git(one.folder)
+    if is_there and find_own_branch(one.folder) != one.branch_ref:
+        raise SetupError(
+            f"{one.folder} isn't on the branch of the try-out. Go back to it there: git switch {one.branch}. "
+            "Nothing was changed."
+        )
+    read_starting_commit(root, one)
+
+
+def insist_they_can_go(root: Path, one: TryOut, place: str, numbers: list[int], applies: bool) -> None:
+    named = join_words([f"{number}" for number in numbers])
+    if not applies:
+        raise SetupError(
+            f"--except only counts together with --apply, after the person's yes: {KEEP} --apply --except "
+            f"{' '.join(f'{number}' for number in numbers)}. Nothing was changed."
+        )
+    if place:
+        raise SetupError(f"{named} can't be taken out any more, because all of it is in {place}. Nothing was changed.")
+    if is_merging(one) or find_last_merge(root, one):
+        raise SetupError(
+            f"{named} can't be taken out any more, because your newest work is in the try-out already, or on its way "
+            "in. Nothing was changed."
+        )
+
+
+def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
+    changed = sorted(find_changed_files(one.folder))
+    if changed:
+        raise SetupError(
+            f"there is work in {one.folder} that isn't committed: {name_files(changed)}. Look at that first. "
+            "Nothing was changed."
+        )
+    insist_nothing_is_overwritten(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
+    if leaves_out:
+        take_out(one, leaves_out, numbers)
+        if find_broken_links(root, one, read_numbers(root, one)):
+            return  # those are put right first, because that is still a part of the clean-up
+    record_try_out(root, one)
+    if not is_part_of(root, mine, one.branch_ref):
+        bring_in_newest(one, mine)
+
+
+def insist_nothing_is_overwritten(one: TryOut, mine: str, going: list[Commit]) -> None:
+    """
+    Git writes over a file that it ignores without a word, and no option stops that where it makes a commit. Taking a
+    commit out is a merge too: from that commit to the one before it.
+    """
+    steps = [(git(one.folder, "merge-base", "HEAD", mine).decode().strip(), mine)]
+    steps += [(commit.commit, f"{commit.commit}^") for commit in going]
+    files = {path for start, coming in steps for path in find_files_a_merge_takes(one.folder, start, coming)}
+    if files:
+        raise SetupError(
+            f"these are only in {one.folder}, Git has no copy, and another file would take their place: "
+            f"{name_files(sorted(files))}. Ask where each one can go, and move it there. Nothing was changed."
+        )
+
+
+def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
+    """
+    All of them in one commit, so that no number can be half gone.
+    """
+    commits = sorted((commit for number in leaves_out for commit in numbers.kept[number]), key=lambda one: -one.place)
+    named = join_words([f"{number}" for number in leaves_out])
+    before = find_commit(one.folder, "HEAD")
+    try:
+        git(one.folder, *FOLLOWING, "revert", "--no-commit", *(commit.commit for commit in commits))
+        git(one.folder, *FOLLOWING, "commit", "--quiet", "--allow-empty", "-m", f"Take out {named}")
+    except (SetupError, KeyboardInterrupt) as problem:
+        paths = split_names(git(one.folder, "diff", "--name-only", "--diff-filter=U", "-z"))
+        git(one.folder, *FOLLOWING, "reset", "--quiet", "--hard", before)
+        git(one.folder, *FOLLOWING, "revert", "--quit")
+        if not paths:
+            raise SetupError(f"{named} can't be taken out: {explain(problem)}. Nothing was changed.") from None
+        raise SetupError(
+            f"{named} can't be taken out like this, because a later commit changed the same lines of "
+            f"{name_files(paths)}. Nothing was changed. Take out the number that did that too, or take {named} out by "
+            f'hand in {one.folder}, in one commit with the message "Take out {named}".'
+        ) from None
+
+
+# What it says
+
+
+def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bool) -> int:
+    """
+    From Git alone, so a later session hears the same.
+    """
+    place = find_where_it_is(root, one)
+    if place:
+        print(f"All that you keep of the try-out is in {place}.")
+        if not is_remembered(root, one):
+            print("But no settings there remember where it began, and the way back needs that.")
+            print(
+                f"After the person's yes, this writes it in the try-out, to go into a branch once more: {KEEP} --apply"
+            )
+            return 0
+        if place != name_branch(mine):
+            tell_how_to_catch_up(root, mine, place)
+        print(f"Its folder and its branch can go: {COMMAND} remove")
+        return 0
+    if numbers.out:
+        print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
+    if is_merging(one):
+        tell_conflicts(root, one)
+        return int(applies)
+    broken = find_broken_links(root, one, numbers)
+    if broken:
+        print(
+            "These still name a note that went with what was taken out. Put them right in the try-out, and commit that:"
+        )
+        print_some(broken, "")
+    if not read_starting_commit(root, one):
+        if numbers.out:
+            print(f"Then go on: {KEEP} --apply")
+            return int(applies)
+        tell_numbers(root, numbers)
+        print(f"It goes into {name_branch(mine)}.")
+        tell_what_comes_along(root, one, mine)
+        tell_uncommitted(root)
+        tell_files_in_the_way(root, mine, one.branch_ref)
+        print(f"After the person's yes: {KEEP} --apply. To leave numbers out, add them, such as --except 2 4")
+        return 0
+    merge = find_last_merge(root, one)
+    if merge:
+        shared = find_shared_notes(root, *merge)
+        if shared:
+            print("Both sides changed these notes, and both changes are in now. Show the person this list:")
+            print_some([name_note(path, first) for path, first in shared.items()], "")
+    if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
+        print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
+        print("Look at that before anything else: git fetch, and then this again.")
+    if not is_part_of(root, mine, one.branch_ref):
+        print(f"{name_branch(mine)} has newer commits that the try-out doesn't have. To bring them in: {KEEP} --apply")
+        return int(applies)
+    if not is_up_to_date(root, one):
+        print("But the settings don't have the latest corrections in the try-out yet, and the way back needs those.")
+        print(f"To write them in: {KEEP} --apply")
+        return 0
+    tell_uncommitted(root)
+    print(f"It is ready to go into {name_branch(mine)}, and isn't in it yet. Look at it once more, in {one.folder}:")
+    print(f"  {OWN_COMMAND} check")
+    tell_ways_in(root, one, mine)
+    return 0
+
+
+def tell_numbers(root: Path, numbers: Numbers) -> None:
+    print("The setup is kept as a whole. The numbers of the clean-up:")
+    for number, commits in numbers.kept.items():
+        print(f"  {number}: {'. '.join(commit.said for commit in commits)}")
+        for other, how in find_builders(root, number, numbers.kept).items():
+            print(f"     {other} builds on it: {how}")
+
+
+def tell_uncommitted(root: Path) -> None:
+    changed = sorted(find_changed_files(root))
+    if changed:
+        print(f"No part of it, because it isn't committed in your own folder ({count_as(len(changed), 'file')}):")
+        print_some(changed, "git status --short --untracked-files=all")
+
+
+def tell_conflicts(root: Path, one: TryOut) -> None:
+    """
+    What Git can't join, as both sides have it.
+    """
+    conflicts = find_conflicts(one.folder)
+    shared = find_shared_notes(root, find_commit(one.folder, "HEAD"), find_commit(one.folder, "MERGE_HEAD"))
+    went = {first: path for path, first in shared.items()}
+    if conflicts:
+        print("Your newest work isn't in yet. Git can't join these, so the person chooses for each one:")
+    else:
+        print("Your newest work isn't in yet, and nothing is left to choose.")
+    for one_more in conflicts:
+        now = went.get(one_more.path, one_more.path)
+        print(f"  - {name_note(now, one_more.path)}")
+        print(f"      the try-out: {name_text(one_more.ours)}")
+        print(f"      the person:  {name_text(one_more.theirs)}")
+    open_ones = {one_more.path for one_more in conflicts}
+    joined = [name_note(path, first) for path, first in shared.items() if not {path, first} & open_ones]
+    if joined:
+        print("Both sides changed these too, and Git joined them:")
+        print_some(joined, "")
+    print(f"Write each one as they chose, in {one.folder}. Then there: git add --all, and git commit --no-edit")
+    print(f"After that, in your own folder: {KEEP}")
+
+
+def find_broken_links(root: Path, one: TryOut, numbers: Numbers) -> list[str]:
+    """
+    A check doesn't see these, because they lead to a note that isn't there.
+    """
+    taken = [commit for commits in numbers.out.values() for commit in commits]
+    if not taken:
+        return []
+    files = CommitFiles(root, one.branch_ref)
+    links = find_links(files.own_notes)
+    gone = sorted(find_placed(taken) - files.ids.keys())
+    return [f"{note} names {place}" for place in gone for note in sorted(links.get(place, ()))]
+
+
+def name_note(path: str, first: str) -> str:
+    return path if path == first else f"{path} (it was {first})"
+
+
+def name_text(blob: str) -> str:
+    return f"git show {blob}" if blob else "it isn't there"

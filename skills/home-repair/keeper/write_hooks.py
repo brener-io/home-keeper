@@ -8,7 +8,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -20,7 +20,8 @@ from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, load_config
-from keeper.wording import shorten_line, show
+from keeper.try_out_place import refuse_in_try_out
+from keeper.wording import join_words, shorten_line, show
 
 HOOK_FILES = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}  # that everybody on the project shares
 TRUST_IN_CODEX = """Codex runs none of them until the person has done this, and again whenever a hook changes:
@@ -106,7 +107,7 @@ def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
         "switched off": [switch for switch in off if switch not in new],
         "off, and new since this project was set up, so nobody was asked yet": new,
     }
-    return [f"{what}: {name_all(switches)}" for what, switches in lines.items() if switches]
+    return [f"{what}: {join_words(switches)}" for what, switches in lines.items() if switches]
 
 
 def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
@@ -195,6 +196,30 @@ def fit_hooks(settings: dict[str, Any], needs: dict[str, Need], tool: str) -> tu
         if event not in needs and any(runs_home_keeper(entry) for group in groups for entry in group["hooks"])
     ]
     return changes, left
+
+
+def take_out_hooks(settings: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """
+    Take home-keeper's hooks out of the settings of the tool, and nothing that somebody else wrote. Returns the events
+    of those that went, and of those that somebody changed.
+    """
+    gone, left = [], []
+    hooks = settings.get("hooks", {})
+    for event, groups in list(hooks.items()):
+        for group in list(groups):
+            for entry in [entry for entry in group["hooks"] if runs_home_keeper(entry)]:
+                if not is_only_ours(entry):
+                    left.append(event)
+                    continue
+                group["hooks"].remove(entry)
+                gone.append(event)
+                if not group["hooks"]:
+                    groups.remove(group)
+        if event in gone and not groups:
+            del hooks[event]
+    if gone and not hooks:
+        del settings["hooks"]
+    return gone, left
 
 
 def set_matcher(matcher: str) -> dict[str, str]:
@@ -293,6 +318,7 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     """
     if writes:
         refuse_in_own_worktree(root)
+        refuse_in_try_out(root)
     command = f"{OWN_COMMAND} hooks"
     tool = tool or find_own_tool(environment)[0]
     if not tool:
@@ -312,7 +338,7 @@ def run_hooks(root: Path, tool: str | None, writes: bool, environment: Mapping[s
     lines = [f"{f'{what}ed' if writes else f'would {what}'} {hook}" for what, hook in changes]
     if not changes or writes:
         switches = dict.fromkeys(switch for need in needs.values() for switch in need.switches)
-        lines.append(f"all there, for {name_all(switches)}" if needs else "nothing that is switched on needs a hook")
+        lines.append(f"all there, for {join_words(switches)}" if needs else "nothing that is switched on needs a hook")
     lines += [*explain_no_hook(config, tool).values(), *explain_no_push_file(root, config), *left]
     lines += explain_off(root, config)
     show(f"the hooks of {TOOLS[tool]} here, in {name}", lines)
@@ -342,8 +368,8 @@ def explain_missing_hooks(root: Path, config: dict[str, Any], environment: Mappi
         switches = dict.fromkeys(switch for event in missing for switch in needs[event].switches)
         if missing:
             lines.append(
-                f"no hook on {name_all(missing)} in {HOOK_FILES[tool]}, for {name_all(switches)}. It can be in a file"
-                f" that I don't look in. If it isn't, this adds it: {OWN_COMMAND} hooks {tool} --write"
+                f"no hook on {join_words(missing)} in {HOOK_FILES[tool]}, for {join_words(switches)}. It can be in a"
+                f" file that I don't look in. If it isn't, this adds it: {OWN_COMMAND} hooks {tool} --write"
             )
     return lines
 
@@ -360,8 +386,3 @@ def is_heard(event: str, need: Need, groups: list[dict[str, Any]]) -> bool:
         for group in groups
         for entry in group["hooks"]
     )
-
-
-def name_all(names: Iterable[str]) -> str:
-    *others, last = names
-    return f"{', '.join(others)} and {last}" if others else last

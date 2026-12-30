@@ -31,6 +31,7 @@ SHARED = {
     "copy_state",
     "code_blocks",
     "named_file",
+    "letters",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
@@ -64,7 +65,7 @@ MAY_ALSO_IMPORT = {
     "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "notes": set(),
     "reading_map": {"notes"},
-    "commit_files": {"reading_map"},
+    "commit_files": {"notes", "reading_map"},
     "note_moves": {"commit_files"},
     "note_changes": {"commit_files"},
     "compare": {"commit_files", "note_changes", "note_moves", "notes", "reading_map"},
@@ -74,6 +75,7 @@ MAY_ALSO_IMPORT = {
     "window": set(),
     "cost": {"model", "window"},
     "names": {"yes"},
+    "commit_names": {"names"},
     "clues": set(),
     "findings": {"model"},
     "whose": {"findings"},
@@ -128,17 +130,98 @@ MAY_ALSO_IMPORT = {
     "renew": {"about", "copy_changes", "trial"},
     "git_hooks": set(),
     "own_project": set(),
-    "install": {"git_hooks", "own_project", "renew"},
+    "install": {"git_hooks", "own_project", "renew", "try_out_place"},
     "try_out_place": set(),
-    "try_out_loss": {"try_out_place"},
+    "try_out_loss": {"try_out_kept", "try_out_place"},
     "try_out_view": {"try_out_loss", "try_out_place"},
+    "try_out_numbers": {"notes", "try_out_place"},
+    "try_out_kept": {"try_out_place"},
+    "try_out_record": {"commit_files", "note_moves", "try_out", "try_out_kept", "try_out_numbers", "try_out_place"},
+    "try_out_newest": {"commit_files", "note_changes", "note_moves", "try_out", "try_out_kept", "try_out_place"},
+    "try_out_keep": {
+        "commit_files",
+        "notes",
+        "try_out",
+        "try_out_kept",
+        "try_out_loss",
+        "try_out_newest",
+        "try_out_numbers",
+        "try_out_place",
+        "try_out_record",
+        "try_out_view",
+        "try_out_way_in",
+    },
+    "try_out_way_in": {
+        "commit_files",
+        "try_out_kept",
+        "try_out_loss",
+        "try_out_newest",
+        "try_out_place",
+        "try_out_view",
+    },
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
-    "try_out": {"install", "own_project", "try_out_loss", "try_out_place", "try_out_view"},
+    "try_out_send": {"commit_names", "names", "try_out_place", "try_out_view"},
+    "try_out": {
+        "clean_up_plan",
+        "commit_files",
+        "install",
+        "own_project",
+        "try_out_kept",
+        "try_out_loss",
+        "try_out_place",
+        "try_out_view",
+    },
+    "uninstall_loss": {"cleanup", "copy_changes", "kept_handoffs"},
+    "uninstall_plan": {
+        "git_hooks",
+        "install",
+        "model_yes",
+        "names",
+        "skills",
+        "try_out_place",
+        "uninstall_loss",
+        "uninstall_steps",
+        "write_hooks",
+    },
+    "uninstall_steps": set(),
+    "uninstall": {"old_notes", "old_notes_back", "old_notes_view", "own_project", "uninstall_loss", "uninstall_plan"},
+    "old_notes_record": set(),
+    "old_note_places": {"install"},
+    "old_note_names": set(),
+    "old_notes": {"commit_files", "notes", "old_note_names", "old_note_places", "old_notes_record"},
+    "old_notes_back": {"old_note_places", "old_notes"},
+    "old_notes_view": {"old_note_places", "old_notes"},
     "read_hooks": set(),
-    "write_hooks": {"git_hooks", "own_project", "read_hooks"},
+    "write_hooks": {"git_hooks", "own_project", "read_hooks", "try_out_place"},
     "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
     "skills": {"open_work", "read_hooks"},
-    "exceptions": {"names", "notes", "yes"},
+    "panel": set(),
+    "note_tree": set(),
+    "clean_up_plan": {"commit_files", "notes"},
+    "try_out_plan": {
+        "clean_up_plan",
+        "commit_files",
+        "install",
+        "note_tree",
+        "own_project",
+        "panel",
+        "try_out",
+        "try_out_place",
+        "try_out_view",
+    },
+    "try_out_result": {
+        "compare",
+        "note_changes",
+        "note_tree",
+        "panel",
+        "try_out",
+        "try_out_compare",
+        "try_out_kept",
+        "try_out_numbers",
+        "try_out_place",
+        "try_out_view",
+    },
+    "exceptions": {"names", "notes", "open_work", "yes"},
     "check": {
         "answers",
         "cleanup",
@@ -189,23 +272,33 @@ MAY_ALSO_IMPORT = {
         "skills",
         "try_out",
         "try_out_compare",
+        "try_out_keep",
+        "try_out_plan",
+        "try_out_result",
+        "try_out_send",
         "try_out_view",
+        "uninstall",
         "write_hooks",
         "yes",
     },
 }
 # The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
-# long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
-# in what is shared.
+# long an old handoff is kept, and uninstall_loss, which names those that would be gone. So another job that needs a
+# session, a settings folder or the agent's own tool finds it in what is shared.
 MAY_IMPORT_A_HANDOFF = {
     "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {"handoff", "old_handoffs", "hook"},
+    "kept_handoffs": {"handoff", "old_handoffs", "hook", "uninstall_loss"},
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
 }
-# All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
-# Without the settings, Git and the files it can't decide anything itself.
-MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
+# All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
+# are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.
+MAY_USE_FOR_A_COMMAND = {
+    "keeper.git.find_root",
+    "keeper.git.refuse_when_sent_elsewhere",
+    "keeper.agent.TOOLS",
+    "keeper.errors.SetupError",
+}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides

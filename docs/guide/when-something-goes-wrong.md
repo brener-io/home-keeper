@@ -151,38 +151,27 @@ You can also [switch off one part](settings-and-commands.md#settings), and keep 
 
 ## Take it out
 
-There is no command for this yet, so your helper does it. The notes in your project stay as they are. Only what is in HomeKeeper's
-own folder, `.home-keeper`, is gone for good. That includes the copies of cleaned-up files, and what [`home-handoff`
-saved](new-conversation.md) for a next conversation. Take out first what you still need.
-
-Then give this to your helper:
+Type this in Claude Code. In Codex it starts with `$`. Did you install it with `npx`? Then leave out `home-keeper:`.
 
 ```text
-Take home-keeper out of this project. First show me what you will
-delete, and wait for my yes.
-1. In .claude/settings.json and .codex/hooks.json: only the hooks
-   that run home_keeper.py. Leave everything else.
-2. In .git/hooks: the files pre-commit, commit-msg and pre-push, if
-   their second line is "# home-keeper". If such a file belongs to
-   another tool, only the line that runs home_keeper.py.
-3. After that, the folder .home-keeper.
-4. Ask me if the lines that it added to AGENTS.md or CLAUDE.md may
-   go too.
-Then offer to commit it.
+/home-keeper:home-setup take home-keeper out
 ```
 
-- **Other people on the project** have the files from step 2 on their own computers too. Once they get your commit, those files do
-  nothing.
+You see what goes and what stays, and nothing changes before your yes. HomeKeeper's folder `.home-keeper` goes, with its hooks,
+the lines that make your helper and Git run it. Your notes and your own hooks stay. Is something nowhere else, such as what
+[`home-handoff` saved](new-conversation.md)? Then that needs a yes of its own. After a try-out, you can also [get your old notes
+back](try-it-first.md#take-it-out-again).
+
+Without a helper, in a terminal in the project's folder, the first line only shows it and the second does it:
+
+```sh
+python3 .home-keeper/home_keeper.py uninstall
+python3 .home-keeper/home_keeper.py uninstall --apply
+```
+
+- **Other people on the project** have the hooks of Git on their own computers too. Once they get your commit, those do nothing.
 - **Your list of private names** isn't in the project, so it stays. If no other project uses it, you can delete it, and make your
   computer forget where it was: `git config --global --unset home-keeper.names`
-- **Two answers of yours** stay in Git's own settings of this project: your yes to another model, and your no about skills. To
-  delete those, type this in the project's folder:
-
-  ```sh
-  git config --local --unset-all home-keeper.model
-  git config --unset-all home-keeper.skip-skills
-  ```
-
 - **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other projects. To delete
   those too:
 

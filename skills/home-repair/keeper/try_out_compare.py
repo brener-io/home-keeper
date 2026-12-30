@@ -5,7 +5,6 @@ Shows a person what a try-out made of their notes, in numbers.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.compare import Comparison, Side, compare
@@ -13,9 +12,9 @@ from keeper.errors import SetupError
 from keeper.git import find_commit
 from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
-from keeper.try_out_view import COMMAND, print_some, tell_there_is_none
-from keeper.wording import count_as
+from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_view import COMMAND, tell_there_is_none
+from keeper.wording import count_as, print_some, say_words
 
 # So that all of it fits on one screen, a long line included
 MOST_ROWS = 5
@@ -26,8 +25,7 @@ MOST_LETTERS = 36  # of a path
 OUTSIDE = "Outside the project or in a submodule, so their words aren't counted:"
 
 
-def compare_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def compare_try_out(root: Path, shows_all: bool) -> int:
     one = find_try_out(root)
     if not one:
         tell_there_is_none()
@@ -66,9 +64,31 @@ def say_first(comparison: Comparison) -> list[str]:
         are = "is" if comparison.wrong_gone == 1 else "are"
         said.append(f"{count_as(comparison.wrong_gone, 'note')} that broke a rule {are} gone.")
     if after.wrong > before.wrong:
-        worse = f"More notes break a rule than before: {after.wrong}, and it was {before.wrong}."
         is_good = after.sent <= before.sent and not comparison.is_little
-        said.insert(0 if is_good else len(said), worse)
+        said.insert(0 if is_good else len(said), say_worse(before, after))
+    return [*said, *explain(comparison)]
+
+
+def warn(comparison: Comparison) -> list[str]:
+    """
+    Only the bad news, for a screen that shows the figures itself.
+    """
+    before, after = comparison.before, comparison.after
+    is_bad = comparison.is_little or after.sent > before.sent
+    said = [say_how_much(before, after, comparison.is_little)] if is_bad else []
+    return [*said, say_worse(before, after)] if after.wrong > before.wrong else said
+
+
+def say_worse(before: Side, after: Side) -> str:
+    return f"More notes break a rule than before: {after.wrong}, and it was {before.wrong}."
+
+
+def explain(comparison: Comparison) -> list[str]:
+    """
+    What the figures don't show by themselves.
+    """
+    before, after = comparison.before, comparison.after
+    said = []
     outside = name_outside(before, after)
     if outside:
         named = [shorten_path(name) for name in outside[:MOST_NAMED]]
@@ -86,7 +106,7 @@ def say_first(comparison: Comparison) -> list[str]:
 
 
 def say_how_much(before: Side, after: Side, is_little: bool) -> str:
-    sizes = f"{after.sent:,} words, and it was {before.sent:,}."
+    sizes = f"{say_words(after.sent)}, and it was {before.sent:,}."
     if not before.has_rules_for_agents and not after.has_rules_for_agents:
         said = "before and after, there are no rules for agents, so they are sent to nothing."
     elif after.sent > before.sent:
@@ -107,7 +127,7 @@ def describe(notes: list[Note], one: str, more: str) -> tuple[str, str, str]:
     return (
         f"{count_as(len(notes), 'note')} {one if is_one else more}",
         "it" if is_one else "them",
-        f"{words:,} word{'s' * (words != 1)}",
+        say_words(words),
     )
 
 

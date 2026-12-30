@@ -1,5 +1,5 @@
 """
-How much there is to read at two commits, and what agents are sent to at only one of them.
+What differs between two commits: how much there is to read, what agents are sent to, and which notes break a rule.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ class Side(NamedTuple):
     notes: int
     problems: Problems
     reached: list[Note]  # what agents are sent to
+    words: dict[str, int | None]  # of each note, and none for a link
     outside: list[str]  # where they are sent too, but the words are in no commit of this project, so they don't count
 
     @property
@@ -125,5 +126,6 @@ def look_at(files: CommitFiles, config: dict[str, Any]) -> Side:
         notes=len(notes),
         problems=find_problems(notes, config),
         reached=[note for note in found.together if not files.leads_out(note.path)],
+        words=files.count_notes(config),
         outside=sorted(note.path for note in found.together if files.leads_out(note.path)),
     )

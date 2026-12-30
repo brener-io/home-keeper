@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
+from try_outs import list_branches, read
 
 NEEDS_KILL = pytest.mark.skipif(WINDOWS, reason="No sh in the place of git: unproven what a stop halfway leaves here")
 
@@ -79,12 +80,6 @@ def look_at_own_folder(repo: Repo) -> Seen:
     }
 
 
-def read(repo: Repo, *args: str) -> str:
-    done = repo.run("git", *args)
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
-
-
 def find_mark(repo: Repo) -> str:
     """
     What the names of the try-out end with. Git knows it, also when the day has changed since. Before a start: today.
@@ -110,10 +105,6 @@ def quietly(repo: Repo, *args: str) -> None:
     Without the project's own hooks, which write down that they ran.
     """
     repo.git("-c", "core.hooksPath=/dev/null", *args)
-
-
-def list_branches(repo: Repo) -> list[str]:
-    return read(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
 
 
 def start(repo: Repo) -> str:
@@ -293,7 +284,7 @@ def test_without_a_name_for_the_commits_it_says_so_before_it_makes_anything(proj
 
 
 @pytest.mark.parametrize("name", ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
-@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"]])
+@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"], ["compare"], ["result"], ["send"], []])
 def test_settings_that_send_git_to_another_folder_stop_it(project: Repo, name: str, command: list[str]) -> None:
     """
     With one of these, a commit in the separate folder would land in the person's own.
@@ -304,6 +295,31 @@ def test_settings_that_send_git_to_another_folder_stop_it(project: Repo, name: s
     assert done.returncode == 2
     assert name in done.stderr
     assert look(project) == first
+
+
+def test_a_private_name_that_is_fine_in_a_try_out_is_fine_in_the_project(project: Repo) -> None:
+    """
+    The person says it once. Without a Git server a project goes by its folder, and a try-out has one of its own.
+    """
+    names = project.path.parent / "names.txt"
+    names.write_text("Blue Heron\n", encoding="utf-8")
+    project.git("config", "home-keeper.names", str(names))
+    start(project)
+    there = project.at(find_folder(project))
+    there.configure(mode="warn", rules={"names": True})
+    there.write("birds.md", "Ask Blue Heron.\n")
+    held = there.check_staged()
+    assert held.returncode == 1
+    assert f'"fine 1 in {project.path.name}"' in held.stdout
+    said = there.apart("fine", "1")
+    assert (said.returncode, said.stderr) == (0, "")
+    assert f"Fine in {project.path.name} from now on" in said.stdout
+    assert there.check_staged().returncode == 0
+    other = project.at(project.path.parent / "other")
+    quietly(there, "commit", "-qm", "x")
+    quietly(project, "worktree", "add", "-q", str(other.path), "-b", "other", name_branch(project))
+    other.write("more.md", "Ask Blue Heron again.\n")
+    assert other.check_staged().returncode == 0
 
 
 def test_settings_of_git_that_would_leave_something_behind_do_not(project: Repo) -> None:
@@ -404,6 +420,42 @@ def test_a_mistake_in_home_keeper_shows_where_it_is_and_leaves_nothing(tmp_path:
     assert look(project) == first
 
 
+PLAN = '{"notes": [{"note": "docs/plan.md", "do": "shorten", "words": 20}]}'
+
+
+def test_it_keeps_the_plan_that_the_person_said_yes_to(project: Repo) -> None:
+    """
+    In the folder of the try-out, so that a later session can go on with it and nothing stays when it is removed.
+    """
+    before = look(project)
+    first = look_at_own_folder(project)
+    file = project.path.parent.parent / "plan.json"
+    file.write_text(PLAN, encoding="utf-8")
+    done = project.keeper("try-out", "start", "--plan", str(file))
+    assert (done.returncode, done.stderr) == (0, "")
+    file.unlink()
+    said = next(line for line in project.keeper("try-out").stdout.splitlines() if line.startswith("  its plan: "))
+    kept = Path(said.removeprefix("  its plan: "))
+    assert kept.read_text(encoding="utf-8") == PLAN
+    assert find_folder(project) in kept.parents
+    assert read(project, "-C", str(find_folder(project)), "status", "--porcelain") == ""
+    assert look_at_own_folder(project) == first
+    assert remove(project, "--apply").returncode == 0  # the plan is no work of the person
+    assert look(project) == before
+
+
+@pytest.mark.parametrize("text", [None, "{", PLAN.replace("20", "2000")], ids=["no file", "no plan", "doesn't fit"])
+def test_with_a_plan_that_does_not_fit_nothing_is_made(project: Repo, text: str | None) -> None:
+    first = look(project)
+    file = project.path.parent.parent / "plan.json"
+    if text:
+        file.write_text(text, encoding="utf-8")
+    done = project.keeper("try-out", "start", "--plan", str(file))
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "plan" in done.stderr
+    assert look(project) == first
+
+
 # How far it is
 
 
@@ -449,6 +501,23 @@ def test_what_home_keeper_does_in_it_stays_in_it(project: Repo) -> None:
     done = remove(project, "--apply")
     assert done.returncode == 1
     assert "that home-keeper kept there itself" in done.stdout
+
+
+@pytest.mark.parametrize("command", [["install", "."], ["hooks", "claude", "--write"], ["hooks", "codex", "--write"]])
+def test_no_hook_can_be_added_from_inside_it(project: Repo, command: list[str]) -> None:
+    """
+    Git's hooks are in one folder for all worktrees, so one from here would run in the person's own folder too.
+    """
+    start(project)
+    there = project.at(find_folder(project))
+    there.keeper("list")  # which makes the work folder
+    first = look(project)
+    done = there.keeper(*command)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "this is the folder of a try-out" in done.stderr
+    assert look(project) == first
+    assert there.keeper("install", ".", "--without-hooks").returncode == 0
+    assert there.keeper("hooks", "claude").returncode == 0
 
 
 # Removing
@@ -530,6 +599,11 @@ def write_a_handoff_that_is_not_saved_yet(there: Repo) -> str:
     return ".home-keeper/work/texts/session.txt"
 
 
+def write_something_of_your_own_in_the_work_folder(there: Repo) -> str:
+    there.write(".home-keeper/work/my-own-idea.md", "mine")
+    return ".home-keeper/work/my-own-idea.md"
+
+
 def lose_the_link_to_git(there: Repo) -> str:
     (there.path / ".git").unlink()
     return "everything in that folder"
@@ -547,6 +621,7 @@ def lose_the_link_to_git(there: Repo) -> str:
         commit_on_no_branch,
         commit_on_no_branch_and_lose_the_folder,
         write_a_handoff_that_is_not_saved_yet,
+        write_something_of_your_own_in_the_work_folder,
         lose_the_link_to_git,
     ],
 )

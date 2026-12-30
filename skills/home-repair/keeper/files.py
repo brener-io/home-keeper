@@ -9,6 +9,7 @@ import os
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, suppress
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +27,32 @@ DAY = 24 * 3600  # seconds
 TEXTS = "texts"  # the folder for texts of handoffs that aren't saved yet
 # The parts of the work folder. What is in the second row can't be made again: each yes, files that were taken away,
 # handoffs, and the text of one that isn't saved yet. So whoever deletes a work folder names those first.
-PASSING_PARTS = ("sessions", "waiting", "private", "read", "programs")
+PASSING_PARTS = ("sessions", "waiting", "private", "read", "programs", "try-out")
 KEPT_PARTS = ("fine", "cleaned", "handoffs", TEXTS)
+# Every file that home-keeper writes there, or did in an older version, by its part. So another one is somebody else's.
+OWN_FILES = {
+    ".": (
+        ".gitignore",
+        "ahead",
+        "handing-over",
+        "models.json",
+        "put-in.json",
+        "renewal.json",
+        "renewing",
+        "renewing-by-itself",
+        "running",
+        "runs.jsonl",
+        "skills.json",
+        "tool",
+        "*.lock",
+    ),
+    **dict.fromkeys(("fine", "handoffs", "private", "programs", "read", "reviews", "stopped", "waiting"), ("*.json",)),
+    "cleaned": ("*.copy", "*.json"),
+    "sessions": ("*.files", "*.json", "*.reminded", "*.seen", "*.wrote"),
+    TEXTS: ("*",),  # an agent writes there
+    "try-out": ("facts.md", "plan.json"),
+}
+ANYWHERE = ("*.part", ".DS_Store")  # half a file after a stop, and what macOS puts in any folder
 
 
 def read_as_git_does(path: Path) -> str:
@@ -46,6 +71,19 @@ def open_work_folder(root: Path) -> Path:
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
     return folder
+
+
+def find_files_of_others(root: Path) -> list[Path]:
+    """
+    What is in the work folder and isn't home-keeper's. A folder counts as one.
+    """
+    found = []
+    for part, names in OWN_FILES.items():
+        for path in sorted((root / WORK / part).glob("*")):
+            is_part = part == "." and path.name in OWN_FILES and path.is_dir() and not path.is_symlink()
+            if not is_part and not any(fnmatchcase(path.name, name) for name in (*names, *ANYWHERE)):
+                found.append(path)
+    return found
 
 
 def insist(step: Callable[[], object]) -> None:

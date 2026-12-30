@@ -1,0 +1,79 @@
+"""
+What tests do with a try-out: ask Git about it, find its folder, keep it and take it in.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:  # conftest imports this file
+    from conftest import Repo
+
+PLAN = "# The plan\n\n" + "".join(f"Step {number} of the plan has words of its own.\n" for number in range(40))
+HOW = "# How\n\n" + "".join(f"Way {number} goes like this.\n" for number in range(20))
+
+
+class Tried(NamedTuple):
+    mine: Repo  # the person's own folder
+    there: Repo  # the separate one
+    day: str  # what the names of the try-out end with
+
+    @property
+    def branch(self) -> str:
+        return f"home-keeper-try-out-{self.day}"
+
+    @property
+    def starting_point(self) -> str:
+        return f"before-home-keeper-{self.day}"
+
+
+def commit(repo: Repo, message: str) -> None:
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "--no-verify", "-m", message)
+
+
+def read(repo: Repo, *args: str) -> str:
+    done = repo.run("git", *args)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def list_branches(repo: Repo) -> list[str]:
+    return read(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
+
+
+def find_folder(repo: Repo) -> Path:
+    """
+    The separate folder of the try-out, which is the last worktree that Git names.
+    """
+    listed = read(repo, "worktree", "list", "--porcelain")
+    return Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
+
+
+def keep(tried: Tried, *more: str) -> subprocess.CompletedProcess[str]:
+    return tried.mine.keeper("try-out", "keep", *more)
+
+
+def keep_well(tried: Tried, *more: str) -> str:
+    done = keep(tried, *more)
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def merge_here(tried: Tried) -> None:
+    """
+    With the command that keep prints.
+    """
+    asked = re.findall(r"^  merge it here: git (.+)$", keep_well(tried), re.MULTILINE)[0]
+    tried.mine.git(*asked.split())
+
+
+def squash_here(tried: Tried) -> None:
+    """
+    As a Git server does it with a pull request, when a project wants one commit for each.
+    """
+    tried.mine.git("merge", "-q", "--squash", tried.branch)
+    tried.mine.git("commit", "-q", "--no-verify", "-m", "Set home-keeper up")

@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
-from collections.abc import Mapping
 from contextlib import suppress
 from itertools import count
 from pathlib import Path
@@ -22,8 +21,9 @@ from keeper.git import (
     find_worktrees,
     git,
     is_added_worktree,
+    read_setting,
 )
-from keeper.settings import CONFIG
+from keeper.settings import CONFIG, WORK
 
 # A name proves nothing: a person can have a branch with such a name, or get one from somebody else. So a start leaves a
 # mark in this project, a name of Git's own that no branch list shows and no ordinary push, fetch or clone takes along.
@@ -33,8 +33,6 @@ from keeper.settings import CONFIG
 # The names say the rest. All end with the same day, so a branch that the person renames is no longer part of it.
 START = "before-home-keeper-"
 HEADS = "refs/heads/"
-# With one of these, Git works on the folder that it names, whichever folder it is asked about.
-SENT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 MARK = re.compile(rf"{TRY_OUT_MARKS}{TRY_OUT}(\d{{4}}-\d\d-\d\d(?:-\d+)?)")
 
 
@@ -57,14 +55,12 @@ class TryOut(NamedTuple):
     def mark(self) -> str:
         return f"{TRY_OUT_MARKS}{self.branch}"
 
-
-def refuse_when_sent_elsewhere(env: Mapping[str, str]) -> None:
-    found = [name for name in SENT_ELSEWHERE if name in env]
-    if found:
-        raise SetupError(
-            f"{', '.join(found)} is set here, which can send Git to your own folder instead of the separate one. "
-            "Run this in a terminal without it."
-        )
+    @property
+    def plan(self) -> Path:
+        """
+        What the person said yes to. It can be missing.
+        """
+        return self.folder / WORK / "try-out" / "plan.json"
 
 
 def find_try_out(root: Path) -> TryOut | None:
@@ -83,6 +79,19 @@ def find_try_out(root: Path) -> TryOut | None:
     return one._replace(setup=find_commit(root, one.mark)) if is_set_up else one
 
 
+def refuse_in_try_out(root: Path) -> None:
+    """
+    Comes before the first change to a hook. Git's hooks are in one folder for all worktrees, so one that is added from
+    a try-out runs in the person's own folder too, and stays there when the try-out is gone.
+    """
+    one = find_try_out(root)
+    if one and is_same_folder(root, one.folder):
+        raise SetupError(
+            f"nothing was changed in {root}, because this is the folder of a try-out. No hook goes on in a try-out: "
+            "Git's are for the whole project, so they would run in the person's own folder too."
+        )
+
+
 def name_try_out(root: Path, day: str) -> TryOut:
     """
     Names for a new one that nothing has yet, also not on a Git server that was seen here.
@@ -92,6 +101,27 @@ def name_try_out(root: Path, day: str) -> TryOut:
     return next(
         one for one in names if not taken & {one.branch, one.starting_point} and not os.path.lexists(one.folder)
     )
+
+
+def find_server_with_copy(root: Path, one: TryOut) -> str:
+    """
+    The Git server that the starting point was sent to from here. Git's own settings of that branch say it, and they go
+    away with the branch.
+    """
+    there = read_setting(root, "--get", f"branch.{one.starting_point}.merge")
+    return read_setting(root, "--get", f"branch.{one.starting_point}.remote") if there == one.starting_ref else ""
+
+
+def find_copies_left(root: Path) -> list[tuple[str, str]]:
+    """
+    Each Git server with a starting point on it, as far as Git remembers here. For when no try-out is left to ask.
+    """
+    left = []
+    for server in git(root, "remote").decode().split():
+        asked = ("for-each-ref", "--format=%(refname)", f"refs/remotes/{server}/{START}*")
+        refs = git(root, *asked).decode(errors="replace").splitlines()
+        left += [(server, ref.removeprefix(f"refs/remotes/{server}/")) for ref in refs]
+    return left
 
 
 def is_same_folder(one: Path, other: Path) -> bool:

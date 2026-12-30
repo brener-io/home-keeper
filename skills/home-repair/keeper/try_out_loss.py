@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.files import KEPT_PARTS
+from keeper.files import KEPT_PARTS, find_files_of_others
 from keeper.git import find_changed_files, find_commit, find_root, find_shared_git_folder, git, split_names
 from keeper.settings import WORK
+from keeper.try_out_kept import find_where_it_is, is_starting_point_needed
 from keeper.try_out_place import TryOut, is_same_folder
 from keeper.wording import count_as
 
@@ -37,7 +38,8 @@ def find_losses(root: Path, one: TryOut) -> list[Loss]:
 def find_lone_commits(root: Path, one: TryOut) -> list[str]:
     """
     Of its branches, its mark and its folder. All but the setup, which home-keeper makes again. A stash doesn't count as
-    another place, because it goes at the next word of the person.
+    another place, because it goes at the next word of the person. What is surely in their own branch isn't lost, also
+    when it went in as one new commit.
     """
     listed = os.fsdecode(git(root, "worktree", "list", "--porcelain")).split("\n\n")
     inside, elsewhere = [], []
@@ -47,7 +49,9 @@ def find_lone_commits(root: Path, one: TryOut) -> list[str]:
         folder = Path(lines[0][len("worktree ") :])
         (inside if is_same_folder(folder, one.folder) else elsewhere).extend(heads)
     parts = [commit for ref in (one.branch_ref, one.starting_ref, one.mark) if (commit := find_commit(root, ref))]
-    but = ("--not", f"--exclude={one.branch}", f"--exclude={one.starting_point}", "--branches", "--tags", "--remotes")
+    but = ["--not", f"--exclude={one.branch}", f"--exclude={one.starting_point}", "--branches", "--tags", "--remotes"]
+    but += [one.branch_ref] if find_where_it_is(root, one) else []
+    but += [one.starting_ref] if is_starting_point_needed(root, one) else []  # which then stays
     commits = read_commits(root, (), [*parts, *inside, *but, *elsewhere])
     return [said for commit, said in commits if commit != one.setup]
 
@@ -73,9 +77,11 @@ def find_unsaved_files(folder: Path) -> list[Loss]:
         kept = [
             f"{WORK}/{part}/{file.name}" for part in KEPT_PARTS for file in sorted((folder / WORK / part).glob("*"))
         ]
+        others = [path.relative_to(folder).as_posix() for path in find_files_of_others(folder)]
     except (OSError, SetupError):
         return [Loss(EVERYTHING, [])]
     found = (
+        (f"{count_as(len(others), 'path')} that home-keeper didn't put in {WORK}", others),
         (f"{count_as(len(kept), 'file')} that home-keeper kept there itself", kept),
         (f"{count_as(len(changed), 'file')} with changes that aren't committed", changed),
         (f"{count_as(len(ignored), 'path')} that Git ignores", ignored),

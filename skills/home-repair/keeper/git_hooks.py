@@ -4,6 +4,8 @@ What Git's own hooks say to start home-keeper, now and as earlier versions wrote
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from keeper.settings import HOME
 
 # What Git's hooks do first, because Windows often has no python3, or one that only opens a shop. The command follows.
@@ -54,22 +56,91 @@ exit 0
 """
 # Git gives a push hook its input only once, so somebody else's hook keeps it.
 ADD_TO_PUSH_HOOK = f'! grep -qs "check --push" {HOME}/home_keeper.py || echo HEAD | {LOOK_AT_PUSH} || :'
-# What install wrote before it looked for Python. It puts the new ones in their place, unless somebody changed them.
-HOOKS_FROM_BEFORE = (
-    f"""#!/bin/sh
+# What earlier versions wrote. The first ones started python3, whatever that was. The next ones refused a commit without
+# a Python, and their hook for a push is still the one of today.
+SAY_REFUSED = f"home-keeper: this commit is refused, {NO_PYTHON}. Install Python, then commit again."
+REFUSE = f'echo "{SAY_REFUSED}" >&2; exit 1'
+FIRST_PRE_COMMIT = f"""#!/bin/sh
 # home-keeper
 [ -f {HOME}/home_keeper.py ] || exit 0
 exec python3 {HOME}/home_keeper.py check --staged
-""",
-    f"""#!/bin/sh
+"""
+REFUSING_PRE_COMMIT = f"""#!/bin/sh
+# home-keeper
+[ -f {HOME}/home_keeper.py ] || exit 0
+{CHECK_COMMIT}
+{REFUSE}
+"""
+FIRST_COMMIT_MSG = f"""#!/bin/sh
 # home-keeper
 grep -qs -- --message {HOME}/home_keeper.py || exit 0
 exec python3 {HOME}/home_keeper.py check --message "$1"
-""",
-    f"""#!/bin/sh
+"""
+REFUSING_COMMIT_MSG = f"""#!/bin/sh
+# home-keeper
+grep -qs -- --message {HOME}/home_keeper.py || exit 0
+{CHECK_MESSAGE}
+{REFUSE}
+"""
+FIRST_PRE_PUSH = f"""#!/bin/sh
 # home-keeper
 grep -qs "check --push" {HOME}/home_keeper.py || exit 0
 python3 {HOME}/home_keeper.py check --push
 exit 0
-""",
+"""
+
+
+class GitHook(NamedTuple):
+    """
+    Every form that it ever had, today's first. A new form goes in front, and the one before stays: projects have it.
+    """
+
+    name: str
+    command: str
+    scripts: tuple[str, ...]  # the whole file, when home-keeper made it
+    lines: tuple[str, ...]  # what goes in a hook that somebody else wrote
+
+
+PRE_COMMIT_HOOK = GitHook(
+    "pre-commit",
+    "check --staged",
+    (PRE_COMMIT, REFUSING_PRE_COMMIT, FIRST_PRE_COMMIT),
+    (
+        ADD_TO_HOOK,
+        f"[ ! -f {HOME}/home_keeper.py ] || ({CHECK_COMMIT}; {REFUSE}) || exit 1",
+        f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1",
+        f"python3 {HOME}/home_keeper.py check --staged || exit 1",
+    ),
 )
+COMMIT_MSG_HOOK = GitHook(
+    "commit-msg",
+    "check --message",
+    (COMMIT_MSG, REFUSING_COMMIT_MSG, FIRST_COMMIT_MSG),
+    (
+        ADD_TO_MESSAGE_HOOK,
+        f"! grep -qs -- --message {HOME}/home_keeper.py || ({CHECK_MESSAGE}; {REFUSE}) || exit 1",
+        f"! grep -qs -- --message {HOME}/home_keeper.py"
+        f' || python3 {HOME}/home_keeper.py check --message "$1" || exit 1',
+    ),
+)
+PRE_PUSH_HOOK = GitHook(
+    "pre-push",
+    "check --push",
+    (PRE_PUSH, FIRST_PRE_PUSH),
+    (
+        ADD_TO_PUSH_HOOK,
+        f'! grep -qs "check --push" {HOME}/home_keeper.py'
+        f" || echo HEAD | python3 {HOME}/home_keeper.py check --push || :",
+    ),
+)
+HOOKS = (PRE_COMMIT_HOOK, COMMIT_MSG_HOOK, PRE_PUSH_HOOK)
+
+
+def take_out(text: str) -> str:
+    """
+    A hook without what home-keeper put in it, which is nothing at all when home-keeper made it.
+    """
+    if any(text.replace("\r\n", "\n") in hook.scripts for hook in HOOKS):
+        return ""
+    ours = {line for hook in HOOKS for line in hook.lines}
+    return "".join(line for line in text.splitlines(keepends=True) if line.strip() not in ours)

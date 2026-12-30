@@ -8,26 +8,36 @@ import datetime
 import errno
 import os
 import shutil
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from pathlib import Path
 
+from keeper.clean_up_plan import read_plan
+from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.files import take_turn
+from keeper.files import open_work_folder, take_turn
 from keeper.git import find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
 from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
-from keeper.settings import CONFIG, HOME, STARTER, WORK
+from keeper.settings import CONFIG, HOME, OWN_COMMAND, STARTER, WORK
+from keeper.try_out_kept import is_starting_point_needed
 from keeper.try_out_loss import find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
+    find_server_with_copy,
     find_try_out,
     is_same_folder,
     name_try_out,
-    refuse_when_sent_elsewhere,
 )
-from keeper.try_out_view import COMMAND, print_some, tell_about, tell_losses, tell_parts, tell_there_is_none
-from keeper.wording import count_as, put_in_one_line
+from keeper.try_out_view import (
+    COMMAND,
+    tell_about,
+    tell_copy_that_is_left,
+    tell_losses,
+    tell_parts,
+    tell_there_is_none,
+)
+from keeper.wording import count_as, print_some, put_in_one_line
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
 REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)  # by the rights of a folder, or by a sandbox
@@ -43,8 +53,7 @@ QUIETLY = (
 LEFT_BY_GIT = ("worktrees", "refs/home-keeper", "logs/refs/home-keeper", "logs/refs/heads", "logs/refs", "logs")
 
 
-def start_try_out(root: Path, today: datetime.date, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def start_try_out(root: Path, today: datetime.date, plan: Path | None) -> int:
     refuse_in_own_worktree(root)
     with take_the_only_turn(root):
         one = find_try_out(root)
@@ -53,9 +62,11 @@ def start_try_out(root: Path, today: datetime.date, env: Mapping[str, str]) -> i
             tell_about(root, one)
             return 0
         branch = insist_it_can_start(root)
+        if plan:
+            read_plan(plan, CommitFiles(root, "HEAD"))  # which refuses one that doesn't fit
         left_out = sorted({*find_changed_files(root), *find_overlooked_files(root)})
         one = name_try_out(root, today.isoformat())
-        make(root, one)
+        make(root, one, plan.read_bytes() if plan else None)
     print("Started a try-out of home-keeper. Your own folder, your branch and every hook are as they were.")
     tell_parts(root, one)
     print(f"The starting point is {branch} as it was at its last commit.")
@@ -66,8 +77,7 @@ def start_try_out(root: Path, today: datetime.date, env: Mapping[str, str]) -> i
     return 0
 
 
-def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool) -> int:
     with take_the_only_turn(root) if applies else nullcontext():
         one = find_try_out(root)
         if not one:
@@ -75,25 +85,49 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
             return 0
         if applies:
             insist_it_can_go(root, one)
-        losses = find_losses(root, one)
+        losses, stays = find_losses(root, one), is_starting_point_needed(root, one)
         print("This goes when the try-out is removed:")
-        tell_parts(root, one)
+        tell_parts(root, one, but_start=stays)
+        if stays:
+            print(f"This stays: {one.starting_point}, the starting point, because a branch has what the try-out made.")
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
+        sent_to = find_server_with_copy(root, one)
+        if sent_to and not applies and not stays:
+            print(
+                f"This stays: the copy of the starting point on the Git server {sent_to}. To delete that one too, ask"
+            )
+            print(f"the person separately, and do it first: {COMMAND} send --delete")
         if not applies or (losses and not loses_changes):
             more = " --lose-changes" if losses else ""
             print(f"Nothing was removed. After the person's yes to all of that: {COMMAND} remove --apply{more}")
             return 1 if applies else 0
         try:
-            take_away(root, one)
+            take_away(root, one, but_start=stays)
         except (OSError, SetupError, KeyboardInterrupt) as problem:
             raise SetupError(
                 f"not all of the try-out could be removed: {explain(problem)}. "
                 f"What is left can still be removed: {COMMAND} remove"
             ) from None
     print("The try-out is removed. Your own folder, your branch and every hook are as they were.")
+    if stays:
+        tell_way_back(one, sent_to)
+    elif sent_to:
+        tell_copy_that_is_left(sent_to, one.starting_point)
     return 0
+
+
+def tell_way_back(one: TryOut, sent_to: str) -> None:
+    """
+    For the person, who can need it months later.
+    """
+    print(f"How to go back: the branch {one.starting_point} has every file as it was before the try-out.")
+    if sent_to:
+        print(f"  that branch is on the Git server {sent_to} too")
+    print(f"  look at an old note: git show {one.starting_point}:PATH")
+    print(f"  put one back, over the one that is there now: git checkout {one.starting_point} -- PATH")
+    print(f"  take home-keeper out: {OWN_COMMAND} uninstall")
 
 
 # Before anything is made or removed
@@ -110,7 +144,7 @@ def take_the_only_turn(root: Path) -> Generator[None]:
         except OSError as problem:
             raise SetupError(f"Git's folder can't be changed from here: {explain(problem)}") from None
         if not turn:
-            raise SetupError("another try-out is being started or removed here. Wait until that is done.")
+            raise SetupError("a try-out is being started, kept or removed here. Wait until that is done.")
         yield
 
 
@@ -153,7 +187,7 @@ def insist_it_can_go(root: Path, one: TryOut) -> None:
     if is_same_folder(root, one.folder):
         own = find_worktrees(root)[0]
         named = f", {own}," if (own / ".git").exists() else ""
-        raise SetupError(f"this is the folder of the try-out itself. Go to your own folder{named} and remove it there.")
+        raise SetupError(f"this is the folder of the try-out itself. Go to your own folder{named} and do this there.")
     is_ours = has_lost_git(one.folder) or find_shared_git_folder(one.folder) == find_shared_git_folder(root)
     if one.folder.exists() and not is_ours:
         raise SetupError(f"{one.folder} is another project now. Move it away first. Nothing was removed.")
@@ -167,7 +201,7 @@ def insist_it_can_go(root: Path, one: TryOut) -> None:
 # Making and taking away
 
 
-def make(root: Path, one: TryOut) -> None:
+def make(root: Path, one: TryOut, plan: bytes | None) -> None:
     is_made = False
     try:
         # All or none, and never over one that is there
@@ -178,7 +212,10 @@ def make(root: Path, one: TryOut) -> None:
         is_made = True
         git(root, *QUIETLY, "worktree", "add", "--quiet", str(one.folder), one.branch)
         put_files(one.folder)
-        commit_files(one.folder)
+        commit_setup(one.folder)
+        if plan is not None:
+            open_work_folder(one.folder)
+            one.plan.write_bytes(plan)
         setup = find_commit(one.folder, "HEAD")
         git(root, *QUIETLY, "update-ref", one.mark, setup, commit)
     except (OSError, SetupError, KeyboardInterrupt) as problem:
@@ -193,7 +230,7 @@ def make(root: Path, one: TryOut) -> None:
         raise
 
 
-def commit_files(folder: Path) -> None:
+def commit_setup(folder: Path) -> None:
     work = folder / WORK
     paths = [path for path in sorted((folder / HOME).rglob("*")) if path.is_file() and work not in path.parents]
     rules = find_rules(folder).resolve()  # which can be a link to another file
@@ -219,7 +256,7 @@ def clear_up(root: Path, one: TryOut, is_made: bool) -> str:
     return NOTHING_LEFT
 
 
-def take_away(root: Path, one: TryOut) -> None:
+def take_away(root: Path, one: TryOut, but_start: bool = False) -> None:
     """
     Whatever is there of it.
     """
@@ -231,16 +268,16 @@ def take_away(root: Path, one: TryOut) -> None:
         git(root, *QUIETLY, "worktree", "remove", "--force", "--force", str(one.folder))
     if os.path.lexists(one.folder):
         raise SetupError(f"{one.folder} is still there, and Git doesn't know it")
-    delete_names(root, one)
+    delete_names(root, one, but_start)
 
 
-def delete_names(root: Path, one: TryOut) -> None:
+def delete_names(root: Path, one: TryOut, but_start: bool = False) -> None:
     """
     The mark goes last, so that a removal that is stopped can be finished. Without it, the branches aren't ours.
     """
     if find_commit(root, one.mark):
         for branch, ref in ((one.starting_point, one.starting_ref), (one.branch, one.branch_ref)):
-            if find_commit(root, ref):
+            if find_commit(root, ref) and not (but_start and ref == one.starting_ref):
                 git(root, *QUIETLY, "branch", "--quiet", "-D", branch)
         git(root, *QUIETLY, "update-ref", "-d", one.mark)
     for name in LEFT_BY_GIT:

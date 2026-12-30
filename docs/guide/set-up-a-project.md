@@ -12,8 +12,8 @@ setup once for each project, after you [installed HomeKeeper](install.md):
    of that folder, such as `cd ~/my-shop`. Then type `claude` or `codex`.
 2. Type `home-setup`, [the way your helper wants it](install.md#type-the-name-of-a-skill).
 
-**Would you rather see the result first?** You can [try it in a separate
-folder](settings-and-commands.md#try-it-before-you-decide), and compare that with your own.
+**Would you rather see the result first?** You can [try it in a separate folder](try-it-first.md), and
+compare that with your own.
 
 **A few words first:**
 
