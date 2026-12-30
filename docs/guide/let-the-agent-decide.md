@@ -37,7 +37,7 @@ it:
 emails at once, or a bit later?
 ```
 
-- HomeKeeper has to be on your computer first: [install it](everything.md#quick-start).
+- HomeKeeper has to be on your computer first: [install it](install.md).
 - Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
   if you want it. You can say no.
 
@@ -98,4 +98,4 @@ Each decision says that the agent made it, so that nobody takes it for yours. Yo
 
 - [How it works](how-it-works.md): how HomeKeeper keeps the notes in your project short
 - [Write the architecture down](architecture.md): so that your helper knows your project better before it decides
-- [Go on in a new conversation](everything.md#go-on-in-a-new-conversation): start fresh without losing what was decided
+- [Go on in a new conversation](new-conversation.md): start fresh without losing what was decided

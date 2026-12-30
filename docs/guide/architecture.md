@@ -26,7 +26,7 @@ down in a few short pages with pictures. You and your helper can then see what a
 `/home-architecture`, in the window where you talk to your AI helper. In Codex it is `$home-architecture`. While you type, a
 list can appear with a longer name, `home-keeper:home-architecture`. That is the same skill, so pick it.
 
-- HomeKeeper has to be on your computer first: [install it](everything.md#quick-start).
+- HomeKeeper has to be on your computer first: [install it](install.md).
 - Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
   if you want it. You can say no.
 

@@ -44,21 +44,21 @@ Three dots mean that you can give more than one. What is between `[` and `]` can
 ### Look at your notes
 
 These change nothing. `list`, `reading-map` and `review status` also work in a project that doesn't have HomeKeeper yet,
-from a copy that you [downloaded](everything.md#without-a-skill).
+from a copy that you [downloaded](install.md#only-the-checks-without-skills).
 
 | Command | What it does |
 | --- | --- |
 | `check` | Says which notes are too long, in the wrong place, or that no other note leads to, old problems too. Also says when something is switched on and its hook is missing. |
 | `list` | Shows every note: how many words, when it last changed, how many links lead to it, and which rules it breaks |
-| `reading-map` | Adds up [how much your AI helper can be sent to read](everything.md#how-much-agents-are-sent-to-read), the biggest first |
+| `reading-map` | Adds up [how much your AI helper can be sent to read](how-it-works.md#how-much-your-helper-is-sent-to-read), the biggest first |
 | `cost` | Shows the tokens that HomeKeeper used here in the last 7 days. For another number of days: `cost --days 30`. |
-| `review status` | Says if the [review before a push](everything.md#review-before-a-push) is on, how much code waits for it, and which skill would do it |
+| `review status` | Says if the [review before a push](check-after-each-reply.md#before-a-push) is on, how much code waits for it, and which skill would do it |
 
 ### Try it before you decide
 
 A try-out is the whole setup in a separate folder. Your own folder stays as it is, so you can compare the two.
 
-HomeKeeper isn't in your project yet then. So [download it](everything.md#without-a-skill), and name that place in front:
+HomeKeeper isn't in your project yet then. So [download it](install.md#only-the-checks-without-skills), and name that place in front:
 `python3 ~/home-keeper/home_keeper.py try-out start`.
 
 | Command | What it does |
@@ -78,7 +78,7 @@ HomeKeeper isn't in your project yet then. So [download it](everything.md#withou
 | `hooks claude`, `hooks codex` | Shows which hooks Claude Code or Codex still needs for what you switched on |
 | `hooks` | The same, when your AI helper types it: then it knows which one it is. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
 | `skills` | Says which sets of skills are here, and which skill is missing that another one needs |
-| `version` | Says which version you have, and [how newer ones reach you](everything.md#how-updates-reach-you) |
+| `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
 
 ### Give your answer
@@ -89,11 +89,11 @@ Does it say that it can't do that? Then use the terminal.
 
 | Command | What you say with it | As a message |
 | --- | --- | --- |
-| `fine LINE...` | The [private name](everything.md#keep-private-names-out) on this line of your own list of private names may be in this project | `fine 2` |
-| `fine finding NUMBER...` | What the sweep found [isn't private, or may be here](everything.md#before-a-commit) | `fine finding 1` |
-| `fine file PATH...` | [Leave this file as it is](everything.md#say-that-a-file-is-fine). The sweep asks again only when a lot of it has changed. | `fine file notes/plan.md` |
-| `use-model NUMBER` | [Another AI model](everything.md#use-another-model) may read the text of this project | `use model 1` |
-| `skills skip NUMBER...` | Don't bring this up again, about [your skills](everything.md#when-your-skills-change) | `skip skills 1` |
+| `fine LINE...` | The [private name](private-names.md) on this line of your own list of private names may be in this project | `fine 2` |
+| `fine finding NUMBER...` | What the sweep found [isn't private, or may be here](check-after-each-reply.md#before-a-commit) | `fine finding 1` |
+| `fine file PATH...` | [Leave this file as it is](check-after-each-reply.md#say-that-a-file-is-fine). The sweep asks again only when a lot of it has changed. | `fine file notes/plan.md` |
+| `use-model NUMBER` | [Another AI model](check-after-each-reply.md#use-another-model) may read the text of this project | `use model 1` |
+| `skills skip NUMBER...` | Don't bring this up again, about [your skills](set-up-a-project.md#when-your-skills-change) | `skip skills 1` |
 | `handoff keep NUMBER...` | Keep this old handoff | `keep handoff 1` |
 | `handoff let-go NUMBER...` | Delete this old handoff | `let go of handoff 1` |
 
@@ -110,7 +110,7 @@ Your AI helper uses these when it tidies up, and you can too. More about it:
 
 ### Go on in a new conversation
 
-Your AI helper uses these when you ask for a [handoff](everything.md#go-on-in-a-new-conversation).
+Your AI helper uses these when you ask for a [handoff](new-conversation.md).
 
 | Command | What it does |
 | --- | --- |
@@ -178,16 +178,16 @@ program for plain text, or ask your AI helper.
 | `limits` | The most words that a file may have | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
 | `root_allow` | The notes that may be in the top folder of your project | `AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
 | `ignore` | What the rules, the sweep and the review leave alone. Private names are still looked for there. | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
-| `working_files` | Notes that your AI helper may [take finished work out of](everything.md#keep-working-files-short) by itself, when they get too long | none |
+| `working_files` | Notes that your AI helper may [take finished work out of](clean-up-notes.md#keep-working-files-short) by itself, when they get too long | none |
 | `rules.on_save` | Tells your AI helper about a problem as soon as it saves a note. Only in Claude Code, and it needs a hook. | `true` |
 | `rules.on_commit` | Looks at the notes in each commit | `true` |
-| `rules.names` | Makes a commit wait that adds a [private name](everything.md#keep-private-names-out), and text that your AI helper is about to send. It needs your list of names, and a hook for what is sent. | `false` |
+| `rules.names` | Makes a commit wait that adds a [private name](private-names.md), and text that your AI helper is about to send. It needs your list of names, and a hook for what is sent. | `false` |
 
 In `limits` and `ignore`, a `*` stands for anything: `docs/*` is everything in the folder `docs`, and in the folders inside it.
 
 ### The sweep
 
-More about it: [the sweep after each reply](everything.md#sweep-after-each-reply).
+More about it: [the sweep after each reply](check-after-each-reply.md).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -196,14 +196,14 @@ More about it: [the sweep after each reply](everything.md#sweep-after-each-reply
 | `sweep.words` | The most words that it reads at a time. What is left over is named, and not read. | 8000 |
 | `sweep.seconds` | How many seconds it waits for the AI model | 60 |
 | `sweep.commit_seconds` | The most seconds that a commit, or text that is sent, waits for it | 20 |
-| `sweep.model` | [Another AI model](everything.md#use-another-model) than [the usual one](everything.md#which-company-sees-the-text): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
+| `sweep.model` | [Another AI model](check-after-each-reply.md#use-another-model) than [the usual one](everything.md#which-company-sees-the-text): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
 | `sweep.ask_again_at_percent` | How much of a file that you called fine has to change before you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days a deleted file that Git doesn't have can come back. With 0 no copy is kept, and such a file isn't deleted without asking you. | 30 |
 | `fine_files` | The files that you called fine. Don't fill it in yourself: it is done when you type `fine file`. | none |
 
 ### Handoffs
 
-More about it: [go on in a new conversation](everything.md#go-on-in-a-new-conversation).
+More about it: [go on in a new conversation](new-conversation.md).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -216,7 +216,7 @@ More about it: [go on in a new conversation](everything.md#go-on-in-a-new-conver
 
 ### The review before a push
 
-More about it: [review before a push](everything.md#review-before-a-push).
+More about it: [review before a push](check-after-each-reply.md#before-a-push).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ More about it: [review before a push](everything.md#review-before-a-push).
 
 ### What setup remembers
 
-[Setup](everything.md#set-up-a-project) fills these in.
+[Setup](set-up-a-project.md) fills these in.
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -286,13 +286,13 @@ You get that line when:
 - the settings can't be read, or are no longer in Git
 
 **The commit still goes through,** because the change may be yours. There is one exception: when your AI helper writes in
-`fine_files` that you called a file fine, and you didn't, the commit [waits for you](everything.md#say-that-a-file-is-fine). With
+`fine_files` that you called a file fine, and you didn't, the commit [waits for you](check-after-each-reply.md#say-that-a-file-is-fine). With
 the sweep off, that is named in the line too.
 
 You hear nothing when you add HomeKeeper for the first time, or while everything stays off.
 
 ## Where to go next
 
-- [Set up a project](everything.md#set-up-a-project), so that you don't have to fill this in by hand
+- [Set up a project](set-up-a-project.md), so that you don't have to fill this in by hand
 - [See what it costs](everything.md#see-what-it-costs), before you switch the sweep or the review on
 - [Back to the front page](../../README.md)

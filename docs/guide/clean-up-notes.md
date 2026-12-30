@@ -22,7 +22,7 @@ code, and shows you a plan. **Nothing changes before your yes.**
 - Once, in a project that already has a lot of notes.
 - Again later, if the notes have become a mess again.
 
-You don't need it for a few notes that are too long. The skill that [sets HomeKeeper up](everything.md#set-up-a-project) offers
+You don't need it for a few notes that are too long. The skill that [sets HomeKeeper up](set-up-a-project.md) offers
 to shorten those. From then on, HomeKeeper [warns you](how-it-works.md) when notes get too long again.
 
 ## What you type
@@ -30,7 +30,7 @@ to shorten those. From then on, HomeKeeper [warns you](how-it-works.md) when not
 `/home-repair`, in the window where you talk to your AI helper. In Codex it is `$home-repair`. While you type, a list can appear
 with a longer name, `home-keeper:home-repair`. That is the same skill, so pick it.
 
-- HomeKeeper has to be on your computer first: [install it](everything.md#quick-start).
+- HomeKeeper has to be on your computer first: [install it](install.md).
 - Commit your work before you start: ask your AI helper to do that. If something isn't committed yet, `home-repair` stops and
   says so.
 - Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
@@ -116,10 +116,10 @@ flowchart TD
 - **Your rules are safe.** `AGENTS.md` and `CLAUDE.md`, the files with the rules for your helper, can't be working files.
 - **It can be wrong,** because your helper judges what is finished.
 
-To switch it off, ask your helper to empty the list [`working_files`](everything.md#settings) in the settings of HomeKeeper.
+To switch it off, ask your helper to empty the list [`working_files`](settings-and-commands.md#settings) in the settings of HomeKeeper.
 
 ## Where to go next
 
 - [How it works](how-it-works.md): what HomeKeeper checks from then on
 - [Write the architecture down](architecture.md): one true description of your project, instead of many old ones
-- [Keep private names out](everything.md#keep-private-names-out)
+- [Keep private names out](private-names.md)

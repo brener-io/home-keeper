@@ -17,7 +17,7 @@ flowchart TD
     good --> check["home-check<br/>warns you when<br/>they get worse"]
 ```
 
-The skill `home-setup` [switches home-check on](everything.md#set-up-a-project). The rest of this page is about home-check.
+The skill `home-setup` [switches home-check on](set-up-a-project.md). The rest of this page is about home-check.
 
 **A few words first:**
 
@@ -43,9 +43,9 @@ A small program on your own computer checks these rules. It uses no AI and costs
 4. **Private names stay out.** You make the list of names, such as clients. Without a list, this rule does nothing. Git keeps
    every version, so a name that was in a commit once is hard to take out again.
    *To put it right:* take the name out, or say that it is fine here.
-   [More about private names](everything.md#keep-private-names-out)
+   [More about private names](private-names.md)
 
-The limits and the list for the main folder are in [the settings](everything.md#settings), a file in your project.
+The limits and the list for the main folder are in [the settings](settings-and-commands.md#settings), a file in your project.
 
 ## What counts as a link
 
@@ -72,8 +72,8 @@ docs/hours.md
 | You or your helper make a commit | All four rules |
 | Your helper posts a text on a website such as GitHub, where projects are kept | Private names |
 
-More can be switched on: a second AI that [reads along](everything.md#sweep-after-each-reply), and a
-[review of finished code](everything.md#review-before-a-push). Those do use AI.
+More can be switched on: a second AI that [reads along](check-after-each-reply.md), and a
+[review of finished code](check-after-each-reply.md#before-a-push). Those do use AI.
 
 ## What happens when a note breaks a rule
 
@@ -126,12 +126,12 @@ python3 .home-keeper/home_keeper.py reading-map
   finished code adds a third. If another tool has such a file already, that one stays, and `home-setup` adds a line to it after
   your yes.
 - **A few lines in the settings of your AI helper** for this project, which start the other checks. You can also
-  [add those yourself](everything.md#switch-a-part-on-yourself).
+  [add those yourself](settings-and-commands.md#switch-a-part-on-yourself).
 
 Git doesn't copy `.git/hooks/` to other computers. So each person types the name of `home-setup` once on their own computer.
 
 `.home-keeper/work/` appears when more is switched on. It stays on your own computer, because Git leaves it out of your commits.
-It holds [notes for a next conversation](everything.md#go-on-in-a-new-conversation),
+It holds [notes for a next conversation](new-conversation.md),
 [copies of files that were cleaned up](everything.md#get-a-cleaned-up-file-back), and your answers when home-check asked if
 something is private. You can delete it when you need none of those. Then it asks you about the private things again.
 
@@ -148,7 +148,7 @@ It can't tell whether a note is true. [What it can't do](everything.md#what-it-c
 
 ## Where to go next
 
-- [Install HomeKeeper](everything.md#quick-start), and then [switch it on](everything.md#set-up-a-project)
+- [Install HomeKeeper](install.md), and then [switch it on](set-up-a-project.md)
 - [Clean up the notes you have now](clean-up-notes.md)
 - [Write the architecture down](architecture.md), so that your helper knows how your project fits together
 - [Let the agent decide](let-the-agent-decide.md) what you can't judge

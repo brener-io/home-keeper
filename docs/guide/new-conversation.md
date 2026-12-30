@@ -20,7 +20,7 @@ and the new conversation can get a short note about where you were.
 
 ## Before the first time
 
-[Install HomeKeeper](../../README.md) first. Then start your AI helper in the folder of your project, and type `/home-setup`
+[Install HomeKeeper](install.md) first. Then start your AI helper in the folder of your project, and type `/home-setup`
 where you talk to it. In Codex that is `$home-setup`. It offers two things that go with this page. Both are off until you say
 yes, and you can have one without the other:
 
@@ -129,7 +129,7 @@ reminder are off:
 Everything above works without this.
 
 - **The settings** are `handoff.pick_up` and `handoff.remind`, for everybody on the project. You can [switch them on without
-  setup](everything.md#switch-a-part-on-yourself), or look at [all settings](everything.md#settings).
+  setup](settings-and-commands.md#switch-a-part-on-yourself), or look at [all settings](settings-and-commands.md#settings).
 - **To see what is really on,** ask your helper to run `python3 .home-keeper/home_keeper.py handoff hooks`, and read what it
   prints. An AI can say that all is on when it isn't. In Codex, new hooks work only after you type `/hooks` and trust each one.
 - **To see where a conversation gets shortened,** ask it to run `python3 .home-keeper/home_keeper.py handoff point`.

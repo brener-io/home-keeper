@@ -20,7 +20,7 @@ them is about to get into a project, it is stopped, and you are asked. No AI is 
 
 ## Make your list
 
-[Install HomeKeeper](../../README.md) first. Then start your AI helper in the folder of your project, and type `/home-setup`
+[Install HomeKeeper](install.md) first. Then start your AI helper in the folder of your project, and type `/home-setup`
 where you talk to it. In Codex that is `$home-setup`. Doesn't it know that command? Then type `/home-keeper:home-setup`, or
 `$home-keeper:home-setup` in Codex.
 
@@ -139,7 +139,7 @@ Everything above works without this.
 
 - **The check before sending looks at the command** that your helper is about to run, such as `gh issue create` or `glab mr note
   create`. It follows text from a file, and a command inside another one, such as `bash -c "gh ..."`. You can [switch it on
-  without setup](everything.md#switch-a-part-on-yourself).
+  without setup](settings-and-commands.md#switch-a-part-on-yourself).
 - **Sometimes it stops a text without a name.** That happens when the same command also uses another file or folder with a
   private name in it. Your helper is told what works: save the clean text with one command, and send it with the next.
 - **It says nothing about** text that goes through an MCP server, with `curl`, or by a script that sends something itself. The

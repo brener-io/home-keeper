@@ -7,7 +7,7 @@ helper how the project works. HomeKeeper keeps those notes short and true, but y
 So you first add it to your helper. This page shows how, and how newer versions reach you later.
 
 What you add is five **skills**. A skill is a written instruction that teaches your helper one job, such as `home-setup`, which
-sets up a project. [What each one does](everything.md#what-each-part-is-for). A skill starts only when you type its name. Adding
+sets up a project. [What each one does](how-it-works.md#what-it-adds-to-your-project). A skill starts only when you type its name. Adding
 them doesn't touch your notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
 
 ## What you need
@@ -86,7 +86,7 @@ tried it with Codex. It needs [Node.js](https://nodejs.org), a free program that
 ### Only the checks, without skills
 
 For somebody who is used to a terminal. You get the checks at each commit. Nobody asks you anything, and you fill in
-[the settings](everything.md#settings) yourself, in a file in your project.
+[the settings](settings-and-commands.md#settings) yourself, in a file in your project.
 
 ```sh
 git clone https://github.com/brener-io/home-keeper

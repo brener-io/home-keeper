@@ -42,7 +42,7 @@ in there unclear? Ask your helper. The plan ends with two questions:
 1. **Is this right?** You can say yes, say no to one row of the table, or ask for a change.
 2. **Which names must stay out of this project?** A client's name, for example. "None" is a fine answer. What you type goes to
    the company behind your helper, so you can also write the names yourself, in a file outside the project. The plan says which
-   one. [More about private names](everything.md#keep-private-names-out).
+   one. [More about private names](private-names.md).
 
 Some projects get one more question:
 
@@ -51,7 +51,7 @@ Some projects get one more question:
 
 **Read one row of the table with care,** if it is there: your helper takes finished entries out of files such as `STATUS.md`. A
 yes to the plan means that it does this later without asking each time.
-[How that works](everything.md#keep-working-files-short).
+[How that works](clean-up-notes.md#keep-working-files-short).
 
 ## What it changes
 
@@ -85,9 +85,9 @@ The checks from the plan are free and use no AI. There are four extras, and each
 
 | Extra | What it does | What it costs |
 | --- | --- | --- |
-| [A note for the next conversation](everything.md#go-on-in-a-new-conversation), and a reminder to write it | You start fresh, and your helper knows where you were | Nothing, apart from reading the note |
-| [A second AI model that reads along](everything.md#sweep-after-each-reply) | It points at private details and things that don't belong | Some of the AI use in your subscription, each time. The message names the company that sees the text. |
-| [A review of finished code](everything.md#review-before-a-push) | Other helpers check the code before it is sent to the place where you share it | The most AI use of all four |
+| [A note for the next conversation](new-conversation.md), and a reminder to write it | You start fresh, and your helper knows where you were | Nothing, apart from reading the note |
+| [A second AI model that reads along](check-after-each-reply.md) | It points at private details and things that don't belong | Some of the AI use in your subscription, each time. The message names the company that sees the text. |
+| [A review of finished code](check-after-each-reply.md#before-a-push) | Other helpers check the code before it is sent to the place where you share it | The most AI use of all four |
 | [A copy that stays up to date](install.md#the-copy-in-your-project) | A newer HomeKeeper takes the place of the older one | Nothing |
 
 "No extras" skips them all. If you want one later, ask your helper for it.
@@ -116,7 +116,7 @@ python3 .home-keeper/home_keeper.py check
 - **Only something private holds up a commit,** until it is out or you say that it is fine there. That is a name on your list,
   or something that the second model found, if you switched that on.
 - **Do you want the other problems to stop a commit too?** Set `mode` to `block` in `.home-keeper/config.json`, the file with
-  [the settings](everything.md#settings). What was wrong already never stops one, unless it gets worse.
+  [the settings](settings-and-commands.md#settings). What was wrong already never stops one, unless it gets worse.
 
 ## Somebody else on the same project
 
@@ -159,7 +159,7 @@ Type /home-setup to put it right, or "skip skills 1" to leave it.
   this computer. To take back every such no, type `git config --unset-all home-keeper.skip-skills` in a terminal.
 - **It can miss a skill,** because it names only what is certain. It leaves out what came as a plugin, an add-on of your helper.
 - **It is free and uses no AI.** To switch it off, set `setup.notice_skills` to `false` in
-  [the settings](everything.md#settings).
+  [the settings](settings-and-commands.md#settings).
 
 The other home skills look too. In a project without setup, they offer it once, and go on if you say no.
 
@@ -176,7 +176,7 @@ A list of ideas such as `TASKS.md` only grows, because nobody takes finished wor
 | How your project fits together | The folder `docs/architecture/` |
 | Something else | Your helper asks you first |
 
-- **With [the second model](everything.md#sweep-after-each-reply) on,** a list in another place gets a question: may its open
+- **With [the second model](check-after-each-reply.md) on,** a list in another place gets a question: may its open
   points go to the right place? Nothing moves before your yes.
 - **Does your project have tickets?** HomeKeeper thinks so when it is on a Git website such as GitHub, or when the note
   `docs/agents/issue-tracker.md` says where the tickets are.
@@ -184,7 +184,7 @@ A list of ideas such as `TASKS.md` only grows, because nobody takes finished wor
   link it from `AGENTS.md` or `README.md`. When it is full, something has to go before the next idea goes in. Setup does both
   for you.
 - **Do you need another note in the root folder?** Add its name to `root_allow` in the settings. HomeKeeper can't see who did
-  that, you or your helper, so the next commit [names it](everything.md#when-an-agent-changes-these-settings).
+  that, you or your helper, so the next commit [names it](settings-and-commands.md#when-an-agent-changes-these-settings).
 
 ### Two lists of work
 
@@ -200,7 +200,7 @@ If your project has tickets and also a `TASKS.md`, one of them is soon out of da
 
 Some tools and sets of skills write many notes of their own. HomeKeeper has to leave those alone, or it warns about each one.
 Setup finds these tools and does that for you. To do it yourself, add their folders to `ignore` in
-[the settings](everything.md#settings):
+[the settings](settings-and-commands.md#settings):
 
 | You use | Add to `ignore` |
 | --- | --- |
@@ -237,7 +237,7 @@ So one can stop a commit while the other only warns. Start with the messiest one
 
 ## Where to go next
 
-- [Clean up all your notes](everything.md#repair-a-messy-repo), if setup said that there is more to tidy.
-- [How it works](everything.md#how-it-works), with the rules that your notes have to follow.
-- [Every setting](everything.md#settings).
+- [Clean up all your notes](clean-up-notes.md), if setup said that there is more to tidy.
+- [How it works](how-it-works.md), with the rules that your notes have to follow.
+- [Every setting](settings-and-commands.md#settings).
 - [Back to the front page](../../README.md).

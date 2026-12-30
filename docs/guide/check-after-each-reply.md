@@ -59,7 +59,7 @@ each file.
 
 - **A clear leftover that it just made,** it cleans up. You can [get it back](everything.md#get-a-cleaned-up-file-back).
 - **For anything else, it asks you.** Answer in your own words, such as "delete it" or "move it to the docs folder".
-- **For a stray list of tasks or ideas,** it suggests [where that belongs](everything.md#where-ideas-and-tasks-go), and moves
+- **For a stray list of tasks or ideas,** it suggests [where that belongs](set-up-a-project.md#where-ideas-and-tasks-go), and moves
   nothing before your yes.
 - **Something private can't wait.** Claude Code asks you at once. Codex can't do that, so there you hear it with your next
   message. Tell your helper to take it out. Or, if it is fine, type `fine finding 1`, with the number that you get.
@@ -86,7 +86,7 @@ still asked.
 - **Only you can say it.** If your helper writes that line in the settings file for you, the next commit waits until you
   type `fine file` and the name yourself.
 
-For a list of tasks that you keep on purpose, give the file a limit of its own in [the settings](everything.md#settings), such as
+For a list of tasks that you keep on purpose, give the file a limit of its own in [the settings](settings-and-commands.md#settings), such as
 `"TASKS.md": 700` under `limits`, for at most 700 words. The sweep then doesn't call it stray.
 
 ## Before a commit
@@ -168,7 +168,7 @@ python3 .home-keeper/home_keeper.py review status
 
 **On:** type `/home-keeper:home-setup` in Claude Code, or `$home-keeper:home-setup` in Codex. It asks about the sweep first:
 after each reply, before each commit, or both. Then it asks about the review. It says what each costs. If your project is set up
-already, tell it which one you want. If you don't have HomeKeeper yet, begin with the [quick start](everything.md#quick-start).
+already, tell it which one you want. If you don't have HomeKeeper yet, begin with the [quick start](install.md).
 
 **In Codex,** one more step is needed. Type `/hooks`: you see the commands that HomeKeeper wants to run by itself. Trust each of
 them, and open Codex again.
@@ -181,7 +181,7 @@ them, and open Codex again.
 | `sweep.at_commit` | The look before a commit, and before text is sent |
 | `review.before_push` | The review before a push |
 
-You can also [switch them on by hand](everything.md#switch-a-part-on-yourself), which takes a few more steps.
+You can also [switch them on by hand](settings-and-commands.md#switch-a-part-on-yourself), which takes a few more steps.
 
 ## What it costs, and who sees your text
 
@@ -214,7 +214,7 @@ git config --local --unset-all home-keeper.model
 - **It can take your words for your helper's,** if you type in a file while your helper works.
 - **It doesn't warn you about files that never go into a commit.** Projects often keep their passwords in such a file on purpose.
   If the same words turn up in a commit, that commit waits.
-- **It doesn't read the message that goes with a commit.** A [list of private names](everything.md#keep-private-names-out) is
+- **It doesn't read the message that goes with a commit.** A [list of private names](private-names.md) is
   checked there.
 - **It doesn't stop a push because of something private.** That is looked for before the commit. If it is found only later, your
   helper is told not to push, and nothing stops it.
@@ -225,6 +225,6 @@ git config --local --unset-all home-keeper.model
 ## Where to go next
 
 - [Get a cleaned-up file back](everything.md#get-a-cleaned-up-file-back)
-- [Keep private names out](everything.md#keep-private-names-out): a check without AI, for names that you choose
-- [Every setting](everything.md#settings), such as how long a commit waits
+- [Keep private names out](private-names.md): a check without AI, for names that you choose
+- [Every setting](settings-and-commands.md#settings), such as how long a commit waits
 - [Back to the front page](../../README.md)
