@@ -104,7 +104,7 @@ def draw_halves(part: Halves) -> list[str]:
         right = fit(row.right, RIGHT) if row.right else []
         for number in range(max(len(left), len(right))):
             one = left[number] if number < len(left) else under
-            other = right[number] if number < len(right) else ""
+            other = right[number] if number < len(right) else row.right.under if row.right else ""
             lines.append(frame(f"{pad(one, LEFT)} │ {other}", room))
     return lines
 

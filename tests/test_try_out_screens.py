@@ -5,6 +5,7 @@ The two screens of a try-out: the plan before anything is made, and what came of
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -45,6 +46,13 @@ STEPS: list[dict[str, object]] = [
 ]
 
 
+def write_plan(words: int) -> str:
+    """
+    With a title and no word twice, so that a part of it can be recognised.
+    """
+    return "\n".join(["# Plan", *(f"plan{number}" for number in range(words - 2))])
+
+
 @pytest.fixture
 def project(tmp_path: Path) -> Repo:
     """
@@ -56,7 +64,7 @@ def project(tmp_path: Path) -> Repo:
     repo.env["COLUMNS"] = "80"
     repo.git("init", "-q", "-b", "main")
     repo.write("AGENTS.md", "Read PLAN.md " + "rule " * 2398)
-    repo.write("PLAN.md", "plan " * 3000)
+    repo.write("PLAN.md", write_plan(3000))
     repo.write("notes-old.md", "old " * 900)
     repo.write("README.md", "read " * 300)
     repo.write("code.py", "x = 1\n")
@@ -290,3 +298,169 @@ def test_with_many_notes_the_plan_shows_what_changes_most_and_how_to_see_the_res
     assert "Not shown" not in everything
     assert "Show all notes" not in everything
     insist_it_is_straight(drawn, 72)
+
+
+RESULT = """\
+╔══════════════════════════════════════════════════════════════════════╗
+║ HOMEKEEPER                                       2 of 2 · THE RESULT ║
+╠══════════════════════════════════╤═══════════════════════════════════╣
+║ BEFORE                           │ AFTER                             ║
+╟──────────────────────────────────┼───────────────────────────────────╢
+║ your-project/                    │ your-project/                     ║
+║ ├── AGENTS.md              2,400 │ ├── AGENTS.md      600  shortened ║
+║ ├── notes-old.md             900 │ ├── README.md      300            ║
+║ ├── PLAN.md                3,000 │ └── docs/                         ║
+║ └── README.md                300 │     ├── ideas.md    20  new       ║
+║                                  │     └── plan.md    900  moved     ║
+╟──────────────────────────────────┴───────────────────────────────────╢
+║ WHAT THE AI HAS TO READ                                              ║
+║                                                                      ║
+║   before ████████████████████████  5,400 words                       ║
+║   after  ███████░░░░░░░░░░░░░░░░░  1,500 words                       ║
+╟──────────────────────────────────────────────────────────────────────╢
+║ YOUR WAY BACK                                                        ║
+║                                                                      ║
+║   now      remove the try-out, and nothing has changed               ║
+║   later    go back to [S], your notes as they were                   ║
+╠══════════════════════════════════════════════════════════════════════╣
+║ [1] Keep nothing    [2] Decide later                                 ║
+╚══════════════════════════════════════════════════════════════════════╝
+"""
+
+
+def start(repo: Repo) -> Repo:
+    """
+    The folder of a new try-out.
+    """
+    done = repo.keeper("try-out", "start")
+    assert (done.returncode, done.stderr) == (0, "")
+    listed = repo.run("git", "worktree", "list", "--porcelain").stdout
+    return repo.at(Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1]))
+
+
+def read(drawn: str) -> str:
+    """
+    Its text as one line, for a sentence that goes on.
+    """
+    return " ".join(drawn.replace("║", " ").split())
+
+
+def draw_result(repo: Repo, *more: str, columns: int = 80) -> str:
+    done = repo.keeper("try-out", "result", *more, env={"COLUMNS": str(columns)})
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def test_the_result_looks_as_the_owner_agreed(project: Repo) -> None:
+    """
+    But for the choices: nothing can be kept yet, so that isn't one.
+    """
+    there = start(project)
+    there.write("AGENTS.md", "Read docs/plan.md " + "rule " * 598)
+    there.write("docs/ideas.md", "idea " * 20)
+    there.git("mv", "PLAN.md", "docs/plan.md")
+    there.write("docs/plan.md", write_plan(900))
+    there.git("rm", "-q", "notes-old.md")
+    there.commit()
+    assert draw_result(project) == RESULT
+
+
+def test_drawing_the_result_changes_nothing(project: Repo) -> None:
+    start(project)
+    before = look(project)
+    draw_result(project)
+    assert look(project) == before
+
+
+def test_when_little_changed_the_result_says_so_at_the_top(project: Repo) -> None:
+    there = start(project)
+    drawn = draw_result(project)
+    assert drawn.index("Little changed") < drawn.index("BEFORE")
+    there.write("AGENTS.md", "Read PLAN.md and notes-old.md " + "rule " * 2395)
+    there.commit()
+    drawn = draw_result(project)
+    assert read(drawn).index("sent to read more than before") < read(drawn).index("BEFORE")
+    insist_it_is_straight(drawn, 72)
+
+
+def test_the_result_has_the_figures_of_the_comparison(project: Repo) -> None:
+    """
+    Nothing is counted in a second way, and what the figures don't show is said in the same words.
+    """
+    there = start(project)
+    there.write("PLAN.md", write_plan(1234))
+    there.write("AGENTS.md", "Read PLAN.md and notes-old.md")
+    there.commit()
+    compared = project.keeper("try-out", "compare").stdout
+    before, after = re.findall(r"agents are sent to read \| ([\d,]+) \| ([\d,]+)", compared)[0]
+    drawn = draw_result(project)
+    assert f"  {before} words" in drawn
+    assert f"  {after} words" in drawn
+    explained = "1 note was there already, but agents weren't sent to it before: 900 words."
+    assert explained in compared
+    assert explained in read(drawn)
+
+
+def test_with_many_notes_the_result_shows_what_changed_most(project: Repo) -> None:
+    fill_with_notes(project)
+    there = start(project)
+    for number in range(14):
+        there.write(f"docs/n{number:02}.md", "word " * 50)
+    there.write("PLAN.md", write_plan(900))
+    there.commit()
+    drawn = draw_result(project)
+    assert "PLAN.md" in drawn
+    assert "n13.md" in drawn
+    assert "n00.md" not in drawn
+    assert re.search(r"Not shown: \d+ smaller changes and \d+ other notes\.", drawn)
+    assert "Show all notes" in drawn
+    everything = draw_result(project, "--all")
+    assert all(f"n{number:02}.md" in everything for number in range(30))
+    assert "Not shown" not in everything
+
+
+def test_only_what_works_can_be_chosen(project: Repo) -> None:
+    there = start(project)
+    assert "[1] Keep nothing    [2] Decide later" in draw_result(there)
+    branch = there.run("git", "branch", "--show-current").stdout.strip()
+    there.git("checkout", "-q", "--detach")
+    project.git("checkout", "-q", branch)
+    drawn = draw_result(project)
+    assert "Keep nothing" not in drawn
+    assert "[1] Decide later" in drawn
+    assert f"{branch} is open in" in read(drawn)
+
+
+def test_work_that_is_not_committed_is_named_but_not_counted(project: Repo) -> None:
+    there = start(project)
+    assert "isn't committed" not in draw_result(project)
+    there.write("PLAN.md", "short")
+    drawn = draw_result(project)
+    assert "isn't committed" in read(drawn)
+
+
+def test_without_a_try_out_there_is_no_result(project: Repo) -> None:
+    assert "There is no try-out here" in draw_result(project)
+
+
+@pytest.mark.parametrize("columns", [20, 60, 72])
+def test_the_result_is_straight_too_whatever_the_names_and_the_window(project: Repo, columns: int) -> None:
+    for name in WIDE_NAMES:
+        project.write(name, "word " * 50)
+    project.write("README.md", " ".join(f"[x](<{name}>)" for name in WIDE_NAMES))
+    project.commit()
+    there = start(project)
+    there.write(WIDE_NAMES[0], "word " * 12345)
+    there.commit()
+    drawn = draw_result(project, columns=columns)
+    insist_it_is_straight(drawn, max(40, columns))
+    assert "12,345  longer" in drawn
+
+
+@pytest.mark.parametrize("branch", ["master", "develop", "feature/new-basket"])
+def test_a_long_branch_name_leaves_room_for_what_stands_beside_it(project: Repo, branch: str) -> None:
+    project.git("checkout", "-q", "-b", branch)
+    drawn = draw_plan(project, STEPS)
+    assert "your own folder: nothing changes here" in drawn
+    assert "the try-out: a folder next to yours" in drawn
+    assert branch[:3] in drawn

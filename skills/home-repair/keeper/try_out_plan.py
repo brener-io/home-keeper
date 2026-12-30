@@ -11,7 +11,7 @@ from keeper.clean_up_plan import Do, Plan, Step, read_plan
 from keeper.commit_files import CommitFiles
 from keeper.git import find_project_folder
 from keeper.install import has_room_for_keep_out
-from keeper.letters import shorten_name
+from keeper.letters import clean, measure, pad, shorten_name
 from keeper.note_tree import grow_tree, name_folder
 from keeper.own_project import refuse_in_own_worktree
 from keeper.panel import Halves, Line, Row, Section, draw_panel
@@ -149,11 +149,15 @@ def say_what(step: Step) -> str:
 
 
 def draw_where(branch: str) -> list[Line]:
-    main = f"  {shorten_name(branch, MOST_OF_A_BRANCH)} ──●──●──●"
-    stem = " " * (len(main) - 1)
-    beside = len(main) + 12
+    """
+    A longer name gets fewer dots, so that the lines beside it still fit.
+    """
+    name = shorten_name(clean(branch), MOST_OF_A_BRANCH)
+    main = f"  {name} {'──●' * min(3, (15 - measure(name)) // 3)}"
+    stem = " " * (measure(main) - 1)
+    beside = measure(main) + 12
     return [
-        Line(main.ljust(beside), "your own folder: nothing changes here", under=f"{stem}│"),
+        Line(pad(main, beside), "your own folder: nothing changes here", under=f"{stem}│"),
         Line(f"{stem}│"),
         Line(f"{stem}├── [S]".ljust(beside), "starting point: your way back", under=f"{stem}│"),
         Line(f"{stem}│"),
