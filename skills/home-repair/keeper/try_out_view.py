@@ -22,6 +22,7 @@ def show_try_out(root: Path, shows_all: bool) -> int:
         tell_about(root, one, shows_all)
         if can_be_compared(root, one):
             print(f"To see what it made of the notes, before and after: {COMMAND} compare")
+            print(f"To keep all of it or a part, and how far that is: {COMMAND} keep")
         print(f"To take it away again: {COMMAND} remove")
     else:
         tell_there_is_none()
@@ -50,17 +51,20 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
         print("Its commits so far:")
         print_some(said.splitlines(), how)
+    if one.folder.is_dir() and find_commit(one.folder, "MERGE_HEAD"):
+        print(f"Bringing in your newest work is half done. What it waits for: {COMMAND} keep")
     unsaved = find_unsaved(root, one)
     if unsaved:
         print("Not in those commits:")
         tell_losses(unsaved, how)
 
 
-def tell_parts(root: Path, one: TryOut) -> None:
+def tell_parts(root: Path, one: TryOut, but_start: bool = False) -> None:
     gone = " (this branch is gone)"
     print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
     print(f"  branch: {one.branch}{'' if find_commit(root, one.branch_ref) else gone}")
-    print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
+    if not but_start:
+        print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
     if one.plan.is_file():
         print(f"  its plan: {one.plan}")
 

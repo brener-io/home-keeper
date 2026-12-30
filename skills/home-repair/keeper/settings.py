@@ -61,11 +61,16 @@ DEFAULTS: dict[str, Any] = {
         "kept_lists": [],
         "renew_copy": False,
     },
+    # Written when a try-out is kept: the commit that the person's notes can come back from, Git's id of each note that
+    # the clean-up changed as it left it, or "" where it left none, and the path that a note had before it moved.
+    "try_out": {"starting_commit": "", "notes": {}, "moved": {}},
     # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
     "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }
-GROUPS = ("rules", "sweep", "handoff", "setup", "review")  # a setting left out of one of these keeps its default
+# A setting that is left out of one of these keeps its default
+GROUPS = ("rules", "sweep", "handoff", "setup", "try_out", "review")
 MODES = ("off", "warn", "block")  # loosest first
+GIT_ID = re.compile(r"[0-9a-f]{40,64}")
 LOADED_WITHOUT_A_LINK = ("AGENTS.md", "CLAUDE.md")  # agents read these in any folder
 # What to type before the script, in the texts for the person and the agent. Windows often has no python3.
 PYTHON = "python3" if sys.platform != "win32" else "py -3" if shutil.which("py") else "python"
@@ -121,9 +126,12 @@ def parse_config(text: str) -> dict[str, Any]:
     for name in ("root_allow", "ignore", "working_files"):
         if not isinstance(config[name], list):
             raise SetupError(f"{name} must be a list")
-    fine = config["fine_files"]
-    if not isinstance(fine, dict) or not all(re.fullmatch(r"[0-9a-f]{40,64}", str(text)) for text in fine.values()):
+    fine, tried = config["fine_files"], config["try_out"]
+    if not isinstance(fine, dict) or not all(GIT_ID.fullmatch(str(text)) for text in fine.values()):
         raise SetupError("fine_files must give each file Git's id of its text")
+    ids = (tried["starting_commit"], *tried["notes"].values())
+    if not all(text == "" or GIT_ID.fullmatch(str(text)) for text in ids):
+        raise SetupError("try_out must hold Git's ids of the starting commit and of each note")
     rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
     if rules_files:
         raise SetupError(f"working_files can't hold rules for agents ({', '.join(rules_files)})")
@@ -139,7 +147,7 @@ def read_group(group: str, given: object) -> dict[str, Any]:
         raise SetupError(f"unknown setting {', '.join(f'{group}.{name}' for name in sorted(unknown))}")
     for name, value in given.items():
         if type(value) is not type(defaults[name]):
-            kinds = {list: "a list", bool: "true or false", int: "a whole number", str: "text"}
+            kinds = {list: "a list", dict: "an object", bool: "true or false", int: "a whole number", str: "text"}
             kind = kinds[type(defaults[name])]
             raise SetupError(f"{group}.{name} must be {kind}")
         if type(value) is int and value < 0:

@@ -72,6 +72,12 @@ WRONG_SETTINGS = [
     ('{"root_allow": "README.md"}', "root_allow must be a list"),
     ('{"working_files": "STATUS.md"}', "working_files must be a list"),
     ('{"fine_files": {"NOTES.md": "yes"}}', "fine_files must give each file Git's id of its text"),
+    (
+        '{"try_out": {"notes": {"NOTES.md": "yes"}}}',
+        "try_out must hold Git's ids of the starting commit and of each note",
+    ),
+    ('{"try_out": {"starting_commit": "main"}}', "try_out must hold Git's ids of the starting commit and of each note"),
+    ('{"try_out": {"notes": ["NOTES.md"]}}', "try_out.notes must be an object"),
     ('{"working_files": ["CLAUDE.md"]}', "working_files can't hold rules for agents (CLAUDE.md)"),
     ('{"sweep": true}', "ask_again_at_percent and keep_cleaned_days"),  # the longest of all
     ('{"sweep": {"after_replies": true}}', "unknown setting sweep.after_replies"),

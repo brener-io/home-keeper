@@ -114,7 +114,8 @@ One message:
 2. **What the fresh agent found, in at most ten lines and in this order:** `Missing:` with the note that it was in, `Worse:`,
    `Better:`. The first line after the screen is a `Missing:` line, also when it says "nothing". What you put back or put right is
    named there too. Plain words, for somebody who never read the notes. The screen has the figures already.
-3. "Do you want to keep nothing, or decide later?"
+3. The numbers of the clean-up, as `python3 <the script> try-out keep` prints them, with which one builds on which.
+4. "Do you want to keep all of it, all except some numbers, or nothing? You can also decide later."
 
 Then wait. What the answer does:
 
@@ -124,8 +125,7 @@ Then wait. What the answer does:
   yes, run `python3 <the script> try-out remove --apply --lose-changes`, and delete your temporary files.
 - **Decide later,** or no clear answer: leave everything. Say where the folder is, and that starting setup again finds it.
 - **A question:** answer it from the notes themselves, and ask again.
-- **They want to keep it:** say that home-setup can't do that yet, and that the try-out waits for them until it can. Their branch
-  stays as it is.
+- **Keep all, or all except some numbers:** follow [KEEP.md](KEEP.md) from here on.
 
 ## A copy on the Git server
 
@@ -154,7 +154,10 @@ or when it can't be deleted, the copy stays there: say so with its name, and go 
 
 ## Pick it up again
 
-Run `python3 <the script> try-out`. It names the folder, the plan and the commits so far. Compare the numbers of the commits with
+Run `python3 <the script> try-out keep` first. If it says that something was taken out, that it is ready, that it waits for a choice,
+or that all of it is in a branch, the person is keeping it already: go on in [KEEP.md](KEEP.md), at the step for what it says.
+
+Otherwise run `python3 <the script> try-out`. It names the folder, the plan and the commits so far. Compare the numbers of the commits with
 those of the plan. Then say in two or three lines what it is, from which day, what is done and what isn't, and ask which one they want:
 
 - **Go on,** only if a number or the `Setup:` commit is missing: go on in step 3 with the first one that is, from the plan and

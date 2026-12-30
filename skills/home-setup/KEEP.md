@@ -1,0 +1,84 @@
+# Keep the try-out
+
+The person chose to keep all of it, or all of it except some numbers. The order is fixed, and the script reads from Git how far it
+is. So start each step, and each later session, with this, from the person's own folder. Without a Git server, leave out the first
+line:
+
+```bash
+git fetch
+python3 <the script> try-out keep
+```
+
+It only looks. `<the script>`, `<folder>` and the rule about permission in Codex are those of [TRY-OUT.md](TRY-OUT.md). Four
+things need a yes of their own, each after you said what it does: making it ready, the merge or the pull request, the
+removal, and the other questions of setup.
+
+## 1. Make it ready
+
+**Some numbers stay out?** The first look names under each number which later ones build on it. Tell the person that before they
+choose: "3 links to the note that 2 moved. Leave out both, or shall I put that link right?" The setup itself is kept or not as a
+whole.
+
+Then run it with the numbers that they named, or without `--except` for all of it:
+
+```bash
+python3 <the script> try-out keep --apply --except 2 4
+```
+
+It takes those numbers out, writes in the settings what the way back needs, and brings the person's newest commits in. It
+changes only the try-out. What it can say:
+
+- **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
+  which they want: leave that one out too, or you take this one out by hand, the way it says.
+- **A note still names one that went:** put that right in `<folder>`, commit it, and run `--apply` again without `--except`.
+- **Git can't join a note:** for each one, show the person the part that differs, both ways, and ask which they want, or
+  both. Where the try-out moved a part to another note, the person's change can belong there: look for that part in the notes of
+  the try-out, and say so. Write what they chose, commit it the way it says, and look again.
+- **Both sides changed these notes:** show that list as it is. It is no question. Look yourself whether a fact that the person
+  changed is also in another note that the clean-up wrote, still in its old form, and name it if so.
+- **Your branch has newer commits:** run `--apply` once more.
+
+**Done when** it says "It is ready to go into", and `check` in `<folder>` names nothing that the person hasn't seen. Put right what
+it names, commit that in `<folder>`, and look again.
+
+## 2. Into their branch
+
+See how this project does that: its rules for agents, its contributing guide, and whether its last changes came in through pull
+requests. Say which way that is, and ask for exactly that one:
+
+- **A merge here:** "Shall I merge it into `main` now?" After the yes, run the command that it printed. Work that isn't
+  committed stays as it is. When Git refuses because of such a file, name the file and wait.
+- **A pull request:** "Shall I send the branch and open a pull request?" After the yes, make it the way the project does. Merging it is
+  another yes. The branch can be on the server from an earlier session: look for its pull request there before you offer a way in,
+  and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that starting setup again goes on
+  from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
+
+**Is it in?** Look again. When it names a branch of the Git server, ask to bring the person's own branch up to date: with
+`git merge --ff-only @{upstream}`, or without `--ff-only` when their branch has commits that the server doesn't have. **Done when** it says "All that you keep of the try-out is in" with the
+person's own branch.
+
+## 3. Remove the folder
+
+Do this before anything else changes in the project, because the script then still sees that all of it is in. Run
+`python3 <the script> try-out remove`, show the list, and ask: "Shall I remove the separate folder and its branch?" The starting
+point stays.
+
+- **The list has no work that is nowhere else:** after the yes, run it with `--apply`.
+- **It has:** say what that is, and ask about that by itself. Only a yes to that adds `--lose-changes`.
+
+Give the person the lines under "How to go back" as they are printed. Delete your temporary files.
+
+## 4. The other questions, and the hooks last
+
+You are here too when a later session finds the settings in the person's own folder with `try_out.starting_commit` filled in and
+`setup.done` not `true`. When a try-out is still there, do step 3 first.
+
+1. Do step 1 of [SKILL.md](SKILL.md), without "Now, or try it first". The hook files that it names show whether the commit check
+   is on. Git copies no hook with a merge, so expect it to be missing.
+2. Send step 2, with the tree and the clean-up left out, because those are done. Say in one line that the notes and the settings are
+   in, and that nothing runs by itself yet.
+3. After the yes, do step 3 from its point 2 on. In the settings, keep what is there, `try_out` included, and set `setup.done` to
+   `true`.
+4. Go on with steps 4, 5 and 6.
+
+**Done when** step 6 of [SKILL.md](SKILL.md) is done.

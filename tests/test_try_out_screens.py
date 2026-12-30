@@ -346,7 +346,7 @@ RESULT = """\
 ║   now      remove the try-out, and nothing has changed               ║
 ║   later    go back to [S], your notes as they were                   ║
 ╠══════════════════════════════════════════════════════════════════════╣
-║ [1] Keep nothing    [2] Decide later                                 ║
+║ [1] Keep all    [2] Keep all except...    [3] Keep nothing           ║
 ╚══════════════════════════════════════════════════════════════════════╝
 """
 
@@ -375,16 +375,14 @@ def draw_result(repo: Repo, *more: str, columns: int = 80) -> str:
 
 
 def test_the_result_looks_as_the_owner_agreed(project: Repo) -> None:
-    """
-    But for the choices: nothing can be kept yet, so that isn't one.
-    """
     there = start(project)
     there.write("AGENTS.md", "Read docs/plan.md " + "rule " * 598)
     there.write("docs/ideas.md", "idea " * 20)
     there.git("mv", "PLAN.md", "docs/plan.md")
     there.write("docs/plan.md", write_plan(900))
     there.git("rm", "-q", "notes-old.md")
-    there.commit()
+    there.git("add", "--all")
+    there.git("commit", "-q", "--no-verify", "-m", "1: Shorten and move")
     assert draw_result(project) == RESULT
 
 
@@ -453,12 +451,16 @@ def test_with_many_notes_the_result_shows_what_changed_most(project: Repo) -> No
 
 
 def test_only_what_works_can_be_chosen(project: Repo) -> None:
+    """
+    Without a number, there is nothing to leave out.
+    """
     there = start(project)
-    assert "[1] Keep nothing    [2] Decide later" in draw_result(there)
+    assert "[1] Keep all    [2] Keep nothing" in draw_result(there)
     branch = there.run("git", "branch", "--show-current").stdout.strip()
     there.git("checkout", "-q", "--detach")
     project.git("checkout", "-q", branch)
     drawn = draw_result(project)
+    assert "Keep all" not in drawn
     assert "Keep nothing" not in drawn
     assert "[1] Decide later" in drawn
     assert f"{branch} is open in" in read(drawn)
