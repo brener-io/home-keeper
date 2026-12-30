@@ -144,7 +144,8 @@ def test_a_note_that_only_gets_a_line_or_a_part_of_another_one_does_not_stay_as_
 @pytest.mark.parametrize("is_there", [True, False])
 def test_the_note_that_gets_the_line_is_the_one_that_a_start_gives_it_to(project: Repo, is_there: bool) -> None:
     """
-    AGENTS.md leads to a file outside the project, which the setup never writes in. When that is gone, CLAUDE.md is next.
+    AGENTS.md leads to a file outside the project, which the setup never writes in. With that file gone, CLAUDE.md is
+    next.
     """
     if is_there:
         project.write("../shared.md", "# Shared\n")

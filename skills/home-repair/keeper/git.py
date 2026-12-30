@@ -166,18 +166,20 @@ TRY_OUT_MARKS = "refs/home-keeper/"
 
 def find_main_folder(root: Path) -> Path:
     """
-    Where home-keeper keeps things, the same in every worktree. Its name is what the person calls the project. Only a
-    try-out keeps to itself, because nothing of it may come in the person's own folder.
+    Where home-keeper keeps things, the same in every worktree. Only a try-out keeps to itself, because nothing of it
+    may come in the person's own folder.
     """
+    return root.resolve() if is_try_out(root) else find_project_folder(root)
+
+
+def is_try_out(root: Path) -> bool:
     _, found, day = root.resolve().name.rpartition(TRY_OUT)
-    if found and is_added_worktree(root) and find_commit(root, f"{TRY_OUT_MARKS}{TRY_OUT}{day}"):
-        return root.resolve()
-    return find_project_folder(root)
+    return bool(found and is_added_worktree(root) and find_commit(root, f"{TRY_OUT_MARKS}{TRY_OUT}{day}"))
 
 
 def find_project_folder(root: Path) -> Path:
     """
-    The one that all worktrees belong to, a try-out too.
+    The one that all worktrees belong to, a try-out too. Its name is what the person calls the project.
     """
     folder = find_shared_git_folder(root)
     return folder.parent if folder.name == ".git" else folder

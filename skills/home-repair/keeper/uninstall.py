@@ -9,7 +9,7 @@ from pathlib import Path
 
 from keeper.copy_state import find_link
 from keeper.errors import SetupError
-from keeper.git import find_main_folder, git, has_a_commit, is_added_worktree, refuse_when_sent_elsewhere
+from keeper.git import git, has_a_commit, is_try_out, refuse_when_sent_elsewhere
 from keeper.own_project import is_own_project
 from keeper.settings import HOME, STARTER, WORK
 from keeper.try_out_loss import Loss
@@ -54,7 +54,7 @@ def refuse_where_it_belongs(root: Path) -> None:
     link = find_link(root)
     if link:
         raise SetupError(f"nothing was taken out of {root}, because it has no copy of its own: {link}")
-    if is_added_worktree(root) and find_main_folder(root) == root.resolve():
+    if is_try_out(root):
         raise SetupError(
             f"nothing was taken out of {root}, because this is a try-out. From your own folder, this takes all of it"
             " away: home_keeper.py try-out remove"
