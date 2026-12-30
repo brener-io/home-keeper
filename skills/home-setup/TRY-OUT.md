@@ -137,6 +137,8 @@ The starting point can go to the project's Git server too. That needs **a yes of
 
 1. Run `python3 <the script> try-out send`. It sends nothing, and says which of these it is:
    - **Nothing to ask,** or it was sent already: go on with the work, and ask nothing.
+   - **It isn't on every address of the server:** the person said yes to that server before, so run it with `--apply` as in point 3.
+     When one still doesn't have it, say which one, and go on with the work.
    - **No list of private names:** ask "Which names must stay out of this project?", as [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says under
      "What to ask", and do only points 1 and 2 of its "Set it up". Then run the command again, with `--without-names` only when
      they said that there are none.

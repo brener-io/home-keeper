@@ -335,6 +335,31 @@ def test_once_it_is_there_nothing_is_asked_again(project: Repo) -> None:
     assert send(project, "--apply").returncode == 0
 
 
+def test_when_only_a_part_has_it_each_place_is_named_with_what_is_there(project: Repo, server: Repo) -> None:
+    second, third = add_server(project, "second"), add_server(project, "third")
+    push_to(project, server.path, second.path, third.path)
+    away = third.path.rename(third.path.with_name("away.git"))
+    refuses = second.path / "hooks/pre-receive"
+    refuses.parent.mkdir(exist_ok=True)
+    refuses.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    refuses.chmod(0o755)
+    for more in (["--apply"], [], ["--apply"]):
+        done = send(project, *more)
+        assert done.returncode == len(more)
+        assert f"  - it is there: {server.path}\n" in done.stdout
+        assert f"  - it isn't there: {second.path}\n" in done.stdout
+        assert f"  - not known, because it can't be asked now: {third.path}\n" in done.stdout
+        assert "wasn't sent" not in done.stdout
+        assert "try-out send --apply\n" in done.stdout
+    refuses.unlink()
+    away.rename(third.path)
+    assert send(project, "--apply").returncode == 0
+    assert list_branches(second) == list_branches(third) == [name_start(project)]
+    said = send(project).stdout
+    assert "already" in said
+    assert "--apply" not in said
+
+
 def add_push_hook(repo: Repo, *lines: str) -> None:
     hook = repo.path / ".git/hooks/pre-push"
     hook.parent.mkdir(exist_ok=True)

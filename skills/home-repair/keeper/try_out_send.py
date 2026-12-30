@@ -31,6 +31,7 @@ STALE = "(stale info)"  # what Git says when a branch isn't as we said it is
 # Seconds for a send. A long history and the project's own checks take their time, and Claude Code stops a command after
 # ten minutes.
 LONGEST = 540
+LONGEST_LOOK = 60  # to ask one address what it has
 MOST_LINES = 10  # of what Git says when it fails, and as many of the project's hook
 # Only this one branch goes, whatever the person's own settings add to a push.
 PUSH = ("push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no")
@@ -40,6 +41,10 @@ RESULT = re.compile(r"([-+*=! ])\t\S*:refs/heads/\S+\t(.*)")
 # last one before the path. A colon without a port after it means that the password has a slash in it too.
 LOGIN = re.compile(r"(?<=://)(?:[^/]*:(?!\d*(?:/|$))[^/@\]]*/.*@|[^/]*@)|^[^/:]*@(?=[^/:]*:)")
 LOGIN_IN_TEXT = re.compile(r"(?<=://)[^/\s]+@")
+
+
+def show(address: str) -> str:
+    return LOGIN.sub("", address)
 
 
 class Server(NamedTuple):
@@ -55,7 +60,7 @@ class Server(NamedTuple):
         return set(self.addresses) == {self.fetches_from}
 
     def __str__(self) -> str:
-        return f"{self.name} ({' and '.join(LOGIN.sub('', address) for address in self.addresses)})"
+        return f"{self.name} ({' and '.join(map(show, self.addresses))})"
 
 
 class Report(NamedTuple):
@@ -76,8 +81,10 @@ def send_starting_point(root: Path, applies: bool, has_no_names: bool, seconds: 
     if not server:
         return 0
     if before and not applies:
-        print(f"The starting point was sent to {server} already, as {one.starting_point}.")
-        print(f"If that was stopped halfway, this sends it when it isn't there yet: {SEND} --apply")
+        if tell_where_it_is_missing(root, one, server, seconds):
+            print(f"To send it where it isn't yet: {SEND} --apply")
+        else:
+            print(f"The starting point is on {server} already, as {one.starting_point}.")
         return 0
     known = ("--not", f"--remotes={server.name}") if server.is_known else ()
     listed = git(root, "rev-list", "--reverse", one.starting_ref, *known)
@@ -141,7 +148,7 @@ def delete_sent_copy(root: Path, applies: bool, seconds: int) -> int:
     for address in server.addresses:
         commit = ask_for_branch(root, address, one.starting_ref, seconds)
         if commit is None:
-            print(f"It isn't known whether {where} is gone: {LOGIN.sub('', address)} can't be asked now.")
+            print(f"It isn't known whether {where} is gone: {show(address)} can't be asked now.")
             print(f"This computer remembers that it was sent. To try again later: {SEND} --delete --apply")
             print(hide_in_a_hook(root, explain(answer, server, seconds)))
             return 1
@@ -171,6 +178,22 @@ def ask_for_branch(root: Path, address: str, ref: str, seconds: int) -> str | No
 
 
 # What the person hears
+
+
+def tell_where_it_is_missing(root: Path, one: TryOut, server: Server, seconds: int) -> bool:
+    """
+    Of each address whether the starting point is there, unless all of them have it. Then it says nothing.
+    """
+    sent = find_commit(root, one.starting_ref)
+    known = {sent: "it is there", "": "it isn't there", None: "not known, because it can't be asked now"}
+    longest = min(seconds, LONGEST_LOOK)
+    found = {address: ask_for_branch(root, address, one.starting_ref, longest) for address in server.addresses}
+    if set(found.values()) == {sent}:
+        return False
+    print(f"Where the starting point is on the Git server {server.name}, as {one.starting_point}:")
+    for address, commit in found.items():
+        print(f"  - {known.get(commit, 'it is there, but not as it is here, and stays like that')}: {show(address)}")
+    return True
 
 
 def tell_what_it_means(one: TryOut, server: Server, commits: int) -> None:
@@ -300,10 +323,16 @@ def push(root: Path, one: TryOut, server: Server, names: list[PrivateName], seco
         return 0
     if answer.code is not None and "*" not in report.signs and not was_known:
         forget_copy(root, one)
+    elif answer.code:  # of several addresses, each one can have gone another way, now or the time before
+        if tell_where_it_is_missing(root, one, server, seconds):
+            print(hide(explain(answer, server, seconds), names))
+            print(f"To send it where it isn't yet: {SEND} --apply")
+            print(STAYS_HERE)
+            return 1
+        print(f"The starting point is on {server} now, as {one.starting_point}.")
+        return 0
     if answer.code == 0 or any(STALE in refusal for refusal in report.refusals):
         print(f"The starting point wasn't sent: {server} has a branch {one.starting_point} already, which stays.")
-    elif "*" in report.signs:
-        print(f"The starting point is only on a part of {server}. {hide(explain(answer, server, seconds), names)}")
     elif answer.code is None:
         print(f"It isn't known whether the starting point is on {server}. {explain(answer, server, seconds)}")
         print(f"To try again, with more time: {SEND} --apply --seconds {seconds * 6}")
