@@ -613,9 +613,9 @@ POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 EVERY_SWITCH = {
     "rules": {"names": True, "on_save": True},
     "sweep": {"after_reply": True, "at_commit": True},
-    "handoff": {"pick_up": True, "remind": True},
+    "handoff": {"pick_up": True, "remind": True, "save_by_itself": True},
     "review": {"before_push": True},
-    "setup": {"done": True},
+    "setup": {"done": True, "renew_copy": True},
 }
 
 
@@ -623,6 +623,8 @@ EVERY_SWITCH = {
 def write_hooks(tool: str) -> str:
     """
     What the script puts in the settings of this tool when everything is switched on.
+
+    A switch that EVERY_SWITCH doesn't have would leave its hooks untested, so the script may not name one that is off.
     """
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder)
@@ -630,9 +632,10 @@ def write_hooks(tool: str) -> str:
         (project / ".home-keeper").mkdir()
         (project / ".home-keeper/config.json").write_text(json.dumps(EVERY_SWITCH), encoding="utf-8")
         script = HERE / "skills/home-repair/home_keeper.py"
-        subprocess.run(
-            [sys.executable, str(script), "hooks", tool, "--write"], cwd=folder, capture_output=True, check=True
-        )
+        run = [sys.executable, str(script), "hooks", tool]
+        subprocess.run([*run, "--write"], cwd=folder, capture_output=True, check=True)
+        said = subprocess.run(run, cwd=folder, capture_output=True, text=True, check=False).stdout
+        assert not re.findall("^.*(?:switched off|nobody was asked).*$", said, re.MULTILINE)
         file = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}[tool]
         return (project / file).read_text(encoding="utf-8")
 
@@ -660,19 +663,33 @@ def find_commands(tool: str) -> list[str]:
     return list(dict.fromkeys(command for command in find_shown("command") if mark in command))
 
 
+def is_to_save(command: str) -> bool:
+    return " hook --save" in command
+
+
 def run_hook(repo: Repo, command: str, *shell: str) -> subprocess.CompletedProcess[str]:
     """
-    As the tool does before a command that would send a private name.
+    As the tool does before a command that would send a private name. The hook that asks for a handoff has nothing to
+    say to that, so it hears something that nobody can read.
     """
     return subprocess.run(
         [*(shell or ("/bin/sh", "-c")), command],
         cwd=repo.path,
         env={**repo.env, "CLAUDE_PROJECT_DIR": str(repo.path)},
-        input=about_to_run(repo, "gh issue create -t x -b 'Ask Blue Heron'"),
+        input="?" if is_to_save(command) else about_to_run(repo, "gh issue create -t x -b 'Ask Blue Heron'"),
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+def check_it_answered(command: str, done: subprocess.CompletedProcess[str]) -> None:
+    assert done.returncode == 0, done.stderr
+    if is_to_save(command):
+        assert "couldn't read what the tool told it" in done.stdout
+    else:
+        assert "of the list: -b line 1" in why_not(json.loads(done.stdout or "{}"))
+    assert not done.stderr
 
 
 @pytest.fixture
@@ -686,9 +703,10 @@ def bare_computer(repo: Repo, names: Path) -> Computer:
 
 def test_every_hook_runs_the_same_command() -> None:
     plain, *others = sorted(find_commands("claude"), key=len)
-    assert others == [plain.replace(" hook;", " hook --wake;")]
-    assert len(find_commands("codex")) == 1
-    assert len(set(find_shown("commandWindows"))) == 1
+    assert sorted(others) == [plain.replace(" hook;", f" hook {flag};") for flag in ("--save", "--wake")]
+    for commands in (find_commands("codex"), set(find_shown("commandWindows"))):
+        plain, *others = sorted(commands, key=len)
+        assert others == [plain.replace(" hook", " hook --save")]
 
 
 @pytest.mark.parametrize(
@@ -706,10 +724,7 @@ def test_the_hooks_of_claude_code_find_a_python_that_works(bare_computer: Comput
     for name, does in programs.items():
         bare_computer.add(name, does)
     for command in find_commands("claude"):
-        done = run_hook(bare_computer.repo, command)
-        assert done.returncode == 0, done.stderr
-        assert "of the list: -b line 1" in why_not(json.loads(done.stdout or "{}"))
-        assert not done.stderr
+        check_it_answered(command, run_hook(bare_computer.repo, command))
 
 
 def test_without_a_python_the_hooks_of_claude_code_say_that_nothing_was_checked(bare_computer: Computer) -> None:
@@ -745,18 +760,20 @@ def test_the_command_for_codex_on_windows_runs_in_powershell(bare_computer: Comp
     bare_computer.add("py", ONLY_WITH_3)
     if not has_script:
         shutil.rmtree(bare_computer.repo.path / ".home-keeper")
-    (command,) = set(find_shown("commandWindows"))
-    done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
-    assert done.returncode == 0, done.stderr
-    assert ("of the list: -b line 1" in done.stdout) == has_script
+    for command in set(find_shown("commandWindows")):
+        done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
+        if has_script:
+            check_it_answered(command, done)
+        else:
+            assert (done.returncode, done.stdout) == (0, ""), done.stderr
 
 
 @pytest.mark.skipif(not POWERSHELL, reason="this computer has no PowerShell")
 def test_without_a_python_the_command_for_codex_on_windows_fails_aloud(bare_computer: Computer) -> None:
-    (command,) = set(find_shown("commandWindows"))
-    done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
-    assert done.returncode == 1
-    assert "py" in done.stderr
+    for command in set(find_shown("commandWindows")):
+        done = run_hook(bare_computer.repo, command, str(POWERSHELL), "-NoProfile", "-Command")
+        assert done.returncode == 1
+        assert "py" in done.stderr
 
 
 @pytest.mark.parametrize(

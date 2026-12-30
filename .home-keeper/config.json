@@ -43,8 +43,9 @@
     "at_commit": true
   },
   "handoff": {
+    "save_by_itself": true,
     "pick_up": true,
-    "remind": true
+    "remind": false
   },
   "setup": {
     "done": true,
