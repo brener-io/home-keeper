@@ -12,6 +12,7 @@ from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.git import A_LINK, Notes, git
 from keeper.notes import find_links, notes_on_disk, without_ignored
+from keeper.old_note_names import find_lines_that_name
 from keeper.old_note_places import (
     CLOSED,
     NOTHING,
@@ -49,6 +50,7 @@ class OldNotes(NamedTuple):
     changed: list[OldNote] = []  # the person chooses for each one
     stays: list[str] = []
     broken: list[str] = []  # links to a note that goes
+    named: list[str] = []  # lines in other files that name such a note
     why_not: str = ""  # none of them can come back
 
 
@@ -72,7 +74,8 @@ def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
     back = [*judge.back, *choose(judge, chosen)]
     changed = [one for one in judge.changed if one not in back]
     back, linked, broken = follow_links(now, judge.start.notes, back)
-    return OldNotes(record.commit, back, changed, [*judge.stays, *linked], broken)
+    named = find_lines_that_name(root, name_what_goes(back), now)
+    return OldNotes(record.commit, back, changed, [*judge.stays, *linked], broken, named)
 
 
 class Judge:
@@ -222,13 +225,17 @@ def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
     return found
 
 
+def name_what_goes(back: list[OldNote]) -> set[str]:
+    return {one.now for one in back if one.now not in ("", one.path)}
+
+
 def follow_links(now: Notes, old: Notes, back: list[OldNote]) -> tuple[list[OldNote], list[str], list[str]]:
     """
     A note that the clean-up made stays while another one that stays links to it, because then it is still in use.
     """
     linked: list[str] = []
     while True:
-        going = {one.now for one in back if one.now != one.path}
+        going = name_what_goes(back)
         left = {path: text for path, text in now.items() if path not in going}
         links = find_links({**left, **{one.path: old.get(one.path, "") for one in back if one.path}})
         used = [one for one in back if not one.path and links.get(one.now)]

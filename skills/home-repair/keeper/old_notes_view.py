@@ -20,6 +20,9 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
     if old.broken:
         print("These name a note that goes then, and have to be put right afterwards:")
         print_some(old.broken, how)
+    if old.named:
+        print("These files name a note that goes then, and aren't changed:")
+        print_some(old.named, how)
     if old.changed:
         print("Old notes that changed since the clean-up. Each one stays as it is now, unless the person chooses then:")
     for one in old.changed:

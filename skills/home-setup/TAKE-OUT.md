@@ -94,7 +94,9 @@ Run `python3 <the script> uninstall --all` again, and `git status`. Then say in 
   they didn't answer it.
 - old notes that they said nothing about: that those can come back until this change is committed
 
-**A note that names one that went:** the script listed these. Show how you would put each one right, and do it after their yes.
+**A note or another file that names a note that went:** the script listed these, the other files with the line. Read each line and
+say what it does: a script that opens that note fails from now on. Show how you would put each one right, and do it after their
+yes.
 
 Offer to commit the change, with only the files that this changed. Work of their own that wasn't committed stays out of it.
 

@@ -377,6 +377,26 @@ def test_one_that_the_clean_up_made_goes_unless_another_note_uses_it(kept: Tried
     assert "docs/parts.md" in list_notes(mine)
 
 
+def test_a_file_that_names_a_note_that_went_is_listed_with_the_line_and_left_alone(kept: Tried) -> None:  # noqa: F811
+    tool = '#!/bin/sh\ncat "$ROOT/docs/plan.md"\ncat docs/planning.md docs/how.md\n'
+    kept.there.write("docs/parts.md", "# Parts\n\nA hinge.\n")
+    kept.there.write("tool.sh", tool)
+    kept.there.write("docs/draw.py", 'PLACE = "."\nPARTS = "parts.md"\n')
+    commit(kept.there, "5: Write the parts down")
+    mine = take_in(kept)
+    mine.write("loose.txt", "See docs/plan.md.\n")
+    for more in (("uninstall",), BACK):
+        said = run(mine, *more)
+        listed = said.split("These files name a note that goes then, and aren't changed:\n")[1].splitlines()[:3]
+        assert listed == [
+            "  - docs/draw.py, line 2: docs/parts.md",
+            "  - loose.txt, line 1: docs/plan.md",
+            "  - tool.sh, line 2: docs/plan.md",
+        ]
+        assert said.count(", line ") == 3
+    assert (mine.path / "tool.sh").read_text(encoding="utf-8") == tool
+
+
 # The line of home-keeper in the rules, and line ends
 
 
