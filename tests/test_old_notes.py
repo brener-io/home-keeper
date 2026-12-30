@@ -281,6 +281,40 @@ def test_a_move_into_a_folder_with_its_own_old_name_comes_back(kept: Tried) -> N
     assert list_notes(mine) == before
 
 
+def test_a_folder_with_something_else_in_it_keeps_the_note_where_it_is(kept: Tried) -> None:  # noqa: F811
+    kept.there.path.joinpath("PLAN.md").mkdir()
+    kept.there.git("mv", "docs/plan.md", "PLAN.md/plan.md")
+    commit(kept.there, "5: A folder for the plan")
+    mine = take_in(kept)
+    (mine.path / "PLAN.md/drawings").mkdir()
+    for _ in range(2):
+        assert "  - PLAN.md can't come back: PLAN.md is a folder now\n" in run(mine, *BACK)
+        assert (mine.path / "PLAN.md/plan.md").read_text(encoding="utf-8") == PLAN
+    assert is_out(mine)
+
+
+@pytest.mark.parametrize("names", [["new.md"], ["new.md", "more.md"]])
+def test_what_the_clean_up_wrote_in_the_place_of_a_note_goes_only_when_that_comes_back(
+    kept: Tried,  # noqa: F811
+    names: list[str],
+) -> None:
+    before = list_notes(kept.mine)
+    kept.there.git("rm", "-q", "docs/index.md")
+    for name in names:
+        kept.there.write(f"docs/index.md/{name}", f"# {name}\n\nWritten anew.\n")
+    commit(kept.there, "5: A folder for the index")
+    mine = take_in(kept)
+    said = run(mine, *BACK)
+    if len(names) == 1:
+        assert list_notes(mine) == before
+        return
+    assert "  - docs/index.md can't come back: docs/index.md is a folder now\n" in said
+    after = list_notes(mine)
+    for name in names:
+        assert f"  - docs/index.md/{name}, which the clean-up made: it is in the place of docs/index.md\n" in said
+        assert f"docs/index.md/{name}" in after
+
+
 def test_a_move_over_another_note_brings_both_back(kept: Tried) -> None:  # noqa: F811
     before = list_notes(kept.mine)
     kept.there.git("mv", "-f", "docs/plan.md", "docs/how.md")
@@ -417,7 +451,9 @@ def test_a_note_that_cannot_be_read_does_not_keep_it_in(kept: Tried, path: str) 
         before[path] = file.read_bytes()
     file.chmod(0)
     said = run(mine, "uninstall")
-    assert f"The old notes, from before the try-out, can't come back: {path} can't be read: Permission denied.\n" in said
+    assert (
+        f"The old notes, from before the try-out, can't come back: {path} can't be read: Permission denied.\n" in said
+    )
     run(mine, *BACK)
     assert is_out(mine)
     file.chmod(0o644)
@@ -433,6 +469,56 @@ def test_settings_that_nobody_can_read_do_not_hide_the_old_notes(kept: Tried) ->
     run(mine, *BACK, "--lose-changes")
     assert is_out(mine)
     assert list_notes(mine) == before
+
+
+# Saved by the person while the command runs
+
+
+def save_meanwhile(repo: Repo, path: str, words: str) -> None:
+    """
+    At a fixed moment: when the command asks Git for the last old note, a filter of the project saves these words. By
+    then the command has looked at every note, and has changed nothing yet.
+    """
+    (repo.path.parent / "words").write_bytes(words.encode())
+    (repo.path / ".git/info").mkdir(exist_ok=True)
+    (repo.path / ".git/info/attributes").write_text("docs/old.md filter=save\n", encoding="utf-8")
+    repo.git("config", "filter.save.smudge", f"mv ../words {path}; cat")
+
+
+@pytest.mark.parametrize("path", ["docs/how.md", "docs/plan.md", "AGENTS.md"])
+def test_what_is_saved_while_it_runs_is_never_lost(kept: Tried, path: str) -> None:  # noqa: F811
+    mine = take_in(kept)
+    save_meanwhile(mine, path, CHANGED)
+    said = refuse(mine, *BACK)
+    assert f"{path} was changed meanwhile, and was left as it is" in said
+    assert list_notes(mine)[path] == CHANGED.encode()
+    assert not is_out(mine)
+    run(mine, *BACK)
+    assert is_out(mine)
+    after = list_notes(mine)
+    assert after[path] == CHANGED.encode()
+    assert "docs/old.md" in after
+
+
+def test_rules_that_are_saved_while_it_runs_only_lose_the_line(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    rules = (mine.path / "AGENTS.md").read_text(encoding="utf-8")
+    assert KEEP_OUT in rules
+    save_meanwhile(mine, "AGENTS.md", f"{rules}\nAsk before you bake.\n")
+    run(mine, "uninstall", "--apply")
+    after = (mine.path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Ask before you bake.\n" in after
+    assert KEEP_OUT not in after
+
+
+def test_a_hook_that_is_saved_while_it_runs_stays(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    run(mine, "hooks", "claude", "--write")
+    commit(mine, "Hooks")
+    settings = json.loads((mine.path / ".claude/settings.json").read_text(encoding="utf-8"))
+    save_meanwhile(mine, ".claude/settings.json", json.dumps({**settings, "model": "one"}))
+    run(mine, "uninstall", "--apply")
+    assert json.loads((mine.path / ".claude/settings.json").read_text(encoding="utf-8")) == {"model": "one"}
 
 
 # Stopped halfway

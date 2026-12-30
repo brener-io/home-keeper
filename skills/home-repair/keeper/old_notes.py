@@ -86,6 +86,7 @@ class Judge:
         self.start = CommitFiles(root, record.commit)
         self.last = CommitFiles(root, "HEAD").ids
         ids = self.start.ids
+        self.gone = [path for path, blob in self.left.items() if not blob and path in ids]
         self.instead = self.find_instead()
         # One that moved over another note counts as two that changed, because both have to come back.
         taken = {*ids, *self.instead.values()}
@@ -102,7 +103,7 @@ class Judge:
         """
         new = [path for path, blob in self.left.items() if blob and path not in self.start.ids]
         found: dict[str, str] = {}
-        for path in (path for path, blob in self.left.items() if not blob and path in self.start.ids):
+        for path in self.gone:
             free = (other for other in new if other not in found.values())
             other = next((other for other in free if stands_in_its_place(self.root, path, other)), "")
             if other:
@@ -160,9 +161,20 @@ class Judge:
         """
         here = look_at(self.root, now)
         if self.is_as_left(now, here, self.left[now]):
-            self.back.append(OldNote("", now, here=here))
+            kept_out = self.find_kept_out(now)
+            if kept_out:
+                self.stays.append(f"{now}, which the clean-up made: it is in the place of {kept_out}")
+            else:
+                self.back.append(OldNote("", now, here=here))
         elif here.kind != NOTHING:
             self.stays.append(f"{now}, which the clean-up made: {here.why or 'it changed since'}")
+
+    def find_kept_out(self, now: str) -> str:
+        """
+        An old note that can't come back while this one is there, and that isn't judged together with it: a file and a
+        folder of one name.
+        """
+        return next((path for path in self.gone if now.startswith(f"{path}/") or path.startswith(f"{now}/")), "")
 
     def is_as_left(self, path: str, found: Found, left: str) -> bool:
         return is_same_but_for_own_line(self.root, path, found, left) if left else found.kind == NOTHING

@@ -4,7 +4,7 @@ Takes one part of home-keeper out of a project, or a file of its own.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from keeper.files import insist, open_work_folder, take_turn
@@ -19,11 +19,16 @@ def read(file: Path) -> str:
     return file.read_bytes().decode(errors="surrogateescape")
 
 
-def rewrite(file: Path, text: str) -> None:
-    if text:
-        file.write_bytes(text.encode(errors="surrogateescape"))
-    else:
+def rewrite(file: Path, take_out: Callable[[str], str]) -> None:
+    """
+    From how it is at this moment, because the person can have saved it since the plan was made.
+    """
+    before = read(file)
+    text = take_out(before)
+    if not text:
         file.unlink()
+    elif text != before:
+        file.write_bytes(text.encode(errors="surrogateescape"))
 
 
 def forget_setting(root: Path, name: str) -> None:

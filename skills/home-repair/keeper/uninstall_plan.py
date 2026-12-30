@@ -137,17 +137,30 @@ def find_agent_hooks(root: Path, env: Mapping[str, str]) -> tuple[list[Step], li
     goes, stays = [], []
     for tool, name in HOOK_FILES.items():
         try:
-            file, before, settings = open_settings(root, tool, env)
+            _, _, settings = open_settings(root, tool, env)
         except SetupError as problem:
             stays.append(f"the hooks in {name}, if there are any: {problem}")
             continue
         gone, left = take_out_hooks(settings)
         if gone:
-            does = partial(write_settings, file, settings, before) if settings else partial(remove_file, file)
+            does = partial(remove_agent_hooks, root, tool, env)
             goes.append(Step(f"{name}: {count_as(len(gone), 'hook')} of home-keeper", does))
         if left:
             stays.append(f"{name}, the hook on {name_files(left)}: {CHANGED} your agent")
     return goes, stays
+
+
+def remove_agent_hooks(root: Path, tool: str, env: Mapping[str, str]) -> None:
+    """
+    From the settings as they are at this moment, because the person can have saved them since the plan was made.
+    """
+    file, before, settings = open_settings(root, tool, env)
+    if not take_out_hooks(settings)[0]:
+        return
+    if settings:
+        write_settings(file, settings, before)
+    else:
+        remove_file(file)
 
 
 def find_rules_line(root: Path) -> tuple[list[Step], list[str]]:
@@ -163,7 +176,7 @@ def find_rules_line(root: Path) -> tuple[list[Step], list[str]]:
             continue
         now = take_keep_out(before)
         if now != before:
-            goes.append(Step(f"{name}: the line about private details", partial(rewrite, file, now)))
+            goes.append(Step(f"{name}: the line about private details", partial(rewrite, file, take_keep_out)))
         elif START_OF_KEEP_OUT in before:
             stays.append(f"{name}: the line about private details, because somebody changed it")
     return goes, stays
@@ -180,7 +193,7 @@ def find_git_hooks(root: Path) -> tuple[list[Step], list[str], list[Step]]:
         place = file.resolve()
         is_git = find_shared_git_folder(root) in place.parents
         if now != before:
-            step = Step(f"{file}: {'only its own line' if now else 'all of it'}", partial(rewrite, file, now))
+            step = Step(f"{file}: {'only its own line' if now else 'all of it'}", partial(rewrite, file, take_out))
             if file.is_symlink():
                 stays.append(f"{file}: it is a link to {place}. Take home-keeper's line out there by hand")
             elif is_git:

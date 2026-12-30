@@ -39,6 +39,18 @@ def look_at(root: Path, path: str) -> Found:
         return Found(CLOSED, why=f"{path} can't be read: {problem.strerror}")
 
 
+def has_new_words(root: Path, path: str, seen: Found) -> bool:
+    """
+    Whether something is there now that wasn't when it was looked at. The line that home-keeper takes out of the rules
+    in between is no difference.
+    """
+    now = look_at(root, path)
+    if now.kind == NOTHING or now == seen:
+        return False
+    is_rules = path in LOADED_WITHOUT_A_LINK and now.kind == seen.kind == FILE
+    return not (is_rules and now.content == take_line_out(seen.content))
+
+
 def find_what_closes(root: Path, path: str) -> str:
     """
     Why a file with this path isn't one of this project, or can't be made. Of a link to a folder nobody can tell where
@@ -133,7 +145,9 @@ def stands_in_its_place(root: Path, path: str, other: str) -> bool:
     """
     The other one is there now, and has to go before this path can be filled.
     """
-    return is_other_spelling(root, path, other) or is_file_in_the_way(root, path, other) or holds_only(root, path, other)
+    return (
+        is_other_spelling(root, path, other) or is_file_in_the_way(root, path, other) or holds_only(root, path, other)
+    )
 
 
 def is_file_in_the_way(root: Path, path: str, other: str) -> bool:
@@ -146,8 +160,8 @@ def is_file_in_the_way(root: Path, path: str, other: str) -> bool:
 
 def holds_only(root: Path, path: str, other: str) -> bool:
     """
-    This path is a folder now, with nothing in it but the other one.
+    This path is a folder now, with nothing in it but the other one. An empty folder counts too: it would stay there.
     """
     if not other.startswith(f"{path}/") or (root / path).is_symlink() or not (root / path).is_dir():
         return False
-    return [file for file in (root / path).rglob("*") if file.is_symlink() or not file.is_dir()] == [root / other]
+    return set((root / path).rglob("*")) - set((root / other).parents) == {root / other}
