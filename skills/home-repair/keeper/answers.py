@@ -15,7 +15,7 @@ from keeper.agent import is_run_by_an_agent, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import find_project
 from keeper.files import find_shared_folder, read_as_git_does, write_whole
-from keeper.git import find_main_folder, git, split_names
+from keeper.git import find_main_folder, find_project_folder, git, split_names
 from keeper.marks import mark_lines
 from keeper.named_file import find_file
 from keeper.names import PrivateName, hide, hide_in_a_hook, make_fine
@@ -51,9 +51,16 @@ def say_fine(root: Path, yes: Yes, environment: Mapping[str, str]) -> int:
         if yes.thing == FILE and all(fine.get(file) for file in yes.said):
             print(f"home-keeper: the person said this already: {name_files(yes.said)} is fine.")
             return 0
-        raise refuse_an_agent(explain_yes(yes.said, find_main_folder(root).name, yes.thing))
+        raise refuse_an_agent(explain_yes(yes.said, name_where_it_counts(root, yes.thing), yes.thing))
     print(settle(root, yes))
     return 0
+
+
+def name_where_it_counts(root: Path, thing: str) -> str:
+    """
+    A yes to a private name is for the whole project. What a try-out found itself, and its files, are known only there.
+    """
+    return (find_main_folder(root) if thing else find_project_folder(root)).name
 
 
 def settle(root: Path, yes: Yes) -> str:
@@ -87,7 +94,7 @@ def keep_yes(root: Path, yes: Yes, environment: Mapping[str, str]) -> str:
     Returns nothing where such a thing isn't checked: then it was a message like any other.
     """
     config = load_config(root)
-    here = find_main_folder(root).name
+    here = name_where_it_counts(root, yes.thing)
     yes = split_files(root, yes)
     is_checked = {FINDING: is_hold_on(root, config), FILE: is_sweep_on(config), "": is_on(config, "names")}
     if not (yes.thing or yes.project) and is_checked[FINDING]:

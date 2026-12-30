@@ -4,22 +4,19 @@ Says how far a try-out is and what is in it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.git import find_commit, git
 from keeper.try_out_loss import Loss, find_unsaved
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
-from keeper.wording import count_as
+from keeper.try_out_place import TryOut, find_server_with_copy, find_try_out
+from keeper.wording import count_as, print_some
 
 COMMAND = "home_keeper.py try-out"
-MOST_SHOWN = 20  # of each list, so that a long one never hides another
 MOST_ON_A_SCREEN = 10  # notes
 SHOW_ALL = "Show all notes"  # the choice that means the same command with --all
 
 
-def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def show_try_out(root: Path, shows_all: bool) -> int:
     one = find_try_out(root)
     if one:
         tell_about(root, one, shows_all)
@@ -46,6 +43,8 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         print("It was stopped while it was being made. Remove it, and start again.")
         return
     print("home-keeper is set up in it.")
+    if server := find_server_with_copy(root, one):
+        print(f"The starting point was sent to the Git server {server} too.")
     how = "" if shows_all else f"{COMMAND} --all"
     if can_be_compared(root, one):
         between = f"{one.starting_ref}..{one.branch_ref}"
@@ -82,14 +81,3 @@ def say_not_shown(changes: int, others: int) -> str:
     """
     counted = [count_as(changes, "smaller change")] * bool(changes) + [count_as(others, "other note")] * bool(others)
     return f"Not shown: {' and '.join(counted)}."
-
-
-def print_some(names: list[str], how: str) -> None:
-    """
-    All of them, or the first ones and the command that shows the rest.
-    """
-    most = MOST_SHOWN if how else len(names)
-    for name in names[:most]:
-        print(f"  - {name}")
-    if len(names) > most:
-        print(f"  - and {len(names) - most} more. To see all of them: {how}")

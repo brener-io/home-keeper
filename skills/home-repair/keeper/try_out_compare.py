@@ -5,7 +5,6 @@ Shows a person what a try-out made of their notes, in numbers.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.compare import Comparison, Side, compare
@@ -13,9 +12,9 @@ from keeper.errors import SetupError
 from keeper.git import find_commit
 from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
-from keeper.try_out_view import COMMAND, print_some, tell_there_is_none
-from keeper.wording import count_as
+from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_view import COMMAND, tell_there_is_none
+from keeper.wording import count_as, print_some, say_words
 
 # So that all of it fits on one screen, a long line included
 MOST_ROWS = 5
@@ -26,8 +25,7 @@ MOST_LETTERS = 36  # of a path
 OUTSIDE = "Outside the project or in a submodule, so their words aren't counted:"
 
 
-def compare_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def compare_try_out(root: Path, shows_all: bool) -> int:
     one = find_try_out(root)
     if not one:
         tell_there_is_none()
@@ -108,7 +106,7 @@ def explain(comparison: Comparison) -> list[str]:
 
 
 def say_how_much(before: Side, after: Side, is_little: bool) -> str:
-    sizes = f"{after.sent:,} words, and it was {before.sent:,}."
+    sizes = f"{say_words(after.sent)}, and it was {before.sent:,}."
     if not before.has_rules_for_agents and not after.has_rules_for_agents:
         said = "before and after, there are no rules for agents, so they are sent to nothing."
     elif after.sent > before.sent:
@@ -129,7 +127,7 @@ def describe(notes: list[Note], one: str, more: str) -> tuple[str, str, str]:
     return (
         f"{count_as(len(notes), 'note')} {one if is_one else more}",
         "it" if is_one else "them",
-        f"{words:,} word{'s' * (words != 1)}",
+        say_words(words),
     )
 
 

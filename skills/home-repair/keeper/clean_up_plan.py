@@ -16,6 +16,7 @@ from keeper.errors import SetupError
 from keeper.notes import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
+from keeper.wording import count_note, say_words
 
 MOST_SAID = 20  # reasons in one refusal
 
@@ -164,14 +165,14 @@ class Reader:
             self.wrong.append(f"{where} {why}")
 
     def read_words(self, where: str, note: str, words: object) -> int | None:
-        now = len(self.files.notes.get(note, "").split())
+        now = count_note(self.files.notes.get(note, ""))
         if type(words) is not int or words < 1:
             self.wrong.append(f"{where} must have a whole number of words")
             return None
         if note in self.files.links:
             self.wrong.append(f"{where} is only a link to another note, so it can't be shortened")
         elif note in self.files.notes and words >= now:
-            self.wrong.append(f"{where} has {now:,} words, so {words:,} isn't shorter")
+            self.wrong.append(f"{where} has {say_words(now)}, so {words:,} isn't shorter")
         return words
 
     def read_places(self, where: str, do: Do, to: object) -> list[str]:

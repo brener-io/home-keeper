@@ -293,7 +293,7 @@ def test_without_a_name_for_the_commits_it_says_so_before_it_makes_anything(proj
 
 
 @pytest.mark.parametrize("name", ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
-@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"]])
+@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"], ["compare"], ["result"], ["send"], []])
 def test_settings_that_send_git_to_another_folder_stop_it(project: Repo, name: str, command: list[str]) -> None:
     """
     With one of these, a commit in the separate folder would land in the person's own.
@@ -304,6 +304,31 @@ def test_settings_that_send_git_to_another_folder_stop_it(project: Repo, name: s
     assert done.returncode == 2
     assert name in done.stderr
     assert look(project) == first
+
+
+def test_a_private_name_that_is_fine_in_a_try_out_is_fine_in_the_project(project: Repo) -> None:
+    """
+    The person says it once. Without a Git server a project goes by its folder, and a try-out has one of its own.
+    """
+    names = project.path.parent / "names.txt"
+    names.write_text("Blue Heron\n", encoding="utf-8")
+    project.git("config", "home-keeper.names", str(names))
+    start(project)
+    there = project.at(find_folder(project))
+    there.configure(mode="warn", rules={"names": True})
+    there.write("birds.md", "Ask Blue Heron.\n")
+    held = there.check_staged()
+    assert held.returncode == 1
+    assert f'"fine 1 in {project.path.name}"' in held.stdout
+    said = there.apart("fine", "1")
+    assert (said.returncode, said.stderr) == (0, "")
+    assert f"Fine in {project.path.name} from now on" in said.stdout
+    assert there.check_staged().returncode == 0
+    other = project.at(project.path.parent / "other")
+    quietly(there, "commit", "-qm", "x")
+    quietly(project, "worktree", "add", "-q", str(other.path), "-b", "other", name_branch(project))
+    other.write("more.md", "Ask Blue Heron again.\n")
+    assert other.check_staged().returncode == 0
 
 
 def test_settings_of_git_that_would_leave_something_behind_do_not(project: Repo) -> None:

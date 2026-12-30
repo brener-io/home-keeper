@@ -20,8 +20,8 @@ from keeper.git import (
     Hunk,
     Notes,
     find_in_git_folder,
-    find_main_folder,
     find_parents,
+    find_project_folder,
     git,
     has_a_commit,
     read_change,
@@ -149,10 +149,10 @@ def read_private(root: Path) -> list[PrivateName]:
 
 def name_project(root: Path) -> list[str]:
     """
-    The same in every worktree: the path on the Git server, such as owner/repo, if there is one, and the main folder.
-    The folder still counts once the project gets a server.
+    The same in every worktree, also in a try-out: the path on the Git server, such as owner/repo, if there is one, and
+    the project's folder. That one still counts once the project gets a server.
     """
-    names = [str(find_main_folder(root))]
+    names = [str(find_project_folder(root))]
     address = read_setting(root, "--get", "remote.origin.url").strip()
     if address:
         names.insert(0, SERVER.sub("", address).strip("/").removesuffix(".git"))
@@ -318,7 +318,7 @@ def hold(root: Path, names: list[PrivateName], added: dict[int, list[Place]]) ->
     """
     if added:
         title = "this commit waits, because it adds private names"
-        print(explain_names(title, names, added, find_main_folder(root).name))
+        print(explain_names(title, names, added, find_project_folder(root).name))
     return bool(added)
 
 
@@ -423,7 +423,7 @@ def make_fine(root: Path, numbers: list[int]) -> str:
     except OSError as problem:
         raise SetupError(f"The list of private names can't be changed: {problem.strerror}") from None
     where = f"line {', '.join(map(str, numbers))} of the list of private names"
-    return f"Fine in {find_main_folder(root).name} from now on: {where}."
+    return f"Fine in {find_project_folder(root).name} from now on: {where}."
 
 
 def find_new_names(names: list[PrivateName], texts: Notes) -> dict[int, list[Place]]:

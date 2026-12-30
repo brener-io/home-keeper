@@ -37,7 +37,7 @@ from keeper.paths import is_note
 from keeper.review import say_at_commit
 from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
-from keeper.wording import shorten_line, show
+from keeper.wording import count_as, count_note, shorten_line, show
 from keeper.write_hooks import explain_missing_hooks
 
 
@@ -134,7 +134,7 @@ def list_notes(root: Path) -> int:
     for path, text in sorted(notes.items()):
         broken = ", ".join(rule for rule, where in problems if where == path)
         day = days.get(path, "not committed")
-        print(f"| {path} | {len(text.split())} | {day} | {len(find_sources(path, links))} | {broken} |")
-    words = sum(len(text.split()) for text in notes.values())
-    print(f"\n{len(notes)} note{'' if len(notes) == 1 else 's'}, {words} words")
+        print(f"| {path} | {count_note(text)} | {day} | {len(find_sources(path, links))} | {broken} |")
+    words = sum(count_note(text) for text in notes.values())
+    print(f"\n{count_as(len(notes), 'note')}, {count_as(words, 'word')}")
     return 0

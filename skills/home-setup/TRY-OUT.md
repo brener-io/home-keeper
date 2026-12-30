@@ -60,6 +60,7 @@ stays in its note. When the plan changes, show the screen again and ask again. A
 
 1. Run `python3 <the script> try-out start --plan <the file>`. It makes `<folder>`, sets home-keeper up in it, and keeps the plan
    there. Move your fact list beside that plan, as `facts.md`. Name any file that it says isn't part of it and you hadn't named.
+   Then do "A copy on the Git server" below, before the first number.
 2. Do step 5 of `home-repair` for the plan, in `<folder>` and on the branch that is open there. **Each number is one commit, and
    its message starts with that number,** such as `2: Move the plan to docs`. The number is how a later session sees what is done.
 3. Then do points 1, 3 and 5 of step 3 of setup in `<folder>`, as one commit that starts with `Setup:`. Three things differ:
@@ -118,12 +119,38 @@ One message:
 
 Then wait. What the answer does:
 
-- **Keep nothing:** run `python3 <the script> try-out remove`, which only lists what goes. Show that list as it was printed. The commits in it are
+- **Keep nothing:** run `python3 <the script> try-out remove`, which only lists what goes. When it names a copy on the Git server,
+  first do "Delete it there" below. Show that list as it was printed. The commits in it are
   the try-out's own; say it separately when anything is there that you didn't make. Ask once: "Shall I remove all of this?" After a
   yes, run `python3 <the script> try-out remove --apply --lose-changes`, and delete your temporary files.
 - **Decide later,** or no clear answer: leave everything. Say where the folder is, and that starting setup again finds it.
 - **A question:** answer it from the notes themselves, and ask again.
 - **Keep all, or all except some numbers:** follow [KEEP.md](KEEP.md) from here on.
+
+## A copy on the Git server
+
+The starting point can go to the project's Git server too. That needs **a yes of its own**: the yes to the plan doesn't cover it.
+
+1. Run `python3 <the script> try-out send`. It sends nothing, and says which of these it is:
+   - **Nothing to ask,** or it was sent already: go on with the work, and ask nothing.
+   - **No list of private names:** ask "Which names must stay out of this project?", as [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says under
+     "What to ask", and do only points 1 and 2 of its "Set it up". Then run the command again, with `--without-names` only when
+     they said that there are none.
+   - **Private names in the commits:** nothing goes there before the person says that each one is fine. Show the places and the
+     line that they type for it, and ask. Once they typed it, run the command again.
+   - **It can be sent:** go on with point 2.
+2. Ask in one message: "Shall I send the starting point to your Git server too?" Say which server, how many commits aren't there
+   yet, that everybody who can read that server can then read them, and that a new branch can start the project's automatic
+   builds. Say what it is for: a way back when this computer breaks. Then wait.
+3. After a yes, run the command that it printed, with `--apply`, and give it ten minutes. The project's own checks can run first. If it
+   was cut off, run it once more: that is safe, and says whether it is there.
+
+After a no, or when it wasn't sent, say in one line why, and that the starting point on this computer is enough to go on with. Then
+go on with the work. When a check of the project refused it, leave that check as it is.
+
+**Delete it there:** run `python3 <the script> try-out send --delete`, show what it says, and ask: "Shall I delete the copy on the Git
+server too?" This question comes by itself, before the one about removing the rest. After a yes, run it with `--apply`. After a no,
+or when it can't be deleted, the copy stays there: say so with its name, and go on with "Keep nothing".
 
 ## Pick it up again
 
@@ -138,6 +165,8 @@ those of the plan. Then say in two or three lines what it is, from which day, wh
   change it. When all of it is done, go on with step 4.
 - **Decide:** with everything done, do steps 4 and 5.
 - **Remove it:** do "Keep nothing" from step 5.
+
+Ask about the copy on the Git server only when no number has its commit yet. Later the person has answered it already.
 
 Without a plan in it, or when it was stopped while it was being made, nobody can go on with it. Then offer to remove it and start
 again.

@@ -4,7 +4,6 @@ Keeps a try-out, all of it or without some numbers of its clean-up, up to where 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -24,16 +23,15 @@ from keeper.try_out_newest import (
     is_merging,
 )
 from keeper.try_out_numbers import Numbers, find_builders, find_placed, read_numbers
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
-from keeper.try_out_view import COMMAND, can_be_compared, print_some, tell_there_is_none
-from keeper.wording import count_as, name_files
+from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
+from keeper.wording import count_as, name_files, print_some
 
 KEEP = f"{COMMAND} keep"
 
 
-def keep_try_out(root: Path, applies: bool, leaves_out: list[int], env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
     with take_the_only_turn(root) if applies else nullcontext():
         one = find_try_out(root)
         if not one:

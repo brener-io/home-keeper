@@ -1,5 +1,5 @@
 """
-How much there is to read at two commits, and what agents are sent to at only one of them.
+What differs between two commits: how much there is to read, what agents are sent to, and which notes break a rule.
 """
 
 from __future__ import annotations

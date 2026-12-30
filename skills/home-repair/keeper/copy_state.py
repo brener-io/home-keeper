@@ -9,7 +9,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.git import git, split_names
+from keeper.git import A_LINK, git, split_names
 from keeper.settings import HOME, MODULES, STARTER, WORK
 from keeper.version import LIST, find_own_files, hash_text, read_list, read_own_version, read_version
 
@@ -108,7 +108,7 @@ def find_link(root: Path) -> str:
         return link
     for entry in split_names(git(root, "ls-files", "-z", "--stage", "--", *PARTS)):
         about, path = entry.split("\t", 1)
-        if about.startswith("120000 "):
+        if about.startswith(f"{A_LINK} "):
             return f"{root / path} is a link in Git"
     return ""
 

@@ -10,13 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from keeper.files import holds_no_text
-from keeper.git import Notes, git, read_contents, split_names
+from keeper.git import A_LINK, Notes, git, read_contents, split_names
 from keeper.notes import without_ignored
 from keeper.paths import is_note
 from keeper.reading_map import Note
 from keeper.wording import count_note
 
-LINK = "120000"  # how Git marks a symbolic link, of which it holds only the path in it
 MOST_LINKS = 40  # after each other, so that a ring of them ends
 
 
@@ -39,7 +38,7 @@ class CommitFiles:
                 self.submodules.add(path)
                 continue
             self.ids[path] = blob
-            if mode == LINK:
+            if mode == A_LINK:
                 links.append(path)
         self.contents: dict[str, bytes] = {}
         self.read([*filter(is_note, self.ids), *links])
@@ -107,6 +106,13 @@ class CommitFiles:
         place = self.follow_links(path)
         is_out = not is_inside(place) or not self.submodules.isdisjoint(find_starts(place))
         return is_out and is_inside(posixpath.normpath(path))
+
+    def is_outside(self, path: str) -> bool:
+        """
+        Whether a link leads to a file on this computer that is not in the project.
+        """
+        place = self.follow_links(path)
+        return not is_inside(place) and (self.root / place).is_file()
 
     def open_new(self, paths: list[str], seen: set[str]) -> Note | None:
         """

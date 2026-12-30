@@ -54,6 +54,14 @@ def test_a_looser_setting_is_named(repo: Repo, setting: str, value: object, said
     ]
 
 
+def test_a_list_that_the_sweep_left_alone_already_is_no_new_exception(repo: Repo) -> None:
+    """
+    It has a limit of its own, which is one of the ways to agree on a list of open work.
+    """
+    said = change(repo, {**ON, "limits": {"docs/todo.md": 50}}, "setup", kept_lists=["docs/todo.md"])
+    assert "new exceptions" not in said
+
+
 def test_a_copy_that_may_be_renewed_by_itself_is_named_and_switching_that_off_is_not(repo: Repo) -> None:
     repo.configure(setup={"done": True})
     repo.commit()

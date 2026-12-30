@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from programs import NEEDS_LINKS
 
 PLAN = """\
 ╔══════════════════════════════════════════════════════════════════════╗
@@ -137,6 +138,28 @@ def test_a_note_that_only_gets_a_line_or_a_part_of_another_one_does_not_stay_as_
     project.commit()
     steps = [step for step in STEPS if step["note"] != "AGENTS.md"]
     assert read_happens(draw_plan(project, steps))["AGENTS.md"] == "gets one line from the setup"
+
+
+@NEEDS_LINKS
+@pytest.mark.parametrize("is_there", [True, False])
+def test_the_note_that_gets_the_line_is_the_one_that_a_start_gives_it_to(project: Repo, is_there: bool) -> None:
+    """
+    AGENTS.md leads to a file outside the project, which the setup never writes in. With that file gone, CLAUDE.md is
+    next.
+    """
+    if is_there:
+        project.write("../shared.md", "# Shared\n")
+    (project.path / "AGENTS.md").unlink()
+    (project.path / "AGENTS.md").symlink_to("../shared.md")
+    project.write("CLAUDE.md", "# Rules\n")
+    project.commit()
+    happens = read_happens(draw_plan(project, STEPS[1:]))["CLAUDE.md"]
+    done = project.keeper("try-out", "start")
+    assert (done.returncode, done.stderr) == (0, "")
+    (folder,) = project.path.parent.glob("your-project-*")
+    got_the_line = (folder / "CLAUDE.md").read_text(encoding="utf-8") != "# Rules\n"
+    assert got_the_line != is_there
+    assert happens == ("gets one line from the setup" if got_the_line else "stays as it is")
 
 
 def look(repo: Repo) -> dict[str, bytes]:
@@ -379,6 +402,16 @@ def test_when_little_changed_the_result_says_so_at_the_top(project: Repo) -> Non
     drawn = draw_result(project)
     assert read(drawn).index("sent to read more than before") < read(drawn).index("BEFORE")
     insist_it_is_straight(drawn, 72)
+
+
+def test_one_word_is_not_words_on_both_screens(project: Repo) -> None:
+    project.write("AGENTS.md", "Short!")
+    project.commit()
+    steps = [{"note": "PLAN.md", "do": "shorten", "words": 1}, STEPS[2]]
+    happens = read_happens(draw_plan(project, steps, root_allow=["AGENTS.md", "README.md", "PLAN.md"]))
+    assert happens["PLAN.md"] == "1 shorten to about 1 word"
+    start(project)
+    assert re.search(r"before .* 1 word ", draw_result(project))
 
 
 def test_the_result_has_the_figures_of_the_comparison(project: Repo) -> None:

@@ -8,7 +8,7 @@ import datetime
 import errno
 import os
 import shutil
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from pathlib import Path
 
@@ -24,13 +24,13 @@ from keeper.try_out_kept import is_starting_point_needed
 from keeper.try_out_loss import find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
+    find_server_with_copy,
     find_try_out,
     is_same_folder,
     name_try_out,
-    refuse_when_sent_elsewhere,
 )
-from keeper.try_out_view import COMMAND, print_some, tell_about, tell_losses, tell_parts, tell_there_is_none
-from keeper.wording import count_as, put_in_one_line
+from keeper.try_out_view import COMMAND, tell_about, tell_losses, tell_parts, tell_there_is_none
+from keeper.wording import count_as, print_some, put_in_one_line
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
 REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)  # by the rights of a folder, or by a sandbox
@@ -46,8 +46,7 @@ QUIETLY = (
 LEFT_BY_GIT = ("worktrees", "refs/home-keeper", "logs/refs/home-keeper", "logs/refs/heads", "logs/refs", "logs")
 
 
-def start_try_out(root: Path, today: datetime.date, plan: Path | None, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def start_try_out(root: Path, today: datetime.date, plan: Path | None) -> int:
     refuse_in_own_worktree(root)
     with take_the_only_turn(root):
         one = find_try_out(root)
@@ -71,8 +70,7 @@ def start_try_out(root: Path, today: datetime.date, plan: Path | None, env: Mapp
     return 0
 
 
-def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool) -> int:
     with take_the_only_turn(root) if applies else nullcontext():
         one = find_try_out(root)
         if not one:
@@ -88,6 +86,12 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
+        sent_to = find_server_with_copy(root, one)
+        if sent_to and not applies and not stays:
+            print(
+                f"This stays: the copy of the starting point on the Git server {sent_to}. To delete that one too, ask"
+            )
+            print(f"the person separately, and do it first: {COMMAND} send --delete")
         if not applies or (losses and not loses_changes):
             more = " --lose-changes" if losses else ""
             print(f"Nothing was removed. After the person's yes to all of that: {COMMAND} remove --apply{more}")
@@ -101,15 +105,19 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
             ) from None
     print("The try-out is removed. Your own folder, your branch and every hook are as they were.")
     if stays:
-        tell_way_back(one)
+        tell_way_back(one, sent_to)
+    elif sent_to:
+        print(f"On the Git server {sent_to} there is still the branch {one.starting_point}.")
     return 0
 
 
-def tell_way_back(one: TryOut) -> None:
+def tell_way_back(one: TryOut, sent_to: str) -> None:
     """
     For the person, who can need it months later.
     """
     print(f"How to go back: the branch {one.starting_point} has every file as it was before the try-out.")
+    if sent_to:
+        print(f"  that branch is on the Git server {sent_to} too")
     print(f"  look at an old note: git show {one.starting_point}:PATH")
     print(f"  put one back, over the one that is there now: git checkout {one.starting_point} -- PATH")
     print(f"  take home-keeper out: {OWN_COMMAND} uninstall")
@@ -197,7 +205,7 @@ def make(root: Path, one: TryOut, plan: bytes | None) -> None:
         is_made = True
         git(root, *QUIETLY, "worktree", "add", "--quiet", str(one.folder), one.branch)
         put_files(one.folder)
-        commit_files(one.folder)
+        commit_setup(one.folder)
         if plan is not None:
             open_work_folder(one.folder)
             one.plan.write_bytes(plan)
@@ -215,7 +223,7 @@ def make(root: Path, one: TryOut, plan: bytes | None) -> None:
         raise
 
 
-def commit_files(folder: Path) -> None:
+def commit_setup(folder: Path) -> None:
     work = folder / WORK
     paths = [path for path in sorted((folder / HOME).rglob("*")) if path.is_file() and work not in path.parents]
     rules = find_rules(folder).resolve()  # which can be a link to another file

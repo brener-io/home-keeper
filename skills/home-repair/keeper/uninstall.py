@@ -9,14 +9,12 @@ from pathlib import Path
 
 from keeper.copy_state import find_link
 from keeper.errors import SetupError
-from keeper.git import find_main_folder, git, has_a_commit, is_added_worktree
+from keeper.git import git, has_a_commit, is_try_out, refuse_when_sent_elsewhere
 from keeper.own_project import is_own_project
 from keeper.settings import HOME, STARTER, WORK
-from keeper.try_out_loss import Loss
-from keeper.try_out_view import tell_losses
 from keeper.uninstall_loss import Kept
 from keeper.uninstall_plan import Plan, Step, make_plan
-from keeper.wording import count_as, name_files, put_in_one_line
+from keeper.wording import count_as, name_files, print_some, put_in_one_line
 
 COMMAND = "home_keeper.py uninstall"
 OTHERS = (
@@ -26,6 +24,7 @@ OTHERS = (
 
 
 def uninstall(root: Path, applies: bool, loses_changes: bool, shows_all: bool, env: Mapping[str, str]) -> int:
+    refuse_when_sent_elsewhere(env)
     refuse_where_it_belongs(root)
     plan = make_plan(root, loses_changes, env)
     if not plan.goes and not plan.kept:
@@ -53,7 +52,7 @@ def refuse_where_it_belongs(root: Path) -> None:
     link = find_link(root)
     if link:
         raise SetupError(f"nothing was taken out of {root}, because it has no copy of its own: {link}")
-    if is_added_worktree(root) and find_main_folder(root) == root.resolve():
+    if is_try_out(root):
         raise SetupError(
             f"nothing was taken out of {root}, because this is a try-out. From your own folder, this takes all of it"
             " away: home_keeper.py try-out remove"
@@ -94,13 +93,18 @@ def tell_plan(root: Path, plan: Plan, how: str) -> None:
         print(f"Only on this computer, in {WORK}: {count_as(plan.here, 'file')}, {what}.")
     if plan.kept:
         print("This is nowhere else, so it goes only after a yes of its own:")
-        tell_losses([Loss(kept.what, kept.names) for kept in plan.kept], how)
+    for one in plan.kept:
+        print(f"  {one.what}{':' if one.names else ''}")
+        print_some(one.names, how)
     tell("This goes:", [step.what for step in plan.goes])
     tell("This stays:", plan.stays)
 
 
 def tell_how(plan: Plan) -> None:
-    print("Nothing was changed.")
+    print(
+        "Nothing was changed. Agents: show the person this whole list, and end your reply there. Only their answer to"
+        " it is a yes: what they asked for earlier isn't. Leave what stays alone, the skills too."
+    )
     if plan.goes:
         print(f"After the person's yes to what goes: {COMMAND} --apply")
     if plan.kept:

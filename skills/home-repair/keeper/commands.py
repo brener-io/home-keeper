@@ -20,7 +20,7 @@ from keeper.check import check, check_commit, check_message_of_commit, list_note
 from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
-from keeper.git import find_root
+from keeper.git import find_root, refuse_when_sent_elsewhere
 from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
@@ -37,6 +37,7 @@ from keeper.try_out_compare import compare_try_out
 from keeper.try_out_keep import keep_try_out
 from keeper.try_out_plan import plan_try_out
 from keeper.try_out_result import show_result
+from keeper.try_out_send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_out_view import show_try_out
 from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
@@ -92,8 +93,9 @@ and out of what agents send to a Git server.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
-  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. With --apply it goes, and
-                                   --lose-changes is for what is nowhere else. It never commits
+  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
+                                   first: --apply is for after their yes to it, and --lose-changes for after a yes
+                                   to losing what is nowhere else. It never commits, and skills stay
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
   home_keeper.py try-out plan FILE
                                    draw what one would do, from a plan that an agent wrote, and make nothing. It is
@@ -105,6 +107,8 @@ and out of what agents send to a Git server.
                                    after, and the notes that changed most. With --all every one of them, and more
   home_keeper.py try-out keep      what of it can be kept, and how far that is. With --apply it is made ready for your
                                    branch, together with your newest commits. --except NUMBER... leaves those out
+  home_keeper.py try-out send      what it means when the starting point goes to the Git server too. With --apply it
+                                   goes there, and with --delete it goes away there
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
                                    is nowhere else. With --all no list is cut, here and without "remove"
 
@@ -130,19 +134,24 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 
 
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
+    refuse_when_sent_elsewhere(os.environ)
     if args.do == "start":
-        return start_try_out(root, datetime.date.today(), args.plan, os.environ)
+        return start_try_out(root, datetime.date.today(), args.plan)
     if args.do == "plan":
-        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
+        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns)
     if args.do == "result":
-        return show_result(root, args.all, shutil.get_terminal_size().columns, os.environ)
+        return show_result(root, args.all, shutil.get_terminal_size().columns)
     if args.do == "keep":
-        return keep_try_out(root, args.apply, args.leaves_out, os.environ)
+        return keep_try_out(root, args.apply, args.leaves_out)
+    if args.do == "send":
+        if args.delete:
+            return delete_sent_copy(root, args.apply, args.seconds)
+        return send_starting_point(root, args.apply, args.without_names, args.seconds)
     if args.do == "remove":
-        return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
+        return remove_try_out(root, args.apply, args.lose_changes, args.all)
     if args.do == "compare":
-        return compare_try_out(root, args.all, os.environ)
-    return show_try_out(root, args.all, os.environ)
+        return compare_try_out(root, args.all)
+    return show_try_out(root, args.all)
 
 
 def talk_in_utf_8() -> None:
@@ -220,11 +229,16 @@ def main(argv: list[str] | None = None) -> int:
     kept.add_argument(
         "--except", dest="leaves_out", metavar="NUMBER", type=int, nargs="+", default=[], help="leave these out"
     )
+    sent = tried.add_parser("send", help="show what it means to send the starting point, and send nothing")
+    sent.add_argument("--without-names", action="store_true", help="only when the person says there are no such names")
+    sent.add_argument("--delete", action="store_true", help="the copy on the Git server, in place of sending one")
+    sent.add_argument("--seconds", type=int, default=LONGEST, help="how long it may take. Without it: %(default)s")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
     for one in (planned, resulted, compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
-    for one in (ended, taken_out):
+    for one in (sent, ended, taken_out):
         one.add_argument("--apply", action="store_true", help="do it, only after a yes")
+    for one in (ended, taken_out):
         one.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
     taken_out.add_argument("--all", action="store_true", help="the whole of each list")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)

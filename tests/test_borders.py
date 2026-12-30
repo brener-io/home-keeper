@@ -75,6 +75,7 @@ MAY_ALSO_IMPORT = {
     "window": set(),
     "cost": {"model", "window"},
     "names": {"yes"},
+    "commit_names": {"names"},
     "clues": set(),
     "findings": {"model"},
     "whose": {"findings"},
@@ -149,6 +150,7 @@ MAY_ALSO_IMPORT = {
         "try_out_view",
     },
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
+    "try_out_send": {"commit_names", "names", "try_out_place", "try_out_view"},
     "try_out": {
         "clean_up_plan",
         "commit_files",
@@ -168,9 +170,11 @@ MAY_ALSO_IMPORT = {
         "skills",
         "try_out_place",
         "uninstall_loss",
+        "uninstall_steps",
         "write_hooks",
     },
-    "uninstall": {"own_project", "try_out_loss", "try_out_view", "uninstall_loss", "uninstall_plan"},
+    "uninstall_steps": set(),
+    "uninstall": {"own_project", "uninstall_loss", "uninstall_plan"},
     "read_hooks": set(),
     "write_hooks": {"git_hooks", "own_project", "read_hooks", "try_out_place"},
     "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
@@ -200,7 +204,7 @@ MAY_ALSO_IMPORT = {
         "try_out_place",
         "try_out_view",
     },
-    "exceptions": {"names", "notes", "yes"},
+    "exceptions": {"names", "notes", "open_work", "yes"},
     "check": {
         "answers",
         "cleanup",
@@ -254,6 +258,7 @@ MAY_ALSO_IMPORT = {
         "try_out_keep",
         "try_out_plan",
         "try_out_result",
+        "try_out_send",
         "try_out_view",
         "uninstall",
         "write_hooks",
@@ -269,9 +274,14 @@ MAY_IMPORT_A_HANDOFF = {
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
 }
-# All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
-# Without the settings, Git and the files it can't decide anything itself.
-MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
+# All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
+# are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.
+MAY_USE_FOR_A_COMMAND = {
+    "keeper.git.find_root",
+    "keeper.git.refuse_when_sent_elsewhere",
+    "keeper.agent.TOOLS",
+    "keeper.errors.SetupError",
+}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides

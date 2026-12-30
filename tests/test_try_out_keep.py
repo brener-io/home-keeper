@@ -382,6 +382,20 @@ def test_the_starting_point_also_stays_when_only_the_git_server_has_the_result(t
     assert list_branches(tried.mine) == [tried.starting_point, "main"]
 
 
+def test_a_kept_starting_point_stays_on_the_git_server_too(tried: Tried) -> None:
+    server = tried.mine.path.parent / "server.git"
+    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
+    tried.mine.git("remote", "add", "origin", str(server))
+    sent = tried.mine.keeper("try-out", "send", "--apply", "--without-names")
+    assert sent.returncode == 0, sent.stdout + sent.stderr
+    assert "send --delete" in look_at_remove(tried)
+    keep_well(tried, "--apply")
+    merge_here(tried)
+    assert "send --delete" not in look_at_remove(tried)
+    assert "that branch is on the Git server origin too" in look_at_remove(tried, "--apply")
+    assert tried.starting_point in read(tried.mine, "ls-remote", "origin")
+
+
 def test_a_try_out_that_nobody_kept_in_the_end_leaves_no_starting_point(tried: Tried) -> None:
     keep_well(tried, "--apply")
     look_at_remove(tried, "--apply", "--lose-changes")
