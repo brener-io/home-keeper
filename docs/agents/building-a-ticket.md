@@ -11,8 +11,9 @@ brief adds what is special this time, such as the name of the integration branch
   Pythons. So keep to what Python 3.9 knows.
 - **A test that fails and then passes on the same code** goes in your report, with its name and message.
 - **Give trials and tests a short `TMPDIR`,** such as `/private/tmp/hk-12`, and delete it afterwards.
-- **Try `install` and `hooks --write` only in a throwaway project.** All worktrees of this repo share one `.git/hooks`, so there
-  they change the hooks of everybody at work.
+- **Try `install` and `hooks --write` in a throwaway project.** In a worktree of this repo both change nothing and say so,
+  because the hooks are for everybody who works on it: Git's are in one folder for all worktrees, and an agent's in a file
+  that is in Git. In the main folder `install` only adds a Git hook that is missing, and `hooks --write` does write.
 - **Save scripts and long texts with your tool for writing files,** and run them from there. A guard refuses long ones that are
   typed into the shell.
 - **Reuse before you add.** Look for the function that does it already. What should be renamed or tidied outside your ticket

@@ -32,12 +32,16 @@ def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
     return done.stdout
 
 
+def ask_for_path(folder: Path | str, *asked: str) -> Path:
+    return Path(git(folder, "rev-parse", *asked).decode().rstrip("\n"))
+
+
 def find_in_git_folder(root: Path, name: str) -> Path:
-    return root / git(root, "rev-parse", "--git-path", name).decode().rstrip("\n")
+    return root / ask_for_path(root, "--git-path", name)
 
 
 def find_root(folder: Path | str) -> Path:
-    return Path(git(folder, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
+    return ask_for_path(folder, "--show-toplevel")
 
 
 def split_names(output: bytes) -> list[str]:
@@ -145,15 +149,14 @@ def find_main_folder(root: Path) -> Path:
 
 @cache
 def find_shared_git_folder(root: Path) -> Path:
-    return (root / git(root, "rev-parse", "--git-common-dir").decode().rstrip("\n")).resolve()
+    return (root / ask_for_path(root, "--git-common-dir")).resolve()
 
 
 def is_added_worktree(root: Path) -> bool:
     """
     Not the main folder, but one that "git worktree add" made. It has the same hooks.
     """
-    own = git(root, "rev-parse", "--git-dir").decode().rstrip("\n")
-    return (root / own).resolve() != find_shared_git_folder(root)
+    return (root / ask_for_path(root, "--git-dir")).resolve() != find_shared_git_folder(root)
 
 
 def find_places(root: Path) -> list[Path]:
