@@ -118,7 +118,7 @@ def test_an_added_worktree_can_still_be_renewed_by_hand(team: Repo) -> None:
 
 def check_it_stays_undone(repo: Repo) -> None:
     line = start(repo)["person"]
-    assert "version 1 again after version 12" in line
+    assert f"version {read_now()} again after version 12" in line
     assert f"renew {repo.path}" in line
     check_nothing_happens(repo)
     put_skills(repo, 13, "../home/.agents/skills")
