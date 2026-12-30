@@ -94,6 +94,14 @@ class Repo:
         for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CODEX_HOME"):
             self.env.pop(name, None)
 
+    def at(self, folder: Path) -> Repo:
+        """
+        Another folder with the same surroundings, such as a worktree of this repo.
+        """
+        other = Repo(folder)
+        other.env = self.env
+        return other
+
     def run(
         self, *args: str, stdin: str | None = None, env: Mapping[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:

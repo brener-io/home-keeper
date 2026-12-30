@@ -19,7 +19,7 @@ from keeper.git import find_root, git, has_a_commit, split_names
 from keeper.settings import HOME, MODULES, STARTER, WORK
 from keeper.trial import try_copy
 from keeper.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
-from keeper.wording import name_files
+from keeper.wording import name_files, put_in_one_line
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
 IN_NEXT = {".gitignore", STARTER.name, MODULES.name, "old", "before.py", "first.py", *NO_CHANGE}  # what is put there
@@ -61,7 +61,7 @@ def put_copy(root: Path, replaces_changed: bool = False) -> Outcome:
             return put_copy_in_turn(root, replaces_changed)
     except (OSError, SetupError) as problem:
         old = "" if look_at_copy(root).state == State.NONE else " The old one is as it was."
-        raise SetupError(f"no new copy in {root / HOME}: {' '.join(str(problem).split()).rstrip('.')}.{old}") from None
+        raise SetupError(f"no new copy in {root / HOME}: {put_in_one_line(str(problem))}.{old}") from None
 
 
 def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:

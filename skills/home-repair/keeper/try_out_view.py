@@ -1,0 +1,72 @@
+"""
+Says how far a try-out is and what is in it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from keeper.git import find_commit, git
+from keeper.try_out_loss import Loss, find_unsaved
+from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+
+COMMAND = "home_keeper.py try-out"
+MOST_SHOWN = 20  # of each list, so that a long one never hides another
+
+
+def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
+    refuse_when_sent_elsewhere(env)
+    one = find_try_out(root)
+    if one:
+        tell_about(root, one, shows_all)
+        print(f"To take it away again: {COMMAND} remove")
+    else:
+        tell_there_is_none()
+    return 0
+
+
+def tell_there_is_none() -> None:
+    print(f"There is no try-out here. To start one, in a folder of its own: {COMMAND} start")
+
+
+def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
+    tell_parts(root, one)
+    if not one.setup:
+        print("It was stopped while it was being made. Remove it, and start again.")
+        return
+    print("home-keeper is set up in it.")
+    how = "" if shows_all else f"{COMMAND} --all"
+    if find_commit(root, one.branch_ref) and find_commit(root, one.starting_ref):
+        between = f"{one.starting_ref}..{one.branch_ref}"
+        said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
+        print("Its commits so far:")
+        print_some(said.splitlines(), how)
+    unsaved = find_unsaved(root, one)
+    if unsaved:
+        print("Not in those commits:")
+        tell_losses(unsaved, how)
+
+
+def tell_parts(root: Path, one: TryOut) -> None:
+    gone = " (this branch is gone)"
+    print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
+    print(f"  branch: {one.branch}{'' if find_commit(root, one.branch_ref) else gone}")
+    print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
+
+
+def tell_losses(losses: list[Loss], how: str) -> None:
+    for loss in losses:
+        print(f"  {loss.what}{':' if loss.names else ''}")
+        print_some(loss.names, how)
+
+
+def print_some(names: list[str], how: str) -> None:
+    """
+    All of them, or the first ones and the command that shows the rest.
+    """
+    most = MOST_SHOWN if how else len(names)
+    for name in names[:most]:
+        print(f"  - {name}")
+    if len(names) > most:
+        print(f"  - and {len(names) - most} more. To see all of them: {how}")

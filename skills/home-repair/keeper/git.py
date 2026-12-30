@@ -139,9 +139,26 @@ def read_setting(root: Path, *args: str) -> str:
         return ""  # not set
 
 
+# Here and not in try_out_place, because every job asks find_main_folder where it keeps things. A day follows the
+# first, in the name of a try-out's branch and at the end of its folder's name. The branch follows the second.
+TRY_OUT = "home-keeper-try-out-"
+TRY_OUT_MARKS = "refs/home-keeper/"
+
+
 def find_main_folder(root: Path) -> Path:
     """
-    The same in every worktree. Its name is what the person calls the project.
+    Where home-keeper keeps things, the same in every worktree. Its name is what the person calls the project. Only a
+    try-out keeps to itself, because nothing of it may come in the person's own folder.
+    """
+    _, found, day = root.resolve().name.rpartition(TRY_OUT)
+    if found and is_added_worktree(root) and find_commit(root, f"{TRY_OUT_MARKS}{TRY_OUT}{day}"):
+        return root.resolve()
+    return find_project_folder(root)
+
+
+def find_project_folder(root: Path) -> Path:
+    """
+    The one that all worktrees belong to, a try-out too.
     """
     folder = find_shared_git_folder(root)
     return folder.parent if folder.name == ".git" else folder

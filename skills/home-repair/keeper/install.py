@@ -38,13 +38,18 @@ SWITCHES_PAGE = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/e
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
 
-def ask_agents_to_keep_private_things_out(root: Path) -> None:
-    rules = next((root / name for name in LOADED_WITHOUT_A_LINK if (root / name).is_file()), root / "AGENTS.md")
+def find_rules(root: Path) -> Path:
+    """
+    The rules for agents that get the line, or would have.
+    """
+    return next((root / name for name in LOADED_WITHOUT_A_LINK if (root / name).is_file()), root / "AGENTS.md")
+
+
+def ask_agents_to_keep_private_things_out(root: Path) -> list[str]:
+    rules = find_rules(root)
     if add_keep_out(rules, root):
-        print(f"Added a line to {rules}, asking agents to leave out private details. Read it before you commit.")
-    else:
-        print(f"I didn't change {rules.name}. Make sure it has this line:")
-        print(f"  {KEEP_OUT}")
+        return [f"Added a line to {rules}, asking agents to leave out private details. Read it before you commit."]
+    return [f"I didn't change {rules.name}. Make sure it has this line:", f"  {KEEP_OUT}"]
 
 
 def add_keep_out(rules: Path, root: Path) -> bool:
@@ -97,24 +102,38 @@ def is_left_out_by_git(root: Path, path: str) -> bool:
     return True
 
 
-def explain_commit(root: Path) -> None:
+def explain_commit(root: Path) -> list[str]:
     starter, modules = f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}"
-    print(f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}")
+    said = [f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}"]
     if is_left_out_by_git(root, f"{modules}/__init__.py") and not is_left_out_by_git(root, starter):
-        print(f"Git ignores that folder here. Add it with: git add --force {modules}")
+        said.append(f"Git ignores that folder here. Add it with: git add --force {modules}")
+    return said
 
 
-def install(folder: str) -> int:
-    root = find_root(folder)
-    refuse_in_own_worktree(root)
+def put_files(root: Path) -> list[str]:
+    """
+    The part of an install that stays inside this folder: the copy, the first settings and a line in the rules for
+    agents. It touches no hook, and gives back what to tell the person.
+    """
     copied = put_copy(root)
-    print(f"{copied.said} Settings: {root / CONFIG}")
+    said = [f"{copied.said} Settings: {root / CONFIG}"]
     if copied.is_new:
-        explain_commit(root)
+        said += explain_commit(root)
     if not (root / CONFIG).exists():
         (root / CONFIG).write_bytes(f"{json.dumps(DEFAULTS, indent=2)}\n".encode())
-        ask_agents_to_keep_private_things_out(root)
+        said += ask_agents_to_keep_private_things_out(root)
+    return said
 
+
+def install(folder: str, leaves_hooks: bool) -> int:
+    root = find_root(folder)
+    refuse_in_own_worktree(root)
+    print("\n".join(put_files(root)))
+    if leaves_hooks:
+        print(
+            "No hook was added, in Git or for Claude Code and Codex. Installing again without that option adds Git's."
+        )
+        return 0
     add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
     add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
     if is_review_on(load_config(root)):

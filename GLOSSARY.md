@@ -83,3 +83,12 @@ _Avoid_: warning, alert
 Every note an agent can reach from the rules for agents, with how much there is to read. Being on it doesn't mean that a note was
 read.
 _Avoid_: map, context, link tree
+
+**Try-out**:
+The whole setup, done on a branch of its own in a separate folder, so that the person can compare it with their project before
+they decide.
+_Avoid_: trial, dry run, demo
+
+**Starting point**:
+The copy of the branch that the person was on, made before a **try-out**, so that they can always go back.
+_Avoid_: backup, snapshot, kept copy

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -189,12 +190,28 @@ def test_block_mode_works_from_a_linked_worktree(bare_repo: Repo) -> None:
     assert bare_repo.run("git", "-C", "../tree", "commit", "-qam", "x").returncode == 1
 
 
+def test_installing_without_hooks_copies_the_script_and_settings_and_touches_no_hook(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    bare_repo.write(".git/hooks/pre-push", "#!/bin/sh\necho mine\n")
+    bare_repo.write(".claude/settings.json", '{"hooks": {}}\n')
+    bare_repo.write(".codex/hooks.json", "{}\n")
+    folders = [bare_repo.path / name for name in (".git/hooks", ".claude", ".codex")]
+    first = [{file: file.read_bytes() for file in folder.iterdir()} for folder in folders]
+    done = bare_repo.keeper("install", ".", "--without-hooks")
+    assert (done.returncode, done.stderr) == (0, "")
+    assert [{file: file.read_bytes() for file in folder.iterdir()} for folder in folders] == first
+    assert "No hook was added" in done.stdout
+    assert "Leave out personal details" in (bare_repo.path / "AGENTS.md").read_text(encoding="utf-8")
+    assert bare_repo.run(sys.executable, ".home-keeper/home_keeper.py", "check").returncode == 0
+    bare_repo.keeper("install", ".")  # which adds what was left out
+    assert (bare_repo.path / ".git/hooks/pre-commit").exists()
+
+
 def test_the_page_and_the_chapter_that_install_names_are_there(bare_repo: Repo) -> None:
     printed = bare_repo.keeper("install", ".").stdout
     named = re.search(
         r"see '([^']+)' in home-keeper's guide: https://github\.com/[^/]+/home-keeper/blob/main/(\S+)", printed
     )
-
     assert named, printed
     chapter, page = named.groups()
     path, _, heading = page.partition("#")
