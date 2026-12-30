@@ -5,10 +5,12 @@ compares and decides. Their own folder, their branch and every hook stay as they
 folder, which is `<folder>` below.
 
 Type `<the script>` as a whole path from here on: `<folder>` has only what is in Git. Run each `try-out` command from the
-person's own folder. A try-out writes in the project's `.git`, with each commit too, and in a folder outside the project. In Codex,
-ask for permission to run those commands outside the sandbox. When permission is refused or can't be asked, **stop**: say which
-command it was and what the person can do. A try-out belongs to the project itself. One in a copy or a clone is never found again
-by a later session.
+person's own folder. A try-out belongs to the project itself. One in a copy or a clone is never found again by a later session.
+
+**In Codex,** ask for permission to run outside the sandbox what writes in `.git` or in `<folder>`, or needs the Git server: `start`,
+`send`, whatever has `--apply`, your work in `<folder>` and each commit. `plan`, `result`, `compare`, and `keep` and `remove`
+without `--apply`, only look: run them in the sandbox. When permission is refused or can't be asked, **stop**: say which command
+it was and what the person can do.
 
 A try-out is there already? Go to "Pick it up again".
 
