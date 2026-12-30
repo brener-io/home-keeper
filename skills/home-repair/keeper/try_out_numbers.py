@@ -15,6 +15,7 @@ from keeper.try_out_place import TryOut
 
 NUMBER = re.compile(r"(\d+): *(.*)")
 TAKEN_OUT = re.compile(r"Take out (\d+(?:(?:, | and )\d+)*)")  # the message of the commit that takes numbers back
+UNDONE = re.compile(r'(Revert|Reapply) "(.*)"')  # how git revert names a commit, and the one that brings it back
 NOTHING = re.compile(r"0+")  # Git's id for a file that isn't there
 
 
@@ -32,8 +33,7 @@ class Commit(NamedTuple):
 
 class Numbers(NamedTuple):
     kept: dict[int, list[Commit]]  # what the clean-up still holds, the oldest commit first
-    out: dict[int, list[Commit]]  # what was taken back
-    others: list[str]  # what the commits without a number say
+    out: dict[int, list[Commit]]  # what was taken back, and isn't in it again
 
 
 def read_numbers(root: Path, one: TryOut) -> Numbers:
@@ -43,25 +43,34 @@ def read_numbers(root: Path, one: TryOut) -> Numbers:
     between = f"{one.setup}..{one.branch_ref}"
     shown = ("log", "--first-parent", "--no-merges", "--reverse", "--no-show-signature", "--no-color", "--format=%H %s")
     lines = git(root, *shown, between, "--").decode(errors="replace").splitlines()
-    found: dict[int, list[Commit]] = {}
-    taken: set[int] = set()
-    others = []
+    kept: dict[int, list[Commit]] = {}
+    out: dict[int, list[Commit]] = {}
     for place, line in enumerate(lines):
         commit, _, said = line.partition(" ")
-        numbered, out = NUMBER.match(said), TAKEN_OUT.fullmatch(said)
+        numbered = NUMBER.match(said)
         if numbered:
             one_more = Commit(commit, numbered[2], place, read_edits(root, commit))
-            found.setdefault(int(numbered[1]), []).append(one_more)
-        elif out:
-            taken.update(map(int, re.findall(r"\d+", out[1])))
-        else:
-            others.append(said)
-    numbers = sorted(found.items())
+            kept.setdefault(int(numbered[1]), []).append(one_more)
+            continue
+        moved, goes_out = read_taken_out(said)
+        source, target = (kept, out) if goes_out else (out, kept)
+        for number in moved & source.keys():
+            target[number] = sorted([*target.get(number, []), *source.pop(number)], key=lambda one: one.place)
     return Numbers(
-        {number: commits for number, commits in numbers if number not in taken},
-        {number: commits for number, commits in numbers if number in taken},
-        others,
+        dict(sorted(kept.items())), {number: commits for number, commits in sorted(out.items()) if number not in kept}
     )
+
+
+def read_taken_out(said: str) -> tuple[set[int], bool]:
+    """
+    The numbers that a commit takes out, or puts back when that is False. The last word about a number counts.
+    """
+    goes_out = True
+    while undone := UNDONE.fullmatch(said):
+        goes_out ^= undone[1] == "Revert"
+        said = undone[2]
+    taken = TAKEN_OUT.fullmatch(said)
+    return {int(number) for number in re.findall(r"\d+", taken[1])} if taken else set(), goes_out
 
 
 def read_edits(root: Path, commit: str) -> dict[str, Edit]:

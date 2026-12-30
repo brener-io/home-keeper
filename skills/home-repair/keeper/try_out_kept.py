@@ -4,7 +4,6 @@ Whether what a try-out made is in a branch of the person.
 
 from __future__ import annotations
 
-from contextlib import suppress
 from pathlib import Path
 
 from keeper.errors import SetupError
@@ -72,26 +71,48 @@ def find_start(root: Path, one: TryOut) -> str:
         return ""
 
 
-def read_starting_commits(root: Path, refs: list[str]) -> list[str]:
+def read_starting_commit(root: Path, one: TryOut) -> str:
     """
-    What the settings of each branch remember of the try-out that they came from. Empty where they remember none.
+    What the settings of the try-out remember of where it began. Empty until it is made ready.
     """
-    names = [f"{ref}:{CONFIG}" for ref in refs]
-    texts = read_blobs(root, names, "")
-    return [read_remembered(texts.get(name)) for name in names]
+    name, file = f"{one.branch_ref}:{CONFIG}", one.folder / CONFIG
+    text = read_blobs(root, [name], "").get(name)
+    if text is None:
+        raise SetupError(f"the try-out has no settings any more. Put {file} back and commit it. Nothing was changed.")
+    try:
+        return parse_config(text)["try_out"]["starting_commit"]
+    except SetupError as wrong:
+        raise SetupError(f"{wrong}, in {file}. Put that right there and commit it. Nothing was changed.") from None
 
 
-def read_remembered(text: str | None) -> str:
-    with suppress(SetupError):
-        return parse_config(text)["try_out"]["starting_commit"] if text is not None else ""
-    return ""
+def is_remembered(root: Path, one: TryOut) -> bool:
+    """
+    A branch besides its own has settings that name where it began, or had them once. So a branch still counts when
+    somebody broke or emptied its settings since. A branch that was only seen on a Git server counts too.
+    """
+    start = find_start(root, one)
+    others = (f"--exclude={one.branch}", "--branches", f"--exclude=*/{one.branch}", "--remotes")
+    shown = ("log", "--no-show-signature", "--full-history", "--max-count=1", "--format=%H", f"-S{start}")
+    return bool(start and git(root, *shown, *others, "--not", start, "--", CONFIG))
 
 
 def is_starting_point_needed(root: Path, one: TryOut) -> bool:
     """
-    A branch besides its own has settings that remember it, here or as last seen on a Git server.
+    A branch besides its own has what it made, however that came there.
     """
-    start = find_start(root, one)
-    refs = git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes").decode(errors="replace")
-    others = [ref for ref in refs.splitlines() if not ref.endswith(f"/{one.branch}")]
-    return bool(start) and start in read_starting_commits(root, others)
+    if not one.setup or not find_start(root, one):
+        return False
+    if find_others(root, one, f"--contains={one.setup}") or is_remembered(root, one):
+        return True
+    # Went in as one new commit, without a word in the settings. Such a branch still has the settings themselves.
+    names = {f"{ref}:{CONFIG}": ref for ref in find_others(root, one)}
+    return any(has_all_of_it(root, one, names[name]) for name in read_blobs(root, [*names], ""))
+
+
+def find_others(root: Path, one: TryOut, *which: str) -> list[str]:
+    """
+    Every branch that isn't its own, by its whole name.
+    """
+    shown = ("for-each-ref", "--format=%(refname)", *which, "refs/heads", "refs/remotes")
+    refs = git(root, *shown).decode(errors="replace").splitlines()
+    return [ref for ref in refs if not ref.endswith((f"/{one.branch}", f"/{one.starting_point}"))]

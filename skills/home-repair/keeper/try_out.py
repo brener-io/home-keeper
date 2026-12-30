@@ -82,7 +82,7 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         print("This goes when the try-out is removed:")
         tell_parts(root, one, but_start=stays)
         if stays:
-            print(f"This stays: {one.starting_point}, the starting point, because the try-out was kept.")
+            print(f"This stays: {one.starting_point}, the starting point, because a branch has what the try-out made.")
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
@@ -180,7 +180,7 @@ def insist_it_can_go(root: Path, one: TryOut) -> None:
     if is_same_folder(root, one.folder):
         own = find_worktrees(root)[0]
         named = f", {own}," if (own / ".git").exists() else ""
-        raise SetupError(f"this is the folder of the try-out itself. Go to your own folder{named} and remove it there.")
+        raise SetupError(f"this is the folder of the try-out itself. Go to your own folder{named} and do this there.")
     is_ours = has_lost_git(one.folder) or find_shared_git_folder(one.folder) == find_shared_git_folder(root)
     if one.folder.exists() and not is_ours:
         raise SetupError(f"{one.folder} is another project now. Move it away first. Nothing was removed.")
