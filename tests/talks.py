@@ -23,6 +23,7 @@ SET_BY_THE_PERSON = (
     "DISABLE_COMPACT",
 )
 SKILL = "home-handoff/SKILL.md"
+A_MINUTE_AGO = -1 / 60  # in hours. A handoff knows only the second in which it was saved
 
 
 def set_nothing(repo: Repo, folder: Path) -> None:
@@ -36,11 +37,11 @@ def set_nothing(repo: Repo, folder: Path) -> None:
     repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
 
 
-def tell_time(minutes: float = 0) -> str:
+def write_time(hours: float = 0) -> str:
     """
-    As both tools write it, so many minutes from now.
+    As both tools write it, so many hours from now.
     """
-    when = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    when = datetime.now(timezone.utc) + timedelta(hours=hours)
     return when.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -52,8 +53,8 @@ class Talk:
     tool = "claude"
     version = "2.1.354"
 
-    def __init__(self, repo: Repo) -> None:
-        self.record = repo.path.parent / "record.jsonl"
+    def __init__(self, repo: Repo, name: str = "record") -> None:
+        self.record = repo.path.parent / f"{name}.jsonl"
         self.record.touch()
         self.window = Window(repo, self.tool)
         self.window.session = "s1"
@@ -80,14 +81,23 @@ class Talk:
         The agent takes a step, such as a command.
         """
         content = [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "make"}}]
-        self.add({"type": "assistant", "isSidechain": False, "message": {"content": content}, "timestamp": tell_time()})
+        self.add(
+            {"type": "assistant", "isSidechain": False, "message": {"content": content}, "timestamp": write_time()}
+        )
 
-    def shorten(self, minutes: float = -1) -> None:
+    def shorten(self, hours: float = A_MINUTE_AGO) -> None:
         """
-        A minute ago, because a handoff knows only the second in which it was saved.
+        So many hours from now, or before now when it is less than 0.
         """
-        data = {"compactMetadata": {"trigger": "auto"}, "timestamp": tell_time(minutes)}
-        self.add({"type": "system", "subtype": "compact_boundary", **data})
+        self.add({"type": "system", "subtype": "compact_boundary", "timestamp": write_time(hours)})
+
+    def hear_of_shortening(self, hours: float = 0) -> Told:
+        """
+        What the session gets to hear when it is shortened. Claude Code writes it down only after that.
+        """
+        told = self.window.tell("SessionStart", source="compact", transcript_path=str(self.record))
+        self.shorten(hours)
+        return told
 
     def say(self, message: str = "go on", **more: str) -> Told:
         return self.window.tell("UserPromptSubmit", prompt=message, transcript_path=str(self.record), **more)
@@ -115,12 +125,19 @@ class CodexTalk(Talk):
 
     def work(self) -> None:
         call = {"type": "function_call", "name": "exec_command", "arguments": "{}", "call_id": "call_1"}
-        self.add({"timestamp": tell_time(), "type": "response_item", "payload": call})
+        self.add({"timestamp": write_time(), "type": "response_item", "payload": call})
 
-    def shorten(self, minutes: float = -1) -> None:
+    def shorten(self, hours: float = A_MINUTE_AGO) -> None:
         payload = {"message": "", "replacement_history": []}
-        self.add({"timestamp": tell_time(minutes), "type": "compacted", "payload": payload})
+        self.add({"type": "compacted", "timestamp": write_time(hours), "payload": payload})
         self.count(200_000, 0)  # its own guess of what is left, before the next answer
+
+    def hear_of_shortening(self, hours: float = 0) -> Told:
+        """
+        Codex writes it down first.
+        """
+        self.shorten(hours)
+        return self.window.tell("SessionStart", source="compact", transcript_path=str(self.record))
 
     def say(self, message: str = "go on", **more: str) -> Told:
         return super().say(message, turn_id="t1", **more)

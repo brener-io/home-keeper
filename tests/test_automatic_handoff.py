@@ -403,7 +403,7 @@ def test_a_session_that_is_full_again_at_once_is_called_worn_out_when_its_handof
 
 def test_without_a_handoff_since_the_shortening_nothing_is_called_worn_out(talk: Talk) -> None:
     talk.window.save("The shed")
-    talk.shorten(minutes=1)  # later than that one, which is an old one now
+    talk.shorten(hours=1)  # later than that one, which is an old one now
     talk.answer(80_000)
     assert end(talk)
     assert say_at_the_end(talk) == ""
@@ -437,4 +437,4 @@ def test_the_new_session_gets_what_was_saved(talk: Talk) -> None:
 def test_a_shortened_session_gets_back_what_it_saved(talk: Talk) -> None:
     talk.window.start("s1")
     talk.window.save("The shed", "Next: paint the door.")
-    assert talk.window.start("s1", "compact").agent.endswith("Next: paint the door.")
+    assert talk.hear_of_shortening().agent.endswith("Next: paint the door.")
