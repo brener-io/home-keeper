@@ -49,6 +49,10 @@ def split_names(output: bytes) -> list[str]:
 
 
 def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
+    return {path: content.decode(errors="replace") for path, content in read_contents(root, paths, prefix).items()}
+
+
+def read_contents(root: Path, paths: list[str], prefix: str) -> dict[str, bytes]:
     """
     Read many files from git in one go. The prefix is "HEAD:", ":" for what is staged, or "" to ask by git's own ids.
     """
@@ -56,7 +60,7 @@ def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
         return {}
     asked = "".join(f"{prefix}{path}\n" for path in paths).encode(errors="surrogateescape")
     data = git(root, "cat-file", "--batch", stdin=asked)
-    notes: Notes = {}
+    contents: dict[str, bytes] = {}
     at = 0
     for path in paths:
         end = data.index(b"\n", at)
@@ -65,9 +69,9 @@ def read_blobs(root: Path, paths: list[str], prefix: str) -> Notes:
         if header[-1] == b"missing":
             continue
         size = int(header[-1])
-        notes[path] = data[at : at + size].decode(errors="replace")
+        contents[path] = data[at : at + size]
         at += size + 1
-    return notes
+    return contents
 
 
 def has_a_commit(root: Path) -> bool:

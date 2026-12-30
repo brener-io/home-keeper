@@ -7,17 +7,19 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import unicodedata
 from collections.abc import Callable
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from keeper.code_blocks import without_blocks_of_code
 from keeper.files import is_no_text
 from keeper.notes import find_paths
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK
-from keeper.wording import count_as, count_words
+from keeper.wording import count_as, count_note, count_words
 
 MOST_STEPS = 4  # that Claude Code follows from one import to the next
 IMPORT = re.compile(r"(?:^|\s)@((?:[^\s\\]|\\ )+)")  # as Claude Code reads it: a space in a path has a backslash
@@ -30,6 +32,22 @@ Seen = set[tuple[int, int]]  # the number of each file on its disk, which is the
 class Note(NamedTuple):
     path: str
     text: str
+
+
+# Opens the first of these paths that is there, or nothing when that one was opened before. On disk, or in a commit.
+Opener = Callable[[list[str]], Optional[Note]]
+
+
+class ReadingMap(NamedTuple):
+    loaded: list[Note]
+    near: list[Note]
+    further: list[Note]
+    readme: list[Note]  # for people, so it isn't in what an agent is sent to
+    behind: list[Note]  # what only the README leads to
+
+    @property
+    def together(self) -> list[Note]:
+        return self.loaded + self.near + self.further
 
 
 def open_new(root: Path, paths: list[str], seen: Seen) -> Note | None:
@@ -70,19 +88,23 @@ def find_links(note: Note) -> list[list[str]]:
     ]
 
 
-def follow(root: Path, notes: list[Note], find: Callable[[Note], list[list[str]]], seen: Seen) -> list[Note]:
-    found = (open_new(root, paths, seen) for note in notes for paths in find(note))
+def follow(opener: Opener, notes: list[Note], find: Callable[[Note], list[list[str]]]) -> list[Note]:
+    """
+    An accent can be written in two ways that look the same, and Git mostly has the short one.
+    """
+    named = (paths for note in notes for paths in find(note))
+    found = (opener([*paths, *(unicodedata.normalize("NFC", path) for path in paths)]) for paths in named)
     return [note for note in found if note]
 
 
-def follow_all_links(root: Path, notes: list[Note], seen: Seen) -> tuple[list[list[Note]], list[Note]]:
+def follow_all_links(opener: Opener, notes: list[Note]) -> tuple[list[list[Note]], list[Note]]:
     """
     Step by step, until nothing is new. The README comes apart, and its own links aren't followed.
     """
     steps: list[list[Note]] = []
     readme: list[Note] = []
     while notes:
-        found = follow(root, notes, find_links, seen)
+        found = follow(opener, notes, find_links)
         readme += [note for note in found if note.path.lower() in README]
         notes = [note for note in found if note not in readme]
         steps.append(notes)
@@ -93,30 +115,35 @@ def count(notes: list[Note]) -> int:
     """
     A note as its limit counts it. An import can be data too.
     """
-    return sum(len(note.text.split()) if is_note(note.path) else count_words(note.text) for note in notes)
+    return sum(count_note(note.text) if is_note(note.path) else count_words(note.text) for note in notes)
+
+
+def make_reading_map(opener: Opener) -> ReadingMap:
+    """
+    Empty when there are no rules for agents.
+    """
+    loaded = [note for name in LOADED_WITHOUT_A_LINK if (note := opener([name]))]
+    step = loaded
+    for _ in range(MOST_STEPS):
+        step = follow(opener, step, find_imports)
+        loaded = loaded + step
+    steps, readme = follow_all_links(opener, loaded)
+    behind, _ = follow_all_links(opener, readme)
+    return ReadingMap(loaded, sum(steps[:1], []), sum(steps[1:], []), readme, sum(behind, []))
 
 
 def show_reading_map(root: Path) -> int:
-    root = root.resolve()
     seen: Seen = set()
-    loaded = [note for name in LOADED_WITHOUT_A_LINK if (note := open_new(root, [name], seen))]
-    if not loaded:
+    found = make_reading_map(partial(open_new, root.resolve(), seen=seen))
+    if not found.loaded:
         print("There are no rules for agents here: no AGENTS.md or CLAUDE.md in the root of this project.")
         return 0
-    step = loaded
-    for _ in range(MOST_STEPS):
-        step = follow(root, step, find_imports, seen)
-        loaded = loaded + step
-    (near, *further), readme = follow_all_links(root, loaded, seen)
-    behind, _ = follow_all_links(root, readme, seen)
-
     print("From AGENTS.md and CLAUDE.md in the root. This is what an agent can reach, not what it really read.\n")
-    show_tables({"Loads by itself": loaded, "One link away": near, "Further away": sum(further, [])})
-    if readme:
-        only = sum(behind, [])
-        more = f", and {count_as(len(only), 'note')} that only it leads to" if only else ""
-        words = count(readme + only)
-        print(f"\nNot in it: {readme[0].path}, which is for people{more}. {words:,} word{'s' * (words != 1)}.")
+    show_tables({"Loads by itself": found.loaded, "One link away": found.near, "Further away": found.further})
+    if found.readme:
+        more = f", and {count_as(len(found.behind), 'note')} that only it leads to" if found.behind else ""
+        words = count(found.readme + found.behind)
+        print(f"\nNot in it: {found.readme[0].path}, which is for people{more}. {words:,} word{'s' * (words != 1)}.")
     return 0
 
 

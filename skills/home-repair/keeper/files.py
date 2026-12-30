@@ -86,12 +86,18 @@ def find_place(path: str | Path) -> Path:
 
 
 def is_no_text(path: Path) -> bool:
+    with path.open("rb") as file:
+        return holds_no_text(file.read(FIRST_BYTES))
+
+
+FIRST_BYTES = 8000  # that Git looks at
+
+
+def holds_no_text(content: bytes) -> bool:
     """
     A picture, for example. Git looks for the same sign in the same place.
     """
-    with path.open("rb") as file:
-        start = file.read(8000)
-    return b"\0" in start or start.startswith(b"%PDF-")
+    return b"\0" in content[:FIRST_BYTES] or content.startswith(b"%PDF-")
 
 
 @contextmanager

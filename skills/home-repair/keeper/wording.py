@@ -27,11 +27,18 @@ def count_as(number: float, what: str) -> str:
     return f"{shown} {what}{'s' * (number != 1)}"
 
 
+def count_note(text: str) -> int:
+    """
+    As the limit of a note counts it.
+    """
+    return len(text.split())
+
+
 def count_words(text: str) -> int:
     """
     Settings and data can be long without a single space.
     """
-    return max(len(text.split()), len(text) // 8)
+    return max(count_note(text), len(text) // 8)
 
 
 def name_files(paths: Iterable[str]) -> str:
