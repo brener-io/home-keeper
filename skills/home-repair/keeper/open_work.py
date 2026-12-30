@@ -18,7 +18,8 @@ NOT_FOR_OPEN_WORK = ("README.md", *LOADED_WITHOUT_A_LINK)
 
 def find_agreed_lists(config: dict[str, Any]) -> list[str]:
     named = [path for path in config["limits"] if not re.search(r"[*?[]", path)]
-    return [path for path in named if posixpath.basename(path) not in NOT_FOR_OPEN_WORK] + config["working_files"]
+    lists = [path for path in named if posixpath.basename(path) not in NOT_FOR_OPEN_WORK]
+    return lists + config["working_files"] + config["setup"]["kept_lists"]
 
 
 TRACKER = "docs/agents/issue-tracker.md"  # says where tickets are, if the project has it
