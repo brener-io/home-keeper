@@ -17,6 +17,8 @@ from windows import Window, add_worktree
 
 SETTINGS = (".claude/settings.json", ".codex/hooks.json")
 DING = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "ding"}]}]}, "model": "their-model"}
+# The parts of the work folder that may go after the first yes. What is in another one can't be made again.
+PASSING_PARTS = {"sessions", "waiting", "private", "read", "reviews", "programs", "try-out"}
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nWrite short sentences.\n"
 
@@ -301,6 +303,7 @@ def test_what_is_nowhere_else_goes_only_after_a_yes_of_its_own(project: Repo) ->
     project.commit()
     leave_things(project)
     work = project.path / ".home-keeper/work"
+    parts = {path.name for path in work.iterdir() if path.is_dir()}
     count = sum(1 for file in work.rglob("*") if file.is_file() and file.name != ".gitignore")
     said = uninstall(project)
     first = said.index(f"Only on this computer, in .home-keeper/work: {count} files")
@@ -310,6 +313,7 @@ def test_what_is_nowhere_else_goes_only_after_a_yes_of_its_own(project: Repo) ->
     said = uninstall(project, "--apply")
     left = {path.relative_to(work).parts[0] for path in work.rglob("*") if path.is_file()}
     assert left == {"handoffs", "cleaned", "fine", "texts", ".gitignore"}
+    assert left == parts - PASSING_PARTS | {".gitignore"}  # so a new part has to be on one of the two lists
     assert [path.name for path in (project.path / ".home-keeper").iterdir()] == ["work"]
     assert (project.path / ".git/home-keeper.key").exists()
     assert "What is nowhere else is still there" in said

@@ -81,7 +81,7 @@ def make_plan(root: Path, loses_changes: bool, env: Mapping[str, str]) -> Plan:
     but = set() if loses_changes else {file for one in kept for file in one.files}
     key = find_shared_git_folder(own) / SECRET
     if key.exists() and not others:
-        if any(file.parent.name in ("fine", "waiting") for file in but):
+        if not loses_changes and any(one.needs_key for one in kept):
             stays.append(f"{key}: without it, nothing can read what the person said is fine")
         else:
             goes.append(Step(f"{key}: a key that only home-keeper uses", key.unlink))

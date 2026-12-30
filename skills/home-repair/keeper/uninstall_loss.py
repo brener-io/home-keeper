@@ -23,6 +23,7 @@ class Kept(NamedTuple):
     what: str
     names: list[str]  # for the person
     files: list[Path]
+    needs_key: bool = False  # home-keeper's own key in Git's folder, without which it can't be read
 
 
 def find_kept(folder: Path) -> list[Kept]:
@@ -68,8 +69,8 @@ def find_words(work: Path) -> list[Kept]:
     """
     fine, waiting = (sorted((work / part).glob("*.json")) for part in ("fine", "waiting"))
     return [
-        Kept(f"{count_as(len(fine), 'answer')} of the person that something is fine here", [], fine),
-        Kept(f"{count_as(len(waiting), 'message')} that nobody was told yet", [], waiting),
+        Kept(f"{count_as(len(fine), 'answer')} of the person that something is fine here", [], fine, needs_key=True),
+        Kept(f"{count_as(len(waiting), 'message')} that nobody was told yet", [], waiting, needs_key=True),
     ]
 
 
