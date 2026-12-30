@@ -17,11 +17,12 @@ from keeper.names import NoNames, Place, PrivateName, hide, hide_in_a_hook, list
 from keeper.settings import PYTHON, STARTER
 from keeper.try_out_place import (
     TryOut,
+    find_copies_left,
     find_server_with_copy,
     find_try_out,
     is_same_folder,
 )
-from keeper.try_out_view import COMMAND, tell_there_is_none
+from keeper.try_out_view import COMMAND, tell_copy_that_is_left, tell_there_is_none
 from keeper.wording import count_as
 
 SEND = f"{COMMAND} send"
@@ -108,6 +109,12 @@ def delete_sent_copy(root: Path, applies: bool, seconds: int) -> int:
     """
     Only the branch that was sent from here, and only while it is as it was sent.
     """
+    left = [] if find_try_out(root) else find_copies_left(root)
+    if left:
+        for server_name, branch in left:
+            tell_copy_that_is_left(server_name, branch)
+        print("Nothing was deleted.")
+        return 0
     one = find_one(root)
     name = find_server_with_copy(root, one) if one else ""
     if not (one and name):

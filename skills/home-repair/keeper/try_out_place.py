@@ -112,6 +112,18 @@ def find_server_with_copy(root: Path, one: TryOut) -> str:
     return read_setting(root, "--get", f"branch.{one.starting_point}.remote") if there == one.starting_ref else ""
 
 
+def find_copies_left(root: Path) -> list[tuple[str, str]]:
+    """
+    Each Git server with a starting point on it, as far as Git remembers here. For when no try-out is left to ask.
+    """
+    left = []
+    for server in git(root, "remote").decode().split():
+        asked = ("for-each-ref", "--format=%(refname)", f"refs/remotes/{server}/{START}*")
+        refs = git(root, *asked).decode(errors="replace").splitlines()
+        left += [(server, ref.removeprefix(f"refs/remotes/{server}/")) for ref in refs]
+    return left
+
+
 def is_same_folder(one: Path, other: Path) -> bool:
     """
     Also when an accent in it is written in two ways, which a Mac takes for the same and Git changes.

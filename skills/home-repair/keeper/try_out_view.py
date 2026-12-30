@@ -4,6 +4,7 @@ Says how far a try-out is and what is in it.
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 from keeper.git import find_commit, git
@@ -35,6 +36,15 @@ def can_be_compared(root: Path, one: TryOut) -> bool:
 
 def tell_there_is_none() -> None:
     print(f"There is no try-out here. To start one, in a folder of its own: {COMMAND} start")
+
+
+def tell_copy_that_is_left(server: str, branch: str) -> None:
+    """
+    Nothing here deletes it once the try-out is gone, so this gives Git's own command.
+    """
+    print(f"On the Git server {server} there is still the branch {branch}. That is as far as this computer knows.")
+    print("Deleting it goes for everybody who uses that server. After the person's yes to that:")
+    print(f"  git push --delete {shlex.quote(server)} {branch}")
 
 
 def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:

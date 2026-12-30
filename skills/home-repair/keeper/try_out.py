@@ -29,7 +29,14 @@ from keeper.try_out_place import (
     is_same_folder,
     name_try_out,
 )
-from keeper.try_out_view import COMMAND, tell_about, tell_losses, tell_parts, tell_there_is_none
+from keeper.try_out_view import (
+    COMMAND,
+    tell_about,
+    tell_copy_that_is_left,
+    tell_losses,
+    tell_parts,
+    tell_there_is_none,
+)
 from keeper.wording import count_as, print_some, put_in_one_line
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
@@ -107,7 +114,7 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
     if stays:
         tell_way_back(one, sent_to)
     elif sent_to:
-        print(f"On the Git server {sent_to} there is still the branch {one.starting_point}.")
+        tell_copy_that_is_left(sent_to, one.starting_point)
     return 0
 
 

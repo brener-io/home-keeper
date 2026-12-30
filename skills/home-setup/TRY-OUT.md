@@ -154,7 +154,8 @@ go on with the work. When a check of the project refused it, leave that check as
 
 **Delete it there:** run `python3 <the script> try-out send --delete`, show what it says, and ask: "Shall I delete the copy on the Git
 server too?" This question comes by itself, before the one about removing the rest. After a yes, run it with `--apply`. After a no,
-or when it can't be deleted, the copy stays there: say so with its name, and go on with "Keep nothing".
+or when it can't be deleted, the copy stays there: say so with its name, and go on with "Keep nothing". When the try-out is gone
+already, the same command gives Git's own command for it: ask the same question before you run that.
 
 ## Pick it up again
 

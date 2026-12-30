@@ -439,6 +439,20 @@ def test_removing_the_try_out_alone_leaves_the_copy_on_the_server_and_says_so(pr
     assert begun in list_branches(server)
 
 
+def test_a_copy_that_outlived_the_try_out_comes_with_the_command_that_deletes_it(project: Repo, server: Repo) -> None:
+    assert send(project, "--apply").returncode == 0
+    begun = name_start(project)
+    removed = project.keeper("try-out", "remove", "--apply").stdout
+    for said in (removed, send(project, "--delete").stdout, send(project, "--delete", "--apply").stdout):
+        assert f"  git push --delete origin {begun}\n" in said
+        assert "for everybody who uses that server" in said
+    assert begun in list_branches(server)
+    project.git("push", "-q", "--delete", "origin", begun)
+    said = send(project, "--delete").stdout
+    assert said.startswith("There is no try-out here.")
+    assert "git push" not in said
+
+
 def test_after_sending_deleting_and_removing_the_project_is_as_it_was(bare_repo: Repo, server: Repo) -> None:
     give_names(bare_repo)
     before = (bare_repo.path / ".git/config").read_bytes(), read(bare_repo, "for-each-ref")
