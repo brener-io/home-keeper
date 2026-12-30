@@ -42,9 +42,22 @@ it can't tell you that there is none:
 
 | Settings file | Do this |
 | --- | --- |
-| None | Go on with this step |
+| None | Ask "Now, or try it first" right below, before you look at anything else |
 | There, `setup.done` isn't `true` | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
+
+**Now, or try it first.** Only without a settings file. Run `python3 <the script> try-out`. If it names a try-out, open
+[TRY-OUT.md](TRY-OUT.md) and do "Pick it up again" in place of everything here. Otherwise your whole reply is this question, unless
+the person said already which one they want:
+
+> Shall I set home-keeper up now, or do you want to try it first?
+>
+> 1. **Now:** I look at your project, show you a plan, and do it after your yes.
+> 2. **Try it first:** I do the same in a separate folder next to your project, and shorten the notes there that are too long. Your
+>    own folder, your branch and your commits stay as they are. You see your notes before and after, and can throw it all away.
+
+- **Now:** go on with this step.
+- **Try it first:** follow [TRY-OUT.md](TRY-OUT.md) from here on. It says which parts of this file it needs.
 
 **The commit check.** It goes in two **hook files**:
 
