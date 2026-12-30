@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
+from keeper.try_out_plan import plan_try_out
 from keeper.try_out_view import show_try_out
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
@@ -118,6 +120,8 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
     if args.do == "start":
         return start_try_out(root, datetime.date.today(), os.environ)
+    if args.do == "plan":
+        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
     if args.do == "remove":
         return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
     if args.do == "compare":
@@ -188,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
     tried = tried_out.add_subparsers(dest="do")
+    planned = tried.add_parser("plan", help="draw what a try-out would do, and make nothing")
+    planned.add_argument("file", type=Path, help="the plan of the clean-up, as JSON")
+    planned.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="every note, however many")
     tried.add_parser("start", help="make the folder, and set home-keeper up in it")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")

@@ -31,6 +31,7 @@ SHARED = {
     "copy_state",
     "code_blocks",
     "named_file",
+    "letters",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
@@ -64,7 +65,7 @@ MAY_ALSO_IMPORT = {
     "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "notes": set(),
     "reading_map": {"notes"},
-    "commit_files": {"reading_map"},
+    "commit_files": {"notes", "reading_map"},
     "note_moves": {"commit_files"},
     "note_changes": {"commit_files"},
     "compare": {"commit_files", "note_changes", "note_moves", "notes", "reading_map"},
@@ -138,6 +139,20 @@ MAY_ALSO_IMPORT = {
     "write_hooks": {"git_hooks", "own_project", "read_hooks"},
     "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
     "skills": {"open_work", "read_hooks"},
+    "panel": set(),
+    "note_tree": set(),
+    "clean_up_plan": {"commit_files", "notes"},
+    "try_out_plan": {
+        "clean_up_plan",
+        "commit_files",
+        "install",
+        "note_tree",
+        "own_project",
+        "panel",
+        "try_out",
+        "try_out_place",
+        "try_out_view",
+    },
     "exceptions": {"names", "notes", "yes"},
     "check": {
         "answers",
@@ -189,6 +204,7 @@ MAY_ALSO_IMPORT = {
         "skills",
         "try_out",
         "try_out_compare",
+        "try_out_plan",
         "try_out_view",
         "write_hooks",
         "yes",

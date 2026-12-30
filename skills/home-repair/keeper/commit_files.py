@@ -7,11 +7,14 @@ from __future__ import annotations
 import posixpath
 from functools import cached_property
 from pathlib import Path
+from typing import Any
 
 from keeper.files import holds_no_text
 from keeper.git import Notes, git, read_contents, split_names
+from keeper.notes import without_ignored
 from keeper.paths import is_note
 from keeper.reading_map import Note
+from keeper.wording import count_note
 
 LINK = "120000"  # how Git marks a symbolic link, of which it holds only the path in it
 MOST_LINKS = 40  # after each other, so that a ring of them ends
@@ -55,6 +58,15 @@ class CommitFiles:
         Without the links, which are only another name for a note.
         """
         return {path: text for path, text in self.notes.items() if path not in self.links}
+
+    def count_notes(self, config: dict[str, Any]) -> dict[str, int | None]:
+        """
+        The words of each note that the settings don't leave alone. A link has none of its own.
+        """
+        return {
+            path: None if path in self.links else count_note(text)
+            for path, text in without_ignored(self.notes, config).items()
+        }
 
     def read(self, paths: list[str]) -> None:
         contents = read_contents(self.root, sorted({self.ids[path] for path in paths}), "")
