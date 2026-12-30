@@ -76,8 +76,8 @@ and out of what agents send to a Git server.
                                    With --from-place, the text is the one in that file
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
-  home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
-  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and what each
+  home_keeper.py handoff point     where this session gets shortened, and when a handoff is saved before that
+  home_keeper.py handoff hooks     whether the handoff has the hooks that it needs, and what each
                                    other hook about a handoff does (never a line of what it holds)
   home_keeper.py handoff quiet NUMBER   the lines that keep the script of that old hook quiet where home-keeper
                                    saves. --apply CODE puts them in after a yes, and --undo FILE takes them out
@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     saved.add_argument("--from-place", action="store_true", help="the text is in the file that handoff place named")
     handoffs.add_parser("list", help="every handoff here, newest first")
     handoffs.add_parser("take", help="print one, which a new session then uses up").add_argument("session")
-    handoffs.add_parser("point", help="where this session gets shortened, and when the reminder comes")
+    handoffs.add_parser("point", help="where this session gets shortened, and when a handoff is saved before that")
     handoffs.add_parser("hooks", help="whether its hooks are there, and which others seem to be about a handoff")
     hushed = handoffs.add_parser("quiet", help="keep an old handoff script quiet where home-keeper saves")
     which = hushed.add_mutually_exclusive_group(required=True)

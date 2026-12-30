@@ -22,6 +22,7 @@ OURS_IN_CODEX = (
     '[ ! -f "$keeper" ] || python3 "$keeper" hook'
 )
 PICK_UP = ("SessionStart", "UserPromptSubmit", "Stop")
+TO_SAVE = ("Stop", "PostToolUse")  # each of these has a second hook, which the agent waits for
 
 
 def name_hooks(*events: str, command: str = OURS, **more: object) -> dict[str, list[object]]:
@@ -96,6 +97,53 @@ def test_a_missing_hook_is_named(claude: Person, missing: str) -> None:
     assert "The reminder is switched off" in done.stdout
 
 
+def add_hooks_that_save(person: Person, *to_save: str) -> None:
+    """
+    All that the automatic handoff needs, but for the hooks to save that aren't named.
+    """
+    hooks = name_hooks(*PICK_UP)
+    for event in to_save:
+        hooks[event] = [*hooks.get(event, []), *name_hooks(event, command=f"{OURS} --save")[event]]
+    person.add(person.repo.path / ".claude/settings.json", hooks)
+
+
+@pytest.mark.parametrize("missing", TO_SAVE)
+def test_a_missing_hook_that_saves_is_named(claude: Person, missing: str) -> None:
+    """
+    The other hook on the same moment can't ask for a handoff, so it doesn't count.
+    """
+    claude.repo.configure(handoff={"save_by_itself": True})
+    add_hooks_that_save(claude, *(event for event in TO_SAVE if event != missing))
+    done = claude.look()
+    assert done.returncode == 1
+    assert (
+        f"The automatic handoff is switched on, but doesn't work yet. Missing here: {missing}, to save a handoff."
+        in done.stdout
+    )
+
+
+def test_a_hook_that_saves_does_not_do_for_the_other_one(claude: Person) -> None:
+    claude.repo.configure(handoff={"pick_up": True})
+    only_to_save = name_hooks("Stop", command=f"{OURS} --save")
+    claude.add(claude.repo.path / ".claude/settings.json", {**name_hooks(*PICK_UP), **only_to_save})
+    assert "Missing here: Stop." in claude.look().stdout
+
+
+@pytest.mark.parametrize("old", [{}, {"pick_up": True, "remind": True}])
+def test_the_automatic_handoff_takes_the_place_of_the_other_two(claude: Person, old: dict[str, bool]) -> None:
+    """
+    It gives the handoff back too, so nobody may read that this is off.
+    """
+    claude.repo.configure(handoff={"save_by_itself": True, **old})
+    add_hooks_that_save(claude, *TO_SAVE)
+    done = claude.look()
+    assert done.returncode == 0
+    assert "The automatic handoff is switched on, and its hooks are there." in done.stdout
+    assert "It does what the pick-up and the reminder do" in done.stdout
+    assert "The pick-up is" not in done.stdout
+    assert "The reminder is" not in done.stdout
+
+
 def test_a_hook_that_runs_something_else_is_not_ours(claude: Person) -> None:
     claude.repo.configure(handoff={"remind": True})
     hooks = {**name_hooks("UserPromptSubmit"), **name_hooks("SessionStart", command=f"echo {KEY}")}
@@ -141,11 +189,11 @@ def test_a_hook_for_some_starts_only_is_not_enough(claude: Person, matcher: str,
     assert claude.look().returncode == code
 
 
-def test_both_switches_off(claude: Person) -> None:
+def test_all_switches_off(claude: Person) -> None:
     claude.add(claude.repo.path / ".claude/settings.json", name_hooks(*PICK_UP))
     done = claude.look()
     assert done.returncode == 0
-    assert "The pick-up and the reminder are both switched off" in done.stdout
+    assert "The automatic handoff, the pick-up and the reminder are switched off" in done.stdout
 
 
 @pytest.mark.parametrize("handoff", [{}, {"pick_up": True}])

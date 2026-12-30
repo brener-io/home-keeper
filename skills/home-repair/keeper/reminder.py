@@ -62,13 +62,17 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     point = given or (find_shortening_point(root, last, tool == "codex", environment) if last else 0)
     if not point:
         print(
-            "home-keeper: nobody can say where this session gets shortened, or it never is. The reminder stays away"
-            f" until handoff.shortened_at in {CONFIG} gives that point, in tokens."
+            "home-keeper: nobody can say where this session gets shortened, or it never is. Nothing is saved by itself,"
+            f" and no reminder comes, until handoff.shortened_at in {CONFIG} gives that point, in tokens."
         )
         return 0
     who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
     print(f"home-keeper: {who} at about {point:,} tokens.")
     figure = f"{point * percent // 100:,} tokens"
-    what = "The agent saves a handoff" if is_saving_on(config) else "The reminder comes"
+    what = "With the automatic handoff on, the agent saves one"
+    if is_saving_on(config):
+        what = "The agent saves a handoff"
+    elif is_reminder_on(config):
+        what = "The reminder comes"
     print(f"{what} at {percent}% of that, {figure}. handoff.remind_at_percent sets that.")
     return 0

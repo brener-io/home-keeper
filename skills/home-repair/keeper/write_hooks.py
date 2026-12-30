@@ -19,7 +19,7 @@ from keeper.git_hooks import FIND_PYTHON, NO_PYTHON
 from keeper.own_project import refuse_in_own_worktree
 from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
-from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, load_config
+from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, is_saving_on, load_config
 from keeper.try_out_place import refuse_in_try_out
 from keeper.wording import join_words, shorten_line, show
 
@@ -109,7 +109,9 @@ def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
     """
     if not is_in_use(config):
         return []
-    off = [switch for switch in NEEDS if not is_switched_on(config, switch)]
+    # The automatic handoff does the work of the other two, so with that on they aren't off for the person.
+    done_already = ("handoff.pick_up", "handoff.remind") if is_saving_on(config) else ()
+    off = [switch for switch in NEEDS if not is_switched_on(config, switch) and switch not in done_already]
     written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     new = [switch for switch in off if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
     lines = {
@@ -258,6 +260,13 @@ def find_event(event: str) -> str:
     What the tool calls it.
     """
     return TO_SAVE.get(event, event)
+
+
+def name_need(event: str, command: str) -> str:
+    """
+    What NEEDS calls the moment of a hook that runs this. One that saves doesn't do the work of the other one there.
+    """
+    return next((need for need, own in TO_SAVE.items() if own == event and " hook --save" in command), event)
 
 
 def is_ours_for(event: str, entry: dict[str, Any]) -> bool:

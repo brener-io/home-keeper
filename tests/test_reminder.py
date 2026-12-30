@@ -698,7 +698,9 @@ def test_it_shows_the_point_before_home_keeper_is_set_up(on: Repo, talk: Talk) -
     keep_record(talk)
     talk.answer(40_000)
     (on.path / ".home-keeper/config.json").unlink()
-    assert "167,000" in show_point(talk)
+    said = show_point(talk)
+    assert "at about 167,000 tokens" in said
+    assert "With the automatic handoff on, the agent saves one at 75% of that, 125,250 tokens" in said
 
 
 def test_a_point_that_was_given_is_shown_as_such(on: Repo, talk: Talk) -> None:
@@ -709,7 +711,7 @@ def test_a_point_that_was_given_is_shown_as_such(on: Repo, talk: Talk) -> None:
 
 
 def is_unknown(said: str) -> bool:
-    return "nobody can say" in said and "handoff.shortened_at" in said
+    return "nobody can say" in said and "Nothing is saved by itself" in said and "handoff.shortened_at" in said
 
 
 def test_it_says_so_when_the_point_cannot_be_known(on: Repo, talk: Talk) -> None:

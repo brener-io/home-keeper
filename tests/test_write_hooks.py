@@ -626,3 +626,16 @@ def test_the_hook_that_can_ask_does_not_count_as_the_other_one(shop: Repo) -> No
     assert "no hook on Stop in" in look(shop)
     assert "added Stop\n" in write(shop)
     assert look(shop) == ""
+
+
+@pytest.mark.parametrize("others", [{}, {"pick_up": False, "remind": False}])
+def test_what_the_automatic_handoff_does_already_is_not_called_off(shop: Repo, others: dict[str, bool]) -> None:
+    """
+    It gives the handoff back too, so setup would say that something is off which works.
+    """
+    shop.configure(**QUIET, handoff={"save_by_itself": True, **others})
+    said = write(shop)
+    assert "all there, for handoff.save_by_itself\n" in said
+    assert "switched off" in said
+    assert "handoff.pick_up" not in said
+    assert "handoff.remind" not in said

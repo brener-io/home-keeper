@@ -15,7 +15,7 @@ from keeper.quiet_script import explain_quiet
 from keeper.read_hooks import STARTS, Hook, find_hooks, fits_each
 from keeper.settings import CONFIG, OWN_COMMAND, is_in_use, load_config_or_defaults
 from keeper.wording import show
-from keeper.write_hooks import HOOK_FILES, SWITCHES, TRUST_IN_CODEX
+from keeper.write_hooks import HOOK_FILES, NEEDS, SWITCHES, TRUST_IN_CODEX, name_need
 
 
 def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
@@ -48,17 +48,19 @@ def explain_needs(hooks: list[Hook], config: dict[str, Any], tool: str) -> tuple
     """
     switched_on = [switch for switch in SWITCHES if config["handoff"][switch]]
     if not switched_on:
-        return ["The pick-up and the reminder are both switched off, so neither does anything."], True
+        return ["The automatic handoff, the pick-up and the reminder are switched off, so none does anything."], True
     if not is_in_use(config):
         return [f'home-keeper itself is switched off, with "mode" in {CONFIG}, so nothing of the handoff works.'], False
     there = {
-        hook.event
+        name_need(hook.event, hook.text)
         for hook in hooks
         if hook.is_ours() and hook.is_right() and (hook.event != "SessionStart" or is_for_each_start(hook))
     }
     lines, is_well = [], True
-    for switch, (name, events) in SWITCHES.items():
-        missing = [event for event in events if event not in there]
+    is_saving = "save_by_itself" in switched_on
+    for switch in ["save_by_itself"] if is_saving else SWITCHES:
+        name, _ = SWITCHES[switch]
+        missing = [event for event in NEEDS[f"handoff.{switch}"] if event not in there]
         if switch not in switched_on:
             lines.append(f"The {name} is switched off.")
         elif missing:
@@ -66,6 +68,8 @@ def explain_needs(hooks: list[Hook], config: dict[str, Any], tool: str) -> tuple
             lines.append(f"The {name} is switched on, but doesn't work yet. Missing here: {', '.join(missing)}.")
         else:
             lines.append(f"The {name} is switched on, and its hooks are there.")
+    if is_well and is_saving:
+        lines.append("It does what the pick-up and the reminder do, so it doesn't matter whether those are on.")
     if is_well and tool == "codex":
         lines.append(TRUST_IN_CODEX)
     return lines, is_well
