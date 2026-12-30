@@ -4,7 +4,6 @@ Finds everything that home-keeper put into a project, with for each part the ste
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
@@ -27,7 +26,7 @@ from keeper.marks import SECRET
 from keeper.model_yes import YES_TO_A_MODEL
 from keeper.names import NAMES_SETTING
 from keeper.settings import CONFIG, HOME, LOADED_WITHOUT_A_LINK, MODULES, STARTER, WORK
-from keeper.skills import SKIPPED
+from keeper.skills import IN_A_PLACE, SKIPPED
 from keeper.try_out_place import find_try_out
 from keeper.uninstall_loss import Kept, find_kept, find_uncommitted
 from keeper.uninstall_steps import clear, forget_setting, read, remove_file, rewrite
@@ -35,7 +34,8 @@ from keeper.wording import count_as, name_files
 from keeper.write_hooks import HOOK_FILES, open_settings, take_out_hooks, write_settings
 
 OWN_PARTS = (STARTER.name, MODULES.name, Path(CONFIG).name, Path(WORK).name, NEXT, *NO_CHANGE)
-OWN_SKILL = re.compile(r"(?:.*?/)?skills/home-[^/]+(?=/)")
+OWN_NAME = "home-"  # how the name of each of its skills starts
+A_SKILL = "a skill of home-keeper, which stays. Only if the person asks for that too: npx skills remove"
 START_OF_KEEP_OUT = KEEP_OUT.partition(".")[0]
 CHANGED = "somebody changed home-keeper's part, so it stays. Take it out by hand: without home-keeper it can stop"
 
@@ -200,19 +200,37 @@ def find_mentions(root: Path) -> list[str]:
     What somebody else wrote and what would fail without home-keeper, such as the settings of a hook manager. The
     skills came in another way, so each of those is one line.
     """
+    skills = find_own_skills(root)
+    return [*find_users(root, skills), *(f"{skill}: {A_SKILL}" for skill in skills)]
+
+
+def find_users(root: Path, skills: list[str]) -> list[str]:
     known = {*HOOK_FILES.values(), *(hook.name for hook in HOOKS)}
     try:
         found = git(root, "grep", "-lzF", "--untracked", "-e", STARTER.name, "--", f":(exclude){HOME}")
     except SetupError:  # which is also what Git says when no file has it
         return []
-    skills, others = {}, []
-    for path in split_names(found):
-        skill = OWN_SKILL.match(path)
-        if skill:
-            skills[f"{skill[0]}: a skill of home-keeper. To take it out: npx skills remove"] = None
-        elif path not in known and Path(path).name not in known:
-            others.append(f"{path}: it names {STARTER.name}, which is gone then. See if something there starts it")
-    return [*others, *skills]
+    return [
+        f"{path}: it names {STARTER.name}, which is gone then. See if something there starts it"
+        for path in split_names(found)
+        if path not in known and Path(path).name not in known and not path.startswith(tuple(f"{it}/" for it in skills))
+    ]
+
+
+def find_own_skills(root: Path) -> list[str]:
+    """
+    Where Git looks, and in the folders of the agents, which Git may ignore. A skill that is there twice through a link
+    is named once, by its own folder. Another skill can have such a name too, but only these are about home-keeper.
+    """
+    asked = ("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--")
+    files = [root / path for path in split_names(git(root, *asked, f":(glob)**/skills/{OWN_NAME}*/SKILL.md"))]
+    for folder in IN_A_PLACE:
+        files += sorted((root / folder).glob(f"{OWN_NAME}*/SKILL.md"), key=lambda file: file.parent.is_symlink())
+    found: dict[Path, str] = {}
+    for file in files:
+        if file.is_file() and b"home-keeper" in file.read_bytes():
+            found.setdefault(file.resolve(), file.parent.relative_to(root).as_posix())
+    return sorted(found.values())
 
 
 def find_git_settings(root: Path) -> list[Step]:

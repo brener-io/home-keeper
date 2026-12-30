@@ -101,7 +101,10 @@ def tell_plan(root: Path, plan: Plan, how: str) -> None:
 
 
 def tell_how(plan: Plan) -> None:
-    print("Nothing was changed.")
+    print(
+        "Nothing was changed. Agents: show the person this whole list, and end your reply there. Only their answer to"
+        " it is a yes: what they asked for earlier isn't. Leave what stays alone, the skills too."
+    )
     if plan.goes:
         print(f"After the person's yes to what goes: {COMMAND} --apply")
     if plan.kept:

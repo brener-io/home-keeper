@@ -91,8 +91,9 @@ and out of what agents send to a Git server.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
-  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. With --apply it goes, and
-                                   --lose-changes is for what is nowhere else. It never commits
+  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
+                                   first: --apply is for after their yes to it, and --lose-changes for after a yes
+                                   to losing what is nowhere else. It never commits, and skills stay
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
   home_keeper.py try-out plan FILE
                                    draw what one would do, from a plan that an agent wrote, and make nothing. It is

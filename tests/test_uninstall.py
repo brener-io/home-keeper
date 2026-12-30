@@ -19,6 +19,7 @@ SETTINGS = (".claude/settings.json", ".codex/hooks.json")
 DING = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "ding"}]}]}, "model": "their-model"}
 # The parts of the work folder that may go after the first yes. What is in another one can't be made again.
 PASSING_PARTS = {"sessions", "waiting", "private", "read", "reviews", "programs", "try-out"}
+A_SKILL = "a skill of home-keeper, which stays. Only if the person asks for that too: npx skills remove"
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nWrite short sentences.\n"
 
@@ -99,6 +100,7 @@ def test_it_shows_what_goes_and_changes_nothing(project: Repo) -> None:
     for name in ("pre-commit", "commit-msg", "pre-push", *SETTINGS, "AGENTS.md", ".home-keeper"):
         assert name in said
     assert "Nothing was changed" in said
+    assert "Agents: show the person this whole list, and end your reply there" in said
     assert "uninstall --apply" in said
 
 
@@ -501,9 +503,35 @@ def test_other_files_that_start_it_are_named_and_stay(project: Repo) -> None:
     before = look(project)
     said = uninstall(project)
     assert "lefthook.yml: it names home_keeper.py, which is gone then" in said
-    assert "docs/a skill/skills/home-check: a skill of home-keeper. To take it out: npx skills remove" in said
+    assert f"docs/a skill/skills/home-check: {A_SKILL}" in said
     assert "SKILL.md" not in said
     uninstall(project, "--apply", "--lose-changes")
     after = look(project)
     for file in ("lefthook.yml", "docs/a skill/skills/home-check/SKILL.md"):
         assert after[file] == before[file]
+
+
+def test_every_skill_of_home_keeper_is_named_once_and_stays(project: Repo) -> None:
+    """
+    Also those that never name the script, those that Git doesn't look at, and a link to one. One that only has a name
+    like theirs is somebody else's.
+    """
+    put_in(project)
+    project.write(".gitignore", ".codex/skills/\n")
+    for folder in (".agents/skills/home-best", ".agents/skills/home-architecture", ".codex/skills/home-handoff"):
+        project.write(f"{folder}/SKILL.md", "Look in `.home-keeper/config.json`.\n")
+    project.write(".agents/skills/home-cooking/SKILL.md", "Bake a cake.\n")
+    link = project.path / ".claude/skills/home-best"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("../../.agents/skills/home-best")
+    said = uninstall(project)
+    named = [line for line in said.splitlines() if A_SKILL in line]
+    assert named == [
+        f"  - .agents/skills/home-architecture: {A_SKILL}",
+        f"  - .agents/skills/home-best: {A_SKILL}",
+        f"  - .codex/skills/home-handoff: {A_SKILL}",
+    ]
+    assert "home-cooking" not in said
+    uninstall(project, "--apply", "--lose-changes")
+    assert (link / "SKILL.md").exists()
+    assert (project.path / ".codex/skills/home-handoff/SKILL.md").exists()
