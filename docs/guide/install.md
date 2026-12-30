@@ -167,5 +167,6 @@ project's folder behind it.
 ## Where to go next
 
 - [Set up a project](set-up-a-project.md): what the setup asks, and what it changes
+- Not sure yet? [Try it first](try-it-first.md)
 - [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
 - [Take it out again](when-something-goes-wrong.md#take-it-out)

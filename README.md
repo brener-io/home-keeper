@@ -24,7 +24,9 @@ to type next. Don't start it yet.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. Ask to get the old text back. Later, it warns about long or misplaced notes.
+**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. Later, it warns about long or misplaced notes.
+
+**Not sure? [Try it first](docs/guide/try-it-first.md)**, and go back later.
 
 Or install it yourself. A terminal is a window for typed commands.
 
@@ -91,7 +93,7 @@ Skill | What it does
 - [What leaves my computer?](docs/guide/what-it-costs.md#what-leaves-your-computer)
 - [What can't it do?](docs/guide/when-something-goes-wrong.md#what-it-cant-do)
 - [Something wrong?](docs/guide/when-something-goes-wrong.md)
-- [Other questions, old bookmarks](docs/guide/about.md#every-page)
+- [Other questions](docs/guide/about.md#every-page)
 
 ## Who made this
 
