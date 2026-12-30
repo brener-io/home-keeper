@@ -1,7 +1,5 @@
 """
 One reminder to make a handoff, when a session is about 75% of the way to the point where it gets shortened.
-
-The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 write, with only the lines that count.
 """
 
 from __future__ import annotations
@@ -12,58 +10,10 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
-from windows import NOTHING, Told, Window, add_worktree
+from talks import SKILL, CodexTalk, Talk, set_nothing
+from windows import NOTHING, Told, add_worktree
 
-# What the person can have set on this computer. A test must not depend on it.
-SET_BY_THE_PERSON = (
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
-    "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-    "CLAUDE_PROJECT_DIR",
-    "DISABLE_AUTO_COMPACT",
-    "DISABLE_COMPACT",
-)
-
-SKILL = "home-handoff/SKILL.md"
 IN_A_PLUGIN = f"plugins/cache/shed/home-keeper/1.0/skills/{SKILL}"
-
-
-class Talk:
-    """
-    A session of Claude Code, with the record that it keeps.
-    """
-
-    tool = "claude"
-    version = "2.1.354"
-
-    def __init__(self, repo: Repo) -> None:
-        self.record = repo.path.parent / "record.jsonl"
-        self.record.touch()
-        self.window = Window(repo, self.tool)
-        self.window.session = "s1"
-
-    def add(self, entry: object) -> None:
-        with self.record.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(entry, separators=(",", ":")) + "\n")
-
-    def answer(self, tokens: int, model: str = "claude-haiku-5-5", **more: object) -> None:
-        """
-        The agent answers, and the session then holds so many tokens.
-        """
-        usage = {
-            "input_tokens": 2,
-            "cache_creation_input_tokens": 998,
-            "cache_read_input_tokens": tokens - 1000,
-            "output_tokens": 300,
-        }
-        message = {"model": model, "usage": usage}
-        self.add({"type": "assistant", "isSidechain": False, "message": message, "version": self.version, **more})
-
-    def shorten(self) -> None:
-        self.add({"type": "system", "subtype": "compact_boundary", "compactMetadata": {"trigger": "auto"}})
-
-    def say(self, message: str = "go on", **more: str) -> Told:
-        return self.window.tell("UserPromptSubmit", prompt=message, transcript_path=str(self.record), **more)
 
 
 @pytest.fixture
@@ -71,12 +21,8 @@ def on(repo: Repo, tmp_path: Path) -> Repo:
     """
     A repo where only the reminder is switched on, and a person who has set nothing in their tools.
     """
-    for name in SET_BY_THE_PERSON:
-        repo.env.pop(name, None)
-    repo.set_home(tmp_path / "home")
-    repo.env.update(CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
+    set_nothing(repo, tmp_path)
     repo.configure(handoff={"remind": True})
-    repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
     repo.commit()
     return repo
 
@@ -450,33 +396,6 @@ def test_settings_that_switch_it_off_or_cannot_be_read_keep_it_quiet(plain: Talk
 
 # Where Codex shortens a session: at 90% of the whole window, or at a limit below that. Its record gives 95% of the
 # window, so 258,400 stands for 272,000, and 90% of that is 244,800.
-
-
-class CodexTalk(Talk):
-    """
-    A session of Codex, with the record that it keeps.
-    """
-
-    tool = "codex"
-    window_size = 258_400
-
-    def count(self, tokens: int, new: int) -> None:
-        last = {"input_tokens": new, "cached_input_tokens": 0, "output_tokens": 5, "total_tokens": tokens}
-        total = {"input_tokens": 9_000_000, "cached_input_tokens": 0, "output_tokens": 5, "total_tokens": 9_000_005}
-        info = {"total_token_usage": total, "last_token_usage": last, "model_context_window": self.window_size}
-        self.add({"type": "event_msg", "payload": {"type": "token_count", "info": info, "rate_limits": None}})
-
-    def answer(self, tokens: int, model: str = "gpt-6-luna", **more: object) -> None:
-        # Codex writes one without figures too, when it only has news about the limits of the plan.
-        self.add({"type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {}}})
-        self.count(tokens, tokens - 5)
-
-    def shorten(self) -> None:
-        self.add({"type": "compacted", "payload": {"message": "", "replacement_history": []}})
-        self.count(200_000, 0)  # its own guess of what is left, before the next answer
-
-    def say(self, message: str = "go on", **more: str) -> Told:
-        return super().say(message, turn_id="t1", **more)
 
 
 @pytest.fixture
