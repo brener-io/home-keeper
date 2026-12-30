@@ -57,7 +57,7 @@ that you had already, or what was there before your message.
 You don't have to look anywhere. When you send your next message, your helper gets the list, and ends its reply with a line about
 each file.
 
-- **A clear leftover that it just made,** it cleans up. You can [get it back](everything.md#get-a-cleaned-up-file-back).
+- **A clear leftover that it just made,** it cleans up. You can [get it back](when-something-goes-wrong.md#get-a-cleaned-up-file-back).
 - **For anything else, it asks you.** Answer in your own words, such as "delete it" or "move it to the docs folder".
 - **For a stray list of tasks or ideas,** it suggests [where that belongs](set-up-a-project.md#where-ideas-and-tasks-go), and moves
   nothing before your yes.
@@ -186,9 +186,9 @@ You can also [switch them on by hand](settings-and-commands.md#switch-a-part-on-
 ## What it costs, and who sees your text
 
 - **Each look uses some of your AI plan.** The review uses the most: see [what a review
-  costs](everything.md#what-a-review-costs), and [what everything used in your project](everything.md#see-what-it-costs).
+  costs](what-it-costs.md#what-a-review-uses), and [what everything used in your project](what-it-costs.md#see-what-it-used-in-your-project).
 - **The company behind your helper sees the text:** Anthropic for Claude Code, OpenAI for Codex. That includes a file with
-  passwords, if your helper wrote one. Read [which company sees what](everything.md#which-company-sees-the-text).
+  passwords, if your helper wrote one. Read [which company sees what](what-it-costs.md#which-company-it-is).
 
 ### Use another model
 
@@ -224,7 +224,7 @@ git config --local --unset-all home-keeper.model
 
 ## Where to go next
 
-- [Get a cleaned-up file back](everything.md#get-a-cleaned-up-file-back)
+- [Get a cleaned-up file back](when-something-goes-wrong.md#get-a-cleaned-up-file-back)
 - [Keep private names out](private-names.md): a check without AI, for names that you choose
 - [Every setting](settings-and-commands.md#settings), such as how long a commit waits
 - [Back to the front page](../../README.md)

@@ -121,7 +121,7 @@ reminder are off:
 ## Where to go next
 
 - [Keep private names out](private-names.md) of your projects
-- [What leaves your computer](everything.md#what-leaves-your-machine), and to which company it goes
+- [What leaves your computer](what-it-costs.md#what-leaves-your-computer), and to which company it goes
 - [Back to the front page](../../README.md)
 
 ## Only if you know your way around commands

@@ -132,7 +132,7 @@ Git doesn't copy `.git/hooks/` to other computers. So each person types the name
 
 `.home-keeper/work/` appears when more is switched on. It stays on your own computer, because Git leaves it out of your commits.
 It holds [notes for a next conversation](new-conversation.md),
-[copies of files that were cleaned up](everything.md#get-a-cleaned-up-file-back), and your answers when home-check asked if
+[copies of files that were cleaned up](when-something-goes-wrong.md#get-a-cleaned-up-file-back), and your answers when home-check asked if
 something is private. You can delete it when you need none of those. Then it asks you about the private things again.
 
 **No Python 3.9 or newer on the computer?** Python is a free program that home-check needs. Without it the commit is made all
@@ -144,7 +144,7 @@ Python.
 Your helper starts from facts, so it guesses less. Its rules are short enough to be followed. You explain less at the start of a
 conversation, and the next person finds their way too. How much better the code gets, we haven't measured.
 
-It can't tell whether a note is true. [What it can't do](everything.md#what-it-cant-do) has the whole list.
+It can't tell whether a note is true. [What it can't do](when-something-goes-wrong.md#what-it-cant-do) has the whole list.
 
 ## Where to go next
 

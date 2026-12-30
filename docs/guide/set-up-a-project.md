@@ -77,7 +77,7 @@ notes, type `home-repair` afterwards.
 [other tools](#use-it-with-your-own-way-of-working) write. If another program has a file in Git's folder already, that file gets
 one extra line, and the plan says so.
 
-At the end, it offers to commit all this. Do you want to be rid of it later? [How to remove it](everything.md#everyday-jobs).
+At the end, it offers to commit all this. Do you want to be rid of it later? [How to remove it](when-something-goes-wrong.md#take-it-out).
 
 ## What stays off until you say yes
 

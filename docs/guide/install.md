@@ -167,6 +167,6 @@ Claude Code. `home-best` was only used on small, made-up projects.
 ## Where to go next
 
 - [Set up a project](set-up-a-project.md): what the setup asks, and what it changes.
-- [What it costs](everything.md#see-what-it-costs) and [what leaves your computer](everything.md#what-leaves-your-machine).
-- [Take it out again](everything.md#everyday-jobs).
+- [What it costs](what-it-costs.md) and [what leaves your computer](what-it-costs.md#what-leaves-your-computer).
+- [Take it out again](when-something-goes-wrong.md#take-it-out).
 - [Back to the front page](../../README.md).

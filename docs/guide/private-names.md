@@ -130,7 +130,7 @@ Ask your AI helper to set `rules.names` to `false` in HomeKeeper's settings for 
 ## Where to go next
 
 - [Go on in a new conversation](new-conversation.md) without losing what you decided
-- [What leaves your computer](everything.md#what-leaves-your-machine), and to which company it goes
+- [What leaves your computer](what-it-costs.md#what-leaves-your-computer), and to which company it goes
 - [Back to the front page](../../README.md)
 
 ## Only if you know your way around commands

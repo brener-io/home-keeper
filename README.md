@@ -87,9 +87,9 @@ Skill | What it does
 ## Questions
 
 - [How does it work?](docs/guide/how-it-works.md)
-- [What does it cost?](docs/guide/everything.md#see-what-it-costs)
-- [What leaves my computer?](docs/guide/everything.md#what-leaves-your-machine)
-- [What can't it do?](docs/guide/everything.md#what-it-cant-do)
+- [What does it cost?](docs/guide/what-it-costs.md)
+- [What leaves my computer?](docs/guide/what-it-costs.md#what-leaves-your-computer)
+- [What can't it do?](docs/guide/when-something-goes-wrong.md#what-it-cant-do)
 
 Old bookmark? [It's all here.](docs/guide/everything.md)
 

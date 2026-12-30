@@ -100,7 +100,7 @@ Does it say that it can't do that? Then use the terminal.
 ### Delete a file, and get it back
 
 Your AI helper uses these when it tidies up, and you can too. More about it:
-[get a cleaned-up file back](everything.md#get-a-cleaned-up-file-back).
+[get a cleaned-up file back](when-something-goes-wrong.md#get-a-cleaned-up-file-back).
 
 | Command | What it does |
 | --- | --- |
@@ -196,7 +196,7 @@ More about it: [the sweep after each reply](check-after-each-reply.md).
 | `sweep.words` | The most words that it reads at a time. What is left over is named, and not read. | 8000 |
 | `sweep.seconds` | How many seconds it waits for the AI model | 60 |
 | `sweep.commit_seconds` | The most seconds that a commit, or text that is sent, waits for it | 20 |
-| `sweep.model` | [Another AI model](check-after-each-reply.md#use-another-model) than [the usual one](everything.md#which-company-sees-the-text): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
+| `sweep.model` | [Another AI model](check-after-each-reply.md#use-another-model) than [the usual one](what-it-costs.md#which-company-it-is): the program and then the model, such as `claude haiku`. Each person has to say yes to it first. | none |
 | `sweep.ask_again_at_percent` | How much of a file that you called fine has to change before you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days a deleted file that Git doesn't have can come back. With 0 no copy is kept, and such a file isn't deleted without asking you. | 30 |
 | `fine_files` | The files that you called fine. Don't fill it in yourself: it is done when you type `fine file`. | none |
@@ -294,5 +294,5 @@ You hear nothing when you add HomeKeeper for the first time, or while everything
 ## Where to go next
 
 - [Set up a project](set-up-a-project.md), so that you don't have to fill this in by hand
-- [See what it costs](everything.md#see-what-it-costs), before you switch the sweep or the review on
+- [See what it costs](what-it-costs.md), before you switch the sweep or the review on
 - [Back to the front page](../../README.md)
