@@ -95,7 +95,8 @@ and out of what agents send to a Git server.
                                    --without-hooks it touches no hook
   home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
                                    first: --apply is for after their yes to it, and --lose-changes for after a yes
-                                   to losing what is nowhere else. It never commits, and skills stay
+                                   to losing what is nowhere else. It never commits, and skills stay. After a kept
+                                   try-out, --old-notes puts the notes from before it back too, for a yes to that
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
   home_keeper.py try-out plan FILE
                                    draw what one would do, from a plan that an agent wrote, and make nothing. It is
@@ -241,6 +242,13 @@ def main(argv: list[str] | None = None) -> int:
     for one in (ended, taken_out):
         one.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
     taken_out.add_argument("--all", action="store_true", help="the whole of each list")
+    taken_out.add_argument(
+        "--old-notes",
+        metavar="CHANGED",
+        nargs="*",
+        help="also put the notes from before a try-out back, after a yes to that. Name the ones here that changed since"
+        " and have to come back too",
+    )
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
     saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -280,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "try-out":
             return run_try_out(find_root("."), args)
         if args.command == "uninstall":
-            return uninstall(find_root("."), args.apply, args.lose_changes, args.all, os.environ)
+            return uninstall(find_root("."), args.apply, args.lose_changes, args.old_notes, args.all, os.environ)
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
         if args.command == "review":

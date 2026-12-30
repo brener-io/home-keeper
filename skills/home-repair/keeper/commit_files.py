@@ -29,6 +29,7 @@ class CommitFiles:
         self.root = root
         self.commit = commit
         self.ids: dict[str, str] = {}  # of every file, by its path
+        self.modes: dict[str, str] = {}  # Git's word for what kind of file it is
         self.submodules: set[str] = set()  # their folders. The files in them are in another project
         links = []
         for line in split_names(git(root, "ls-tree", "-r", "-z", "--full-tree", commit)):
@@ -37,7 +38,7 @@ class CommitFiles:
             if kind != "blob":
                 self.submodules.add(path)
                 continue
-            self.ids[path] = blob
+            self.ids[path], self.modes[path] = blob, mode
             if mode == A_LINK:
                 links.append(path)
         self.contents: dict[str, bytes] = {}
