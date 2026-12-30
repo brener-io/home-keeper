@@ -5,14 +5,14 @@
 Your project is full of notes. Some are old, some are wrong, and some say the same thing twice. Your AI helper reads them and
 believes them. You would like to throw half of them away, but you are afraid to lose the one that mattered.
 
-HomeKeeper is an add-on for your AI helper, something extra that you install. It keeps notes short and true. `home-repair` is
-one of its skills, which are jobs that your AI helper does when you type their name. It reads every note, checks it against your
-code, and shows you a plan. **Nothing changes before your yes.**
+HomeKeeper, an add-on for your AI helper, has a skill for this. A **skill** is a job that your helper does when you type its
+name. This one, `home-repair`, reads every note, checks it against your code, and shows you a plan. **Nothing changes before
+your yes.**
 
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
-- **Project:** the folder with everything you are building. **Code** is the part of it that a computer runs.
+- **Code:** the part of your project that a computer runs.
 - **Note:** a text file whose name ends in `.md` or `.mdx`.
 - **Git:** the program that keeps the history of your project. A **commit** is one saved step in it.
 - **Branch:** a separate version of your project, where changes wait. To **merge** them is to add them to the main version.
@@ -22,19 +22,15 @@ code, and shows you a plan. **Nothing changes before your yes.**
 - Once, in a project that already has a lot of notes.
 - Again later, if the notes have become a mess again.
 
-You don't need it for a few notes that are too long. The skill that [sets HomeKeeper up](set-up-a-project.md) offers
-to shorten those. From then on, HomeKeeper [warns you](how-it-works.md) when notes get too long again.
+You don't need it for a few notes that are only too long: [the setup](set-up-a-project.md) offers to shorten those. Is a note long
+and a mess? Then take `home-repair`.
 
 ## What you type
 
-`/home-repair`, in the window where you talk to your AI helper. In Codex it is `$home-repair`. While you type, a list can appear
-with a longer name, `home-keeper:home-repair`. That is the same skill, so pick it.
-
-- HomeKeeper has to be on your computer first: [install it](install.md).
-- Commit your work before you start: ask your AI helper to do that. If something isn't committed yet, `home-repair` stops and
-  says so.
-- Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
-  if you want it. You can say no.
+1. [Install HomeKeeper](install.md), if you haven't yet.
+2. Ask your helper to commit your work. If something isn't committed yet, `home-repair` stops and says so.
+3. Type `/home-repair` to your helper, or `$home-repair` in Codex. If a list shows the longer name `home-keeper:home-repair`,
+   pick that. It is the same skill.
 
 ## What you get to see
 
@@ -49,8 +45,7 @@ flowchart TD
 ```
 
 **First, what looks private.** Personal details, other projects, passwords and private conversation often end up in notes. Each
-one gets a letter. You hear where it is and what kind of thing it is, but it isn't repeated. You say whether it stays, moves or
-goes.
+one gets a letter. You hear where it is and what kind of thing it is, but it isn't repeated.
 
 **Then one table with every note.** Each has a number and a **verdict**, which is what should happen to it:
 
@@ -64,7 +59,7 @@ goes.
 | Issue | It is work that still has to be done, so it goes to your list of tasks |
 | Delete | The whole note goes: it is finished, untrue, or says only what you can see in the code |
 
-The table starts with the notes that would get shorter or disappear. Under it is each fact that would go, and why that is safe.
+Under the table is each fact that would go, and why that is safe.
 
 ## What waits for your yes
 
@@ -76,12 +71,12 @@ The table starts with the notes that would get shorter or disappear. Under it is
 ## How it keeps facts safe
 
 - It keeps a list of every fact in the notes that it changes, and checks that each one reached its new place.
-- Your AI helper starts a second one, which doesn't know the plan. That one compares the old notes with the new ones. What got
-  lost goes back in.
+- A second helper, which doesn't know the plan, compares the old notes with the new ones. What got lost goes back in.
 - It never deletes a note that Git has no copy of.
 - It never rewords notes that say why something was decided. At most it moves them, or takes out something private that you
   agreed on.
-- The old text stays in Git. At the end it tells you how to get a deleted note back.
+- **The old text stays in Git.** At the end it tells you how to get a deleted note back. Later, ask your helper, for
+  example: "Show me what `docs/plan.md` said before the clean-up."
 
 ## What to watch out for
 
@@ -94,8 +89,8 @@ The table starts with the notes that would get shorter or disappear. Under it is
 A **working file** is a note with entries that get finished, such as a to-do list or `STATUS.md`, which says where the work
 stands. It fills up with finished work, because nobody takes that out. Your helper then reads all of it, every time.
 
-So `home-setup`, the skill that sets HomeKeeper up, asks once whether your helper may take finished entries out of the working
-files that it names. After that yes, your helper does so without asking each time, and tells you in one line.
+So the setup asks once whether your helper may take finished entries out of the working files that it names. After that yes, your
+helper does so without asking each time, and tells you in one line.
 
 ```mermaid
 flowchart TD
@@ -106,20 +101,18 @@ flowchart TD
     done -- "no, or<br/>not sure" --> ask["It stays, and<br/>you are asked"]
 ```
 
+- **You can get it back.** The line that you get names the command that shows the old text.
 - **What a safe copy is:** if your project is also on a website such as GitHub, the main version there has to hold the entry,
   because other branches are often deleted. If your project is only on your computer, a commit is enough.
-- **You can get it back.** The line that you get names the command that shows the old text.
-- **Are you working in two conversations at once?** Your helper first gets the newest version of the working file. If the other
-  conversation changes that file in the meantime, your helper takes nothing out.
 - **A working file that is too long never stops a commit,** even when HomeKeeper is set to refuse. An entry needs a commit
   before it has a safe copy.
 - **Your rules are safe.** `AGENTS.md` and `CLAUDE.md`, the files with the rules for your helper, can't be working files.
 - **It can be wrong,** because your helper judges what is finished.
 
-To switch it off, ask your helper to empty the list [`working_files`](settings-and-commands.md#settings) in the settings of HomeKeeper.
+To switch it off, ask your helper to empty the list [`working_files`](settings-and-commands.md#your-notes) in the settings of
+HomeKeeper.
 
 ## Where to go next
 
 - [How it works](how-it-works.md): what HomeKeeper checks from then on
 - [Write the architecture down](architecture.md): one true description of your project, instead of many old ones
-- [Keep private names out](private-names.md)

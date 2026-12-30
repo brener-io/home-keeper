@@ -10,6 +10,8 @@ Notes are text files for your AI helper.
 
 ## Start in three steps
 
+First check [what you need](docs/guide/install.md#what-you-need).
+
 **1. Open your project in your AI helper,** such as Claude Code or Codex. Paste this:
 
 ```text
@@ -22,14 +24,12 @@ to type next. Don't start it yet.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. The old text is kept: ask to get it back. Later, it warns you about long or misplaced notes.
+**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. Ask to get the old text back. Later, it warns about long or misplaced notes.
 
-That's all. Or install it yourself. A terminal is a window for typed commands.
+Or install it yourself. A terminal is a window for typed commands.
 
 <details>
 <summary><b>Claude Code</b></summary>
-
-In Claude Code:
 
 ```text
 /plugin install home-keeper --marketplace brener-io/home-keeper
@@ -78,11 +78,11 @@ Type a name to start one, often with `home-keeper:` in front.
 
 Skill | What it does
 --- | ---
-`home-setup` | Start here, once per project.
-`home-repair` | Cleans up all your notes.
-`home-architecture` | Describes how your project fits together.
-`home-best` | Makes a choice you can't judge.
-`home-handoff` | Lets a new conversation continue the last one.
+[`home-setup`](docs/guide/set-up-a-project.md) | Start here, once per project.
+[`home-repair`](docs/guide/clean-up-notes.md) | Cleans up all your notes.
+[`home-architecture`](docs/guide/architecture.md) | Describes how your project fits together.
+[`home-best`](docs/guide/let-the-agent-decide.md) | Makes a choice you can't judge.
+[`home-handoff`](docs/guide/new-conversation.md) | Lets a new conversation continue the last one.
 
 ## Questions
 
@@ -90,8 +90,8 @@ Skill | What it does
 - [What does it cost?](docs/guide/what-it-costs.md)
 - [What leaves my computer?](docs/guide/what-it-costs.md#what-leaves-your-computer)
 - [What can't it do?](docs/guide/when-something-goes-wrong.md#what-it-cant-do)
-
-Old bookmark? [It's all here.](docs/guide/everything.md)
+- [Something wrong?](docs/guide/when-something-goes-wrong.md)
+- [Other questions, old bookmarks](docs/guide/about.md#every-page)
 
 ## Who made this
 

@@ -6,15 +6,9 @@ Your AI helper asks: "A queue, or a cron job?" Both let a program do something l
 guess, or you say yes to the first thing on the list. A choice like that is quickly made and hard to undo. A month later nobody
 knows why it was made.
 
-HomeKeeper is an add-on for your AI helper, something extra that you install. It keeps the notes in your project short and true.
-`home-best` is one of its skills, which are jobs that your AI helper does when you type their name. Your helper then makes the
-choice itself, tells you why in plain words, and writes it down.
-
-**A few words first:**
-
-- **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project. It is also called an
-  **agent**.
-- **Project:** the folder with everything you are building. **Code** is the part of it that a computer runs.
+An **AI helper**, also called an agent, is a program such as Claude Code or Codex, which reads and changes the files of your
+project. HomeKeeper, an add-on for it, has a skill for this. A **skill** is a job that your helper does when you type its name.
+With this one, `home-best`, your helper makes the choice itself, tells you why in plain words, and writes it down.
 
 ## When to use it
 
@@ -26,8 +20,8 @@ It works in any project, also when you use nothing else of HomeKeeper there.
 
 ## What you type
 
-`/home-best`, in the window where you talk to your AI helper. In Codex it is `$home-best`. While you type, a list can appear
-with a longer name, `home-keeper:home-best`. That is the same skill, so pick it.
+[Install HomeKeeper](install.md) first. Then type `/home-best` to your AI helper, or `$home-best` in Codex. If a list shows the
+longer name `home-keeper:home-best`, pick that. It is the same skill.
 
 If you type only the name, it answers the question that your helper just asked you. You can also put your own question behind
 it:
@@ -36,10 +30,6 @@ it:
 /home-best Should the shop send its
 emails at once, or a bit later?
 ```
-
-- HomeKeeper has to be on your computer first: [install it](install.md).
-- Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
-  if you want it. You can say no.
 
 ## What you get to see
 
@@ -81,8 +71,7 @@ changes nothing for the people who use your project. Your helper makes such a ch
 - **Repairing a mistake** that it found
 - **Undoing a decision that you made yourself**
 
-For deleting, publishing, money and private things it asks just before it does them. A yes that you gave before you knew the
-decision doesn't count.
+For the first four it asks just before it does them. A yes that you gave before you knew the decision doesn't count.
 
 ## Where the decision is kept
 
@@ -96,6 +85,5 @@ Each decision says that the agent made it, so that nobody takes it for yours. Yo
 
 ## Where to go next
 
-- [How it works](how-it-works.md): how HomeKeeper keeps the notes in your project short
 - [Write the architecture down](architecture.md): so that your helper knows your project better before it decides
 - [Go on in a new conversation](new-conversation.md): start fresh without losing what was decided

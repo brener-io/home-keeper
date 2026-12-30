@@ -1,14 +1,20 @@
 # Install HomeKeeper
 
-An AI helper, such as Claude Code or Codex, is a program that reads and changes the files of your project when you ask it to. A
-**project** is a folder with work that belongs together, such as a website. In it are **notes**, text files that tell your
-helper how the project works. HomeKeeper keeps those notes short and true, but your helper doesn't know HomeKeeper by itself.
+[Back to the front page](../../README.md)
 
-So you first add it to your helper. This page shows how, and how newer versions reach you later.
+HomeKeeper keeps the notes in your project short and true. But your AI helper doesn't know HomeKeeper by itself. So you first add
+it to your helper. This page shows how, and how newer versions reach you later.
 
-What you add is five **skills**. A skill is a written instruction that teaches your helper one job, such as `home-setup`, which
-sets up a project. [What each one does](how-it-works.md#what-it-adds-to-your-project). A skill starts only when you type its name. Adding
-them doesn't touch your notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
+What you add is five **skills**. A skill is a written instruction that teaches your helper one job.
+[What each one does](../../README.md#five-skills). A skill starts only when you type its name. Adding them doesn't touch your
+notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
+
+**A few words first:**
+
+- **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
+- **Project:** a folder with work that belongs together, such as a website.
+- **Note:** a text file that tells your helper how the project works.
+- **Terminal:** a window for typed commands. On a Mac, that is the app Terminal.
 
 ## What you need
 
@@ -19,9 +25,9 @@ them doesn't touch your notes. That starts only when you [set up a project](set-
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that runs HomeKeeper's checks on your notes | `python3 --version`, or `py -3 --version` on Windows |
 | **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept, so ask them. For that you need an account there, which is free. | [Its page](https://github.com/brener-io/home-keeper) opens |
 
-You type the commands in the last column in a **terminal**, a window for typed commands. On a Mac, that is the app Terminal. You
-have the program if you see its name and a number, such as `Python 3.9.6`. If not, its name in the table leads to the download.
-On Windows, type `py -3` wherever a command here starts with `python3`, or `python` if there is no `py`.
+Type the commands in the last column in a terminal. You have the program if you see its name and a number, such as `Python
+3.9.6`. If not, its name in the table leads to the download. On Windows, type `py -3` wherever a command here starts with
+`python3`, or `python` if there is no `py`.
 
 Only Python can wait: the setup looks for it, and offers to install it.
 
@@ -97,8 +103,8 @@ python3 home_keeper.py install ~/path/to/your-project
 ## How updates reach you
 
 You need this part only later. HomeKeeper is in two places: the skills on your computer, and a small **copy** of its program in
-each project that you set up. The copy is there so that the checks work for everybody on the project. A new version reaches the
-skills first, and then the copy.
+each project that you set up. With that copy, the checks work for everybody on the project. A new version reaches the skills
+first, and then the copy.
 
 ```mermaid
 flowchart TD
@@ -115,10 +121,9 @@ flowchart TD
 - **Codex** does it by itself, when you open it for the first time after you restarted your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder.
 
-If Claude Code or Codex can't fetch a new version, it doesn't tell you. You keep the version that you have, and it goes on
-working. One reason can be that Git doesn't remember who you are on GitHub. With
-[GitHub's own free program](https://cli.github.com), `gh`, you put that right once: type `gh auth login`, and then
-`gh auth setup-git`.
+If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the version that you have. One reason can be
+that Git doesn't remember who you are on GitHub. With [GitHub's own free program](https://cli.github.com), `gh`, you put that
+right once: type `gh auth login`, and then `gh auth setup-git`.
 
 To see which version a project has, and how newer ones get to your computer, type this in the project's folder:
 
@@ -135,15 +140,11 @@ conversation starts. If your skills are newer, it replaces the copy and tells yo
 home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
 ```
 
-- **Replacing goes by itself, the commit is yours.** The others get the new copy after that. Your settings and your rules stay
-  as they are.
+- **You commit the new copy,** and then the others get it too. Your settings and your rules stay as they are.
 - **The new version is tried first.** If it doesn't work, the old one stays.
-- **Did somebody change the copy?** Then nothing is replaced before you say yes to losing that change.
-- **Did somebody else on the project update it already?** Then you hear how to get theirs.
-- **Did you put an older version back?** Then that version isn't replaced by the one that you just took out.
+- **Did somebody change the copy, or update it already?** Then you hear about it first, and what to do.
+- **Did you put an older version back?** Then that one stays.
 - **Is it in the way** when you get the work of others from Git? The same message says how to put the old copy back.
-- **In an extra folder of the same project,** which Git calls a worktree, nothing is replaced. The new copy gets there with your
-  other changes.
 
 Did you say no? Then start the setup again whenever you want a newer copy. Without the skills, go to the folder where you
 downloaded HomeKeeper. Type `git pull`, which gets the newest version, and then `python3 home_keeper.py renew` with your
@@ -151,22 +152,11 @@ project's folder behind it.
 
 ## What was tried
 
-All of this was on a Mac, in a terminal. The desktop apps of both helpers, Windows and Linux weren't tried.
-
-| Way | How far we got |
-| --- | --- |
-| Claude Code | For one project: up to the first question of the setup. For all projects: only that it installs. |
-| Codex | It installs. We didn't get to the first question this way, because it can only be added for all projects at once. |
-| `npx skills`, in Codex | Up to the first question of the setup |
-| Text to paste | Both helpers picked the right way. We used a longer text than the one on the front page now. |
-
-The rest of the setup was tried separately, in both helpers and in made-up projects. With a small model in Codex, it didn't
-always finish. `home-setup`, `home-repair` and `home-best` were used in both Claude Code and Codex, `home-architecture` only in
-Claude Code. `home-best` was only used on small, made-up projects.
+On a Mac, in a terminal: installing in both helpers, and the setup in made-up projects. With a small model in Codex, the setup
+didn't always finish. The desktop apps of both helpers, Windows and Linux weren't tried.
 
 ## Where to go next
 
-- [Set up a project](set-up-a-project.md): what the setup asks, and what it changes.
-- [What it costs](what-it-costs.md) and [what leaves your computer](what-it-costs.md#what-leaves-your-computer).
-- [Take it out again](when-something-goes-wrong.md#take-it-out).
-- [Back to the front page](../../README.md).
+- [Set up a project](set-up-a-project.md): what the setup asks, and what it changes
+- [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
+- [Take it out again](when-something-goes-wrong.md#take-it-out)

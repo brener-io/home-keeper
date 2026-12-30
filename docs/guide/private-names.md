@@ -1,16 +1,17 @@
 # Keep private names out
 
+[Back to the front page](../../README.md)
+
 You work for a client, or on something that isn't public yet. You mention it once to your AI helper, and the name turns up in
 another project, where people can read it who shouldn't. Taking it out again is hard, because a project keeps its history.
 
-So you can give HomeKeeper, the tool that keeps your project's notes in order, a list of names that must stay out. When one of
-them is about to get into a project, it is stopped, and you are asked. No AI is used for this, and it costs nothing.
+So you can give HomeKeeper, an add-on for your helper, a list of names that must stay out. When one of them is about to get into a
+project, it is stopped, and you are asked. No AI is used for this, and it costs nothing.
 
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project. Its messages also
   say "agent".
-- **Project:** a folder with files that you and your helper work on, such as an app or a website.
 - **Commit:** saving a step in the history of your project. An old step stays there, also after you delete the text. Your helper
   mostly does that for you, with the program Git.
 - **Git server:** the website where a project is shared, such as GitHub or GitLab.
@@ -20,13 +21,10 @@ them is about to get into a project, it is stopped, and you are asked. No AI is 
 
 ## Make your list
 
-[Install HomeKeeper](install.md) first. Then start your AI helper in the folder of your project, and type `/home-setup`
-where you talk to it. In Codex that is `$home-setup`. Doesn't it know that command? Then type `/home-keeper:home-setup`, or
-`$home-keeper:home-setup` in Codex.
-
-It asks which names must stay out, and where to keep the list. Pick a folder that is backed up already, such as iCloud Drive or
-Dropbox. The list is a text file, `private-names.txt` unless you choose another name. All your projects use the same one, so
-remember where it is. Do the setup once in each project that has to use it.
+[Install HomeKeeper](install.md), and [set up your project](set-up-a-project.md). The setup asks which names must stay out, and
+where to keep the list. Pick a folder that is backed up already, such as iCloud Drive or Dropbox. The setup makes the list there, a text file named
+`private-names.txt` unless you choose another name, and remembers where it is. All your projects use the same one. Do the setup
+once in each project that has to use it.
 
 You can change the list yourself at any time:
 
@@ -83,8 +81,8 @@ home-keeper: this commit waits, because it adds private names
 your list, such as `fine 2`. Use the number of the newest message, because it changes when you add or remove lines. For a
 commit, the name of your project's folder comes after it: `fine 2 in shop`.
 
-You then read that it is fine from now on. This project may mention the name, and your list remembers that. To take it back,
-open your list and delete the project behind the name.
+This project may then mention the name from now on, and your list remembers that. To take it back, open your list and delete the
+project behind the name.
 
 **Not fine?** Say "leave it out". Your helper takes the name out, and the text can go.
 
@@ -103,25 +101,21 @@ This catches slips. It isn't a lock, and it can't take back a name that is out a
 
 **You are told that something wasn't checked:**
 
-- **There is no list on this computer,** for example because it is a new one. Work goes on. Type `/home-setup` again to put that
-  right.
+- **There is no list on this computer,** for example because it is a new one. Work goes on. Do the setup again to put that right.
 - **The text can't be read before it is sent,** for example because another program puts it together.
 
 **Nobody tells you about these:**
 
 - **What you type on the website yourself.**
-- **A name in another form:** a nickname, a description, or one with signs in the middle, such as `Blue*Heron`.
+- **A name in another form:** a nickname, a description, or one with signs in the middle, such as `Blue*Heron`. In a language
+  without spaces between words, a name can be missed too.
 - **Pictures and PDFs.**
 - **A line that had the name already.** Whatever is added to that line goes through.
-- **Other kinds of text** that your helper sends to the website, such as the news about a new version.
-- **Text that goes another way,** for example through a connection that you made between your helper and the website.
+- **Other text, or another way:** the news about a new version, or a connection that you made between your helper and the website.
 - **A helper that goes around it on purpose,** for example by writing in your list itself.
 
-## Where it was tried
-
-In real conversations with Claude Code and Codex on a Mac, with made-up names, for GitHub and GitLab. In 40 of them something
-with a name in it was stopped, and no name went out before the person typed `fine`. In these trials nothing really went to a
-website. Other AI helpers weren't tried, and neither was Windows, so nobody knows yet if it works there.
+It was tried in real conversations with Claude Code and Codex on a Mac, with made-up names. No name went out before the person
+typed `fine`. Other AI helpers and Windows weren't tried.
 
 ## Switch it off
 
@@ -129,30 +123,23 @@ Ask your AI helper to set `rules.names` to `false` in HomeKeeper's settings for 
 
 ## Where to go next
 
-- [Go on in a new conversation](new-conversation.md) without losing what you decided
+- [The check after each reply](check-after-each-reply.md): a second AI that looks for private things that aren't on your list
 - [What leaves your computer](what-it-costs.md#what-leaves-your-computer), and to which company it goes
-- [Back to the front page](../../README.md)
 
 ## Only if you know your way around commands
 
 Everything above works without this.
 
 - **The check before sending looks at the command** that your helper is about to run, such as `gh issue create` or `glab mr note
-  create`. It follows text from a file, and a command inside another one, such as `bash -c "gh ..."`. You can [switch it on
-  without setup](settings-and-commands.md#switch-a-part-on-yourself).
-- **Sometimes it stops a text without a name.** That happens when the same command also uses another file or folder with a
-  private name in it. Your helper is told what works: save the clean text with one command, and send it with the next.
-- **It says nothing about** text that goes through an MCP server, with `curl`, or by a script that sends something itself. The
-  same goes for a release, a label or a snippet.
-- **It misses** a short name of your own for `gh` or `glab` that hides words such as `issue create`, a file that a program
-  changes in the same command, and names of files as text, as in `echo clients/*`.
-- **It doesn't open every file that a command names:** not your whole project or home folder (`.` or `~`), hidden files in a
-  folder, a folder's files after the first 200, or a file of over a million letters. An older version from Git, such as
-  `HEAD~3:plan.md`, is read as the file is now.
-- **Some commits skip the check.** `git commit --no-verify` does that on purpose. `git revert`, `git am`, a rebase and a
-  cherry-pick do it when there are no conflicts. The names of branches aren't checked at all.
+  create`. It says nothing about text that goes through an MCP server, with `curl`, or by a script that sends something itself.
+- **It can miss a name** when `gh` or `glab` has a short name of your own, when the text comes from a very large file or a whole
+  folder, or when a program changes a file in the same command.
+- **Sometimes it stops a text without a name,** because the same command also uses another file with a private name in it. Your
+  helper is told what works: save the clean text with one command, and send it with the next.
+- **[Some commits skip the check](when-something-goes-wrong.md#what-it-cant-do),** and the names of branches aren't checked at
+  all.
 - **`fine` needs a terminal** with other AI helpers, when the check before sending is off, and when your helper is at work in
-  another project than the one you started it in. It can't tell two projects apart whose folders have the same name. In Git Bash
-  or BusyBox it can be turned back, because nothing shows there who started it. Type it to your helper there.
-- **A project without a Git server** is in your list by its folder. If you move that, you are asked again.
+  another project than the one you started it in.
+- **Two projects whose folders have the same name** look the same to it. A project without a Git server is in your list by its
+  folder. If you move that, you are asked again.
 - **Where is my list?** `git config --type=path --get home-keeper.names` prints its place.

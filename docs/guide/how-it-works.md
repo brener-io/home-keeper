@@ -23,7 +23,7 @@ The skill `home-setup` [switches home-check on](set-up-a-project.md). The rest o
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project. It is also called an
   **agent**.
-- **Project:** the folder with everything you are building. **Code** is the part of it that a computer runs.
+- **Project:** the folder with everything you are building.
 - **Note:** a text file whose name ends in `.md` or `.mdx`.
 - **Main folder:** the top folder of your project. In messages it is called the root.
 - **Git:** the program that keeps the history of your project. A **commit** is one saved step in it.
@@ -32,20 +32,18 @@ The skill `home-setup` [switches home-check on](set-up-a-project.md). The rest o
 
 A small program on your own computer checks these rules. It uses no AI and costs nothing.
 
-1. **Some notes have a word limit.** For `AGENTS.md` and `CLAUDE.md` it is 800 words, and for `STATUS.md` 700. `AGENTS.md` and
-   `CLAUDE.md` hold the rules for your helper. It reads them at the start of a conversation, and follows long ones badly.
-   `STATUS.md` says where the work stands. You can change these limits, and give other notes one.
+1. **Some notes have a word limit.** `AGENTS.md` and `CLAUDE.md` hold the rules for your helper. It reads them at the start of a
+   conversation, and follows long ones badly. So they may have 800 words. `STATUS.md`, which says where the work stands, may
+   have 700.
    *To put it right:* take out what is finished or no longer true. Move details to another note, and link to it.
 2. **Only notes on a list may be in the main folder.** That is where stray notes pile up.
    *To put it right:* move the note into another folder, delete it, or add it to the list.
 3. **Every other note needs a link from another note.** Nobody finds a note that nothing leads to.
    *To put it right:* link to it from a place where people would look, or delete it.
-4. **Private names stay out.** You make the list of names, such as clients. Without a list, this rule does nothing. Git keeps
-   every version, so a name that was in a commit once is hard to take out again.
-   *To put it right:* take the name out, or say that it is fine here.
-   [More about private names](private-names.md)
+4. **Private names stay out.** You make the list of names, such as clients. Without a list, this rule does nothing.
+   *To put it right:* take the name out, or say that it is fine here. [More about private names](private-names.md)
 
-The limits and the list for the main folder are in [the settings](settings-and-commands.md#settings), a file in your project.
+You can change the limits and the list for the main folder in [the settings](settings-and-commands.md#your-notes).
 
 ## What counts as a link
 
@@ -72,14 +70,20 @@ docs/hours.md
 | You or your helper make a commit | All four rules |
 | Your helper posts a text on a website such as GitHub, where projects are kept | Private names |
 
-More can be switched on: a second AI that [reads along](check-after-each-reply.md), and a
-[review of finished code](check-after-each-reply.md#before-a-push). Those do use AI.
+You can also have [a second AI read along](check-after-each-reply.md). That is off until you say yes.
 
 ## What happens when a note breaks a rule
 
 **When your helper saves it,** your helper hears what is wrong, and can put it right at once. The note is saved all the same.
 
-**At a commit,** it depends on whether the problem is new:
+**At a commit,** you see something like this. You can ask your helper to put it right:
+
+```text
+home-keeper: warning only
+  - AGENTS.md is 904 words, limit 800. Cut what is finished or no longer true.
+  - IDEAS.md is not on the list of notes allowed in the root folder.
+  - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
+```
 
 ```mermaid
 flowchart TD
@@ -90,12 +94,12 @@ flowchart TD
     mode -- "block" --> stop["The commit<br/>is refused"]
 ```
 
-- **It starts by only warning.** To have it refuse, set `mode` to `block` in the settings.
+- **It starts by only warning.** To have it refuse, set `mode` to `block` in [the settings](settings-and-commands.md#your-notes).
 - **A private name is stricter:** it stops the commit in both modes.
 - **An old problem is never refused,** so you can start in a messy project today. A note that is too long may stay as long as it
   is, or get shorter, but not longer. If you give a note another name, it counts as a new note.
 
-To see the old problems too, type this in a terminal, which is a window for typed commands. Do it in the folder of your project:
+To see the old problems too, type this in a terminal, a window for typed commands, in the folder of your project:
 
 ```sh
 python3 .home-keeper/home_keeper.py check
@@ -104,51 +108,24 @@ python3 .home-keeper/home_keeper.py check
 ## How much your helper is sent to read
 
 Many short notes can still be a lot to read. The rules in `AGENTS.md` and `CLAUDE.md` link to notes, and those link to others.
-This command counts all their words together, and shows the longest first. It uses no AI:
+This command counts all their words together, and shows the longest first:
 
 ```sh
 python3 .home-keeper/home_keeper.py reading-map
 ```
 
-- **It shows what your helper can reach,** not what it really read.
-- **Your `README.md` is for people,** so it is counted apart, with the notes that you can only reach from there. If the rules
-  say `@README.md`, your helper always reads it, and then it counts like the others.
-- **It leaves out** links to a whole folder, links in examples of code, notes outside the project, and other files with rules,
-  such as those in `.claude/rules/`.
-- **It counts both files with rules,** but Claude Code loads only `CLAUDE.md`, and Codex only `AGENTS.md`.
-
-## What it adds to your project
-
-- **`.home-keeper/`:** the program and your settings. Commit this folder, so that everybody who works on the project has it.
-- **One line in `AGENTS.md`,** or in `CLAUDE.md` if that is all you have. It asks AI helpers to leave out personal details and
-  other projects. If you take it out, it stays out.
-- **Two small files in `.git/hooks/`,** a folder that belongs to Git. They start the check at each commit. The review of
-  finished code adds a third. If another tool has such a file already, that one stays, and `home-setup` adds a line to it after
-  your yes.
-- **A few lines in the settings of your AI helper** for this project, which start the other checks. You can also
-  [add those yourself](settings-and-commands.md#switch-a-part-on-yourself).
-
-Git doesn't copy `.git/hooks/` to other computers. So each person types the name of `home-setup` once on their own computer.
-
-`.home-keeper/work/` appears when more is switched on. It stays on your own computer, because Git leaves it out of your commits.
-It holds [notes for a next conversation](new-conversation.md),
-[copies of files that were cleaned up](when-something-goes-wrong.md#get-a-cleaned-up-file-back), and your answers when home-check asked if
-something is private. You can delete it when you need none of those. Then it asks you about the private things again.
-
-**No Python 3.9 or newer on the computer?** Python is a free program that home-check needs. Without it the commit is made all
-the same, and one line tells you that it wasn't checked and what to do. Your helper is told to ask you before it installs
-Python.
+- **It shows what your helper can reach,** not what it really read. Claude Code loads only `CLAUDE.md` by itself, and Codex only
+  `AGENTS.md`.
+- **Your `README.md` is for people,** so it is counted apart, with the notes that you can only reach from there.
+- **It leaves out** links to a whole folder, notes outside the project, and rules in other files, such as `.claude/rules/`.
 
 ## What you get from it
 
-Your helper starts from facts, so it guesses less. Its rules are short enough to be followed. You explain less at the start of a
-conversation, and the next person finds their way too. How much better the code gets, we haven't measured.
+Your helper starts from facts, so it guesses less, and you explain less. How much better the code gets, we haven't measured.
 
 It can't tell whether a note is true. [What it can't do](when-something-goes-wrong.md#what-it-cant-do) has the whole list.
 
 ## Where to go next
 
-- [Install HomeKeeper](install.md), and then [switch it on](set-up-a-project.md)
+- [Install HomeKeeper](install.md), and then [set up your project](set-up-a-project.md)
 - [Clean up the notes you have now](clean-up-notes.md)
-- [Write the architecture down](architecture.md), so that your helper knows how your project fits together
-- [Let the agent decide](let-the-agent-decide.md) what you can't judge

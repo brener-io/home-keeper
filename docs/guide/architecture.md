@@ -5,15 +5,15 @@
 Nobody can say anymore how your whole project fits together, or the page that explains it is out of date. Your AI helper doesn't
 know either. So it changes one part, and breaks another that it had never heard of.
 
-The **architecture** is how a project is built: its parts, and how they work together. HomeKeeper is an add-on for your AI
-helper, something extra that you install. It keeps your notes short and true. `home-architecture` is one of its skills, which
-are jobs that your AI helper does when you type their name. It finds out from your code how things really are, and writes that
-down in a few short pages with pictures. You and your helper can then see what a change will touch, before you make it.
+The **architecture** is how a project is built: its parts, and how they work together. HomeKeeper, an add-on for your AI helper,
+has a skill for it. A **skill** is a job that your helper does when you type its name. This one, `home-architecture`, finds out
+from your code how things really are, and writes that down in a few short pages with pictures. You and your helper can then see
+what a change will touch, before you make it.
 
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
-- **Project:** the folder with everything you are building. **Code** is the part of it that a computer runs.
+- **Code:** the part of your project that a computer runs.
 - **Note:** a text file in your project whose name ends in `.md`, such as an explanation or a list.
 
 ## When to use it
@@ -23,12 +23,8 @@ down in a few short pages with pictures. You and your helper can then see what a
 
 ## What you type
 
-`/home-architecture`, in the window where you talk to your AI helper. In Codex it is `$home-architecture`. While you type, a
-list can appear with a longer name, `home-keeper:home-architecture`. That is the same skill, so pick it.
-
-- HomeKeeper has to be on your computer first: [install it](install.md).
-- Setting HomeKeeper up is a second step, which switches it on for one project. If that wasn't done here, your helper first asks
-  if you want it. You can say no.
+[Install HomeKeeper](install.md) first. Then type `/home-architecture` to your AI helper, or `$home-architecture` in Codex. If a
+list shows the longer name `home-keeper:home-architecture`, pick that. It is the same skill.
 
 ## What you get to see
 
@@ -56,8 +52,8 @@ docs/architecture/
   billing.md         a page for one part
 ```
 
-Your project has a note with rules for your helper, `AGENTS.md` or `CLAUDE.md`. That note then says: read the page about a part
-before you change that part.
+The note with rules for your helper, `AGENTS.md` or `CLAUDE.md`, then says: read the page about a part before you change that
+part.
 
 ## What waits for your yes
 
@@ -67,8 +63,7 @@ before you change that part.
 - **Each page.** You see it before it is saved.
 - **Shortening an old description.** The new pages take its place. You first see each fact that isn't in the new pages, and
   would be lost.
-- **Word limits for these pages,** if HomeKeeper is set up. With your yes, it
-  [warns when a page gets too long](how-it-works.md).
+- **Word limits for these pages,** if this project [has HomeKeeper's checks](set-up-a-project.md).
 - **Installing a small tool** that tests the pictures. They are written as text, and a mistake in it gives no picture at all. If
   you say no, your helper tells you that they weren't tested.
 
@@ -83,4 +78,3 @@ before you change that part.
 
 - [Clean up notes](clean-up-notes.md): what to do with the old descriptions
 - [Let the agent decide](let-the-agent-decide.md): when your helper asks something that you can't answer
-- [How it works](how-it-works.md): how HomeKeeper keeps notes short

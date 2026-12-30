@@ -1,5 +1,7 @@
 # Set up a project
 
+[Back to the front page](../../README.md)
+
 With a new tool, you often can't tell what it will change, or what it will do by itself later. So HomeKeeper's setup looks at
 your project first. It shows you what it would do, and changes nothing before you say yes.
 
@@ -11,19 +13,13 @@ setup once for each project, after you [installed HomeKeeper](install.md):
 2. Type `/home-keeper:home-setup` in Claude Code, or `$home-keeper:home-setup` in Codex. Did you install it with `npx`? Then
    leave out `home-keeper:`.
 
-Where this page says "type `home-setup`", it means that line.
+**A few words first:**
 
-These words come back on this page:
-
-| Word | What it means |
-| --- | --- |
-| **Note** | A text file in your project whose name ends in `.md`. Your helper reads notes to know how your project works. |
-| **`AGENTS.md`, `CLAUDE.md`** | The notes with your rules, which your helper reads at the start of every conversation |
-| **Git** | A free program that remembers every saved step of your project |
-| **Commit** | One such saved step |
-| **Ticket** | One task on a list of tasks, usually on a website, such as GitHub's issues |
-| **Limit** | How many words a note may have, such as 800 for `AGENTS.md` |
-| **Skill** | A written instruction that teaches your helper one job, such as `home-setup` |
+- **Note:** a text file whose name ends in `.md`. Your helper reads notes to know how your project works. It reads
+  `AGENTS.md` or `CLAUDE.md`, the notes with your rules, at the start of every conversation.
+- **Git:** a free program that remembers every saved step of your project. Such a step is a **commit**.
+- **Ticket:** one task on a list, usually on a website, such as GitHub's issues.
+- **Skill:** a written instruction that teaches your helper one job, such as `home-setup`.
 
 ## What setup asks
 
@@ -36,18 +32,14 @@ flowchart TD
     write --> extras["It offers four extras,<br/>one at a time"]
 ```
 
-First you get one message, the plan. It has a small drawing of your folders and a table of what will run by itself. Is something
-in there unclear? Ask your helper. The plan ends with two questions:
+First you get the plan: a small drawing of your folders, and a table of what will run by itself. Is something unclear? Ask your
+helper. The plan ends with two questions:
 
 1. **Is this right?** You can say yes, say no to one row of the table, or ask for a change.
-2. **Which names must stay out of this project?** A client's name, for example. "None" is a fine answer. What you type goes to
-   the company behind your helper, so you can also write the names yourself, in a file outside the project. The plan says which
-   one. [More about private names](private-names.md).
+2. **Which names must stay out of this project?** A client's name, for example. "None" is a fine answer.
+   [More about private names](private-names.md), also if you don't want to type them to your helper.
 
-Some projects get one more question:
-
-- **Is a skill missing** that another skill needs? It asks if it may install that one.
-- **Is there a list of open work,** and does your project have tickets too? See [Two lists of work](#two-lists-of-work).
+It can also ask if it may install a skill that another one needs, and what to do with [two lists of work](#two-lists-of-work).
 
 **Read one row of the table with care,** if it is there: your helper takes finished entries out of files such as `STATUS.md`. A
 yes to the plan means that it does this later without asking each time.
@@ -57,96 +49,79 @@ yes to the plan means that it does this later without asking each time.
 
 After your yes, your project gets:
 
-- **A folder `.home-keeper`,** with a copy of HomeKeeper's program and its settings.
-- **Two small files in Git's own folder.** They make Git run HomeKeeper's checks at each commit.
+- **A folder `.home-keeper`,** with a copy of HomeKeeper's program and its settings. Later it can get a folder `work` inside,
+  with old notes and copies that you may want back. That one stays on your computer.
+- **Two small files in Git's own folder,** and a third with the review of finished code. They make Git run HomeKeeper's checks. If
+  another program has such a file already, that one gets an extra line, and the plan says so.
 - **A few lines in your helper's settings for this project,** `.claude/settings.json` or `.codex/hooks.json`. Such a line is
   called a **hook**. It makes your helper run HomeKeeper at certain moments. Your own settings, for all your projects, aren't
   opened for this.
-- **Up to three lines in your rules.** One asks your helper to leave out private details. If your project has no tickets, one
-  says where ideas go. If it has **tests**, which are automatic checks of a program, and no rule about when to run them, one
-  says to run only those of what changed, and all of them before the work is handed in.
+- **Up to three lines in your rules.** One asks your helper to leave out personal details and other projects. If you have no
+  tickets, one says where ideas go. If you have **tests**, which are automatic checks of a program, and no rule about when to
+  run them, one says to run only those of what changed, and all of them before the work is handed in.
 - **The files that are missing:** `AGENTS.md` if you have no rules yet, and a one-line `CLAUDE.md` for Claude Code, which
   doesn't read `AGENTS.md` by itself. Without tickets or a list of ideas, also `docs/ideas.md`.
 
 **Are some notes too long?** Then the plan says how to shorten them, and the same yes covers it. All of the setup then goes on a
-separate branch, a version of the project beside the main one, so you can read it first. When it is good, ask your helper to
-merge it, which makes it the real one. A second helper, starting fresh, looks for facts that got lost. For the other messy
-notes, type `home-repair` afterwards.
+**branch**, a version of the project beside the main one, so you can read it first. When it is good, ask your helper to merge
+it, which makes it the real one. A second helper, starting fresh, looks for facts that got lost. For other messy notes, type
+[`home-repair`](clean-up-notes.md) afterwards.
 
-**What you have stays:** settings that you filled in before, the hooks that are there already, and the files that
-[other tools](#use-it-with-your-own-way-of-working) write. If another program has a file in Git's folder already, that file gets
-one extra line, and the plan says so.
-
-At the end, it offers to commit all this. Do you want to be rid of it later? [How to remove it](when-something-goes-wrong.md#take-it-out).
+**What you have stays:** settings that you filled in before, other hooks, and the files that
+[other tools](#use-it-with-your-own-way-of-working) write. At the end, it offers to commit all this. Do you want to be rid of
+it later? [Take it out](when-something-goes-wrong.md#take-it-out).
 
 ## What stays off until you say yes
 
-The checks from the plan are free and use no AI. There are four extras, and each one gets a message and a yes of its own:
+The checks from the plan are free and use no AI. They mostly warn: [what happens when a note breaks a
+rule](how-it-works.md#what-happens-when-a-note-breaks-a-rule). There are four extras, and each gets a yes of its own:
 
-| Extra | What it does | What it costs |
+| Extra | What it does | AI use |
 | --- | --- | --- |
-| [A note for the next conversation](new-conversation.md), and a reminder to write it | You start fresh, and your helper knows where you were | Nothing, apart from reading the note |
-| [A second AI model that reads along](check-after-each-reply.md) | It points at private details and things that don't belong | Some of the AI use in your subscription, each time. The message names the company that sees the text. |
-| [A review of finished code](check-after-each-reply.md#before-a-push) | Other helpers check the code before it is sent to the place where you share it | The most AI use of all four |
-| [A copy that stays up to date](install.md#the-copy-in-your-project) | A newer HomeKeeper takes the place of the older one | Nothing |
+| [A note for the next conversation](new-conversation.md), and a reminder to write it | You start fresh, and your helper knows where you were | Only reading the note |
+| [A second AI model that reads along](check-after-each-reply.md) | It points at private details and things that don't belong | Some, each time |
+| [A review of finished code](check-after-each-reply.md#before-a-push) | Other helpers check the code before it is shared | The most of all four |
+| [A copy that stays up to date](install.md#the-copy-in-your-project) | A newer HomeKeeper takes the place of the older one | None |
 
-"No extras" skips them all. If you want one later, ask your helper for it.
+"No extras" skips them all. If you want one later, ask your helper for it. [What each one costs](what-it-costs.md#what-uses-ai).
 
-**In Codex, one thing is left for you.** Codex skips new hooks until you trust them, and doesn't tell you. Type `/hooks`,
-approve each one, and then close Codex and open it again. Setup reminds you at the end.
+### What happens later without asking each time
 
-## What you see afterwards
+Everything else waits for your yes. These don't, and you can get most of it back:
 
-HomeKeeper mostly warns, and stops almost nothing. This is what you can see at a commit:
+- Your helper takes finished entries out of [working files](clean-up-notes.md#keep-working-files-short), if you said yes to that row.
+- With the second AI model on, it [deletes a leftover](check-after-each-reply.md#when-it-finds-something) that it just made.
+- [Old handoffs](new-conversation.md#what-happens-to-old-handoffs), the notes for a next conversation, are deleted. Those are gone.
+- With the last extra on, the copy of HomeKeeper is renewed.
+- When you type `home-best`, it makes [small, safe changes](let-the-agent-decide.md#what-waits-for-your-yes).
 
-```text
-home-keeper: warning only
-  - AGENTS.md is 904 words, limit 800. Cut what is finished or no longer true.
-  - IDEAS.md is not on the list of notes allowed in the root folder.
-  - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
-```
+### In Codex, trust the hooks
 
-The root folder is the top folder of your project. You don't have to solve this yourself: ask your helper to do it. To see
-everything that breaks a rule, also what was there before, type this in a terminal, in the folder of your project:
-
-```sh
-python3 .home-keeper/home_keeper.py check
-```
-
-- **Only something private holds up a commit,** until it is out or you say that it is fine there. That is a name on your list,
-  or something that the second model found, if you switched that on.
-- **Do you want the other problems to stop a commit too?** Set `mode` to `block` in `.home-keeper/config.json`, the file with
-  [the settings](settings-and-commands.md#settings). What was wrong already never stops one, unless it gets worse.
+One thing is left for you in Codex. It skips new hooks until you trust them, and doesn't tell you. Type `/hooks` and approve each
+one. Then close Codex and open it again. Do this again whenever a hook changes. Claude Code only asks once if you trust the
+folder.
 
 ## Somebody else on the same project
 
-Commit the files that setup made. The others then get HomeKeeper's program and its settings together with your other work. Git
-doesn't pass on everything, so each of them does this once on their own computer:
+Commit the files that setup made. The others then get HomeKeeper's program and settings with your other work. Git doesn't pass on
+everything, so each of them does this once, and so do you on a second computer:
 
 1. [Install HomeKeeper](install.md).
-2. Open the project and type `home-setup`. It sees that the project is set up, and asks only about what is missing there, such
-   as the check at each commit and their own list of private names.
-3. In Codex, approve the hooks, as above.
+2. Open the project and type `home-setup`, as above. It asks only about what is missing there, such as the check at each commit
+   and their own list of private names.
+3. In Codex, trust the hooks.
 
-You do the same on a second computer of your own. Some projects use a program that shares Git's checks with everybody, such as
-Husky. There, the check at each commit comes along by itself.
-
-**The switches are shared too.** An extra that you switched on is on for everybody, also when it uses their subscription. So
-tell them.
+**The switches are shared.** An extra that you switched on is on for everybody, also when it uses their AI plan. So tell them.
 
 **Set up long ago?** Type `home-setup` again. It offers to renew what is older and to add what is missing. An extra that you
-turned down doesn't come back, only one that is new.
+turned down doesn't come back.
 
-The rest of this page is for later. Look something up when you need it. Where it tells you to change a setting, you can ask your
-helper to do that.
+The rest of this page is for later. Where it tells you to change a setting, you can ask your helper to do that.
 
 ## When your skills change
 
-A skill can need another skill. If that one isn't there, your helper goes on without it. And if you add or remove a **skill
-set**, which is a group of skills from one maker, HomeKeeper's settings no longer fit.
-
-So HomeKeeper compares the two when a conversation starts and at each commit. It tells you each thing once on each computer. In
-this example, `bake` and `knead` are made-up skills:
+A skill can need another skill. If that one isn't there, your helper goes on without it. So HomeKeeper tells you once, without AI,
+when one is missing or when a group of skills comes or goes. Here, `bake` and `knead` are made-up skills:
 
 ```text
 home-keeper: about the skills in this project:
@@ -155,13 +130,8 @@ Type /home-setup to put it right, or "skip skills 1" to leave it.
 ```
 
 - **To put it right,** type `home-setup`. It installs a skill only after your yes.
-- **To leave it,** type `skip skills 1` as your whole message. Your helper can't say it for you, and it counts only for you, on
-  this computer. To take back every such no, type `git config --unset-all home-keeper.skip-skills` in a terminal.
-- **It can miss a skill,** because it names only what is certain. It leaves out what came as a plugin, an add-on of your helper.
-- **It is free and uses no AI.** To switch it off, set `setup.notice_skills` to `false` in
-  [the settings](settings-and-commands.md#settings).
-
-The other home skills look too. In a project without setup, they offer it once, and go on if you say no.
+- **To leave it,** type `skip skills 1` as your whole message. It counts only for you, on this computer. To take back every such
+  no, type `git config --unset-all home-keeper.skip-skills` in a terminal.
 
 ## Where ideas and tasks go
 
@@ -173,34 +143,25 @@ A list of ideas such as `TASKS.md` only grows, because nobody takes finished wor
 | The same, in a project without tickets | One short list, such as `docs/ideas.md` |
 | A decision, and why | The folder `docs/adr/`, one short file for each |
 | A rule for your helper | `AGENTS.md` |
-| How your project fits together | The folder `docs/architecture/` |
+| How your project fits together | The folder [`docs/architecture/`](architecture.md) |
 | Something else | Your helper asks you first |
-
-- **With [the second model](check-after-each-reply.md) on,** a list in another place gets a question: may its open
-  points go to the right place? Nothing moves before your yes.
-- **Does your project have tickets?** HomeKeeper thinks so when it is on a Git website such as GitHub, or when the note
-  `docs/agents/issue-tracker.md` says where the tickets are.
-- **Give `docs/ideas.md` a limit** if you add it yourself, such as `"docs/ideas.md": 400` under `limits` in the settings, and
-  link it from `AGENTS.md` or `README.md`. When it is full, something has to go before the next idea goes in. Setup does both
-  for you.
-- **Do you need another note in the root folder?** Add its name to `root_allow` in the settings. HomeKeeper can't see who did
-  that, you or your helper, so the next commit [names it](settings-and-commands.md#when-an-agent-changes-these-settings).
 
 ### Two lists of work
 
-If your project has tickets and also a `TASKS.md`, one of them is soon out of date. Setup asks about that once.
+If your project has tickets and also a `TASKS.md`, one of them is soon out of date. HomeKeeper thinks that you have tickets when
+the project is on a website such as GitHub, or when the note `docs/agents/issue-tracker.md` says where they are. Setup then asks
+once:
 
 - **Yes:** you see every ticket before it is made, with private details left out. The list goes when all its open work is in a
   ticket or dropped. What you want to keep in it stays.
-- **No:** the list stays, and you aren't asked again. An older copy of HomeKeeper in your project can't remember that no, and
-  setup tells you so.
+- **No:** the list stays, and you aren't asked again.
 - **Not now:** setup asks again next time.
 
 ## Use it with your own way of working
 
 Some tools and sets of skills write many notes of their own. HomeKeeper has to leave those alone, or it warns about each one.
-Setup finds these tools and does that for you. To do it yourself, add their folders to `ignore` in
-[the settings](settings-and-commands.md#settings):
+Setup finds these tools and does that for you. To do it yourself, add their folders to
+[`ignore`](settings-and-commands.md#your-notes):
 
 | You use | Add to `ignore` |
 | --- | --- |
@@ -209,35 +170,18 @@ Setup finds these tools and does that for you. To do it yourself, add their fold
 | Matt Pocock's skills, with tickets as files | `.scratch/*` |
 | Another tool that writes notes | the folder that it writes to |
 
-Your list takes the place of the usual one, so keep what is in there. For Spec-Kit it becomes:
-
-```json
-{
-  "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*", "specs/*", ".specify/*"]
-}
-```
-
-Do this before you set `mode` to `block`. HomeKeeper checks nothing in such a folder, so a mess in there stays a mess.
+HomeKeeper then checks only for private names in such a folder.
 
 ## Projects with several repos
 
 A **repo** is one folder that Git keeps the history of. Some projects have several, such as one for the website and one for the
-app. Each repo is set up by itself, even when they are in one folder:
+app. Set up each one by itself, even when they are in one folder. Each gets its own copy and settings, so one can stop a commit
+while the other only warns. Start with the messiest one.
 
-```mermaid
-flowchart TD
-    skills["HomeKeeper's skills<br/>on your computer"] -- "home-setup" --> one["Website<br/>its own copy<br/>and settings"]
-    skills -- "home-setup" --> two["App<br/>its own copy<br/>and settings"]
-```
-
-So one can stop a commit while the other only warns. Start with the messiest one, and do the next when that has settled.
-
-**Several projects in one repo?** Set it up once, in the root folder. The usual limits count only for the `AGENTS.md` and
+**Several projects in one repo?** Set it up once, in the top folder. The usual limits count only for the `AGENTS.md` and
 `CLAUDE.md` there. For those in other folders, add a line such as `"*/AGENTS.md": 800` to `limits`.
 
 ## Where to go next
 
-- [Clean up all your notes](clean-up-notes.md), if setup said that there is more to tidy.
-- [How it works](how-it-works.md), with the rules that your notes have to follow.
-- [Every setting](settings-and-commands.md#settings).
-- [Back to the front page](../../README.md).
+- [How it works](how-it-works.md), with the rules that your notes have to follow
+- [Clean up all your notes](clean-up-notes.md), if setup said that there is more to tidy
