@@ -466,6 +466,18 @@ def test_only_what_works_can_be_chosen(project: Repo) -> None:
     assert f"{branch} is open in" in read(drawn)
 
 
+def test_once_all_of_it_is_in_your_branch_only_the_removal_is_left_to_choose(project: Repo) -> None:
+    there = start(project)
+    there.write("PLAN.md", write_plan(900))
+    there.git("commit", "-q", "--no-verify", "-am", "1: Shorten the plan")
+    assert "[2] Keep all except..." in draw_result(project)
+    project.git("merge", "-q", there.run("git", "branch", "--show-current").stdout.strip())
+    drawn = draw_result(project)
+    assert "[1] Remove the separate folder " in drawn
+    assert "[2]" not in drawn
+    assert "now all of it is in main, so the separate folder can go later go back to [S]" in read(drawn)
+
+
 def test_work_that_is_not_committed_is_named_but_not_counted(project: Repo) -> None:
     there = start(project)
     assert "isn't committed" not in draw_result(project)

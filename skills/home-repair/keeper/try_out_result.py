@@ -15,6 +15,7 @@ from keeper.note_tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
+from keeper.try_out_kept import find_where_it_is
 from keeper.try_out_numbers import read_numbers
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
@@ -40,8 +41,8 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
-    some = ["Keep all except..."] if read_numbers(root, one).kept else []
-    choices = ["Decide later"] if reason else ["Keep all", *some, "Keep nothing"]
+    place = find_where_it_is(root, one)
+    choices = ["Decide later"] if reason else list_choices(root, one, place)
     if len(shown) < len(ranked):
         changes = sum(bool(change.kinds) for change in ranked[len(shown) :])
         parts.append(Section("", [Line(text=say_not_shown(changes, len(ranked) - len(shown) - changes))]))
@@ -50,9 +51,19 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     if has_uncommitted(one):
         more.append("There is work in the try-out that isn't committed. It isn't counted here.")
     parts.append(Section("WHAT THE AI HAS TO READ", [*draw_bars(comparison), *map(add_space, more)]))
-    parts.append(Section("YOUR WAY BACK", draw_way_back(reason)))
+    parts.append(Section("YOUR WAY BACK", draw_way_back(reason, place)))
     print(draw_panel("2 of 2 · THE RESULT", parts, choices, columns))
     return 0
+
+
+def list_choices(root: Path, one: TryOut, place: str) -> list[str]:
+    """
+    With all of it in a branch of the person's, nothing can be left out or taken back this way any more.
+    """
+    if place:
+        return ["Remove the separate folder"]
+    some = ["Keep all except..."] if read_numbers(root, one).kept else []
+    return ["Keep all", *some, "Keep nothing"]
 
 
 def rank_changes(comparison: Comparison) -> list[NoteChange]:
@@ -126,8 +137,9 @@ def has_uncommitted(one: TryOut) -> bool:
         return False  # its folder is gone, or no longer one of Git
 
 
-def draw_way_back(reason: str) -> list[Line]:
-    now = reason or "remove the try-out, and nothing has changed"
+def draw_way_back(reason: str, place: str) -> list[Line]:
+    is_in = f"all of it is in {place}, so the separate folder can go"
+    now = reason or (is_in if place else "remove the try-out, and nothing has changed")
     start = f"{INDENT}later    "
     return [
         Line(f"{INDENT}now      ", now, under=" " * len(start)),

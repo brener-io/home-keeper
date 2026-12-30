@@ -126,6 +126,8 @@ Then wait. What the answer does:
   the try-out's own; say it separately when anything is there that you didn't make. Ask once: "Shall I remove all of this?" After a
   yes, run `python3 <the script> try-out remove --apply --lose-changes`, and delete your temporary files.
 - **Decide later,** or no clear answer: leave everything. Say where the folder is, and that starting setup again finds it.
+- **The screen only offers to remove the separate folder:** all of it is in their branch already. Go on in [KEEP.md](KEEP.md), at
+  the step for that.
 - **A question:** answer it from the notes themselves, and ask again.
 - **Keep all, or all except some numbers:** follow [KEEP.md](KEEP.md) from here on.
 
