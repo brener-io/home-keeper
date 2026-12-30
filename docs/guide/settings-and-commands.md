@@ -1,7 +1,8 @@
 # Settings and commands
 
-You want to change one thing about HomeKeeper, such as how long a note may be. Or you see a command and wonder what it does.
-Nobody remembers all of those. This page has every one, to look up.
+HomeKeeper keeps the notes in a project short and easy to find, and keeps private things out of them. You want to change one
+thing about it, such as how long a note may be. Or you see a command and wonder what it does. Nobody remembers all of those.
+This page has every one, to look up.
 
 **You don't have to learn any of this.** Setup fills in the settings, and most commands are typed by your AI helper or run by
 themselves. You can also ask your AI helper in your own words: "Let `STATUS.md` have 900 words."
@@ -14,18 +15,21 @@ themselves. You can also ask your AI helper in your own words: "Let `STATUS.md` 
 | --- | --- |
 | **AI helper** | A program with AI that reads and changes the files in your project, such as Claude Code or Codex |
 | **Note** | A text file whose name ends in `.md` |
+| **Skill** | A text that teaches your AI helper one job, such as setting up HomeKeeper |
 | **Rules for your AI helper** | The notes `AGENTS.md` and `CLAUDE.md`, which it reads by itself in every conversation |
 | **Git** | The program that keeps the history of your project |
 | **Commit** | One saved step in that history |
 | **Push** | Sending your commits to the Git server, such as GitHub, where others may see them |
-| **Hook** | A line in the settings of your AI helper, or a small file for Git, that makes it run HomeKeeper by itself |
+| **Hook** | A line in the project's settings for your AI helper, or a small file for Git, that makes it run HomeKeeper by itself |
 | **Sweep** | A second AI model looks at new text, for what doesn't belong or may be private |
 | **Handoff** | A short text that one conversation leaves for the next |
+| **Ticket** | One piece of work to do, in a list such as GitHub's issues |
 | **Token** | A piece of a word. AI counts text in tokens. |
 
 ## Commands
 
-You type a command in a terminal, a window for typed commands, in the folder of your project. Put
+You type a command in a terminal, a window for typed commands. On a Mac it is the app Terminal. First go to the folder of
+your project: type `cd`, a space and where the folder is, such as `cd ~/my-project`. The `~` is your own home folder. Then put
 `python3 .home-keeper/home_keeper.py` in front of what is in the tables:
 
 ```sh
@@ -44,7 +48,7 @@ from a copy that you [downloaded](everything.md#without-a-skill).
 
 | Command | What it does |
 | --- | --- |
-| `check` | Says which notes are too long, in the wrong place or not linked, old problems too. Also says when something is switched on and its hook is missing. |
+| `check` | Says which notes are too long, in the wrong place, or that no other note leads to, old problems too. Also says when something is switched on and its hook is missing. |
 | `list` | Shows every note: how many words, when it last changed, how many links lead to it, and which rules it breaks |
 | `reading-map` | Adds up [how much your AI helper can be sent to read](everything.md#how-much-agents-are-sent-to-read), the biggest first |
 | `cost` | Shows the tokens that HomeKeeper used here in the last 7 days. For another number of days: `cost --days 30`. |
@@ -71,8 +75,8 @@ HomeKeeper isn't in your project yet then. So [download it](everything.md#withou
 | Command | What it does |
 | --- | --- |
 | `install REPO` | Copies HomeKeeper into the project, with its first settings and Git's hooks. It also adds one line to the rules for your AI helper: leave private details out, if that fits. With `--without-hooks` it adds no hook. |
-| `hooks` | Shows which hooks are missing for what you switched on. With `--write` it [adds them](#switch-a-part-on-yourself). |
-| `hooks claude`, `hooks codex` | The same for Claude Code or for Codex. In your own terminal you have to say which. |
+| `hooks claude`, `hooks codex` | Shows which hooks Claude Code or Codex still needs for what you switched on |
+| `hooks` | The same, when your AI helper types it: then it knows which one it is. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
 | `skills` | Says which sets of skills are here, and which skill is missing that another one needs |
 | `version` | Says which version you have, and [how newer ones reach you](everything.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
@@ -81,10 +85,11 @@ HomeKeeper isn't in your project yet then. So [download it](everything.md#withou
 
 **Only you can give these.** An AI helper that tries is turned back, so use a terminal that you opened yourself. HomeKeeper
 tells you the number when it asks. With the hooks on, you can also type your answer to your AI helper, as your whole message.
+Does it say that it can't do that? Then use the terminal.
 
 | Command | What you say with it | As a message |
 | --- | --- | --- |
-| `fine LINE...` | The [private name](everything.md#keep-private-names-out) on this line of your list may be in this project | `fine 2` |
+| `fine LINE...` | The [private name](everything.md#keep-private-names-out) on this line of your own list of private names may be in this project | `fine 2` |
 | `fine finding NUMBER...` | What the sweep found [isn't private, or may be here](everything.md#before-a-commit) | `fine finding 1` |
 | `fine file PATH...` | [Leave this file as it is](everything.md#say-that-a-file-is-fine). The sweep asks again only when a lot of it has changed. | `fine file notes/plan.md` |
 | `use-model NUMBER` | [Another AI model](everything.md#use-another-model) may read the text of this project | `use model 1` |
@@ -99,7 +104,7 @@ Your AI helper uses these when it tidies up, and you can too. More about it:
 
 | Command | What it does |
 | --- | --- |
-| `remove FILE...` | Deletes a file. If Git doesn't have this text yet, a copy is kept first. |
+| `remove FILE...` | Deletes a file. If Git doesn't have this text yet, a copy is kept first, for [30 days](#the-sweep). If Git has it, ask your AI helper to get it back from there. |
 | `copy FILE...` | Only keeps that copy, for right before a part of the file is cut |
 | `undo [NUMBER...]` | Without a number it lists the copies. With one it puts that file back. If something else is in its place now, choose another: `undo 3 --to old/plan.md`. |
 
@@ -148,17 +153,22 @@ They are in one file in your project: `.home-keeper/config.json`. Everybody who 
 program for plain text, or ask your AI helper.
 
 - **Left out?** Then a setting has the value under "At the start".
+- **A list is replaced as a whole.** Do you change one thing in `limits`, `root_allow` or `ignore`? Then keep the rest of that
+  list in the file.
 - **Misspelt?** Then HomeKeeper stops, and says which word it doesn't know.
 - **`true` means on, and `false` means off.**
-- **A name with a dot sits inside a group.** This is how you write `rules.on_commit`:
+- **A name with a dot sits inside a group.** Here `rules.on_commit` is off, and `STATUS.md` may have 900 words. Mind the
+  commas: one between two settings, and none after the last.
 
   ```json
   {
+    "mode": "warn",
+    "limits": { "AGENTS.md": 800, "CLAUDE.md": 800, "STATUS.md": 900 },
     "rules": { "on_commit": false }
   }
   ```
 
-**To switch everything off,** set `mode` to `off`. You can still type `check` yourself for as long as only single parts are off.
+**To switch everything off,** write `"mode": "off"`. Then `check` does nothing either.
 
 ### Your notes
 
@@ -241,15 +251,15 @@ Setup does this for you. To do it by hand:
 4. **Only for `review.before_push`,** also type `python3 .home-keeper/home_keeper.py install .`, for the pushes that you do yourself.
 
 It writes in one file of the project: `.claude/settings.json` for Claude Code, or `.codex/hooks.json` for Codex. All else in
-there stays, and your own settings are never opened. Do it again whenever you switch something on. That
-also brings HomeKeeper's older hooks up to date.
+there stays, and the settings for all your projects together are never opened. Do it again whenever you switch something on. That also
+brings HomeKeeper's older hooks up to date.
 
 **Codex ignores new hooks, and doesn't say so, until you trust them.** Trust the project when Codex asks, type `/hooks` and trust
 each one. Then close Codex and start it again. Do this again whenever a hook changes. Claude Code asks once if you trust the
 folder.
 
-**On Windows,** Claude Code runs the hooks with Git Bash, which comes with Git for Windows. Without it, Claude Code can stop every
-command of your AI helper, and says why. Codex needs the `py` that comes with Python. Nobody tried the hooks on Windows yet.
+**On Windows,** Claude Code runs the hooks with Git Bash, a program that comes with Git for Windows. Without it, Claude Code can stop every
+command of your AI helper, and says why. Codex needs `py`, a command that comes with Python. Nobody tried the hooks on Windows yet.
 
 **Is something on, but is its hook missing?** Then it does nothing. `check` says so, and names the command that adds the hook.
 
