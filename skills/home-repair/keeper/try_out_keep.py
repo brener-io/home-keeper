@@ -198,7 +198,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     if not read_starting_commit(root, one):
         if numbers.out:
             print(f"Then go on: {KEEP} --apply")
-            return 0
+            return int(applies)
         tell_numbers(root, numbers)
         print(f"It goes into {name_branch(mine)}.")
         tell_what_comes_along(root, one, mine)

@@ -91,6 +91,15 @@ def keep_well(tried: Tried, *more: str) -> str:
     return done.stdout
 
 
+def leave_out(tried: Tried, *numbers: str) -> str:
+    """
+    Of numbers that a note which stays still names something of, so that has to be put right first.
+    """
+    done = keep(tried, "--apply", "--except", *numbers)
+    assert (done.returncode, done.stderr) == (1, "")
+    return done.stdout
+
+
 def read_record(tried: Tried) -> dict[str, Any]:
     """
     What the settings in the try-out remember.
@@ -123,7 +132,7 @@ def test_a_later_number_that_changes_the_same_note_builds_on_it(tried: Tried) ->
 
 def test_a_number_that_is_left_out_goes_with_all_of_its_commits(tried: Tried) -> None:
     head = read(tried.mine, "rev-parse", "HEAD")
-    said = keep_well(tried, "--apply", "--except", "2")
+    said = leave_out(tried, "2")
     assert "Taken out: 2.\n" in said
     assert (tried.there.path / "PLAN.md").read_text(encoding="utf-8") == PLAN
     assert not (tried.there.path / "docs/plan.md").exists()
@@ -136,7 +145,7 @@ def test_a_number_that_is_left_out_goes_with_all_of_its_commits(tried: Tried) ->
 
 
 def test_what_names_a_note_that_went_is_put_right_before_it_goes_on(tried: Tried) -> None:
-    keep_well(tried, "--apply", "--except", "2", "4")
+    leave_out(tried, "2", "4")
     said = keep_well(tried)
     assert "Taken out: 2 and 4.\n" in said
     assert "docs/index.md names docs/plan.md" in said
@@ -155,10 +164,10 @@ def revert(tried: Tried, message: str) -> None:
 
 
 def test_a_number_that_was_put_back_is_in_again_and_can_be_left_out_again(tried: Tried) -> None:
-    keep_well(tried, "--apply", "--except", "2", "4")
+    leave_out(tried, "2", "4")
     revert(tried, "Take out 2 and 4")
     assert "Taken out" not in keep_well(tried)
-    said = keep_well(tried, "--apply", "--except", "2")
+    said = leave_out(tried, "2")
     assert "Taken out: 2.\n" in said
     assert (tried.there.path / "PLAN.md").exists()
     assert not (tried.there.path / "docs/plan.md").exists()
@@ -178,7 +187,7 @@ def test_the_last_word_counts_when_a_number_goes_back_and_forth(tried: Tried) ->
 
 
 def test_a_note_that_still_names_it_does_not_hold_it_up_twice(tried: Tried) -> None:
-    keep_well(tried, "--apply", "--except", "2")
+    leave_out(tried, "2")
     assert "It is ready to go into main" in keep_well(tried, "--apply")
 
 
@@ -407,9 +416,7 @@ def test_settings_that_cannot_be_read_stop_it_before_a_number_goes(tried: Tried,
 def test_numbers_to_leave_out_are_never_dropped_without_a_word(tried: Tried) -> None:
     assert "--apply" in refuse(tried, "--except", "4")
     edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
-    assert (
-        keep(tried, "--apply", "--except", "2").returncode == 0
-    )  # 3 still names what went, so that is put right first
+    leave_out(tried, "2")
     tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and PLAN.md.\n")
     commit(tried.there, "Name the plan where it is")
     assert "Git can't join these" in keep(tried, "--apply", "--except", "2").stdout

@@ -26,7 +26,8 @@ python3 <the script> try-out keep --apply --except 2 4
 ```
 
 It takes those numbers out, writes in the settings what the way back needs, and brings the person's newest commits in. It
-changes only the try-out. What it can say:
+changes only the try-out. It ends with exit code 1 when it did its part and something has to be done before it can go on. What it can
+say:
 
 - **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
   which they want: leave that one out too, or you take this one out by hand, the way it says.
