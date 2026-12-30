@@ -52,12 +52,15 @@ def project(tmp_path: Path) -> Repo:
 
 def look(repo: Repo) -> Seen:
     """
-    All that is there, in the project and beside it, but for the objects that only Git's own clean-up may delete.
+    All that is there, in the project and beside it, but for the objects that only Git's own clean-up may delete, and a
+    list of packed refs that names none: Git 2.43 leaves one after it deleted a branch, and 2.50 doesn't.
     """
     seen: Seen = {}
     for path in sorted(repo.path.parent.rglob("*")):
         name = path.relative_to(repo.path.parent).as_posix()
         if "/.git/" in name and "/objects/" in name:
+            continue
+        if path.name == "packed-refs" and all(line.startswith(b"#") for line in path.read_bytes().splitlines()):
             continue
         seen[name] = None if path.is_dir() else (path.read_bytes(), path.stat().st_mode)
         if path.is_file() and "/.git/" not in name:
