@@ -41,7 +41,7 @@ from keeper.try_out_way_in import (
     tell_ways_in,
     tell_what_comes_along,
 )
-from keeper.wording import count_as, name_files, print_some
+from keeper.wording import count_as, join_words, name_files, print_some
 
 KEEP = f"{COMMAND} keep"
 
@@ -288,7 +288,3 @@ def name_note(path: str, first: str) -> str:
 
 def name_text(blob: str) -> str:
     return f"git show {blob}" if blob else "it isn't there"
-
-
-def join_words(words: list[str]) -> str:
-    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)

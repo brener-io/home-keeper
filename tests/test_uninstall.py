@@ -331,6 +331,14 @@ def test_what_is_nowhere_else_goes_only_after_a_yes_of_its_own(project: Repo) ->
     assert "There is nothing of home-keeper to take out" in uninstall(project)
 
 
+def test_several_kept_copies_are_counted_in_plain_words(project: Repo) -> None:
+    put_in(project)
+    for name in ("docs/old.md", "docs/older.md"):
+        project.write(name, "An old plan.\n")
+        keep(project, "remove", name)
+    assert "2 kept copies of a file:\n  - docs/old.md\n  - docs/older.md\n" in uninstall(project)
+
+
 def test_what_somebody_else_put_in_the_work_folder_is_named_and_stays_until_the_second_yes(project: Repo) -> None:
     put_in(project)
     project.commit()

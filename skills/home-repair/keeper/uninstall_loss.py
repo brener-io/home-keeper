@@ -52,7 +52,7 @@ def find_copies(work: Path) -> Kept:
     copies = sorted((work / "cleaned").glob("*.copy"))
     names = [name_copy(file) for file in copies]
     about = [file.with_suffix(".json") for file in copies]
-    return Kept(f"{count_as(len(copies), 'kept copy')} of a file".replace("copys", "copies"), names, [*copies, *about])
+    return Kept(f"{count_as(len(copies), 'kept copy')} of a file", names, [*copies, *about])
 
 
 def name_copy(file: Path) -> str:

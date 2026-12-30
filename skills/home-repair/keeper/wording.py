@@ -4,6 +4,7 @@ Short texts and counts, for every message.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterable
 from functools import cache
@@ -25,11 +26,25 @@ MOST_LETTERS = 200  # of an error, or of what a model says about one finding
 
 def count_as(number: float, what: str) -> str:
     shown = f"{number:g}" if isinstance(number, float) else number
-    return f"{shown} {what}{'s' * (number != 1)}"
+    return f"{shown} {fit_to(number, what)}"
 
 
 def say_words(number: int) -> str:
-    return f"{number:,} word{'s' * (number != 1)}"
+    return f"{number:,} {fit_to(number, 'word')}"
+
+
+def fit_to(number: float, what: str) -> str:
+    """
+    One copy and two copies, one day and two days.
+    """
+    if number == 1:
+        return what
+    return f"{what[:-1]}ies" if re.search("[^aeiou]y$", what) else f"{what}s"
+
+
+def join_words(words: Iterable[str]) -> str:
+    *others, last = [*words] or [""]
+    return f"{', '.join(others)} and {last}" if others else last
 
 
 def count_note(text: str) -> int:
