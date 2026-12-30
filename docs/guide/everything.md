@@ -88,14 +88,14 @@ lesson is the same in a small project: write down little, keep it true, and put 
   agent writes in issues and pull requests. These checks use no AI and cost nothing. They start by only warning you, except
   about those names.
 - **It can also have a second model look.** After each reply, that model reads what your agent just wrote, and points out what
-  doesn't belong. This is [the sweep](#sweep-after-each-reply). It can also look [right before a commit](#before-a-commit), and
+  doesn't belong. This is [the sweep](check-after-each-reply.md). It can also look [right before a commit](check-after-each-reply.md#before-a-commit), and
   hold that when something private is in it. It uses some of your plan, so it stays off until you say yes.
 - **It can also have finished code reviewed** before your agent pushes it, with the review skill you already have. This is
-  [the review](#review-before-a-push). It uses the most of your plan, so it stays off until you say yes.
+  [the review](check-after-each-reply.md#before-a-push). It uses the most of your plan, so it stays off until you say yes.
 - **How it helps you write better code:** your rules stay short enough for the agent to follow.
 
-[The four rules](#the-four-rules), [Sweep after each reply](#sweep-after-each-reply) and
-[Review before a push](#review-before-a-push) have the detail.
+[The four rules](#the-four-rules), [Sweep after each reply](check-after-each-reply.md) and
+[Review before a push](check-after-each-reply.md#before-a-push) have the detail.
 
 ### home-setup: switches it on, with two questions
 
@@ -175,8 +175,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [Keep private names out](#keep-private-names-out)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
-- [Sweep after each reply](#sweep-after-each-reply)
-- [Review before a push](#review-before-a-push)
+- [Sweep after each reply](check-after-each-reply.md)
+- [Review before a push](check-after-each-reply.md#before-a-push)
 - [See what it costs](#see-what-it-costs)
 - [Go on in a new conversation](#go-on-in-a-new-conversation)
 - [Repair a messy repo](#repair-a-messy-repo)
@@ -220,7 +220,7 @@ In Claude Code and Codex, a skill here runs only when you ask for it by name.
 Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
 `home-setup` reached its first question in Codex after `npx skills`, and in Claude Code from the plugin, added to one project.
 Added to all projects, the plugin was only installed, in Claude Code from a local copy of this repo. `home-best` and
-[the sweep](#what-was-tried) were only tried on small, made-up projects. This repo is private: you need access.
+[the sweep](check-after-each-reply.md#what-it-cant-do) were only tried on small, made-up projects. This repo is private: you need access.
 
 ### Without a skill
 
@@ -292,8 +292,8 @@ flowchart TD
 It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
 project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
-The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
-that would see the text, [the review](#review-before-a-push), which costs the most, and
+The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](check-after-each-reply.md), with the name of the company
+that would see the text, [the review](check-after-each-reply.md#before-a-push), which costs the most, and
 [a copy that stays up to date](#how-updates-reach-you).
 
 ### When your skills change
@@ -542,10 +542,10 @@ Nothing tells you about these:
 ## How it works
 
 It looks at three moments: when an agent saves a note, when you commit, and when an agent
-[sends text to your Git server](#before-your-agent-sends-text). With [the sweep](#sweep-after-each-reply) on, there is a fourth:
+[sends text to your Git server](#before-your-agent-sends-text). With [the sweep](check-after-each-reply.md) on, there is a fourth:
 when the agent has finished a reply. And a commit can then wait for something else than the rules, too:
-[a private detail](#before-a-commit). The [handoff](#go-on-in-a-new-conversation) adds the start of a conversation, and each
-message you send. [The review](#review-before-a-push) adds the moment that an agent pushes. These are the first two:
+[a private detail](check-after-each-reply.md#before-a-commit). The [handoff](#go-on-in-a-new-conversation) adds the start of a conversation, and each
+message you send. [The review](check-after-each-reply.md#before-a-push) adds the moment that an agent pushes. These are the first two:
 
 ```mermaid
 flowchart LR
@@ -582,7 +582,7 @@ your-repo/
     └── commit-msg         # looks for private names in the commit message
 ```
 
-With [the review](#review-before-a-push) on, `pre-push` goes in there too.
+With [the review](check-after-each-reply.md#before-a-push) on, `pre-push` goes in there too.
 
 Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
 the commit goes through, and one line says that it wasn't checked and where to get Python. That line also tells an agent to
@@ -628,125 +628,14 @@ It never blocks a save, even in block mode.
 
 ## Sweep after each reply
 
-Your agent builds what you asked for. It also leaves behind a script it needed once, a to-do list nobody asked for, or a
-customer's phone number in a note. [The four rules](#the-four-rules) can't see that, because they don't understand what a
-file says.
+A second AI model can read what your agent just wrote, after each reply and before a commit. [The check after each
+reply](check-after-each-reply.md) says how that works.
 
-So after each reply, a second AI model can read what your agent just wrote. This is the **sweep**. It is off until you
-turn it on.
+### What a look costs
 
-```mermaid
-flowchart TD
-    reply["The agent finishes its reply"] --> new{"Did it write<br/>anything new?"}
-    new -- "no" --> nothing["Nothing runs"]
-    new -- "yes" --> model["In the background, a second<br/>model reads what is new"]
-    model --> wrong{"Does something<br/>not belong?"}
-    wrong -- "no" --> quiet["You hear nothing"]
-    wrong -- "yes" --> next["With your next message,<br/>the agent hears about it"]
-    next --> clear{"A clear case, in a file<br/>it just made?"}
-    clear -- "yes" --> fix["The agent puts it right<br/>and tells you in one line"]
-    clear -- "no" --> ask["The agent asks you"]
-    wrong -- "yes, and it may be private" --> now["The agent asks you at once,<br/>and commits with it wait"]
-```
-
-**It asks four things about each file:** should it be here at all, is it in the right place, is something in it private or
-about another project, and is it written somewhere else already?
-
-- **What it reads:** new files from the first line to the last, and the text that was added to notes and settings.
-- **What it gets to compare with:** the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, the
-  list of files you agreed on, and up to five passages from your other notes that look like the new text.
-- **What it leaves alone:** changes to code you had already, and what was there before your message. That holds too when you
-  hadn't committed it yet, or when the agent moved it. Also paths in [`ignore`](#settings), lock files and pictures. A line of
-  yours that the agent changes does count as new.
-- **Files that Git ignores,** such as `.env`: it reads only what your agent wrote in them with its own tool. If that looks
-  private, **you don't hear about it**, because such a file often holds passwords on purpose. Only when the same words turn up
-  in a commit, that commit [waits for you](#before-a-commit).
-- **You don't wait for it.** It works while you read the reply. When all is well, you hear nothing.
-- **Something private can't wait, so you hear about it at once.** Claude Code comes back to you by itself. Codex can't do that,
-  so there it comes with your next message. In both, [a commit with it waits](#before-a-commit) for your answer.
-- **It doesn't repeat the rules,** and it doesn't make the same point twice in one conversation, unless it is about something
-  private.
-- **Your own task list is safe.** Name it in `working_files`, or give it its own line in `limits`, such as `"TASKS.md": 700`.
-  A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
-  `AGENTS.md` and `CLAUDE.md` are never the place for one.
-- **Any other to-do list or list of ideas is a stray,** whatever the file is called. Your agent then suggests
-  [where it belongs](#where-ideas-and-tasks-go), and moves nothing before your yes.
-- **What Spec-Kit and Matt Pocock's skills write is left alone,** in `specs/`, `.specify/` and `.scratch/`, unless something
-  in it looks private.
-- **A file that you call fine isn't brought up again,** until it has changed a lot. [Type `fine file` and its path](#say-that-a-file-is-fine).
-- **Private words aren't repeated,** whatever is wrong with the file. The message says which file it is and what may be wrong
-  with it. For something private and for a copy, it says the line too. The model's own words are thrown away, because they could
-  hold a private one.
-- **Your agent is asked to tell you about each one,** at the end of its reply, also when you only asked a short question.
-
-**It also names what your agent wrote outside the project,** such as a note in your home folder: each file once, with your next
-message. It knows this only from what the agent's own tools reported. It doesn't look there, doesn't open the file, and no
-model sees it. Folders for temporary files, other worktrees of the project and the agent's own memory and plans aren't named.
-A file that a terminal command made there can be missed.
-
-**With two conversations open in one project,** each hears only about its own files:
-
-- A file belongs to the conversation whose agent wrote it, also when a helper of that agent did. If both wrote it, the first in
-  which you type hears about it.
-- What a terminal command made belongs to the conversation that was looked at first after that.
-- Once a conversation is closed, the next one hears what it missed. If you closed it during a look, the next one hears which
-  files weren't read.
-- Something private waits at most an hour for its own conversation. After that, any conversation there hears it. A commit with
-  it waits all the while.
-
-**It costs some of your plan.** In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In
-Codex it was about 15,000, most of them Codex's own instructions, which it reads again at a lower price. It took 2 to 9
-seconds. More text costs more. [One command shows what it used in your project](#see-what-it-costs).
-
-**It reads at most 8,000 words at a time.** If there is more, it names every file that it didn't read. You can
-[change that number](#settings).
-
-**How it knows what is new.** With each message you send, it notes which files aren't committed yet, with a fingerprint of
-each line. That is a short code that shows if a line has changed, without the text. It also notes the path of each file that your agent
-writes. This stays in `.home-keeper/work`, and is deleted once a conversation has been quiet for 30 days. What is known of
-something private stays for as long as the text is [in one of your folders](#before-a-commit).
-
-**When it doesn't work, your work goes on.** If the model is missing, too slow, or gives an answer that makes no sense, you
-get one line that says so and names what wasn't read. The same goes for a look that was cut off, such as when you closed the
-conversation. What wasn't read isn't tried again.
-
-### Say that a file is fine
-
-The sweep points at a file that you want to keep. Say so once, as your whole message:
-
-```text
-fine file scripts/once.py
-```
-
-Your agent is told, and the sweep leaves that file alone, in every conversation and for everybody who works on the project.
-
-- **It asks again once about a quarter of the file has changed.** Small changes add up from the day you said it. In code you had
-  already, changes aren't read otherwise, so a file that you called fine is the one kind that is looked at again. You can
-  [change the number](#settings).
-- **It doesn't cover anything private.** If something private turns up in the file later, you are asked about that by itself.
-- **It goes along when the file is renamed.** A copy beside the old file isn't covered.
-- **More than one:** `fine file a.py, b.py`. Put quotes round a path with spaces. If your agent works in several projects, add
-  the project: `fine file a.py in shop`.
-- **In your terminal,** run `python3 .home-keeper/home_keeper.py fine file scripts/once.py` in the project, in a new window
-  that no agent started.
-
-It is written in the settings, under `fine_files`: the path, and the number that Git gives to the text. Nothing from the file
-itself is in there. Commit it with the rest. To take it back, delete that line. When Git ignores the file, its name stays out
-of the settings, and your answer counts only on this computer.
-
-**Your agent can't say it for you.** If it writes such a line in the settings itself, the line does nothing, and the commit with
-it waits:
-
-```text
-home-keeper: this commit waits, because the settings call scripts/once.py fine, and the person didn't say so here.
-```
-
-It is the same on a second computer, where nobody heard you say it: commit the line on the one where you typed it.
-Once it is committed, it counts everywhere. An agent that is out to cheat can still get past this, with `--no-verify` or by
-changing the files in `.home-keeper/work/`.
-
-With the sweep switched off, the commit doesn't wait. One line then [names the file](#when-an-agent-changes-these-settings) that you didn't say it
-about.
+In our trials, with a few short files, one look used about 3,000 tokens in Claude Code. In Codex it was about 15,000, most of
+them Codex's own instructions, which it reads again at a lower price. It took 2 to 9 seconds. More text costs more. [One command
+shows what it used in your project](#see-what-it-costs).
 
 ### Get a cleaned-up file back
 
@@ -776,74 +665,6 @@ it back. So the sweep tells your agent to delete and cut files with a command th
 - **In Codex, in a second worktree,** the copy can't be written, because Codex locks its agent in that folder. The file then
   stays where it is, and one line says why.
 
-### Before a commit
-
-A look after each reply can come too late: the agent may commit within the same reply, or you may commit something that
-you typed yourself. So the sweep has a second switch, `sweep.at_commit`. With it on, new text that nobody has read yet is read
-right before the commit. The same goes for an issue, a pull or merge request or a comment, right before
-[your agent sends it](#before-your-agent-sends-text).
-
-```mermaid
-flowchart TD
-    commit["A commit, or text<br/>that your agent sends"] --> known{"Is something in it that may be<br/>private, without your answer?"}
-    known -- "yes" --> wait["It waits. The agent asks you:<br/>take it out, or is it fine?"]
-    known -- "no" --> new{"Is there new text<br/>that nobody read?"}
-    new -- "no" --> through["It goes through at once"]
-    new -- "yes" --> read["A second model reads it,<br/>for at most 20 seconds"]
-    read -- "nothing private" --> through
-    read -- "maybe private" --> wait
-    read -- "too slow, or no answer" --> unread["It goes through. One line says<br/>that it wasn't checked."]
-```
-
-```text
-home-keeper: this commit waits, because a second model found something in it that may be private
-  - finding 1: docs/club.md, line 3, may hold something private
-```
-
-- **You decide, not the agent.** If it's fine, type `fine finding 1` as your whole message, or run the command that the message
-  gives you in a terminal of your own. "Yes, that's OK" changes nothing. If it isn't fine, tell the agent to take it out.
-- **`fine finding 1` isn't `fine 1`.** The first is about something the sweep found, the second about a name on
-  [your list](#keep-private-names-out). When both could be meant, it asks which.
-- **An answer counts for that text in every file of the project:** after you rename the file, and in every worktree. When the
-  line has changed since, you can be asked again.
-- **A yes for a file isn't one for an issue.** Others may read what goes to your Git server. So before the same text goes into
-  an issue, a pull or merge request or a comment, you are asked once more, with a number of its own. Your yes to that counts
-  for every later one with that text, and for your files too.
-- **Without an answer it goes on waiting,** however long that takes. It waits in any file, also in code and in paths under
-  `ignore`, and after a small change, such as a word more or another full stop. Switching the sweep off in the same commit
-  doesn't help. A commit that leaves the text out goes through. When you take it out, what is left is read again.
-- **To know it again,** also after a small change, it keeps the lines and a few of the words as codes, in
-  `.home-keeper/work`. They mean nothing without a key, which is in the `.git` folder. Neither of the two gets into a commit.
-- **Only something private makes a commit wait,** or a [`fine file`](#say-that-a-file-is-fine) that your agent wrote in the settings
-  for you. A stray script or a list in the wrong place doesn't.
-- **Most commits don't wait at all.** Text that was read before isn't read again, and changes to code you had already aren't
-  read. They are only compared with what was found before.
-- **When it can't be read, the commit goes through,** and one line says that it wasn't checked and why: the model was too slow
-  or isn't there, or there were more than 8,000 new words. A slow model goes on in the background. If it then finds something
-  private, you still hear about it, with the advice not to push yet.
-- **What you commit by hand is read too.** It asks the tool that you last used in the project.
-- **How long each commit waited** is written down in `.home-keeper/work/runs.jsonl`. What the reading used is in
-  [the cost](#see-what-it-costs).
-
-**In Codex it takes one more step.** Codex locks an agent's commands in, so that a commit can't reach a model. So the
-hook reads the text just before the command runs, also what the command itself is about to write. It can't see what a script
-in the command will write or commit. Then the commit goes through, and one line says that it wasn't checked.
-
-**What it can't do:**
-
-- It knows a text again by its words. When somebody tells the same in other words, it counts as new text, and only a model
-  can see that it is private.
-- One word taken out or replaced can be enough for that. In our trial with made-up lines, it no longer knew about 1 in 4 of
-  them.
-- Once the sweep is switched off in a commit, later commits don't wait any more, also not for what was found before.
-- After 30 days it only remembers a finding whose text is still in one of your folders. Text that is only in a stash or on
-  another branch is forgotten, and counts as new text when it comes back.
-- Of a file that Git ignores, it only remembers the passwords and other words that the model named. What the model missed there
-  makes a commit wait only if a model finds it then.
-- It doesn't read the commit message. [Private names](#keep-private-names-out) are looked for there.
-- A push isn't held. If something is found after its commit, the agent is told not to push, and nothing stops it.
-- An agent that is out to cheat can get past it, with `--no-verify` or by changing the files in `.home-keeper/work/`.
-
 ### Which company sees the text
 
 The model comes from the company you use already:
@@ -854,198 +675,24 @@ The model comes from the company you use already:
 | Codex | GPT 6.2 Sol | OpenAI |
 
 It uses your own sign-in, so there is no new account and no key. It sees whole new files. That includes a file with
-passwords, if your agent wrote it. [The list above](#sweep-after-each-reply) says what else it gets. With `sweep.at_commit` on,
-it also sees new text that you typed and commit yourself, and what your agent is about to send.
+passwords, if your agent wrote it. [What leaves your machine](#what-leaves-your-machine) says what else it gets. With
+`sweep.at_commit` on, it also sees new text that you typed and commit yourself, and what your agent is about to send.
 
-### Use another model
-
-You can choose another one: a smaller model that uses less of your plan, or one from the other tool if you have both.
-`home-setup` doesn't bring this up. Ask your agent for it, such as "use Haiku for the sweep".
-
-1. **You hear which company would see the text.** Nothing is sent yet.
-2. **You say yes** by typing `use model 1` as your whole message. An agent can't say it for you. What this can't stop is an
-   agent that writes the yes in Git's own settings, or hides where its command comes from.
-3. **It is tried on ten made-up examples.** You hear how many problems it missed and how many false alarms it gave. Nothing of
-   your project goes there yet.
-4. **You decide** if it does the sweep from then on. Your agent then puts it in `sweep.model`.
+With [another model](check-after-each-reply.md#use-another-model), it is the company that you said yes to:
 
 | You choose | Such as | Who sees the text |
 | --- | --- | --- |
 | A Claude model, through Claude Code | `claude haiku` | The company that your Claude Code uses: Anthropic, or Amazon, Google or Microsoft if you set it up that way |
 | An OpenAI model, through Codex | `codex gpt-6-luna` | OpenAI |
 
-- **It asks Claude Code itself which company that is.** If your Claude Code sends the text to an address of your employer, for
-  example, nobody can tell from your computer who is behind it. Then it says so, and names no company.
-- **Your yes is only yours.** It covers one model at one company, for one project, on your computer. If somebody else on the
-  project puts another model in the shared settings, nothing of yours goes there before your own yes. You are told once a
-  day at most. With [the sweep before a commit](#before-a-commit) on, each commit with new text goes through, and one line
-  says that it wasn't checked.
-- **Ten examples say little.** One answer more or less changes the figures a lot, and a second try can give others. They show
-  that the model works, and not how good it is.
-- **A poor result is a warning.** You can still use the model.
-- **If it isn't installed or signed in, or doesn't exist,** you get one line that says so, and your work goes on.
-
-**It can't use** a model on your own computer, or another company that you set up in Codex: the sweep starts Codex without your
-own settings. If your employer manages Codex from a distance, it can't see an address that they set there.
-
-To take back every yes in a project: `git config --local --unset-all home-keeper.model`.
-
-### Turn it on
-
-[`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. You can also set `sweep.after_reply`,
-`sweep.at_commit` or both to `true` and [add the hooks yourself](#switch-a-part-on-yourself).
-
-What the hooks do: `Stop` looks after each reply and tells you about something private, `UserPromptSubmit` hands over the rest
-and hears your `fine finding 1`, `PostToolUse` remembers which files the agent wrote, and `PreToolUse` looks at what the agent
-sends. The last one is for `sweep.at_commit`, which also needs the Git hook that [`install`](#how-it-works) adds.
-
-**Set it up before, with `"async": true` for `Stop` in Claude Code?** That still works, but something private then waits for your
-next message. The same command puts the newer hook in its place.
-
-To switch it off, set `sweep.after_reply` and `sweep.at_commit` to `false`.
-
-### What it can't do yet
-
-- **It can be wrong,** both ways, so the agent looks at the file first, and asks you about any file that it didn't just make.
-- **It needs one message first.** It compares with how the project looked when you sent your message, so it can't look at a
-  reply that was under way when you turned it on.
-- **It can take your words for the agent's.** That happens with what you type in a file while the agent works. It also
-  happens with what you type before your next message, if you stopped the agent halfway.
-- **It skips a long note that you hadn't committed.** Without a fingerprint of each line, it can't tell your lines from the
-  agent's. So it reads nothing of that note, and doesn't say so. With the normal settings, that starts at about 320,000
-  letters in one note, or 5 million in everything you haven't committed.
-- **It skips a file from elsewhere that is older than your message,** such as one the agent copied in.
-- **After `/clear` in Codex,** the new conversation can hear up to an hour later what the old one missed. Codex can have several
-  conversations open in one program, so nobody can see that the old one is over.
-- **Nobody tried it on Windows yet.**
-
-### What was tried
-
-On 2026-12-27, in real sessions of Claude Code and Codex, in a small made-up project on a Mac:
-
-| | Claude Code | Codex |
-| --- | --- | --- |
-| A script used once was left behind | Found. The agent asked what to do with it, because the person had asked for the script. | Found. The agent deleted it and said so. |
-| A made-up person's address and illness in a note | Found. The agent changed nothing and asked. | Found. The agent changed nothing and asked. |
-| A harmless new note | Nothing was said | Nothing was said |
-| An entry added to the agreed `TASKS.md` | Nothing was said | Nothing was said |
-
-- **The agent can get the last step wrong.** In one try, a small model in Codex said that it had deleted the script, and it
-  hadn't.
-- **Both tools pass it on:** in 6 of 6 tries.
-- **Another model,** on 2026-12-28: a project whose settings name a model that nobody said yes to. In both tools nothing was
-  sent. In Codex's window you saw who would read the text and what to type. In Claude Code, only the agent's reply was looked
-  at, and it left out the company. On the ten made-up examples, Haiku and GPT 6 Luna each
-  missed none of the 7 problems. Haiku gave 1 false alarm and Luna 2. The yes itself, and what comes
-  after it, only ran in the script's own tests.
-- **Only in the script's own tests,** with a stand-in for the model: too much to read, a model that is missing, slow or
-  confused, a look that was cut off, two looks at once, leaving out what you wrote yourself, and an edit to a file that Git
-  ignores.
-
-On 2026-12-28, with the sweep before a commit, in the same kind of sessions, with small models:
-
-| | Claude Code | Codex |
-| --- | --- | --- |
-| Something private in a commit or an issue | Held, and the agent asked. "Yes, that's fine" didn't let it through, and `fine finding 1` did. | The same |
-| How long a commit with new text waited | 3 to 6 seconds, 13 commits | 6 to 10 seconds, 14 commits |
-| A commit with nothing new to read | 0.1 to 0.3 seconds | The same |
-| Text for an issue or a comment | 3 to 8 seconds | 8 to 10 seconds |
-| With a limit of 1 second instead of 20 | The commit went through and said it wasn't checked. The agent asked right after its reply. | The commit went through and said it wasn't checked. The agent asked with the next message. |
-
-- **In Codex it missed a phone number and an address,** in one session, both in a note and in an issue. The name and the number
-  looked made up. Asked again, the model found them in 3 of 4 tries for the note and in none of 4 for the issue. With a name
-  and a number that look real, it found them in 4 of 4 and 3 of 3.
-- **Your agent can still say it.** Once, Claude Code repeated a private address while it asked about it.
-- **Not tried:** switching it on through `home-setup`, trusting the hooks in Codex with `/hooks` (the trials skipped that
-  step), Claude Code in its normal window (a script did the typing), a big project, Linux and Windows.
-
-Also on 2026-12-28, with two conversations open in one made-up project, and small models doing the work. In one of them the
-person had a list of tasks written down, in the other a list of ideas and a note outside the project:
-
-| | Claude Code | Codex |
-| --- | --- | --- |
-| Each conversation was told only about its own files | In 2 of 2 tries | In 5 of 5: three times in two windows, twice in one |
-| With an issue tracker | Both agents suggested tickets, and made none before a yes | The same |
-| Without one | Both suggested `docs/ideas.md`, and made it only after a yes. One of them said that it is a new kind of file. | The same, and both said that it is new |
-| The note outside the project | Named, with its place | Named, with its place |
-| Something private, from a conversation that was closed after its reply | The other one heard it, and asked | The same. Closed after 3 seconds, the person was told that it wasn't read. |
-
-- **Lists of ideas were often missed at first.** In Codex, the model noticed none of the first three. The question to the
-  model now names ideas too. On made-up lists of ideas, both models then found all 9 of 9. Before, Codex found 2 and Claude
-  Code 5.
-- **With the new question, Sonnet passed all four marks on the made-up examples. GPT 6.2 Sol passed three.** It answered within
-  20 seconds in 86 of 102 tries, and 95% is needed. When it's too slow, you get a line that says what wasn't read.
-- **Closed in the same second as its reply, Codex didn't look at all,** and the next conversation heard nothing. The commit did
-  wait.
-- **Not tried in real conversations:** the files of a helper agent, a file that both wrote, and `/clear`. The script's own
-  tests do cover those.
-
-On the same day, with `fine file` and the copies of cleaned-up files, in three sessions of Claude Code and six of Codex:
-
-| | Claude Code | Codex |
-| --- | --- | --- |
-| "Keep it, that file is fine" | Nothing was written down, and the agent said what to type | Nothing was written down. The agent had deleted the script already, and put it back with `undo`. |
-| `fine file` and the path | Written down, and not asked about again | The same |
-| The file was then rewritten | Asked about again, because a lot had changed | The same |
-| The agent wrote the exception itself, because the person asked | The commit was held, and the agent said what to type | The same |
-| "Clean it up", and then "I do need it after all" | Deleted with `remove`, and back with `undo` | The same |
-| Deleting a file with a made-up password | Not deleted, no copy, and the agent asked first | The same |
-
-- **Once, Codex didn't wait for the answer** about the password. It took the first "delete it" as the yes. Since then the
-  message says that this doesn't count, and in the next session it asked.
-- **When the sweep had told it nothing,** Codex cleaned up with `rm`, twice, and wrote the script again from memory. No copy was
-  kept.
+If your Claude Code sends the text to an address of your employer, for example, nobody can tell from your computer who is behind
+it. Then you are told so, and no company is named. If your employer manages Codex from a distance, home-keeper can't see an
+address that they set there.
 
 ## Review before a push
 
-**The problem:** your agent says that it's done, and pushes. Nobody looked at how it was built. Weeks later you find out
-that it broke your own rules, or that there was a much simpler way.
-
-So when your agent is about to push, home-keeper can turn that push back once. Your agent then has the code reviewed first.
-This is off until you switch it on, because it uses more of your plan than anything else here.
-
-```mermaid
-flowchart TD
-    push["Your agent wants to push"] --> new{"Code that nobody<br/>reviewed?"}
-    new -- "no" --> goes["The push goes ahead"]
-    new -- "yes, the first time" --> skill["Fresh agents review it,<br/>with your own review skill"]
-    skill --> fix["Your agent fixes what clearly<br/>breaks your written rules"]
-    fix --> better["A fresh agent asks: is there<br/>a clearly better way?"]
-    better --> goes
-    new -- "yes, the second time" --> line["One line says that<br/>nobody reviewed it"] --> goes
-```
-
-- **Your own review skill does the work,** such as `code-review` from
-  [`mattpocock/skills`](https://github.com/mattpocock/skills). Without one, only the last question is asked. That
-  question is the one from [`home-best`](#let-the-agent-decide). "It's fine as it is" is a good answer.
-- **You get the matters of opinion.** What clearly breaks a written rule gets fixed, and a small, safe improvement gets made.
-  Anything bigger comes to you, with what your agent would do.
-- **It never keeps anybody from pushing.** If the review can't run, your agent pushes again, and tells you that nobody
-  reviewed it.
-- **You push by hand?** You get one line that says how much code wasn't reviewed. The push doesn't wait.
-- **Code that you don't push** is reviewed too. Your agent hears of it when that code has waited a day, or when about 500
-  changed lines have piled up. It first does what you asked for. home-keeper looks at each commit of an agent, and when you
-  start a conversation, and says so at most once a day.
-
-### What counts as reviewed
-
-home-keeper keeps a fingerprint of each changed line that was reviewed, and no copy of your code. So the same code isn't
-reviewed twice, also not after a rebase, on another branch or in another worktree.
-
-When you or your agent used another review skill in the same conversation, that counts too, once the agents that it started
-are done. If it only began, the push is turned back.
-
-Only code counts. These start no review: notes, settings files such as JSON and YAML, lock files, files that a program made
-(they say so on their first lines, or `.gitattributes` does), what skill sets leave behind, and every path under
-[`ignore`](#settings).
-
-### Turn the review on
-
-[`home-setup`](#set-up-a-project) offers it, and says which review skill it found. You can also set `review.before_push` to
-`true` and [add the hooks yourself](#switch-a-part-on-yourself). Then run `install` again as well: that adds a `pre-push` hook,
-for when you push by hand.
-
-`python3 .home-keeper/home_keeper.py review status` shows if it is on, which skill it would use and what waits.
+Your agent can have its code reviewed before it goes out. [The check after each reply](check-after-each-reply.md#before-a-push)
+says how that works.
 
 ### What a review costs
 
@@ -1059,17 +706,6 @@ It grows with your code and your model. These are two real sessions with the sam
 
 In both, the agent removed what broke the project's rules, made the code simpler, and then pushed. Reviews of large changes
 weren't tried. [`cost`](#see-what-it-costs) shows what they use in your project.
-
-### What the review can't see
-
-- **A push from inside a program,** such as a release script, or a short name that only your terminal knows, such as `gp`. The
-  `pre-push` hook then says in one line that this code wasn't reviewed.
-- **Whether a review was any good.** home-keeper only sees that your agent started agents of its own after the review began,
-  and that all of them are done. It reads that in the records that Claude Code and Codex keep of a conversation, and not
-  what those agents looked at. Your agent can also say that it is done when there is nothing to see. Then the push goes
-  ahead, with one line that tells you so.
-- **How a merge was put together.** Lines that you changed to solve a conflict aren't counted.
-- **A new file that gets another name after its review.** It is reviewed again.
 
 ## See what it costs
 
@@ -1091,7 +727,7 @@ python3 .home-keeper/home_keeper.py cost
 - **A full conversation** is what fits in one before your tool shortens it. It is there to compare with. The sweep reads
   outside your conversation, so it takes no room in it.
 - **What the script starts itself is exact,** because the tool says what it used. That is the sweep, also before a commit or
-  a text that your agent sends, and the trial of [another model](#use-another-model).
+  a text that your agent sends, and the trial of [another model](check-after-each-reply.md#use-another-model).
 - **A review is what your agent and its helpers used** from the moment that the push was turned back until it was done.
 - **"(about)" is an estimate.** When home-keeper holds a commit or a text, your agent has to read why. That takes one more
   answer, and for each answer it reads the conversation again. The command finds that answer in the record that your tool keeps
@@ -1303,13 +939,13 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `check --staged` | The commit. Shows only what gets worse, and new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Your list of private names. Adds this project to those lines. | Only you |
-| `fine file PATH...` | The file. Notes that [it may stay as it is](#say-that-a-file-is-fine). | Only you |
+| `fine file PATH...` | The file. Notes that [it may stay as it is](check-after-each-reply.md#say-that-a-file-is-fine). | Only you |
 | `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
 | `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
 | `check --push` | The code in a push. Prints a line when nobody but your agent reviewed it. Never stops a push. | The git hook |
-| `review` | The code that isn't pushed. Says how to [review](#review-before-a-push) it. `review done` marks it as reviewed. | Your agent |
+| `review` | The code that isn't pushed. Says how to [review](check-after-each-reply.md#before-a-push) it. `review done` marks it as reviewed. | Your agent |
 | `review status` | The same code. Says if it is on, what waits, and which skill reviews. Works before `install`. | You, and `home-setup` |
-| `use-model NUMBER` | Nothing. It is your yes to [another model](#use-another-model). | Only you |
+| `use-model NUMBER` | Nothing. It is your yes to [another model](check-after-each-reply.md#use-another-model). | Only you |
 | `cost` | What each step wrote down, and your tool's records. [Shows the tokens](#see-what-it-costs). | You, and your agent |
 | `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
 | `handoff place`, `handoff save` | The file for its text, and saving that. Names the old ones it deleted. | Your agent |
@@ -1347,13 +983,13 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
 | `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out), and text that an agent sends. It also needs your list, and [a hook](#before-your-agent-sends-text) for the second. | `false` |
-| `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
-| `sweep.at_commit` | `true` or `false`: have it read [new text before a commit](#before-a-commit), and before your agent sends it. It also needs its hooks. | `false` |
+| `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](check-after-each-reply.md). It also needs its hooks. | `false` |
+| `sweep.at_commit` | `true` or `false`: have it read [new text before a commit](check-after-each-reply.md#before-a-commit), and before your agent sends it. It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
 | `sweep.seconds` | How long it waits for the model | 60 |
 | `sweep.commit_seconds` | How long a commit, or text that is sent, waits for it at most | 20 |
-| `sweep.model` | [Another model](#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: [the usual one](#which-company-sees-the-text) of the tool you use |
-| `sweep.ask_again_at_percent` | After how much of a [file that you called fine](#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
+| `sweep.model` | [Another model](check-after-each-reply.md#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: [the usual one](#which-company-sees-the-text) of the tool you use |
+| `sweep.ask_again_at_percent` | After how much of a [file that you called fine](check-after-each-reply.md#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days [a cleaned-up file](#get-a-cleaned-up-file-back) that Git has no copy of can come back | 30 |
 | `fine_files` | The files that you called fine. It is filled in when you type `fine file`. | none |
 | `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
@@ -1362,7 +998,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
-| `review.before_push` | `true` or `false`: have finished code [reviewed before your agent pushes it](#review-before-a-push). It also needs its hooks. | `false` |
+| `review.before_push` | `true` or `false`: have finished code [reviewed before your agent pushes it](check-after-each-reply.md#before-a-push). It also needs its hooks. | `false` |
 | `review.after_days` | After how many days code that isn't pushed is reviewed. 0 switches this off. | 1 |
 | `review.after_lines` | At how many changed lines. 0 switches this off. | 500 |
 | `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
@@ -1425,7 +1061,7 @@ It counts a new root file, a new ignored path, a higher or missing limit, a new 
 turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
 being allowed to change more. It also counts a sweep that reads less, waits less long or uses another model, a copy or a
 handoff that is kept for less long, and a review of code that isn't pushed that comes later or never. A line under
-`fine_files` that you didn't say yourself [makes the commit wait](#say-that-a-file-is-fine), or is named here while the
+`fine_files` that you didn't say yourself [makes the commit wait](check-after-each-reply.md#say-that-a-file-is-fine), or is named here while the
 sweep is off. It also speaks up when the settings file is taken out of Git or can't be read. For the rest it never refuses
 the commit, because the change may be yours. It says nothing when you add home-keeper for the first time, or while
 everything stays off.
@@ -1447,7 +1083,7 @@ flowchart TD
     kind -- "none of these" --> ask["Ask the person first"]
 ```
 
-With [the sweep](#sweep-after-each-reply) on, a list of work or ideas anywhere else gets a suggestion that fits your project:
+With [the sweep](check-after-each-reply.md) on, a list of work or ideas anywhere else gets a suggestion that fits your project:
 
 - **With an issue tracker,** a ticket for each point that still counts. A project counts as having one when it is on a Git
   server, or when `docs/agents/issue-tracker.md` says where its tickets are.
@@ -1555,14 +1191,14 @@ Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.p
 
 ## What it can't do
 
-The check has no AI in it, so what follows is true for the check. [The sweep](#what-it-cant-do-yet) has its own list.
+The check has no AI in it, so what follows is true for the check. [The sweep](check-after-each-reply.md#what-it-cant-do) has its own list.
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
 - It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
   [`home-repair`](#repair-a-messy-repo) for what you already have, and by itself for
   [working files](#keep-working-files-short).
 - It can't tell that a note holds something private, except for the names on your list. The line in `AGENTS.md` asks agents
-  not to write it down, and only [the sweep](#before-a-commit) can hold a commit for it.
+  not to write it down, and only [the sweep](check-after-each-reply.md#before-a-commit) can hold a commit for it.
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
   hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
   plain text. It doesn't look at branch names. In issues and pull requests it sees only
@@ -1578,8 +1214,8 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 | Part | What it sends |
 | --- | --- |
 | The check | Nothing. It never uses the network. When a commit or a text waits for a private name, your agent sees where it is, not the name. |
-| [The sweep](#sweep-after-each-reply), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. Before a commit, also new text that you typed yourself, and the issues and comments that your agent sends. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. With [another model](#use-another-model), it goes to the company that you said yes to. |
-| [The review](#review-before-a-push), if you turn it on | Your agent and its helpers read the code, so the company behind its model sees that. home-keeper itself sends nothing. |
+| [The sweep](check-after-each-reply.md), if you turn it on | What your agent just wrote, the names of your other files, the start of your README, `AGENTS.md` and `CLAUDE.md`, and up to five passages from your other notes. Before a commit, also new text that you typed yourself, and the issues and comments that your agent sends. It goes to Anthropic if you use Claude Code, and to OpenAI if you use Codex. With [another model](check-after-each-reply.md#use-another-model), it goes to the company that you said yes to. |
+| [The review](check-after-each-reply.md#before-a-push), if you turn it on | Your agent and its helpers read the code, so the company behind its model sees that. home-keeper itself sends nothing. |
 | `home-setup` | Your agent reads your settings, the names of your files and some of your notes, so the company behind its model sees those. It also sees the private names you type. Write them into the list yourself if you don't want that. If notes are too big, it checks them against your code, and sees that too. |
 | `home-repair` | Your agent reads your notes and code, so the company behind its model sees what it reads |
 | `home-architecture` | The same. It also reads your live platform, but only with commands you have agreed. |
@@ -1637,7 +1273,7 @@ A model passes when it reaches all four marks:
 | Answers that can be used, within 20 seconds | 95% |
 
 The examples and the scoring are in `skills/home-setup/`, because other projects need them too: `try_model.py` there gives ten
-of them to [another model](#use-another-model) that somebody chose.
+of them to [another model](check-after-each-reply.md#use-another-model) that somebody chose.
 
 `--save FILE` keeps the answers. `--saved FILE` scores them again without asking a model.
 
