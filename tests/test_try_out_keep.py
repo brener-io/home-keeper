@@ -301,9 +301,7 @@ def test_work_that_came_later_can_still_come_in(tried: Tried) -> None:
     assert "It is ready to go into main" in keep_well(tried, "--apply")
     assert "Way 4 now goes" in (tried.there.path / "docs/how.md").read_text(encoding="utf-8")
     assert read_record(tried) == record
-    done = keep(tried, "--apply", "--except", "1")
-    assert done.returncode == 2
-    assert "no number can be taken out any more" in done.stderr
+    assert "1 can't be taken out any more" in refuse(tried, "--apply", "--except", "1")
 
 
 def test_making_it_ready_leaves_their_branch_alone_and_runs_no_hook(tried: Tried) -> None:
@@ -314,6 +312,79 @@ def test_making_it_ready_leaves_their_branch_alone_and_runs_no_hook(tried: Tried
     keep_well(tried, "--apply")
     assert not (tried.mine.path.parent / "ran").exists()
     assert read(tried.mine, "rev-parse", "main") == head
+
+
+# What it says no to, and where it sends a later session
+
+
+def refuse(tried: Tried, *more: str) -> str:
+    """
+    What it says when it does nothing at all.
+    """
+    before = read(tried.mine, "for-each-ref"), read(tried.there, "status", "--short")
+    done = keep(tried, *more)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "Nothing was changed." in done.stderr
+    assert (read(tried.mine, "for-each-ref"), read(tried.there, "status", "--short")) == before
+    return done.stderr
+
+
+def test_newer_commits_do_not_hide_that_a_pull_request_can_be_open(tried: Tried) -> None:
+    add_server(tried)
+    keep_well(tried, "--apply")
+    tried.mine.git("push", "-q", "origin", tried.branch)
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    said = keep_well(tried)
+    assert "main has newer commits" in said
+    assert "is on a Git server already" in said
+
+
+def test_from_the_separate_folder_it_says_where_to_do_this(tried: Tried) -> None:
+    done = tried.there.keeper("try-out", "keep")
+    assert done.returncode == 2
+    assert f"Go to your own folder, {tried.mine.path}, and do this there." in done.stderr
+
+
+@pytest.mark.parametrize("more", [[], ["--apply", "--except", "2"]])
+def test_another_branch_in_the_separate_folder_stops_it(tried: Tried, more: list[str]) -> None:
+    tried.there.git("switch", "-q", "-c", "something-else")
+    assert f"git switch {tried.branch}" in refuse(tried, *more)
+    tried.there.git("switch", "-q", tried.branch)
+    assert "It goes into main." in keep_well(tried)
+
+
+@pytest.mark.parametrize(
+    ("text", "said"), [("{,}\n", "not valid JSON"), ('{"new_thing": 1}\n', "unknown setting new_thing"), (None, "")]
+)
+def test_settings_that_cannot_be_read_stop_it_before_a_number_goes(tried: Tried, text: str | None, said: str) -> None:
+    file = tried.there.path / ".home-keeper/config.json"
+    if text is None:
+        file.unlink()
+    else:
+        file.write_text(text, encoding="utf-8")
+    commit(tried.there, "Edit the settings by hand")
+    for more in ([], ["--apply", "--except", "4"]):
+        problem = refuse(tried, *more)
+        assert said in problem
+        assert f"{file}" in problem
+
+
+def test_numbers_to_leave_out_are_never_dropped_without_a_word(tried: Tried) -> None:
+    assert "--apply" in refuse(tried, "--except", "4")
+    edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
+    assert (
+        keep(tried, "--apply", "--except", "2").returncode == 0
+    )  # 3 still names what went, so that is put right first
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and PLAN.md.\n")
+    commit(tried.there, "Name the plan where it is")
+    assert "Git can't join these" in keep(tried, "--apply", "--except", "2").stdout
+    assert "4 can't be taken out any more" in refuse(tried, "--apply", "--except", "4")
+    tried.there.git("add", "-A")
+    tried.there.git("commit", "-q", "--no-verify", "--no-edit")
+    assert "4 can't be taken out any more" in refuse(tried, "--apply", "--except", "2", "4")
+    merge_here(tried)
+    assert "4 can't be taken out any more" in refuse(tried, "--apply", "--except", "4")
+    assert "is in main." in keep_well(tried, "--apply", "--except", "2")
 
 
 # Into their branch, and what is left then

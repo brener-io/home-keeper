@@ -21,6 +21,7 @@ from keeper.try_out_kept import (
     name_branch,
     read_starting_commit,
 )
+from keeper.try_out_loss import has_lost_git
 from keeper.try_out_newest import (
     FOLLOWING,
     bring_in_newest,
@@ -57,13 +58,49 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
         if unknown:
             raise SetupError(f"the clean-up has no number {join_words(unknown)}. Nothing was changed.")
-        if applies and not is_merging(one) and not (find_where_it_is(root, one) and is_remembered(root, one)):
-            make_ready(root, one, mine, [number for number in numbers.kept if number in leaves_out], numbers)
+        place = find_where_it_is(root, one)
+        is_done = bool(place) and is_remembered(root, one)
+        if not is_done:
+            insist_it_can_be_read(root, one)
+        still_in = [number for number in numbers.kept if number in leaves_out]  # so the same command can run twice
+        if still_in:
+            insist_they_can_go(root, one, place, still_in, applies)
+        if applies and not is_merging(one) and not is_done:
+            make_ready(root, one, mine, still_in, numbers)
             numbers = read_numbers(root, one)
     return tell_state(root, one, mine, numbers, applies)
 
 
 # What it does, in this order
+
+
+def insist_it_can_be_read(root: Path, one: TryOut) -> None:
+    """
+    Its settings, and that its folder has its own branch open. Otherwise the work would land on another one.
+    """
+    is_there = one.folder.exists() and not has_lost_git(one.folder)
+    if is_there and find_own_branch(one.folder) != one.branch_ref:
+        raise SetupError(
+            f"{one.folder} isn't on the branch of the try-out. Go back to it there: git switch {one.branch}. "
+            "Nothing was changed."
+        )
+    read_starting_commit(root, one)
+
+
+def insist_they_can_go(root: Path, one: TryOut, place: str, numbers: list[int], applies: bool) -> None:
+    named = join_words([f"{number}" for number in numbers])
+    if not applies:
+        raise SetupError(
+            f"--except only counts together with --apply, after the person's yes: {KEEP} --apply --except "
+            f"{' '.join(f'{number}' for number in numbers)}. Nothing was changed."
+        )
+    if place:
+        raise SetupError(f"{named} can't be taken out any more, because all of it is in {place}. Nothing was changed.")
+    if is_merging(one) or find_last_merge(root, one):
+        raise SetupError(
+            f"{named} can't be taken out any more, because your newest work is in the try-out already, or on its way "
+            "in. Nothing was changed."
+        )
 
 
 def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
@@ -73,16 +110,11 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
             f"there is work in {one.folder} that isn't committed: {name_files(changed)}. Look at that first. "
             "Nothing was changed."
         )
-    is_joined = find_last_merge(root, one) is not None
-    if leaves_out and is_joined:
-        raise SetupError(
-            "your newest work is in the try-out already, so no number can be taken out any more. Nothing was changed."
-        )
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
             return  # those are put right first, because that is still a part of the clean-up
-    if not is_joined or not read_starting_commit(root, one):
+    if not find_last_merge(root, one) or not read_starting_commit(root, one):
         record_try_out(root, one)
     if not is_part_of(root, mine, one.branch_ref):
         bring_in_newest(one, mine)
@@ -159,15 +191,15 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
         if shared:
             print("Both sides changed these notes, and both changes are in now. Show the person this list:")
             print_some([name_note(path, first) for path, first in shared.items()], "")
+    if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
+        print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
+        print("Look at that before anything else: git fetch, and then this again.")
     if not is_part_of(root, mine, one.branch_ref):
         print(f"{name_branch(mine)} has newer commits that the try-out doesn't have. To bring them in: {KEEP} --apply")
         return int(applies)
     tell_uncommitted(root)
     print(f"It is ready to go into {name_branch(mine)}, and isn't in it yet. Look at it once more, in {one.folder}:")
     print(f"  {OWN_COMMAND} check")
-    if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
-        print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
-        print("Look at that before anything else: git fetch, and then this again.")
     tell_ways_in(root, one, mine)
     return 0
 
@@ -209,7 +241,7 @@ def tell_conflicts(root: Path, one: TryOut) -> None:
         print("Both sides changed these too, and Git joined them:")
         print_some(joined, "")
     print(f"Write each one as they chose, in {one.folder}. Then there: git add --all, and git commit --no-edit")
-    print(f"After that: {KEEP}")
+    print(f"After that, in your own folder: {KEEP}")
 
 
 def find_broken_links(root: Path, one: TryOut, numbers: Numbers) -> list[str]:

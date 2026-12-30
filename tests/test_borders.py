@@ -143,6 +143,7 @@ MAY_ALSO_IMPORT = {
         "notes",
         "try_out",
         "try_out_kept",
+        "try_out_loss",
         "try_out_newest",
         "try_out_numbers",
         "try_out_place",

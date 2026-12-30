@@ -49,7 +49,8 @@ changes only the try-out. What it can say:
   take that merge out, the way it says. Settle the same lines again while you put the later commits back.
 - **All of it is in a branch, but no settings there remember where it began:** ask for a yes to write that in the try-out. Then
   it goes in once more, by step 2.
-- **Your branch has newer commits:** run `--apply` once more.
+- **Your branch has newer commits:** run `--apply` once more. Is its pull request open? Then do that only when the person wants
+  the newer work in it, and ask for a yes to send the branch again.
 
 **Done when** it says "It is ready to go into", and `check` in `<folder>` names nothing that the person hasn't seen. Put right what
 it names, commit that in `<folder>`, and look again.
@@ -63,8 +64,8 @@ requests. Say which way that is, and ask for exactly that one:
   committed stays as it is. When Git refuses because of such a file, name the file and wait.
 - **A pull request:** "Shall I send the branch and open a pull request?" After the yes, make it the way the project does. Merging it is
   another yes. The branch can be on the server from an earlier session: look for its pull request there before you offer a way in,
-  and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that starting setup again goes on
-  from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
+  and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that
+  starting setup again goes on from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
 
 **Is it in?** Look again. When it isn't in the person's own branch yet, ask to bring that one up to date. Right after the yes, look
 once more, and run the command that it prints then. **Done when** it says "All that you keep of the try-out is in" with the person's
