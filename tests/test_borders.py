@@ -75,6 +75,7 @@ MAY_ALSO_IMPORT = {
     "window": set(),
     "cost": {"model", "window"},
     "names": {"yes"},
+    "commit_names": {"names"},
     "clues": set(),
     "findings": {"model"},
     "whose": {"findings"},
@@ -134,6 +135,7 @@ MAY_ALSO_IMPORT = {
     "try_out_loss": {"try_out_place"},
     "try_out_view": {"try_out_loss", "try_out_place"},
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
+    "try_out_send": {"commit_names", "names", "try_out_place", "try_out_view"},
     "try_out": {
         "clean_up_plan",
         "commit_files",
@@ -238,6 +240,7 @@ MAY_ALSO_IMPORT = {
         "try_out_compare",
         "try_out_plan",
         "try_out_result",
+        "try_out_send",
         "try_out_view",
         "uninstall",
         "write_hooks",

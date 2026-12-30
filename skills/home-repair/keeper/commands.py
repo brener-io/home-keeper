@@ -36,6 +36,7 @@ from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
 from keeper.try_out_plan import plan_try_out
 from keeper.try_out_result import show_result
+from keeper.try_out_send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_out_view import show_try_out
 from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
@@ -103,6 +104,8 @@ and out of what agents send to a Git server.
   home_keeper.py try-out result    draw what it made of the notes, on one screen. With --all every note is on it
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
                                    after, and the notes that changed most. With --all every one of them, and more
+  home_keeper.py try-out send      what it means when the starting point goes to the Git server too. With --apply it
+                                   goes there, and with --delete it goes away there
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
                                    is nowhere else. With --all no list is cut, here and without "remove"
 
@@ -135,6 +138,10 @@ def run_try_out(root: Path, args: argparse.Namespace) -> int:
         return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns)
     if args.do == "result":
         return show_result(root, args.all, shutil.get_terminal_size().columns)
+    if args.do == "send":
+        if args.delete:
+            return delete_sent_copy(root, args.apply, args.seconds)
+        return send_starting_point(root, args.apply, args.without_names, args.seconds)
     if args.do == "remove":
         return remove_try_out(root, args.apply, args.lose_changes, args.all)
     if args.do == "compare":
@@ -212,11 +219,16 @@ def main(argv: list[str] | None = None) -> int:
     started.add_argument("--plan", type=Path, help="the plan that the person said yes to, to keep in that folder")
     resulted = tried.add_parser("result", help="draw what it made of the notes, on one screen")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
+    sent = tried.add_parser("send", help="show what it means to send the starting point, and send nothing")
+    sent.add_argument("--without-names", action="store_true", help="only when the person says there are no such names")
+    sent.add_argument("--delete", action="store_true", help="the copy on the Git server, in place of sending one")
+    sent.add_argument("--seconds", type=int, default=LONGEST, help="how long it may take. Without it: %(default)s")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
     for one in (planned, resulted, compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
-    for one in (ended, taken_out):
+    for one in (sent, ended, taken_out):
         one.add_argument("--apply", action="store_true", help="do it, only after a yes")
+    for one in (ended, taken_out):
         one.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
     taken_out.add_argument("--all", action="store_true", help="the whole of each list")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)

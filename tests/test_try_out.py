@@ -293,7 +293,7 @@ def test_without_a_name_for_the_commits_it_says_so_before_it_makes_anything(proj
 
 
 @pytest.mark.parametrize("name", ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
-@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"], ["compare"], ["result"], []])
+@pytest.mark.parametrize("command", [["start"], ["remove", "--apply"], ["compare"], ["result"], ["send"], []])
 def test_settings_that_send_git_to_another_folder_stop_it(project: Repo, name: str, command: list[str]) -> None:
     """
     With one of these, a commit in the separate folder would land in the person's own.

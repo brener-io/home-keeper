@@ -23,6 +23,7 @@ from keeper.settings import CONFIG, HOME, STARTER, WORK
 from keeper.try_out_loss import find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
+    find_server_with_copy,
     find_try_out,
     is_same_folder,
     name_try_out,
@@ -82,6 +83,12 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
+        sent_to = find_server_with_copy(root, one)
+        if sent_to and not applies:
+            print(
+                f"This stays: the copy of the starting point on the Git server {sent_to}. To delete that one too, ask"
+            )
+            print(f"the person separately, and do it first: {COMMAND} send --delete")
         if not applies or (losses and not loses_changes):
             more = " --lose-changes" if losses else ""
             print(f"Nothing was removed. After the person's yes to all of that: {COMMAND} remove --apply{more}")
@@ -94,6 +101,8 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
                 f"What is left can still be removed: {COMMAND} remove"
             ) from None
     print("The try-out is removed. Your own folder, your branch and every hook are as they were.")
+    if sent_to:
+        print(f"On the Git server {sent_to} there is still the branch {one.starting_point}.")
     return 0
 
 

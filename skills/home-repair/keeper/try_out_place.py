@@ -21,6 +21,7 @@ from keeper.git import (
     find_worktrees,
     git,
     is_added_worktree,
+    read_setting,
 )
 from keeper.settings import CONFIG, WORK
 
@@ -100,6 +101,15 @@ def name_try_out(root: Path, day: str) -> TryOut:
     return next(
         one for one in names if not taken & {one.branch, one.starting_point} and not os.path.lexists(one.folder)
     )
+
+
+def find_server_with_copy(root: Path, one: TryOut) -> str:
+    """
+    The Git server that the starting point was sent to from here. Git's own settings of that branch say it, and they go
+    away with the branch.
+    """
+    there = read_setting(root, "--get", f"branch.{one.starting_point}.merge")
+    return read_setting(root, "--get", f"branch.{one.starting_point}.remote") if there == one.starting_ref else ""
 
 
 def is_same_folder(one: Path, other: Path) -> bool:

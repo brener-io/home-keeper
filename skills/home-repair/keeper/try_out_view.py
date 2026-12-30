@@ -8,7 +8,7 @@ from pathlib import Path
 
 from keeper.git import find_commit, git
 from keeper.try_out_loss import Loss, find_unsaved
-from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_place import TryOut, find_server_with_copy, find_try_out
 from keeper.wording import count_as, print_some
 
 COMMAND = "home_keeper.py try-out"
@@ -42,6 +42,8 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         print("It was stopped while it was being made. Remove it, and start again.")
         return
     print("home-keeper is set up in it.")
+    if server := find_server_with_copy(root, one):
+        print(f"The starting point was sent to the Git server {server} too.")
     how = "" if shows_all else f"{COMMAND} --all"
     if can_be_compared(root, one):
         between = f"{one.starting_ref}..{one.branch_ref}"
