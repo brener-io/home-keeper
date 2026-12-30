@@ -58,11 +58,11 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 
 | Command | What it does |
 | --- | --- |
-| `try-out` | Says how far the try-out is, and where it is. Long lists are cut, and `--all` shows all of them. |
-| `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. With `--all` you see every note. |
-| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder, for whoever goes on with it. |
-| `try-out result` | Draws your notes before and after, on one screen. With `--all` you see every note. |
-| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. With `--all` you see every note. |
+| `try-out` | Says how far the try-out is, and where it is. `--all` shows the whole of long lists. |
+| `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. `--all` shows every note. |
+| `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder. |
+| `try-out result` | Draws your notes before and after, on one screen. `--all` shows every note. |
+| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. `--all` shows every note. |
 | `try-out keep` | Shows which numbers of the clean-up you can keep, and how far that is. `--apply` makes it ready for your branch, with your newest commits in it. `--except 2 4` leaves those two out. |
 | `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` is for deleting it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
 | `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows the whole of each list. `--apply` removes it. If something in it exists nowhere else, it stays until you add `--lose-changes` too. |
@@ -113,15 +113,16 @@ Your AI helper uses these when you ask for a [handoff](new-conversation.md).
 | Command | What it does |
 | --- | --- |
 | `handoff list` | Lists every handoff in this project, the newest first |
-| `handoff take ID` | Shows one. The list gives its `ID`. When a new conversation asks for it, it counts as used. |
+| `handoff take ID` | Shows one. The list gives its `ID`. A new conversation that asks for it uses it up. |
 | `handoff place` | Names the file in which your AI helper writes the text |
-| `handoff save` | Saves the text that it is given, and deletes handoffs that are too old. With `--from-place` it takes the text from that file. |
+| `handoff save` | Saves the text that it is given, or with `--from-place` that file, and deletes handoffs that are too old |
 | `handoff point` | Says when this conversation gets shortened, and when you are reminded |
-| `handoff hooks` | Says if the hooks for handoffs are there, and what other hooks do with one. Only your AI helper can run it. |
+| `handoff hooks` | Checks the hooks for handoffs, and lists your old ones. Only your AI helper can run it. |
+| `handoff quiet NUMBER` | Shows lines that keep your old script quiet where HomeKeeper saves. After your yes, `--apply` adds them. `--undo` takes them out. |
 
 ### What runs by itself
 
-You never have to type these. You may see them in a settings file or a message.
+You never type these. You may see them in a settings file or a message.
 
 | Command | What it does | What runs it |
 | --- | --- | --- |

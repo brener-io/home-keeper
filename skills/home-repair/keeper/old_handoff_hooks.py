@@ -10,7 +10,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.agent import AGENTS, TOOLS
+from keeper.agent import AGENTS, TOOLS, find_own_tool
+from keeper.errors import SetupError
 from keeper.hook_work import ABOUT_A_HANDOFF, Work, read_work
 from keeper.read_hooks import Hook, find_hooks
 from keeper.script_work import GIVES, HANDOFF, REMINDS, SAVES
@@ -46,6 +47,13 @@ class OldHook(NamedTuple):
     hook: Hook
     place: str  # which one it is, when there are more in one file for one moment
     work: Work
+
+
+def name_tool_at_work(environment: Mapping[str, str]) -> str:
+    tool, _ = find_own_tool(environment)
+    if not tool:
+        raise SetupError("only an agent can run this, because it looks at the hooks of the tool that runs it.")
+    return tool
 
 
 def find_old_hooks(root: Path, tool: str, environment: Mapping[str, str]) -> tuple[list[OldHook], list[Path]]:

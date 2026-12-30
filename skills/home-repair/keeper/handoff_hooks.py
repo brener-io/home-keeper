@@ -8,10 +8,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import TOOLS, find_own_tool
-from keeper.errors import SetupError
-from keeper.old_handoff_hooks import explain_old_hook, find_old_hooks
+from keeper.agent import TOOLS
+from keeper.old_handoff_hooks import explain_old_hook, find_old_hooks, name_tool_at_work
 from keeper.old_handoffs import explain_clearing_up
+from keeper.quiet_script import explain_quiet
 from keeper.read_hooks import STARTS, Hook, find_hooks, fits_each
 from keeper.settings import CONFIG, OWN_COMMAND, is_in_use, load_config_or_defaults
 from keeper.wording import show
@@ -24,9 +24,7 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
     it, so that no model has to open a settings file or a script. What a company set isn't seen.
     """
     config = load_config_or_defaults(root)
-    tool, _ = find_own_tool(environment)
-    if not tool:
-        raise SetupError("only an agent can run this, because it looks at the hooks of the tool that runs it.")
+    tool = name_tool_at_work(environment)
     hooks, _ = find_hooks(root, tool, environment)
     needs, is_well = explain_needs(hooks, config, tool)
     wrong = [
@@ -37,7 +35,8 @@ def show_hooks(root: Path, environment: Mapping[str, str]) -> int:
         if hook.is_ours() and not hook.is_right()
     ]
     others, closed = find_old_hooks(root, tool, environment)
-    lines = [*map(explain_old_hook, others), *(f"Couldn't look in {file}." for file in closed)]
+    said = [f"{explain_old_hook(one)} {explain_quiet(one, environment)}".rstrip() for one in others]
+    lines = [*said, *(f"Couldn't look in {file}." for file in closed)]
     others_say = lines or ["No other hook seems to be about a handoff."]
     show(f"the hooks of {TOOLS[tool]} here", [*needs, *wrong, *others_say, explain_clearing_up(config)])
     return 0 if is_well and not wrong else 1

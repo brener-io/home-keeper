@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.python_script import read_python_script
+from keeper.quiet_lines import remove_lines
 from keeper.script_work import HANDOFF, PYTHON, SUMMARY, Part, Seen
 from keeper.shell import SHELLS
 from keeper.shell_script import read_shell_script
@@ -25,6 +26,7 @@ ON_WINDOWS = re.compile(r"\b[A-Za-z]:\\|\$env:")  # a path there, in which a "\"
 class Script(NamedTuple):
     file: Path
     language: str  # "sh", "python", or empty for one that isn't known here
+    is_quiet: bool = False  # it has the lines that keep it quiet where home-keeper saves
 
 
 class Work(NamedTuple):
@@ -37,6 +39,7 @@ class Work(NamedTuple):
     besides: frozenset[str] = frozenset()  # what else it does
     is_all_read: bool = False
     scripts: tuple[Script, ...] = ()  # each file that was read, the one that the hook itself names first
+    is_one_start: bool = False  # the hook starts one script file, and does nothing else itself
 
 
 def read_work(command: str, root: Path, variables: Mapping[str, str]) -> Work:
@@ -46,21 +49,21 @@ def read_work(command: str, root: Path, variables: Mapping[str, str]) -> Work:
     seen = Seen(str(root), variables.values())
     seen.parts.append(Part("sh", text=command))
     scripts: list[Script] = []
-    is_about, is_unseen = False, False
+    is_about, is_unseen, is_one_start = False, False, False
     done: set[Part] = set()
     while seen.parts:
         part = seen.parts.pop(0)
         if part in done:
             continue
         done.add(part)
-        text = read_script(Path(part.place)) if part.place else part.text
+        text, is_quiet = read_script(Path(part.place)) if part.place else (part.text, False)
         if not text or len(done) > MOST_SCRIPTS:
             seen.is_all_read = False
             is_unseen = is_unseen or text is None
             continue
         language = part.language or find_language(part.place, text)
         if part.place:
-            scripts.append(Script(Path(part.place), language))
+            scripts.append(Script(Path(part.place), language, is_quiet))
             is_about = is_about or bool(ABOUT_A_HANDOFF.search(text))
         if language == "sh":
             read_shell_script(text, part.place, seen, variables)
@@ -68,12 +71,15 @@ def read_work(command: str, root: Path, variables: Mapping[str, str]) -> Work:
             read_python_script(text, seen)
         else:
             seen.is_all_read = False
+        if len(done) == 1:  # the hook's own command
+            is_one_start = [bool(one.place) for one in seen.parts] == [True] and not seen.does | seen.besides
     return Work(
         None if is_unseen and not is_about else is_about,
         frozenset(seen.does),
         frozenset(seen.besides),
         seen.is_all_read,
         tuple(scripts),
+        is_one_start,
     )
 
 
@@ -87,13 +93,16 @@ def find_language(place: str, text: str) -> str:
     return "sh" if first[1] in SHELLS else "python" if PYTHON.fullmatch(first[1]) else ""
 
 
-def read_script(file: Path) -> str | None:
+def read_script(file: Path) -> tuple[str | None, bool]:
     """
-    Nothing when it isn't there, or when it isn't a text.
+    Without home-keeper's own lines, and whether those are in it. No text when it isn't there, or isn't a text.
     """
     try:
         with file.open("rb") as script:
             content = script.read(MOST_OF_A_SCRIPT)
     except (OSError, ValueError):
-        return None
-    return None if b"\0" in content else content.decode(errors="replace")
+        return None, False
+    if b"\0" in content:
+        return None, False
+    without = remove_lines(content)
+    return (content if without is None else without).decode(errors="replace"), without is not None
