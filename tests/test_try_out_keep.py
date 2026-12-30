@@ -336,6 +336,63 @@ def test_settings_that_cannot_be_read_stop_it_before_a_number_goes(tried: Tried,
         assert f"{file}" in problem
 
 
+@pytest.mark.parametrize("comes_first", ["merge_half_done", "in_their_branch"])
+def test_settings_that_cannot_be_read_stop_it_at_a_later_stage_too(tried: Tried, comes_first: str) -> None:
+    file = tried.there.path / ".home-keeper/config.json"
+    if comes_first == "merge_half_done":
+        edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
+        assert "Git can't join these" in keep(tried, "--apply").stdout
+        tried.there.write("docs/how.md", HOW)
+        file.write_text("{,}\n", encoding="utf-8")
+        tried.there.git("add", "-A")
+        tried.there.git("commit", "-q", "--no-verify", "--no-edit")
+        edit_mine(tried, "docs/how.md", "Way 19 now goes", "Way 19 then goes")
+        tried.there.run("git", "merge", "-q", "main")
+        assert read(tried.there, "rev-parse", "MERGE_HEAD") == read(tried.mine, "rev-parse", "main")
+    else:
+        file.write_text("{,}\n", encoding="utf-8")
+        commit(tried.there, "Edit the settings by hand")
+        tried.mine.git("merge", "-q", "--ff-only", tried.branch)
+    for more in ([], ["--apply"]):
+        problem = refuse(tried, *more)
+        assert "not valid JSON" in problem
+        assert f"{file}" in problem
+
+
+def refuse_in_short(tried: Tried) -> str:
+    """
+    Where it doesn't say that nothing was changed, because there was nothing to change.
+    """
+    before = read(tried.mine, "for-each-ref")
+    said = {(done.returncode, done.stdout, done.stderr) for done in (keep(tried), keep(tried, "--apply"))}
+    assert len(said) == 1
+    code, out, problem = said.pop()
+    assert (code, out) == (2, "")
+    assert read(tried.mine, "for-each-ref") == before
+    return problem
+
+
+def test_one_that_was_stopped_while_it_was_being_made_cannot_be_kept(tried: Tried) -> None:
+    mark = read(tried.mine, "for-each-ref", "--format=%(refname)", "refs/home-keeper")
+    tried.mine.git("update-ref", mark, "HEAD")  # where it is until the setup is in
+    assert "a part of the try-out is gone, so it can't be kept" in refuse_in_short(tried)
+
+
+@pytest.mark.parametrize("part", ["branch", "starting_point"])
+def test_one_without_all_of_its_branches_cannot_be_kept(tried: Tried, part: str) -> None:
+    tried.there.git("switch", "-q", "--detach")
+    tried.mine.git("branch", "-q", "-D", getattr(tried, part))
+    assert "a part of the try-out is gone, so it can't be kept" in refuse_in_short(tried)
+
+
+@pytest.mark.parametrize("is_ready", [False, True])
+def test_without_a_branch_of_their_own_there_is_nothing_for_it_to_go_into(tried: Tried, is_ready: bool) -> None:
+    if is_ready:
+        keep_well(tried, "--apply")
+    tried.mine.git("switch", "-q", "--detach")
+    assert "you are not on a branch of your own" in refuse_in_short(tried)
+
+
 def test_numbers_to_leave_out_are_never_dropped_without_a_word(tried: Tried) -> None:
     assert "--apply" in refuse(tried, "--except", "4")
     edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
