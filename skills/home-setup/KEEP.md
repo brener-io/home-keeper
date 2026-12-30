@@ -36,6 +36,8 @@ changes only the try-out. What it can say:
   the try-out, and say so. Write what they chose, commit it the way it says, and look again.
 - **Both sides changed these notes:** show that list as it is. It is no question. Look yourself whether a fact that the person
   changed is also in another note that the clean-up wrote, still in its old form, and name it if so.
+- **Files that are only in the person's own folder:** Git has no copy of them, and the merge would put others in their place. Ask
+  where each one can go, move it there, and look again.
 - **Your branch has newer commits:** run `--apply` once more.
 
 **Done when** it says "It is ready to go into", and `check` in `<folder>` names nothing that the person hasn't seen. Put right what
@@ -53,9 +55,11 @@ requests. Say which way that is, and ask for exactly that one:
   and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that starting setup again goes on
   from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
 
-**Is it in?** Look again. When it names a branch of the Git server, ask to bring the person's own branch up to date: with
-`git merge --ff-only @{upstream}`, or without `--ff-only` when their branch has commits that the server doesn't have. **Done when** it says "All that you keep of the try-out is in" with the
-person's own branch.
+**Is it in?** Look again. When it isn't in the person's own branch yet, ask to bring that one up to date. Right after the yes, look
+once more, and run the command that it prints then. **Done when** it says "All that you keep of the try-out is in" with the person's
+own branch.
+
+Run both merge commands exactly as they are printed: they keep Git from writing over a file that it ignores.
 
 ## 3. Remove the folder
 

@@ -1,0 +1,61 @@
+"""
+Says how a try-out gets into the person's branch, and what would happen to their own files and branch besides.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from keeper.commit_files import find_starts
+from keeper.git import git, split_names
+from keeper.try_out_kept import is_part_of, name_branch
+from keeper.try_out_place import TryOut
+from keeper.try_out_view import COMMAND
+from keeper.wording import print_some
+
+MERGE = "git -c merge.autostash=false merge"
+# Git writes over a file that it ignores without a word. This stops it, but only in a merge that makes no commit.
+SAFELY = "--ff-only --no-overwrite-ignore"
+
+
+def tell_ways_in(root: Path, one: TryOut, mine: str) -> None:
+    is_held_up = tell_files_in_the_way(root, mine, one.branch_ref)
+    print("Then one of these, each only after the person's yes to exactly that:")
+    print(f"  merge it here: {'not before those are moved' if is_held_up else f'{MERGE} {SAFELY} {one.branch}'}")
+    print(f"  a pull request from the branch {one.branch}, the way this project makes them")
+
+
+def tell_how_to_catch_up(root: Path, mine: str, place: str) -> None:
+    """
+    For when it went in on the Git server, and the person's own branch is still as it was.
+    """
+    print(f"It isn't in {name_branch(mine)} yet.")
+    if not tell_files_in_the_way(root, mine, place):
+        how = SAFELY if is_part_of(root, mine, place) else "--no-edit"
+        print(f"To bring {name_branch(mine)} up to date, after the person's yes:")
+        print(f"  {MERGE} {how} {place}")
+
+
+def tell_files_in_the_way(root: Path, mine: str, coming: str) -> bool:
+    files = find_files_in_the_way(root, mine, coming)
+    if files:
+        print("These are only in the person's own folder, and a file of the try-out would take their place:")
+        print_some(files, "")
+        print(f"Ask where each one can go, and move it there. Then look again: {COMMAND} keep")
+    return bool(files)
+
+
+def find_files_in_the_way(root: Path, mine: str, coming: str) -> list[str]:
+    """
+    Files that Git doesn't have, where the other branch has one, or has a folder.
+    """
+    added = ("diff-tree", "-r", "-z", "--no-renames", "--name-only", "--diff-filter=A")
+    new = {*split_names(git(root, *added, mine, coming))}
+    there = [path for path in {start for path in new for start in find_starts(path)} if os.path.lexists(root / path)]
+    taken = [path for path in there if path in new or (root / path).is_symlink() or not (root / path).is_dir()]
+    if not taken:
+        return []
+    # Without a word about what is ignored, Git lists those too. A Mac takes Status.md for STATUS.md.
+    asked = (f":(literal,icase){path}" for path in sorted(taken))
+    return sorted(split_names(git(root, "ls-files", "--others", "-z", "--", *asked)))

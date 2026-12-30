@@ -26,6 +26,7 @@ from keeper.try_out_numbers import Numbers, find_builders, find_placed, read_num
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
 from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
+from keeper.try_out_way_in import tell_files_in_the_way, tell_how_to_catch_up, tell_ways_in
 from keeper.wording import count_as, name_files, print_some
 
 KEEP = f"{COMMAND} keep"
@@ -112,7 +113,10 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     """
     place = find_where_it_is(root, one)
     if place:
-        print(f"All that you keep of the try-out is in {place}. Its folder and its branch can go: {COMMAND} remove")
+        print(f"All that you keep of the try-out is in {place}.")
+        if place != name_branch(mine):
+            tell_how_to_catch_up(root, mine, place)
+        print(f"Its folder and its branch can go: {COMMAND} remove")
         return 0
     if numbers.out:
         print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
@@ -132,6 +136,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
         tell_numbers(root, numbers)
         print(f"It goes into {name_branch(mine)}.")
         tell_uncommitted(root)
+        tell_files_in_the_way(root, mine, one.branch_ref)
         print(f"After the person's yes: {KEEP} --apply. To leave numbers out, add them, such as --except 2 4")
         return 0
     merge = find_last_merge(root, one)
@@ -149,9 +154,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
         print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
         print("Look at that before anything else: git fetch, and then this again.")
-    print("Then one of these, each only after the person's yes to exactly that:")
-    print(f"  merge it here: git -c merge.autostash=false merge --ff-only {one.branch}")
-    print(f"  a pull request from the branch {one.branch}, the way this project makes them")
+    tell_ways_in(root, one, mine)
     return 0
 
 

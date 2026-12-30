@@ -314,6 +314,72 @@ def squash_here(tried: Tried) -> None:
     tried.mine.git("commit", "-q", "--no-verify", "-m", "Set home-keeper up")
 
 
+def add_status(tried: Tried) -> None:
+    """
+    The person has a list that Git ignores, and the try-out makes a note in the same place.
+    """
+    tried.mine.write(".git/info/exclude", "STATUS.md\n")
+    tried.mine.write("STATUS.md", "my own list, only here\n")
+    tried.there.write("STATUS.md", "# Status\n\nNothing yet.\n")
+    tried.there.git("add", "-f", "STATUS.md")
+    tried.there.git("commit", "-q", "--no-verify", "-m", "5: A note for where it stands")
+
+
+def test_a_file_that_git_ignores_is_named_before_the_yes_and_never_overwritten(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    asked = re.findall(r"^  merge it here: git (.+)$", keep_well(tried), re.MULTILINE)[0]
+    add_status(tried)
+    for more in ([], ["--apply"]):
+        said = keep_well(tried, *more)
+        assert "  - STATUS.md\n" in said
+        assert "merge it here: git" not in said
+    done = tried.mine.run("git", *asked.split())  # found earlier, before that note was there
+    assert done.returncode != 0
+    assert "STATUS.md" in done.stderr
+    assert (tried.mine.path / "STATUS.md").read_text(encoding="utf-8") == "my own list, only here\n"
+    (tried.mine.path / "STATUS.md").rename(tried.mine.path.parent / "my-list.md")
+    merge_here(tried)
+    assert "Nothing yet." in (tried.mine.path / "STATUS.md").read_text(encoding="utf-8")
+
+
+def test_it_is_named_in_the_first_look_too_also_when_it_has_the_name_of_a_folder(tried: Tried) -> None:
+    tried.mine.write(".git/info/exclude", "ideas\nlater.md\n")
+    tried.mine.write("ideas", "my own list, only here\n")
+    tried.mine.write("later.md/mine.txt", "only here too\n")
+    tried.there.write("ideas/new.md", "# New\n")
+    tried.there.write("later.md", "# Later\n")
+    tried.there.git("add", "-f", "ideas/new.md", "later.md")
+    tried.there.git("commit", "-q", "--no-verify", "-m", "5: Two new notes")
+    said = keep_well(tried)
+    assert "  - ideas\n" in said
+    assert "  - later.md/mine.txt\n" in said
+
+
+def add_server(tried: Tried) -> None:
+    server = tried.mine.path.parent / "server.git"
+    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
+    tried.mine.git("remote", "add", "origin", str(server))
+
+
+@pytest.mark.parametrize("has_own_work", [False, True])
+def test_bringing_their_branch_up_to_date_does_not_overwrite_it_either(tried: Tried, has_own_work: bool) -> None:
+    add_server(tried)
+    add_status(tried)
+    keep_well(tried, "--apply")
+    tried.mine.git("push", "-q", "origin", f"{tried.branch}:main")
+    if has_own_work:  # then Git can't be told to leave the file alone
+        edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    said = keep_well(tried)
+    assert "is in origin/main." in said
+    assert "  - STATUS.md\n" in said
+    assert "merge" not in said.split("STATUS.md")[1]
+    (tried.mine.path / "STATUS.md").unlink()
+    asked = re.findall(r"^  git (.+ origin/main)$", keep_well(tried), re.MULTILINE)[0]
+    assert ("--no-overwrite-ignore" in asked) != has_own_work
+    tried.mine.git(*asked.split())
+    assert "is in main." in keep_well(tried)
+
+
 @pytest.mark.parametrize("go_in", [merge_here, squash_here])
 def test_once_it_is_in_their_branch_it_goes_without_a_second_yes(tried: Tried, go_in: Callable[[Tried], None]) -> None:
     start = read(tried.mine, "rev-parse", "HEAD")
@@ -368,9 +434,7 @@ def test_work_in_the_folder_still_needs_a_second_yes_when_the_rest_is_in(tried: 
 
 
 def test_the_starting_point_also_stays_when_only_the_git_server_has_the_result(tried: Tried) -> None:
-    server = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
-    tried.mine.git("remote", "add", "origin", str(server))
+    add_server(tried)
     keep_well(tried, "--apply")
     tried.mine.git("push", "-q", "origin", tried.branch)
     assert "This stays" not in look_at_remove(tried)
@@ -383,9 +447,7 @@ def test_the_starting_point_also_stays_when_only_the_git_server_has_the_result(t
 
 
 def test_a_kept_starting_point_stays_on_the_git_server_too(tried: Tried) -> None:
-    server = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
-    tried.mine.git("remote", "add", "origin", str(server))
+    add_server(tried)
     sent = tried.mine.keeper("try-out", "send", "--apply", "--without-names")
     assert sent.returncode == 0, sent.stdout + sent.stderr
     assert "send --delete" in look_at_remove(tried)
