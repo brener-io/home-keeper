@@ -17,6 +17,8 @@ from keeper.notes import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
 
+MOST_SAID = 20  # reasons in one refusal
+
 
 class Do(Enum):
     SHORTEN = "shorten"
@@ -81,11 +83,14 @@ def read_plan(file: Path, files: CommitFiles) -> Plan:
     problems = find_problems(files.notes, config)
     named = {step.note for step in steps}
     left_out = [message for (_, path), (_, message) in sorted(problems.items()) if path not in named]
+    advice = []
     if left_out and not reader.wrong:
         reader.wrong += [f"left out: {message}" for message in left_out]
-        reader.wrong.append(f'Each of those needs a step. With "do": "{Do.LEAVE.value}" it stays as it is.')
+        advice = [f'Each of those needs a step. With "do": "{Do.LEAVE.value}" it stays as it is.']
     if reader.wrong:
-        raise SetupError("\n  - ".join(["this plan doesn't fit the notes, so nothing was drawn:", *reader.wrong]))
+        more = [f"and {len(reader.wrong) - MOST_SAID} more"] if len(reader.wrong) > MOST_SAID else []
+        said = ["this plan doesn't fit the notes, so nothing was drawn:", *reader.wrong[:MOST_SAID], *more, *advice]
+        raise SetupError("\n  - ".join(said))
     return Plan(steps, files.count_notes(config), problems)
 
 

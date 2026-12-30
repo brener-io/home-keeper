@@ -464,3 +464,14 @@ def test_a_long_branch_name_leaves_room_for_what_stands_beside_it(project: Repo,
     assert "your own folder: nothing changes here" in drawn
     assert "the try-out: a folder next to yours" in drawn
     assert branch[:3] in drawn
+
+
+def test_a_refusal_of_very_many_notes_stays_readable(project: Repo) -> None:
+    for number in range(60):
+        project.write(f"docs/loose{number}.md", "loose\n")
+    project.commit()
+    code, _, wrong = ask_for_plan(project, STEPS)
+    assert code == 2
+    assert wrong.count("left out: ") == 20
+    assert "and 40 more" in wrong
+    assert '"do": "leave"' in wrong
