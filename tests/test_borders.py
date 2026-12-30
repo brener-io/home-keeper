@@ -251,9 +251,14 @@ MAY_IMPORT_A_HANDOFF = {
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
 }
-# All that the command line uses of what is shared: where the project is, which tools there are, and what goes wrong.
-# Without the settings, Git and the files it can't decide anything itself.
-MAY_USE_FOR_A_COMMAND = {"keeper.git.find_root", "keeper.agent.TOOLS", "keeper.errors.SetupError"}
+# All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
+# are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.
+MAY_USE_FOR_A_COMMAND = {
+    "keeper.git.find_root",
+    "keeper.git.refuse_when_sent_elsewhere",
+    "keeper.agent.TOOLS",
+    "keeper.errors.SetupError",
+}
 # The last three would hide an import from these tests, or run a file as a program of its own.
 STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides

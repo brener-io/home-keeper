@@ -5,6 +5,7 @@ Taking home-keeper out of a project again, so that only what somebody else made 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 
@@ -97,6 +98,21 @@ def test_it_shows_what_goes_and_changes_nothing(project: Repo) -> None:
         assert name in said
     assert "Nothing was changed" in said
     assert "uninstall --apply" in said
+
+
+@pytest.mark.parametrize("name", ["GIT_DIR", "GIT_COMMON_DIR"])
+def test_a_setting_that_sends_git_to_another_project_stops_it(project: Repo, name: str) -> None:
+    """
+    With one of these, the hooks and the settings would go out of the other project, and the files out of this one.
+    """
+    put_in(project)
+    other = project.at(project.path.parent / "other")
+    shutil.copytree(project.path, other.path)
+    before = look(project), look(other)
+    done = project.keeper("uninstall", "--apply", env={name: str(other.path / ".git")})
+    assert (look(project), look(other)) == before
+    assert done.returncode == 2
+    assert name in done.stderr
 
 
 def test_after_an_install_only_the_work_in_between_is_left(project: Repo) -> None:

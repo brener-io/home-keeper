@@ -9,7 +9,7 @@ from pathlib import Path
 
 from keeper.copy_state import find_link
 from keeper.errors import SetupError
-from keeper.git import find_main_folder, git, has_a_commit, is_added_worktree
+from keeper.git import find_main_folder, git, has_a_commit, is_added_worktree, refuse_when_sent_elsewhere
 from keeper.own_project import is_own_project
 from keeper.settings import HOME, STARTER, WORK
 from keeper.try_out_loss import Loss
@@ -26,6 +26,7 @@ OTHERS = (
 
 
 def uninstall(root: Path, applies: bool, loses_changes: bool, shows_all: bool, env: Mapping[str, str]) -> int:
+    refuse_when_sent_elsewhere(env)
     refuse_where_it_belongs(root)
     plan = make_plan(root, loses_changes, env)
     if not plan.goes and not plan.kept:

@@ -4,7 +4,6 @@ Shows a person what a try-out made of their notes, on one screen.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from itertools import zip_longest
 from pathlib import Path
 
@@ -16,15 +15,14 @@ from keeper.note_tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 
 LABEL = 9  # letters for what happened
 INDENT = "  "
 
 
-def show_result(root: Path, shows_all: bool, columns: int, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def show_result(root: Path, shows_all: bool, columns: int) -> int:
     one = find_try_out(root)
     if not one:
         tell_there_is_none()

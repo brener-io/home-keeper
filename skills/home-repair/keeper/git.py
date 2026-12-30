@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
+from collections.abc import Mapping
 from contextlib import suppress
 from functools import cache
 from pathlib import Path
@@ -18,6 +19,8 @@ from typing import NamedTuple
 from keeper.errors import SetupError
 
 Notes = dict[str, str]  # path -> text
+# With one of these, Git works on the folder that it names, whichever folder it is asked about.
+SENT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
@@ -30,6 +33,18 @@ def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
     if done.returncode:
         raise SetupError(done.stderr.decode(errors="replace").strip())
     return done.stdout
+
+
+def refuse_when_sent_elsewhere(env: Mapping[str, str]) -> None:
+    """
+    For a command that changes or removes much: it would do half of it here, and the other half there.
+    """
+    found = [name for name in SENT_ELSEWHERE if name in env]
+    if found:
+        raise SetupError(
+            f"{', '.join(found)} is set here, which can send Git to another project or folder than this one. "
+            "Run this in a terminal without it."
+        )
 
 
 def ask_for_path(folder: Path | str, *asked: str) -> Path:

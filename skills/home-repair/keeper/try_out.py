@@ -8,7 +8,7 @@ import datetime
 import errno
 import os
 import shutil
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from pathlib import Path
 
@@ -26,7 +26,6 @@ from keeper.try_out_place import (
     find_try_out,
     is_same_folder,
     name_try_out,
-    refuse_when_sent_elsewhere,
 )
 from keeper.try_out_view import COMMAND, print_some, tell_about, tell_losses, tell_parts, tell_there_is_none
 from keeper.wording import count_as, put_in_one_line
@@ -45,8 +44,7 @@ QUIETLY = (
 LEFT_BY_GIT = ("worktrees", "refs/home-keeper", "logs/refs/home-keeper", "logs/refs/heads", "logs/refs", "logs")
 
 
-def start_try_out(root: Path, today: datetime.date, plan: Path | None, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def start_try_out(root: Path, today: datetime.date, plan: Path | None) -> int:
     refuse_in_own_worktree(root)
     with take_the_only_turn(root):
         one = find_try_out(root)
@@ -70,8 +68,7 @@ def start_try_out(root: Path, today: datetime.date, plan: Path | None, env: Mapp
     return 0
 
 
-def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bool) -> int:
     with take_the_only_turn(root) if applies else nullcontext():
         one = find_try_out(root)
         if not one:

@@ -20,7 +20,7 @@ from keeper.check import check, check_commit, check_message_of_commit, list_note
 from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
-from keeper.git import find_root
+from keeper.git import find_root, refuse_when_sent_elsewhere
 from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
@@ -127,17 +127,18 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 
 
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
+    refuse_when_sent_elsewhere(os.environ)
     if args.do == "start":
-        return start_try_out(root, datetime.date.today(), args.plan, os.environ)
+        return start_try_out(root, datetime.date.today(), args.plan)
     if args.do == "plan":
-        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
+        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns)
     if args.do == "result":
-        return show_result(root, args.all, shutil.get_terminal_size().columns, os.environ)
+        return show_result(root, args.all, shutil.get_terminal_size().columns)
     if args.do == "remove":
-        return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
+        return remove_try_out(root, args.apply, args.lose_changes, args.all)
     if args.do == "compare":
-        return compare_try_out(root, args.all, os.environ)
-    return show_try_out(root, args.all, os.environ)
+        return compare_try_out(root, args.all)
+    return show_try_out(root, args.all)
 
 
 def talk_in_utf_8() -> None:

@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
-from collections.abc import Mapping
 from contextlib import suppress
 from itertools import count
 from pathlib import Path
@@ -33,8 +32,6 @@ from keeper.settings import CONFIG, WORK
 # The names say the rest. All end with the same day, so a branch that the person renames is no longer part of it.
 START = "before-home-keeper-"
 HEADS = "refs/heads/"
-# With one of these, Git works on the folder that it names, whichever folder it is asked about.
-SENT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 MARK = re.compile(rf"{TRY_OUT_MARKS}{TRY_OUT}(\d{{4}}-\d\d-\d\d(?:-\d+)?)")
 
 
@@ -63,15 +60,6 @@ class TryOut(NamedTuple):
         What the person said yes to. It can be missing.
         """
         return self.folder / WORK / "try-out" / "plan.json"
-
-
-def refuse_when_sent_elsewhere(env: Mapping[str, str]) -> None:
-    found = [name for name in SENT_ELSEWHERE if name in env]
-    if found:
-        raise SetupError(
-            f"{', '.join(found)} is set here, which can send Git to your own folder instead of the separate one. "
-            "Run this in a terminal without it."
-        )
 
 
 def find_try_out(root: Path) -> TryOut | None:

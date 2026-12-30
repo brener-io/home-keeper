@@ -5,7 +5,6 @@ Shows a person what a try-out made of their notes, in numbers.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.compare import Comparison, Side, compare
@@ -13,7 +12,7 @@ from keeper.errors import SetupError
 from keeper.git import find_commit
 from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_view import COMMAND, print_some, tell_there_is_none
 from keeper.wording import count_as
 
@@ -26,8 +25,7 @@ MOST_LETTERS = 36  # of a path
 OUTSIDE = "Outside the project or in a submodule, so their words aren't counted:"
 
 
-def compare_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def compare_try_out(root: Path, shows_all: bool) -> int:
     one = find_try_out(root)
     if not one:
         tell_there_is_none()

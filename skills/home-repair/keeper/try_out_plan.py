@@ -4,7 +4,6 @@ Shows a person what a try-out would do, before anything is made.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.clean_up_plan import Do, Plan, Step, read_plan
@@ -17,7 +16,7 @@ from keeper.own_project import refuse_in_own_worktree
 from keeper.panel import Halves, Line, Row, Section, draw_panel
 from keeper.settings import LOADED_WITHOUT_A_LINK
 from keeper.try_out import insist_it_can_start
-from keeper.try_out_place import find_try_out, refuse_when_sent_elsewhere
+from keeper.try_out_place import find_try_out
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_about
 
 NOT_NUMBERED = "   "
@@ -32,8 +31,7 @@ MOST_LETTERS = 24  # of a path in what will happen
 MOST_OF_A_BRANCH = 10
 
 
-def plan_try_out(root: Path, file: Path, shows_all: bool, columns: int, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def plan_try_out(root: Path, file: Path, shows_all: bool, columns: int) -> int:
     refuse_in_own_worktree(root)
     one = find_try_out(root)
     if one:

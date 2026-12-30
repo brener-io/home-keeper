@@ -4,12 +4,11 @@ Says how far a try-out is and what is in it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 
 from keeper.git import find_commit, git
 from keeper.try_out_loss import Loss, find_unsaved
-from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+from keeper.try_out_place import TryOut, find_try_out
 from keeper.wording import count_as
 
 COMMAND = "home_keeper.py try-out"
@@ -18,8 +17,7 @@ MOST_ON_A_SCREEN = 10  # notes
 SHOW_ALL = "Show all notes"  # the choice that means the same command with --all
 
 
-def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
-    refuse_when_sent_elsewhere(env)
+def show_try_out(root: Path, shows_all: bool) -> int:
     one = find_try_out(root)
     if one:
         tell_about(root, one, shows_all)
