@@ -7,8 +7,10 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from contextlib import suppress
 from functools import cache
@@ -30,6 +32,53 @@ def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:
     if done.returncode:
         raise SetupError(done.stderr.decode(errors="replace").strip())
     return done.stdout
+
+
+class Answer(NamedTuple):
+    code: int | None  # None when Git was stopped, because it took too long
+    said: str
+    wrong: str
+
+
+def ask_server(root: Path, *args: str, seconds: float) -> Answer:
+    """
+    For what goes over a network, where Git can want a login and wait for it without end. It gets no terminal to ask in,
+    and for a window that nobody answers there is the limit.
+    """
+    # In files, because a program that Git leaves running, such as one that keeps a connection open, would hold a pipe.
+    with tempfile.TemporaryFile() as said, tempfile.TemporaryFile() as wrong:
+        process = subprocess.Popen(
+            ["git", "-C", str(root), *args],
+            stdin=subprocess.DEVNULL,
+            stdout=said,
+            stderr=wrong,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            start_new_session=True,
+        )
+        try:
+            code = process.wait(seconds)
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            if process.poll() is None:  # also when the person stops it, which doesn't reach another session
+                stop_all_of(process)
+        texts = []
+        for file in (said, wrong):
+            file.seek(0)
+            texts.append(file.read().decode(errors="replace"))
+        return Answer(code, *texts)
+
+
+def stop_all_of(process: subprocess.Popen[bytes]) -> None:
+    """
+    Git, and what it started to reach the server.
+    """
+    if os.name == "nt":
+        process.kill()
+    else:
+        with suppress(OSError):  # it finished at the last moment
+            os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def ask_for_path(folder: Path | str, *asked: str) -> Path:
@@ -198,13 +247,25 @@ def find_parents(root: Path) -> list[str]:
     return ["HEAD", *(merging.read_text(encoding="utf-8").split() if merging.is_file() else [])]
 
 
-def read_change(root: Path, parent: str) -> Change:
+def compare_with(parent: str, commit: str, *shown: str) -> tuple[str, ...]:
+    """
+    What to ask Git: how a commit differs from this parent, or what is staged when there is no commit yet.
+    """
+    if commit:
+        return ("diff-tree", "-r", "--find-renames", *shown, parent, commit)
+    return (*STAGED, *shown, parent)
+
+
+def read_change(root: Path, parent: str, commit: str = "") -> Change:
+    """
+    Without a commit: what is staged, which is the one that comes next.
+    """
     before_ids: dict[str, str] = {}
     now_ids: dict[str, str] = {}
     origins: dict[str, set[str]] = defaultdict(set)
     old_files = set(split_names(git(root, "ls-tree", "-r", "-z", "--name-only", parent)))
     files = set(old_files)
-    fields = iter(split_names(git(root, *STAGED, "--raw", "-z", parent)))
+    fields = iter(split_names(git(root, *compare_with(parent, commit, "--raw", "-z"))))
     for field in fields:
         _, _, old_id, new_id, status = field.split()
         path = next(fields)
@@ -218,7 +279,7 @@ def read_change(root: Path, parent: str) -> Change:
         before_ids[path], now_ids[path] = old_id, new_id
     texts = read_blobs(root, sorted({*before_ids.values(), *now_ids.values()}), "")
     texts = {blob: text for blob, text in texts.items() if "\0" not in text}  # the others are not text
-    found = read_hunks(root, parent)
+    found = read_hunks(root, parent, commit)
     return Change(
         before={path: texts[blob] for path, blob in before_ids.items() if blob in texts},
         now={path: texts[blob] for path, blob in now_ids.items() if blob in texts},
@@ -231,12 +292,12 @@ def read_change(root: Path, parent: str) -> Change:
     )
 
 
-def read_hunks(root: Path, parent: str) -> dict[tuple[str, str], list[Hunk]]:
+def read_hunks(root: Path, parent: str, commit: str) -> dict[tuple[str, str], list[Hunk]]:
     """
     Which lines changed, for each pair of the ids that git gives a file before and after.
     """
     shown = ("--patch", "--unified=0", "--full-index", "--no-ext-diff", "--no-textconv")
-    patch = git(root, *STAGED, *shown, parent)
+    patch = git(root, *compare_with(parent, commit, *shown))
     hunks: dict[tuple[str, str], list[Hunk]] = {}
     current: list[Hunk] = []
     for found in re.finditer(
