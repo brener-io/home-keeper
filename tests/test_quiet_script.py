@@ -10,14 +10,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import Repo
+from conftest import SCRIPT, Repo
 from programs import NEEDS_LINKS, NEEDS_READ_ONLY, WINDOWS
 from test_hooks import KEY, Person, name_hooks
-from windows import add_worktree
+from windows import SESSION_OF_A_COMMAND, add_worktree
 
 SAVES_IN_SHELL = f"""#!/bin/bash
 TOKEN={KEY}
@@ -54,6 +55,26 @@ COMMENTS = "# /// script\n# dependencies = []\n# ///\n"
 PLAIN_PYTHON = 'from pathlib import Path\n(Path.home() / "handoff.md").write_text("# Handoff")\n'
 WORKS = ("Handoff saved.\n", "Handoff: We paint the door.")
 QUIET = ("", "")
+RUN_WITH = """import os, runpy, sys, tempfile
+{stand_in}
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+AS_SOMEBODY_ELSE = "me = os.getuid()\nos.getuid = lambda: me + 1"
+CHANGED_MEANWHILE = """
+make = tempfile.mkstemp
+def make_while_somebody_writes(*args, **more):
+    with open({file!r}, "a", newline="") as script:
+        script.write("echo more\\n")
+    return make(*args, **more)
+tempfile.mkstemp = make_while_somebody_writes
+"""
+
+
+def read_code_of_a_yes(said: str) -> str:
+    code = re.search(r"handoff quiet --apply (\S+)", said)
+    assert code, said
+    return code[1]
 
 
 class Owner(Person):
@@ -94,9 +115,16 @@ class Owner(Person):
         """
         What is run after a yes to that.
         """
-        code = re.search(r"handoff quiet --apply (\S+)", said)
-        assert code, said
-        return self.ask("--apply", code[1])
+        return self.ask("--apply", read_code_of_a_yes(said))
+
+    def ask_with(self, stand_in: str, *args: str) -> subprocess.CompletedProcess[str]:
+        """
+        The same script, where something is different that a test can't really bring about.
+        """
+        code = RUN_WITH.format(stand_in=stand_in)
+        words = (sys.executable, "-c", code, str(SCRIPT), "handoff", "quiet", *args)
+        env = {SESSION_OF_A_COMMAND[self.window.tool]: self.window.session, "TMPDIR": str(self.home)}
+        return self.window.run(*words, env=env, folder=self.window.place)
 
     def make_quiet(self) -> str:
         done = self.agree(self.show())
@@ -556,6 +584,33 @@ def test_a_file_with_two_names_is_not_changed(owner: Owner) -> None:
     assert done.returncode == 1
     assert "it has a second name somewhere" in done.stdout
     assert file.read_text(encoding="utf-8") == SAVES_IN_SHELL
+
+
+@pytest.mark.skipif(WINDOWS, reason="A file doesn't say whose it is here: unproven that somebody else's stays")
+def test_a_file_of_somebody_else_is_not_changed(owner: Owner) -> None:
+    file = owner.add_script("keep.sh", SAVES_IN_SHELL)
+    why = "it belongs to somebody else on this computer"
+    done = owner.ask_with(AS_SOMEBODY_ELSE, "1")
+    assert (done.returncode, done.stderr) == (1, "")
+    assert why in done.stdout
+    assert "--apply" not in done.stdout
+    owner.make_quiet()
+    quiet = file.read_text(encoding="utf-8")
+    done = owner.ask_with(AS_SOMEBODY_ELSE, "--undo", str(file))
+    assert (done.returncode, done.stdout) == (2, "")
+    assert why in done.stderr
+    assert file.read_text(encoding="utf-8") == quiet
+
+
+def test_what_somebody_writes_in_the_file_meanwhile_is_not_lost(owner: Owner) -> None:
+    file = owner.add_script("keep.sh", SAVES_IN_SHELL)
+    code = read_code_of_a_yes(owner.show())
+    done = owner.ask_with(CHANGED_MEANWHILE.format(file=str(file)), "--apply", code)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "nothing was changed in" in done.stderr
+    assert "somebody else changed it just now" in done.stderr
+    assert file.read_text(encoding="utf-8") == SAVES_IN_SHELL + "echo more\n"
+    assert sorted(os.listdir(file.parent)) == ["keep.sh", "keep.sh.before-home-keeper"]
 
 
 @NEEDS_READ_ONLY
