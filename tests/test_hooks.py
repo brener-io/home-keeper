@@ -189,7 +189,7 @@ def test_a_hook_about_a_handoff_is_named_and_not_shown(claude: Person, command: 
     script.write_text(f"KEY = '{KEY}'\n# Writes a summary of the session.\n", encoding="utf-8")
     claude.add(claude.own / "settings.json", name_hooks("SessionEnd", command=command))
     done = claude.look()
-    assert f"Seems to be about a handoff too: {claude.own / 'settings.json'}, on SessionEnd" in done.stdout
+    assert f"Old hook 1: {claude.own / 'settings.json'}, on SessionEnd" in done.stdout
     assert "curl" not in done.stdout
     assert "keep.py" not in done.stdout
 
@@ -200,7 +200,7 @@ def test_other_hooks_are_not_named(claude: Person) -> None:
     script.write_text("print('tidy')\n", encoding="utf-8")
     hooks = {
         **name_hooks("Stop", command="python3 ~/bin/lint.py"),
-        **name_hooks("PreToolUse", command="check-handoff"),  # not at a moment when one is kept or given
+        **name_hooks("PreToolUse", command="count-summary"),  # not at a moment when one is kept or given
         **name_hooks("SessionStart", command="echo hello >/dev/null"),
     }
     claude.add(claude.own / "settings.json", hooks)
@@ -220,7 +220,8 @@ def test_a_hook_that_cannot_be_seen_through_is_named_as_such(claude: Person) -> 
     claude.add(claude.own / "settings.json", hooks)
     done = claude.look()
     for event in hooks:
-        assert f"Nobody can tell what this one does: {claude.own / 'settings.json'}, on {event}" in done.stdout
+        line = next(line for line in done.stdout.splitlines() if f"{claude.own / 'settings.json'}, on {event}" in line)
+        assert "Nobody can tell what this one does." in line
     assert "No other hook" not in done.stdout
 
 
@@ -259,14 +260,13 @@ def test_the_same_in_codex(codex: Person) -> None:
     codex.repo.configure(handoff={"pick_up": True})
     codex.add(codex.repo.path / ".codex/hooks.json", name_hooks(*PICK_UP))
     codex.add(codex.own / "hooks.json", name_hooks("SessionEnd", command="handoff"))
-    # The hooks of Claude Code don't run in Codex.
     codex.add(codex.home / ".claude/settings.json", name_hooks("Stop", command="handoff"))
     done = codex.look()
     assert done.returncode == 0
     assert "its hooks are there" in done.stdout
     assert "/hooks" in done.stdout
-    assert f"{codex.own / 'hooks.json'}, on SessionEnd" in done.stdout
-    assert ".claude" not in done.stdout
+    assert f"Old hook 1: {codex.own / 'hooks.json'}, on SessionEnd" in done.stdout
+    assert f"Old hook 2: {codex.home / '.claude/settings.json'}, on Stop" in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -292,7 +292,9 @@ def test_hooks_in_the_settings_file_of_codex(codex: Person, text: str) -> None:
         f'model = "x"\n[mcp_servers.notes]\nbearer = "{KEY}"\n{text}\n[projects."/x"]\ntrust_level = "trusted"\n',
         encoding="utf-8",
     )
-    assert f"Seems to be about a handoff too: {file}, on SessionStart" in codex.look().stdout
+    said = codex.look().stdout
+    assert f"Old hook 1: {file}, on SessionStart" in said
+    assert "It gives one back." in said
 
 
 def test_our_hooks_in_the_settings_file_of_codex(codex: Person) -> None:

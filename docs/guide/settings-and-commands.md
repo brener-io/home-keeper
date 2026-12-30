@@ -117,7 +117,7 @@ Your AI helper uses these when you ask for a [handoff](new-conversation.md).
 | `handoff place` | Names the file in which your AI helper writes the text |
 | `handoff save` | Saves the text that it is given, and deletes handoffs that are too old. With `--from-place` it takes the text from that file. |
 | `handoff point` | Says when this conversation gets shortened, and when you are reminded |
-| `handoff hooks` | Says if the hooks for handoffs are there, and which other hooks seem to do the same. Only your AI helper can run it. |
+| `handoff hooks` | Says if the hooks for handoffs are there, and what other hooks do with one. Only your AI helper can run it. |
 
 ### What runs by itself
 

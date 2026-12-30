@@ -76,8 +76,8 @@ and out of what agents send to a Git server.
   home_keeper.py handoff list      every handoff here, newest first
   home_keeper.py handoff take ID   print one. A new session that takes it uses it up; just reading it does not
   home_keeper.py handoff point     where this session gets shortened, and when the reminder comes
-  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and which other
-                                   hooks seem to be about a handoff (only where they are, never what they hold)
+  home_keeper.py handoff hooks     whether the pick-up and the reminder have the hooks that they need, and what each
+                                   other hook about a handoff does (never a line of what it holds)
   home_keeper.py handoff keep NUMBER...    keep one that home-keeper asked about (never for an agent)
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
