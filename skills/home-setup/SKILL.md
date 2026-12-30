@@ -6,8 +6,9 @@ disable-model-invocation: true
 
 # Set up home-keeper in a project
 
-The person answers two questions: "Is this right?", and which names must stay out. After that comes a question about a task
-list, only if the project has one beside its tickets, and then four **extras**. Each has a message, and a yes or a no, of its own.
+The person answers two questions: "Is this right?", and which names must stay out. The handoff that saves itself is part of that
+plan and of its one yes. After that come questions that only some projects need, about old handoff scripts and a task list, and
+then three **extras**. Each has a message, and a yes or a no, of its own.
 Everything that can be looked up, you look up first. Steps 1 and 2 only read: the project and the computer stay exactly as they
 are until a yes.
 
@@ -125,13 +126,17 @@ one that says something else: the person chose it.
 names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
 
 **The agent.** The look at a note that was just saved works only in Claude Code. What starts with a session or before a text is
-sent works in Claude Code and Codex, and so do the extras. If you are another agent, leave out what doesn't work in you.
+sent works in Claude Code and Codex, and so do the handoff and the extras. If you are another agent, leave out what doesn't work
+in you.
+
+**The handoff.** In Claude Code and Codex, do "Look" in [HANDOFF.md](HANDOFF.md) now. It gives you the figures for the plan, and
+says what else the plan has to say about it.
 
 **Done when** you can fill in every line of step 2 from something you saw.
 
 ## 2. Show it and ask
 
-One message, about 300 words. Copy this one, fill in what is in [square brackets], and change only what differs here: the
+One message, about 400 words. Copy this one, fill in what is in [square brackets], and change only what differs here: the
 person may be new to all of this, and its words say what a yes lets you do. This example is for a project on GitHub:
 
 ````markdown
@@ -158,12 +163,20 @@ These checks would run by themselves. They are free and use no AI.
 They only warn. Only a private name holds up a commit, until it is out or you say that it's fine. To make them run, I also add
 [`.claude/settings.json`, or in Codex `.codex/hooks.json`] and two small files in Git's own folder.
 
-1. **Is this right?** Say which row you don't want, if any.
+**The handoff saves itself.** When a conversation gets too long, it is replaced with a summary, and things get lost. I found that
+this happens here at about [167,000] tokens. So at about [125,250] I save a short note: where we are, what you decided and what
+waits for you. You see "Handoff saved." and type nothing. I get the note back after the summary, or after you type `/clear`.
+
+- It costs one or two extra steps while the conversation is almost full, at most twice before each summary.
+- [Claude Code or Codex] can ask you once whether the command that saves may run. You can allow it there. I change no permission.
+- You don't want this? Say **"without the handoff"**, and I set up all the rest.
+
+1. **Is this right?** That covers the handoff too. Say which row you don't want, if any.
 2. **Which names must stay out of this project?** A client, for example. Names you type here go to [Anthropic or OpenAI].
    You can also write them in a file yourself. I would keep them in [`~/Dropbox/private-names.txt`]. "None" is fine.
 
-There are four extras: a note for the next session, a second model that reads along, a code review before a push, and
-home-keeper keeping itself up to date. All are off. After this I ask about them one at a time. Say "no extras" to skip them.
+There are three extras: a second model that reads along, a code review before a push, and home-keeper keeping itself up to
+date. All are off. After this I ask about them one at a time. Say "no extras" to skip them.
 ````
 
 **The tree** has only what fits this project, with `new` at what doesn't exist yet:
@@ -198,14 +211,18 @@ and "I don't ask each time" have to stay, because a yes gives you exactly that. 
 - The settings have another `mode` already: what it does.
 - Each task list beside the tickets: that it stays a working file for now, and that you ask about it after this.
 
+**The handoff** keeps its paragraph and its three points, right above the questions. "In the plan" in [HANDOFF.md](HANDOFF.md)
+says what to add there, and when it stays out.
+
 **The questions** are these two. The second one is from [PRIVATE-NAMES.md](PRIVATE-NAMES.md), and names the company behind your
-model. A clean-up and a missing skill add theirs. What an extra is and costs comes in its own message in step 5, so here
+model. A clean-up, a missing skill and Matt Pocock's `handoff` add theirs. What an extra is and costs comes in its own message in step 5, so here
 only the last paragraph is about them. Then wait.
 
 **What an answer covers:**
 
-- **A yes to "Is this right?"** covers the files and the rows that you showed. A yes that names nothing, such as "looks good",
-  covers just that.
+- **A yes to "Is this right?"** covers the files, the rows and the handoff that you showed. A yes that names nothing, such as
+  "looks good", covers just that.
+- **"Without the handoff"** is a yes to all the rest of the plan, unless they say something else about it.
 - **A question about an extra,** such as what it costs: read that extra's file now, and answer from it in this same reply, with
   the figures. Change nothing yet, and end with the two questions in one line.
 - **A row they turn down** stays off. If they want something different, change it, show that part again and ask again.
@@ -233,11 +250,12 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    - If they turned down the look at each commit, leave somebody else's hooks as they were. Delete the hooks that this just
      made, unless private names are on, which need both.
 3. Change `.home-keeper/config.json`. Everything that `install` put in is right as it is, also a file name or a limit that you
-   didn't show. So only these change. In a project with a `STATUS.md` and no skill sets, that is all of it:
+   didn't show. So only these change. In a project with a `STATUS.md`, no skill sets and a yes to the handoff, that is all of it:
 
    ```text
    "working_files": ["STATUS.md"]
    "limits": {"STATUS.md": 700, and then the ones that are there}
+   "handoff": {"save_by_itself": true, and then what is there}
    "setup": {"done": true, "skill_sets": [], and then what is there}
    ```
 
@@ -250,6 +268,7 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    - `limits`: a line for each working file, also if they turned that row down. Name its exact path, because that is how the
      sweep knows that open work belongs there. The number is the limit it has already, from a pattern for example, or else
      700, and 400 for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
+   - `handoff`: what "Switch it on" in [HANDOFF.md](HANDOFF.md) says. After "without the handoff", leave it as it is.
    - `setup`: the list from step 1 in `skill_sets`, and `"done": true`. If they turned down the row about skills,
      `"notice_skills": false` too.
 4. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
@@ -267,7 +286,8 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    ```text
    At a commit, run only the tests of what you changed. Run all of them once, when the work is finished, before a pull request.
    ```
-7. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says.
+7. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says, and Matt Pocock's `handoff` the way
+   [HANDOFF.md](HANDOFF.md) says.
 8. Add the hooks for all of this. When it says that something waits for `setup.done`, point 3 isn't done yet: do that, and run
    it again. [HOOKS.md](HOOKS.md) has the rest of what it can say, and what to do when the command is refused:
 
@@ -286,6 +306,7 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - the rules for agents hold each line that you showed and they didn't turn down, or you kept it for the person because the
   rules are closed for it
 - the hook files hold the commit check, unless they turned it down
+- "Switch it on" in [HANDOFF.md](HANDOFF.md) is done, unless they said "without the handoff" or the plan left it out
 - `python3 .home-keeper/home_keeper.py skills` says that `setup.skill_sets` is right already, with nothing to put right that they
   didn't say no to
 - `git status` shows only what you showed the person
@@ -297,18 +318,20 @@ With all of that true, go on with step 5 before you send this reply: open the fi
 message. The person can't answer what you only announce, and "I'll offer them later" ends setup half-way. Only with nothing left
 to ask in step 5, or with the names still open, does the reply end here.
 
-## 5. A task list, and then the extras, one at a time
+## 5. What is left to ask, one at a time
 
-**A task list beside the tickets comes first,** if step 1 found one. Open [TASK-LISTS.md](TASK-LISTS.md) again now, and copy the
+**Old handoff scripts come first,** if the handoff is on and the list from step 1 has a script that can stay quiet. Do "Old
+scripts, one at a time" in [HANDOFF.md](HANDOFF.md). The yes to the plan covers none of them, and "no extras" doesn't answer them.
+
+**A task list beside the tickets comes next,** if step 1 found one. Open [TASK-LISTS.md](TASK-LISTS.md) again now, and copy the
 message under "Offer" to the end of your reply, all of it. Then do what the answer asks for. It is no extra, so "no extras"
 doesn't answer it. The reply that settles it ends with the first extra's message, or after "no extras" with step 6.
 
 | Extra | Its file, which you read when its turn comes | Its switches |
 | --- | --- | --- |
-| 1. A note for the next session | [HANDOFF.md](HANDOFF.md) | `handoff.pick_up`, `handoff.remind` |
-| 2. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
-| 3. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
-| 4. A copy that stays up to date | [RENEWAL.md](RENEWAL.md) | `setup.renew_copy` |
+| 1. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
+| 2. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
+| 3. A copy that stays up to date | [RENEWAL.md](RENEWAL.md) | `setup.renew_copy` |
 
 For each one, in this order:
 
@@ -324,7 +347,7 @@ What their answer does:
 - **A question:** answer it in plain words, and ask that extra's question again.
 - **"No extras",** "stop" or a no to all of them: leave out the rest and go to step 6.
 
-**Done when** the question about a task list has an answer, if there was one, and each of the four extras has one or was skipped.
+**Done when** each question about an old script or a task list has an answer, and each of the three extras has one or was skipped.
 
 ## 6. Say what is on
 
@@ -332,10 +355,12 @@ Run `python3 .home-keeper/home_keeper.py hooks` and `python3 .home-keeper/home_k
 switch that has its hooks, and each one that is off. Then say in a few lines:
 
 - what is on: only what that command named, and the commit check. `.home-keeper/config.json` holds the switches.
-- what is off, in one line, and how to ask for it, such as "switch on the reminder"
+- what is off, in one line, and how to ask for it, such as "switch on the review"
 - in Codex, what they have to do before the hooks run, all three parts of it: that command says them at its end
-- with the pick-up or the reminder on, how they make a handoff: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe
-  to clear", then type `/clear`
+- with the handoff on, that it saves itself. If nobody knows where the session gets shortened, say that nothing is saved by itself
+  until `handoff.shortened_at` has that number.
+- how they save a handoff themselves, with or without that: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe to
+  clear", then type `/clear`
 - with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
   used, and what share of everything that is
 - that anyone else who works on the project installs these skills and runs `home-setup` once on their own computer. With a hook
@@ -345,4 +370,4 @@ switch that has its hooks, and each one that is off. Then say in a few lines:
 
 Offer to commit the files that setup made or changed. If they asked for that earlier, do it then.
 
-**Done when** each switch that is `true` had its own yes, and you said nothing is on that `hooks` didn't name.
+**Done when** each switch that is `true` had its yes, to the plan or of its own, and you said nothing is on that `hooks` didn't name.
