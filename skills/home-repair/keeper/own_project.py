@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from keeper.errors import SetupError
-from keeper.git import find_commit, git, is_added_worktree, split_names
+from keeper.git import A_LINK, find_commit, git, is_added_worktree, split_names
 from keeper.settings import HOME, STARTER
 
 LINK = f"{HOME}/{STARTER.name}"  # in every other project this is a copy
@@ -29,7 +29,7 @@ def has_own_parts(root: Path, commit: str) -> bool:
         return False
     listed = split_names(git(root, "ls-tree", "-z", commit, "--", LINK, *SCRIPTS))
     modes = {path: about.split()[0] for about, path in (entry.split("\t", 1) for entry in listed)}
-    return modes.get(LINK) == "120000" and all(path in modes for path in SCRIPTS)
+    return modes.get(LINK) == A_LINK and all(path in modes for path in SCRIPTS)
 
 
 def refuse_in_own_worktree(root: Path) -> None:

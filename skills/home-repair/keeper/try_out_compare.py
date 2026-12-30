@@ -13,8 +13,8 @@ from keeper.git import find_commit
 from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
 from keeper.try_out_place import TryOut, find_try_out
-from keeper.try_out_view import COMMAND, print_some, tell_there_is_none
-from keeper.wording import count_as, say_words
+from keeper.try_out_view import COMMAND, tell_there_is_none
+from keeper.wording import count_as, print_some, say_words
 
 # So that all of it fits on one screen, a long line included
 MOST_ROWS = 5

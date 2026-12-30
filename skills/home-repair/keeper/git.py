@@ -19,6 +19,7 @@ from typing import NamedTuple
 from keeper.errors import SetupError
 
 Notes = dict[str, str]  # path -> text
+A_LINK = "120000"  # how Git marks a symbolic link, of which it holds only the path in it
 # With one of these, Git works on the folder that it names, whichever folder it is asked about.
 SENT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 

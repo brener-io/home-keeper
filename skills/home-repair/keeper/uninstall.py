@@ -12,11 +12,9 @@ from keeper.errors import SetupError
 from keeper.git import git, has_a_commit, is_try_out, refuse_when_sent_elsewhere
 from keeper.own_project import is_own_project
 from keeper.settings import HOME, STARTER, WORK
-from keeper.try_out_loss import Loss
-from keeper.try_out_view import tell_losses
 from keeper.uninstall_loss import Kept
 from keeper.uninstall_plan import Plan, Step, make_plan
-from keeper.wording import count_as, name_files, put_in_one_line
+from keeper.wording import count_as, name_files, print_some, put_in_one_line
 
 COMMAND = "home_keeper.py uninstall"
 OTHERS = (
@@ -95,7 +93,9 @@ def tell_plan(root: Path, plan: Plan, how: str) -> None:
         print(f"Only on this computer, in {WORK}: {count_as(plan.here, 'file')}, {what}.")
     if plan.kept:
         print("This is nowhere else, so it goes only after a yes of its own:")
-        tell_losses([Loss(kept.what, kept.names) for kept in plan.kept], how)
+    for one in plan.kept:
+        print(f"  {one.what}{':' if one.names else ''}")
+        print_some(one.names, how)
     tell("This goes:", [step.what for step in plan.goes])
     tell("This stays:", plan.stays)
 

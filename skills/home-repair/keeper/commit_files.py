@@ -10,13 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from keeper.files import holds_no_text
-from keeper.git import Notes, git, read_contents, split_names
+from keeper.git import A_LINK, Notes, git, read_contents, split_names
 from keeper.notes import without_ignored
 from keeper.paths import is_note
 from keeper.reading_map import Note
 from keeper.wording import count_note
 
-LINK = "120000"  # how Git marks a symbolic link, of which it holds only the path in it
 MOST_LINKS = 40  # after each other, so that a ring of them ends
 
 
@@ -39,7 +38,7 @@ class CommitFiles:
                 self.submodules.add(path)
                 continue
             self.ids[path] = blob
-            if mode == LINK:
+            if mode == A_LINK:
                 links.append(path)
         self.contents: dict[str, bytes] = {}
         self.read([*filter(is_note, self.ids), *links])

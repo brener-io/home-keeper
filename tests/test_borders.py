@@ -154,7 +154,7 @@ MAY_ALSO_IMPORT = {
         "uninstall_loss",
         "write_hooks",
     },
-    "uninstall": {"own_project", "try_out_loss", "try_out_view", "uninstall_loss", "uninstall_plan"},
+    "uninstall": {"own_project", "uninstall_loss", "uninstall_plan"},
     "read_hooks": set(),
     "write_hooks": {"git_hooks", "own_project", "read_hooks", "try_out_place"},
     "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
@@ -183,7 +183,7 @@ MAY_ALSO_IMPORT = {
         "try_out_place",
         "try_out_view",
     },
-    "exceptions": {"names", "notes", "yes"},
+    "exceptions": {"names", "notes", "open_work", "yes"},
     "check": {
         "answers",
         "cleanup",

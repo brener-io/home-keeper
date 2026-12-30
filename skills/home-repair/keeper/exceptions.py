@@ -11,6 +11,7 @@ from keeper.errors import SetupError
 from keeper.git import read_blobs
 from keeper.names import PrivateName, hide
 from keeper.notes import find_limit
+from keeper.open_work import find_agreed_lists
 from keeper.settings import (
     CONFIG,
     MODES,
@@ -56,7 +57,7 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
         found.append("setup.notice_skills is off")
     if is_sweep_on(before):  # nothing else looks at them
-        agreed = before["setup"]["kept_lists"] + before["working_files"]
+        agreed = find_agreed_lists(before)
         kept = [path for path in now["setup"]["kept_lists"] if path not in agreed]
         found += [f"{path} may hold open work beside the tickets" for path in kept]
     if now["setup"]["renew_copy"] and not before["setup"]["renew_copy"]:

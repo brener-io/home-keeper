@@ -28,6 +28,7 @@ ALTHOUGH = {
     "root": "stays, though it's out of place",
     "unlinked": "stays, though nothing links to it",
 }
+A_NEW_RULE = "stays, though it breaks a rule"  # one that isn't on the list above yet
 MOST_LETTERS = 24  # of a path in what will happen
 MOST_OF_A_BRANCH = 10
 
@@ -126,7 +127,8 @@ def say_without_number(path: str, plan: Plan, gets_line: str) -> str:
         return f"gets text from {' and '.join(givers)}"
     if path == gets_line:
         return "gets one line from the setup"
-    return next((why for rule, why in ALTHOUGH.items() if (rule, path) in plan.problems), AS_IT_IS)
+    broken = [rule for rule, where in plan.problems if where == path]
+    return next((why for rule, why in ALTHOUGH.items() if rule in broken), A_NEW_RULE if broken else AS_IT_IS)
 
 
 def say_what(step: Step) -> str:

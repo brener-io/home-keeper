@@ -9,10 +9,9 @@ from pathlib import Path
 from keeper.git import find_commit, git
 from keeper.try_out_loss import Loss, find_unsaved
 from keeper.try_out_place import TryOut, find_try_out
-from keeper.wording import count_as
+from keeper.wording import count_as, print_some
 
 COMMAND = "home_keeper.py try-out"
-MOST_SHOWN = 20  # of each list, so that a long one never hides another
 MOST_ON_A_SCREEN = 10  # notes
 SHOW_ALL = "Show all notes"  # the choice that means the same command with --all
 
@@ -76,14 +75,3 @@ def say_not_shown(changes: int, others: int) -> str:
     """
     counted = [count_as(changes, "smaller change")] * bool(changes) + [count_as(others, "other note")] * bool(others)
     return f"Not shown: {' and '.join(counted)}."
-
-
-def print_some(names: list[str], how: str) -> None:
-    """
-    All of them, or the first ones and the command that shows the rest.
-    """
-    most = MOST_SHOWN if how else len(names)
-    for name in names[:most]:
-        print(f"  - {name}")
-    if len(names) > most:
-        print(f"  - and {len(names) - most} more. To see all of them: {how}")

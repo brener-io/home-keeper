@@ -27,8 +27,8 @@ from keeper.try_out_place import (
     is_same_folder,
     name_try_out,
 )
-from keeper.try_out_view import COMMAND, print_some, tell_about, tell_losses, tell_parts, tell_there_is_none
-from keeper.wording import count_as, put_in_one_line
+from keeper.try_out_view import COMMAND, tell_about, tell_losses, tell_parts, tell_there_is_none
+from keeper.wording import count_as, print_some, put_in_one_line
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
 REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)  # by the rights of a folder, or by a sandbox
@@ -179,7 +179,7 @@ def make(root: Path, one: TryOut, plan: bytes | None) -> None:
         is_made = True
         git(root, *QUIETLY, "worktree", "add", "--quiet", str(one.folder), one.branch)
         put_files(one.folder)
-        commit_files(one.folder)
+        commit_setup(one.folder)
         if plan is not None:
             open_work_folder(one.folder)
             one.plan.write_bytes(plan)
@@ -197,7 +197,7 @@ def make(root: Path, one: TryOut, plan: bytes | None) -> None:
         raise
 
 
-def commit_files(folder: Path) -> None:
+def commit_setup(folder: Path) -> None:
     work = folder / WORK
     paths = [path for path in sorted((folder / HOME).rglob("*")) if path.is_file() and work not in path.parents]
     rules = find_rules(folder).resolve()  # which can be a link to another file

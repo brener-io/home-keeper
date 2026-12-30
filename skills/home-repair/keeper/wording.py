@@ -19,6 +19,7 @@ def tidy(text: str) -> str:
 
 QUOTES = " \t\r\n\"'`“”‘’"
 AROUND_A_YES = f"{QUOTES}.!"
+MOST_SHOWN = 20  # of each list, so that a long one never hides another
 MOST_LETTERS = 200  # of an error, or of what a model says about one finding
 
 
@@ -59,6 +60,17 @@ def put_in_one_line(text: str) -> str:
 def shorten_line(text: str) -> str:
     line = put_in_one_line(text)
     return line if len(line) <= MOST_LETTERS else f"{line[:MOST_LETTERS]}..."
+
+
+def print_some(names: list[str], how: str) -> None:
+    """
+    All of them, or the first ones and the command that shows the rest.
+    """
+    most = MOST_SHOWN if how else len(names)
+    for name in names[:most]:
+        print(f"  - {name}")
+    if len(names) > most:
+        print(f"  - and {len(names) - most} more. To see all of them: {how}")
 
 
 def show(title: str, messages: list[str]) -> None:
