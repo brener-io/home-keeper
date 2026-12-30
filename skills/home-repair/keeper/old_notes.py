@@ -4,6 +4,7 @@ Decides which notes from before a kept try-out can come back, and which ones the
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,6 +23,7 @@ from keeper.old_note_places import (
     is_same,
     is_same_but_for_own_line,
     look_at,
+    stands_in_its_place,
 )
 from keeper.old_notes_record import Record, read_record
 from keeper.settings import DEFAULTS
@@ -61,11 +63,15 @@ def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
             return None
         judge = Judge(root, record)
         judge.judge_all()
+        now = without_ignored(notes_on_disk(root), DEFAULTS)  # the examples in a skill are no links
     except SetupError as problem:
         return OldNotes(why_not=put_in_one_line(str(problem)))
+    except OSError as problem:  # in a note that nobody can read there may be a link to one that goes
+        name = Path(os.path.relpath(problem.filename or root, root)).as_posix()
+        return OldNotes(why_not=f"{name} can't be read: {problem.strerror}")
     back = [*judge.back, *choose(judge, chosen)]
     changed = [one for one in judge.changed if one not in back]
-    back, linked, broken = follow_links(root, judge.start.notes, back)
+    back, linked, broken = follow_links(now, judge.start.notes, back)
     return OldNotes(record.commit, back, changed, [*judge.stays, *linked], broken)
 
 
@@ -80,16 +86,32 @@ class Judge:
         self.start = CommitFiles(root, record.commit)
         self.last = CommitFiles(root, "HEAD").ids
         ids = self.start.ids
+        self.instead = self.find_instead()
         # One that moved over another note counts as two that changed, because both have to come back.
-        self.moved = {first: now for now, first in record.moved.items() if first in ids and now not in ids}
+        taken = {*ids, *self.instead.values()}
+        self.moved = {first: now for now, first in record.moved.items() if first in ids and now not in taken}
         self.back: list[OldNote] = []
         self.changed: list[OldNote] = []
         self.stays: list[str] = []
         self.done: set[str] = set()  # what is back already
 
+    def find_instead(self) -> dict[str, str]:
+        """
+        What the clean-up left in the place of a note that it took away, where the disk can't have both. The two are
+        judged as one, so that neither goes without the other.
+        """
+        new = [path for path, blob in self.left.items() if blob and path not in self.start.ids]
+        found: dict[str, str] = {}
+        for path in (path for path, blob in self.left.items() if not blob and path in self.start.ids):
+            free = (other for other in new if other not in found.values())
+            other = next((other for other in free if stands_in_its_place(self.root, path, other)), "")
+            if other:
+                found[path] = other
+        return found
+
     def judge_all(self) -> None:
-        for path in sorted({*self.left, *self.moved} - {*self.moved.values()}):
-            now = self.moved.get(path) or (path if self.left.get(path) else "")
+        for path in sorted({*self.left, *self.moved} - {*self.moved.values(), *self.instead.values()}):
+            now = self.moved.get(path) or self.instead.get(path) or (path if self.left.get(path) else "")
             if path in self.start.ids:
                 self.judge(*self.settle(path, now))
             elif now:
@@ -147,9 +169,9 @@ class Judge:
 
     def is_free(self, path: str, there: Found) -> bool:
         """
-        Nothing is in the old place of a note that moved, or only the link that the clean-up left there.
+        Nothing is in the old place of a note that moved, or only what the clean-up left there, such as a link.
         """
-        return self.is_as_left(path, there, self.left.get(path, ""))
+        return self.is_as_left(path, there, self.left.get(self.instead.get(path, path), ""))
 
     def read_old(self, path: str) -> bytes:
         if self.start.modes[path] == A_LINK:
@@ -158,11 +180,14 @@ class Judge:
 
     def find_only_here(self, note: OldNote) -> tuple[str, ...]:
         places = ((note.path, note.there), (note.now, note.here))
-        return tuple(
-            path
-            for path, found in places
-            if found.kind != NOTHING and not is_same_but_for_own_line(self.root, path, found, self.last.get(path, ""))
-        )
+        return tuple(path for path, found in places if found.kind != NOTHING and not self.is_committed(path, found))
+
+    def is_committed(self, path: str, found: Found) -> bool:
+        """
+        Also under another name that this disk takes for the same. Git and the disk don't always agree on that name.
+        """
+        names = [path, *(name for name in self.last if is_other_spelling(self.root, path, name))]
+        return any(is_same_but_for_own_line(self.root, path, found, self.last.get(name, "")) for name in names)
 
 
 def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
@@ -183,11 +208,11 @@ def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
     return found
 
 
-def follow_links(root: Path, old: Notes, back: list[OldNote]) -> tuple[list[OldNote], list[str], list[str]]:
+def follow_links(now: Notes, old: Notes, back: list[OldNote]) -> tuple[list[OldNote], list[str], list[str]]:
     """
     A note that the clean-up made stays while another one that stays links to it, because then it is still in use.
     """
-    now, linked = without_ignored(notes_on_disk(root), DEFAULTS), []  # the examples in a skill are no links
+    linked: list[str] = []
     while True:
         going = {one.now for one in back if one.now != one.path}
         left = {path: text for path, text in now.items() if path not in going}

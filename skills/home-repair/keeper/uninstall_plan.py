@@ -156,7 +156,11 @@ def find_rules_line(root: Path) -> tuple[list[Step], list[str]]:
     for file, name in files.items():
         if root not in file.parents:
             continue
-        before = read(file)
+        try:
+            before = read(file)
+        except OSError as problem:
+            stays.append(f"{name}: the line about private details, if it is there: {problem.strerror}")
+            continue
         now = take_keep_out(before)
         if now != before:
             goes.append(Step(f"{name}: the line about private details", partial(rewrite, file, now)))

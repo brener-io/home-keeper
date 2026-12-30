@@ -35,6 +35,12 @@ def can_link() -> bool:
     return True
 
 
+def ignores_capitals() -> bool:
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "note").touch()
+        return (Path(folder) / "NOTE").exists()
+
+
 # What can't be had on every system. Each reason says what a test that is skipped leaves open.
 
 NEEDS_PS = pytest.mark.skipif(WINDOWS, reason="No ps here: unproven what happens when the programs can't be listed")
@@ -45,6 +51,9 @@ NEEDS_READ_ONLY = pytest.mark.skipif(
     ROOT_USER, reason="Root writes in every file: unproven what happens when one is read-only"
 )
 NEEDS_LINKS = pytest.mark.skipif(not can_link(), reason="This user can't make links: unproven what happens to one")
+NEEDS_ONE_SPELLING = pytest.mark.skipif(
+    not ignores_capitals(), reason="Capitals make another file here: unproven what happens where they don't"
+)
 NEEDS_ANY_NAME = pytest.mark.skipif(WINDOWS, reason="No folder can have this name here, so nothing is left open")
 NEEDS_LONG_PATHS = pytest.mark.skipif(WINDOWS, reason="A path can't be this long here, so nothing is left open")
 

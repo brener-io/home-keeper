@@ -10,7 +10,7 @@ from pathlib import Path
 from keeper.errors import SetupError
 from keeper.files import insist
 from keeper.git import A_LINK, read_setting
-from keeper.old_note_places import NOTHING
+from keeper.old_note_places import NOTHING, has_this_name
 from keeper.old_notes import OldNote
 
 A_PROGRAM = "100755"  # how Git marks a file that can be started
@@ -45,6 +45,8 @@ def put(root: Path, note: OldNote) -> None:
             part.chmod(part.stat().st_mode | 0o111)
         if note.there.kind == NOTHING and os.path.lexists(file):
             raise SetupError(f"there is a {note.path} by now, and it was left as it is")
+        if note.there.kind != NOTHING and not has_this_name(root, note.path):
+            insist(file.unlink)  # or the old one would get the capitals of what is there
         insist(lambda: part.replace(file))
     finally:
         part.unlink(missing_ok=True)

@@ -129,6 +129,13 @@ def spell(name: str) -> str:
     return unicodedata.normalize("NFC", name)
 
 
+def stands_in_its_place(root: Path, path: str, other: str) -> bool:
+    """
+    The other one is there now, and has to go before this path can be filled.
+    """
+    return is_other_spelling(root, path, other) or is_file_in_the_way(root, path, other) or holds_only(root, path, other)
+
+
 def is_file_in_the_way(root: Path, path: str, other: str) -> bool:
     """
     The other one is a file where this path needs a folder.

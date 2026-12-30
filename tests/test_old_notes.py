@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 from conftest import Repo
-from programs import NEEDS_LINKS, NEEDS_READ_ONLY
+from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, NEEDS_ONE_SPELLING, NEEDS_READ_ONLY
 from test_try_out_keep import HOW, PLAN, Tried, commit, keep_well, merge_here, read, squash_here
 from test_try_out_keep import tried as kept  # noqa: F401 (a fixture)
 
@@ -219,6 +219,58 @@ def test_a_move_to_other_capitals_comes_back(kept: Tried) -> None:  # noqa: F811
     assert list_notes(mine) == before
 
 
+@NEEDS_ONE_SPELLING
+def test_one_that_the_clean_up_wrote_anew_in_other_capitals_comes_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.git("rm", "-q", "docs/index.md")
+    kept.there.write("docs/INDEX.md", "# Where it all is\n\nLook around.\n")
+    commit(kept.there, "5: Write the index anew")
+    mine = take_in(kept)
+    assert "  - docs/index.md, and docs/INDEX.md goes\n" in run(mine, "uninstall")
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+@NEEDS_ONE_SPELLING
+def test_a_move_to_the_name_of_another_note_in_other_capitals_brings_both_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.git("mv", "docs/plan.md", "docs/OLD.md")
+    commit(kept.there, "5: The plan is old")
+    mine = take_in(kept)
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+@NEEDS_ONE_SPELLING
+def test_one_in_other_capitals_that_changed_since_stays_until_it_is_chosen(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.git("rm", "-q", "docs/index.md")
+    kept.there.write("docs/INDEX.md", "# Where it all is\n\nLook around.\n")
+    commit(kept.there, "5: Write the index anew")
+    mine = take_in(kept)
+    mine.write("docs/INDEX.md", CHANGED)
+    assert "docs/INDEX.md would be lost" in refuse(mine, *BACK, "docs/index.md")
+    commit(mine, "Another index")
+    run(mine, "uninstall", "--apply")
+    run(mine, *BACK)
+    assert list_notes(mine)["docs/INDEX.md"] == CHANGED.encode()
+    run(mine, *BACK, "docs/index.md")
+    assert list_notes(mine) == before
+
+
+@NEEDS_ONE_SPELLING
+def test_a_committed_note_of_the_person_in_other_capitals_can_make_room(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    mine.write("docs/OLD.md", CHANGED)
+    commit(mine, "Another old one")
+    run(mine, "uninstall", "--apply")
+    run(mine, *BACK)
+    assert list_notes(mine)["docs/OLD.md"] == CHANGED.encode()
+    run(mine, *BACK, "docs/old.md")
+    assert list_notes(mine) == before
+
+
 def test_a_move_into_a_folder_with_its_own_old_name_comes_back(kept: Tried) -> None:  # noqa: F811
     before = list_notes(kept.mine)
     kept.there.path.joinpath("PLAN.md").mkdir()
@@ -352,6 +404,26 @@ def test_a_record_that_leads_elsewhere_or_is_damaged_does_not_keep_it_in(kept: T
     assert is_out(mine)
     assert set(list_notes(mine)) == before
     assert (mine.path.parent / "outside.md").read_text(encoding="utf-8") == "Of somebody else.\n"
+
+
+@NEEDS_CLOSED_FILES
+@pytest.mark.parametrize("path", ["loose.md", "docs/how.md", "AGENTS.md"])
+def test_a_note_that_cannot_be_read_does_not_keep_it_in(kept: Tried, path: str) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    file = mine.path / path
+    if not file.exists():
+        mine.write(path, "Something of the person.\n")
+        before[path] = file.read_bytes()
+    file.chmod(0)
+    said = run(mine, "uninstall")
+    assert f"The old notes, from before the try-out, can't come back: {path} can't be read: Permission denied.\n" in said
+    run(mine, *BACK)
+    assert is_out(mine)
+    file.chmod(0o644)
+    assert (mine.path / "docs/plan.md").exists()
+    run(mine, *BACK)
+    assert list_notes(mine) == before
 
 
 def test_settings_that_nobody_can_read_do_not_hide_the_old_notes(kept: Tried) -> None:  # noqa: F811
