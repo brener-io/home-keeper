@@ -19,8 +19,9 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
   - `home-best` decides when the person asks it to, writes that down as the agent's, and makes small, safe changes.
   - `home-handoff` deletes by itself: a text that was never saved, a used handoff once it is replaced or after 14 days,
     and an unused one only after a question without an answer.
-- **`README.md` and `docs/guide/` are for people.** Open only the chapter about what you change; `grep -n '^#' docs/guide/*`
-  finds it. Write how things work now: Git keeps what changed when. Both are full, so new text replaces old text.
+- **`README.md` and `docs/guide/` are for people.** Each fact has one page;
+  `sed -n '/^| You want/,/^$/p' docs/guide/about.md` says which. Open only that one. Write how things work now: Git
+  keeps what changed when. All are full: new text replaces old text.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
 - **Nothing about the repos that use it goes in here**: no names, paths or examples.
