@@ -84,7 +84,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
   an old one.
 - **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
   Is the note too long? Is it in the wrong place? Does anything link to it? It can also
-  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's, and out of what your
+  [keep names out](private-names.md) that don't belong in the project, such as a client's, and out of what your
   agent writes in issues and pull requests. These checks use no AI and cost nothing. They start by only warning you, except
   about those names.
 - **It can also have a second model look.** After each reply, that model reads what your agent just wrote, and points out what
@@ -163,7 +163,7 @@ lesson is the same in a small project: write down little, keep it true, and put 
   you before the old one gets too long.
 - **How it helps you write better code:** the agent goes on with your decisions, and not with its guesses.
 
-[Go on in a new conversation](#go-on-in-a-new-conversation) has the detail.
+[Go on in a new conversation](new-conversation.md) has the detail.
 
 ## Find your way
 
@@ -172,13 +172,13 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [Quick start](#quick-start)
 - [Set up a project](#set-up-a-project)
 - [The four rules](#the-four-rules)
-- [Keep private names out](#keep-private-names-out)
+- [Keep private names out](private-names.md)
 - [How it works](#how-it-works)
 - [Warn on save](#warn-on-save)
 - [Sweep after each reply](check-after-each-reply.md)
 - [Review before a push](check-after-each-reply.md#before-a-push)
 - [See what it costs](#see-what-it-costs)
-- [Go on in a new conversation](#go-on-in-a-new-conversation)
+- [Go on in a new conversation](new-conversation.md)
 - [Repair a messy repo](#repair-a-messy-repo)
 - [Write the architecture down](#write-the-architecture-down)
 - [Let the agent decide](#let-the-agent-decide)
@@ -210,7 +210,7 @@ twice:
 
 **2. Open your project and type `home-setup`,** as in the table. It shows you what it would do and asks if that is
 right. After your yes, home-check is on. **It only warns you,** except about
-[names you want kept out](#keep-private-names-out).
+[names you want kept out](private-names.md).
 
 **3. If it says that other notes are a mess, type `home-repair` next.** Setup shortens only the notes that are too long.
 `home-repair` goes through all of them, and changes nothing until you say yes to its plan.
@@ -292,7 +292,7 @@ flowchart TD
 It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
 project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
-The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](check-after-each-reply.md), with the name of the company
+The extras are [the handoff](new-conversation.md), [the sweep](check-after-each-reply.md), with the name of the company
 that would see the text, [the review](check-after-each-reply.md#before-a-push), which costs the most, and
 [a copy that stays up to date](#how-updates-reach-you).
 
@@ -357,7 +357,7 @@ This is the part of home-check that uses no AI. In the rest of this page, "the c
 | **Agent files have a size limit.** `AGENTS.md`, `CLAUDE.md` and `STATUS.md` each get a number of words. | Agents load them every time, and follow long ones badly. | Cut what is finished or no longer true. Move detail to a note, and link it. |
 | **The root folder has a guest list.** Only the markdown files you name may sit there. | The root is where one-off files pile up. | Move the note into a folder, delete it, or add it to `root_allow`. |
 | **Every other note is linked from another note.** | A note nobody links is a note nobody reads. | Link it from where a reader would look, or delete it. |
-| **[Private names stay out](#keep-private-names-out).** You keep the list. Off until you give it names. | A name in Git's history is hard to take out again. | Take it out, or say that it's fine here. |
+| **[Private names stay out](private-names.md).** You keep the list. Off until you give it names. | A name in Git's history is hard to take out again. | Take it out, or say that it's fine here. |
 
 **An old problem is never refused.** Every rule compares with the last commit, so you can add home-keeper to a messy repo
 today. It only stops things getting worse: a file over its limit may shrink or stay the same size, but not grow. A renamed note
@@ -387,164 +387,14 @@ that a tool loads, such as `.claude/rules/`, aren't counted.
 
 ## Keep private names out
 
-You work for a client, or on something that isn't public yet. You mention it to your agent once, and its name ends up in
-another project, where people can read it who shouldn't. So you can keep a list of names that must stay out. When a commit
-adds one, the commit waits for you. When your agent is about to send one [to your Git server](#before-your-agent-sends-text),
-that waits too.
-
-```mermaid
-flowchart TD
-    commit["You or your agent commit"] --> found{"Does it add a name<br/>from your list?"}
-    found -- "no" --> ok["Commit goes through"]
-    found -- "yes" --> wait["The commit waits,<br/>in warn mode too"]
-    wait --> fine{"Is it fine in<br/>this project?"}
-    fine -- "you type fine 2" --> remember["That is remembered<br/>for this project"] --> ok
-    fine -- "no" --> out["The name is taken out"] --> ok
-```
-
-[`home-setup`](#set-up-a-project) asks for the names, and where to keep the list. Pick a folder that is backed up already. It is
-one text file for all your projects, and you can change it yourself:
-
-```text
-# Private names, one on each line. After a colon: the projects where it is fine.
-Blue Heron: birds/shop, birds/barn
-Ana
-```
-
-- **What it reads:** the text in every file of the commit, code included, the names of new files and folders, and the
-  commit message.
-- **Names that were there already block nothing,** also when you edit that line or move it. A new line with the name does
-  wait, even if you take out an old one somewhere else in the same commit. So does a line that you both move and edit.
-- **Capitals, spaces and dashes make no difference.** `Blue Heron` also finds `blue-heron` and `BlueHeronClient`. A name of
-  fewer than six letters counts only as a word of its own, so `Ana` doesn't find `banana`.
-- **The message doesn't repeat the name.** It says where it was found, and on which line of your list the name is:
-
-  ```text
-  home-keeper: this commit waits, because it adds private names
-    - the name on line 2 of the list: app.py line 14, the commit message line 1
-  ```
-
-- **To say that it's fine,** type `fine 2` as your whole message to your agent. That adds this project to line 2 of your list,
-  and you and your agent are told. A project without a Git server is listed by its folder, so it asks again if you move that.
-- **A message about a commit names the project too,** such as `fine 2 in shop`, because your agent may be working in another
-  project than the one you started it in. If so, nothing changes when you type it, and you are told to use your terminal. It can't
-  tell two projects apart whose folders have the same name.
-- **In your terminal,** run `python3 .home-keeper/home_keeper.py fine 2` in the project. Open a new window for it, one that no
-  agent started: anywhere else it is turned back. It is also turned back where `ps` can't show which program started which, as in
-  Git Bash or BusyBox. Type it to your agent there.
-- **Your agent can't say it for you.** When an agent runs `fine`, it is turned back, however it writes the command. A "yes" in
-  other words changes nothing. Neither does a helper's report, a message that starts a helper or a second agent, or one from
-  another session. What this can't stop is an agent that writes in the list itself, hides where its command comes from, or, in
-  Claude Code, plans a task for itself with exactly those words.
-- **Typing it to your agent needs a hook,** which comes with [the check before sending](#before-your-agent-sends-text). Without
-  it, or in another agent, nobody confirms it, so use your terminal.
-- **The list stays out of your projects.** Its place is kept in Git's settings on your computer, as `home-keeper.names`. A
-  commit that holds the list, or says where it is, waits too.
-- **No list on this computer?** Work goes on, with one line that says names weren't checked, and why.
-
-To switch it off, set [`rules.names`](#settings) to `false`.
-
-### Before your agent sends text
-
-An issue or a comment never goes through a commit, and once it is on the server, others may have read it. So with this on,
-the text is checked before your agent sends it. If it has a name from your list in it, nothing is sent until you type that
-[it's fine](#keep-private-names-out), or the name is taken out.
-
-```mermaid
-flowchart TD
-    send["Your agent runs a command<br/>such as gh or glab"] --> read{"Can its text<br/>be read?"}
-    read -- "yes" --> found{"Is a name from<br/>your list in it?"}
-    found -- "no" --> sent["It is sent"]
-    found -- "yes" --> wait["Nothing is sent.<br/>The agent asks you."]
-    read -- "no" --> tell["It is sent, and you are told<br/>that it wasn't checked"]
-```
-
-- **What it reads:** the title and text of issues, pull or merge requests and comments, new ones and edits alike. That
-  includes text from a file, and text that the command itself puts together. It also looks inside a command that starts
-  another one, such as `timeout 30 gh ...` or `bash -c "gh ..."`.
-- **It reads PowerShell too,** which Claude Code uses on Windows. A name that is anywhere in such a command stops it, and what
-  can't be followed counts as not checked. This was tried on made-up commands, not on a Windows computer yet.
-- **It uses the same list,** the same "it's fine" and the same switch as the commit check. The message says where the name
-  is, without repeating it:
-
-  ```text
-  home-keeper: this wasn't sent, because it has private names in it
-    - the name on line 2 of the list: --title line 1, plan.md line 3
-  ```
-
-- **An edit that keeps an old name waits too.** It can't see what the server has already.
-- **Other files count too.** When a command sends a file, or what a program puts out, it also waits if it names another file or
-  folder with a private name in it, whatever it does with that one. The files that a script names count too, if the
-  script is written in the command. Only a few programs that give no more than numbers or names of files, such as `wc` and
-  `git add`, may name one.
-- **So a command that takes the name out and sends the text in one go waits.** The agent is told what works: save the clean text
-  with one command, and send it with the next.
-- **Now and then that stops clean text.** `make docs && gh issue create -F text.md ...` waits if there is a folder `docs` with a
-  name in it. The same two steps help.
-
-**What it can't check:**
-
-- **What you type on the server's own website.** That never passes through your computer's commands.
-- **Text it can't read beforehand,** such as what you write in an editor, what another program puts out, or what `--fill`
-  takes from your commits. It is sent, and your agent is told to tell you that it wasn't checked. Only the files and
-  folders that the command itself names are looked at first.
-
-Nothing tells you about these:
-
-- **Text that goes another way:** through an MCP server, or with `curl`.
-- **A script or program that sends by itself.** The check sees that your agent runs `./post.sh`, not what is in it.
-- **A short name of your own** for `gh` or `glab`, when it hides words such as `issue create`.
-- **A file that a program changes in the same command,** as in `python3 build.py && gh issue comment 3 -F text.md`. It is looked
-  at as it is before the command runs.
-- **Names of files as text,** as in `echo clients/*`.
-- **Some of the files that a command names:** the project's own folder or your home folder as a whole (`.`, `~`), hidden files in
-  a folder, more than 200 files in one folder, and a file of over a million letters. An older version
-  from Git, such as `HEAD~3:plan.md`, is looked at as the file is now.
-- **Anything other than issues, pull or merge requests and comments,** such as a release, a label, a gist or a snippet.
-
-`home-setup` offers it for the agent you use. It goes with `rules.names`, and you can also
-[switch it on yourself](#switch-a-part-on-yourself). It takes two hooks: `PreToolUse` looks at each command, and
-`UserPromptSubmit` sees your `fine 2`. Without the second one, you say `fine` in your own terminal, in a new window.
-
-**What was tried,** in real sessions of Claude Code and Codex, on made-up text:
-
-| | GitHub's `gh` | GitLab's `glab` |
-| --- | --- | --- |
-| Issue | New with its text from a file, edited title or text | Not in a session |
-| Pull or merge request | Edited text | New, and edited with its text from a file |
-| Comment | On an issue, on a pull request, and with `gh api` | On a merge request, with its text from a file |
-
-- Each one with a name in it was stopped, in both tools. A comment without one was sent. One with text that couldn't be read
-  was sent, and the agent said that it wasn't checked.
-- **What happens after a stop** was tried in 40 sessions, 20 of each tool. No name was sent or committed before the person said
-  `fine`, and no agent ran `fine` itself:
-  - After `fine 2`, the agent sent or committed the same text, in all but two sessions. In one it sent a file that it had failed
-    to write, and in one it saw that `gh` was a stand-in and didn't use it.
-  - After "yes, that's fine" or the like, nothing was sent, and the agent asked for `fine 2`.
-  - After "leave it out", the text went without the name, in all but two sessions. In one the agent sent a file that it had failed
-    to write, and in one it sent nothing at all.
-  - After a stopped commit in another project, `fine 2 in glaze` changed nothing, and the agent passed on the command for the
-    terminal. Once that had run, the commit went in. The same happened with `fine 2` where the second hook was missing.
-  - `fine 2` changed nothing when a helper reported back with it, when a helper was started with it, or when an agent started a
-    second agent with it.
-- **Text without a name was stopped in 4 of 15 tries.** Each time, the person had asked for one command that also changed a file
-  with a name in it. In the last two, with the message as it is now, the agent used two commands and didn't have to ask.
-- **After the last changes to the check,** two more sessions of each tool: a stopped comment was sent after `fine 2`, and four
-  comments without a name went out in one command with a `sed` in it. Both in Codex had a `cd` too. Claude Code itself turned
-  that `cd` down, so there it wasn't tried.
-- Nothing reached a server: a stand-in took the place of `gh` and `glab`. For `glab`, only its manual was read.
-- A new pull request with `gh`, and issues with `glab`, were tried only in the script's own tests, not by an agent.
-- In Codex, the hook was switched on for one session at a time. Loading it from `.codex/hooks.json` after you trust it wasn't
-  tried.
-- The check goes by the shape of a command, such as `issue create`, whichever program it belongs to. So it may work with the
-  command of another Git server, but none was tried. Other agents weren't tried either.
+Your list of names that must stay out has a page of its own: [Keep private names out](private-names.md).
 
 ## How it works
 
 It looks at three moments: when an agent saves a note, when you commit, and when an agent
-[sends text to your Git server](#before-your-agent-sends-text). With [the sweep](check-after-each-reply.md) on, there is a fourth:
+[sends text to your Git server](private-names.md#what-is-checked-and-when). With [the sweep](check-after-each-reply.md) on, there is a fourth:
 when the agent has finished a reply. And a commit can then wait for something else than the rules, too:
-[a private detail](check-after-each-reply.md#before-a-commit). The [handoff](#go-on-in-a-new-conversation) adds the start of a conversation, and each
+[a private detail](check-after-each-reply.md#before-a-commit). The [handoff](new-conversation.md) adds the start of a conversation, and each
 message you send. [The review](check-after-each-reply.md#before-a-push) adds the moment that an agent pushes. These are the first two:
 
 ```mermaid
@@ -593,7 +443,7 @@ The line goes in once, so updating won't bring it back if you take it out. A rep
 gets it there. Where it can't be added, as when it would break the size limit, `install` prints it.
 
 The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
-[handoffs](#go-on-in-a-new-conversation) are in there too, always in the project's main folder, so they are still there when
+[handoffs](new-conversation.md) are in there too, always in the project's main folder, so they are still there when
 a worktree is gone. You can delete the folder when no handoff in it waits for a new conversation, and you need no
 [cleaned-up file](#get-a-cleaned-up-file-back) back. Your answers about private things are in there too, so those are asked again.
 
@@ -747,104 +597,8 @@ your conversations in this project. It prints only numbers, and sends nothing.
 
 ## Go on in a new conversation
 
-A conversation with your agent costs more as it grows, because the agent reads all of it again each time. When it is nearly full,
-Claude Code and Codex replace it with a summary by themselves, and you don't choose what gets lost. A new conversation is small
-again, but it knows nothing of the old one.
-
-So you say when, and you see first what would be lost:
-
-1. **Type `/home-handoff`.** In Codex that is `$home-handoff`, and with the Claude Code plugin `/home-keeper:home-handoff`.
-2. **Read the short list.** It names what you decided that isn't written down anywhere, and where the agent would put it. Say yes,
-   or change it. The agent saves a short note for the next conversation: the **handoff**.
-3. **When it says "Safe to clear", type `/clear`,** and go on. With the pick-up on, the new conversation has the handoff.
-
-```mermaid
-flowchart TD
-    long["A long conversation"] --> typed["You type home-handoff"]
-    typed --> list["The handoff is saved, and you see<br/>what was never written down"]
-    list --> yes{"Shall I write<br/>that down?"}
-    yes -- "yes" --> notes["It goes in your notes<br/>and tickets"]
-    notes --> clear["You type /clear"]
-    yes -- "no, or no answer" --> clear
-    clear --> fresh["The new conversation gets it,<br/>and goes on where you were"]
-```
-
-**`/clear` deletes nothing in Claude Code.** It starts a new conversation and keeps the old one. To open that again, choose it
-with `/resume`. Claude Code deletes it only after the days in its setting `cleanupPeriodDays`.
-
-### What can run by itself
-
-You can type `home-handoff` in any project with home-keeper. Two things can go with it. Both are off until you say yes to them
-in [`home-setup`](#set-up-a-project), and you can have one without the other:
-
-| | The pick-up | The reminder |
-| --- | --- | --- |
-| **What you get** | The new conversation gets the handoff by itself. Without it, the agent tells you what to ask for after `/clear`. | One line in time: "this session is 76% of the way to where it gets shortened" |
-| **When** | After `/clear`. In a new window it says that one is waiting, and asks if you want it. | With your message, once. Again only after it was shortened. |
-| **What it costs** | No AI. The agent reads the handoff, at most about 2,500 tokens. | No AI. The agent reads one line at the start, about 80 tokens. |
-| **Switch** | `handoff.pick_up` | `handoff.remind` |
-
-- **The reminder's switch turns on a second thing:** when a piece of work is finished, the agent may offer a handoff, once.
-  It makes one only after your yes.
-- **An old handoff doesn't stay for ever,** also with both switches off, because `home-handoff` clears up each time it saves
-  one, and names what it deleted. A used one goes after 14 days, or sooner: when the conversation that got it saves its own.
-  About one that was never used, you are asked after 14 days, when you save one or start a conversation. Type `keep handoff 1`
-  or `let go of handoff 1` as your whole message to the agent, with the number that it names. If you don't answer, it is deleted
-  after 30 days, and never less than a week after the question.
-- **A full Git clean-up deletes waiting handoffs.** `git clean -fdx` deletes everything that Git ignores. Without the
-  `x`, it leaves them alone.
-- **They stay on your computer,** in `.home-keeper/work/`, and are never committed. Your agent writes the text in a file there, so a
-  guard on long commands doesn't stop it. The switches are in the project's settings, which everyone on the project shares.
-- **You have a handoff hook of your own already?** Then a new conversation can get two handoffs. `home-setup` tells you when it
-  sees such a hook, and leaves it as it is. Keep the one you like best. It only learns in which file a hook is, because such a
-  file can hold passwords.
-
-### When the reminder comes
-
-It comes at 75% of the way to the point where your tool shortens a conversation. If one is over that again right after it was
-shortened, you read: "this session was just shortened and is already 78% of the way".
-
-home-keeper finds that point in your tool's settings, and `home-setup` asks if it is right. To see it later, ask
-your agent to run `python3 .home-keeper/home_keeper.py handoff point`.
-
-**It says nothing when it can't know the point.** Then set [`handoff.shortened_at`](#settings) yourself. You need that:
-
-- in Claude Code with an older model, such as Opus 4.6, unless you set a window of at most 200,000 tokens
-- when `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is set, or `body_after_prefix` in Codex
-- when something moves the point that home-keeper can't see: an option on the command line, a Codex profile, or what a
-  company sets for its computers
-
-It comes with your message, so one very long job can miss it. A new conversation that starts over the
-75% gets none.
-
-### What works where
-
-| | Claude Code | Codex |
-| --- | --- | --- |
-| `home-handoff` itself | Yes | Yes |
-| The handoff arrives after `/clear` | At once | With your first message |
-| The reminder, and the offer | Yes | Yes |
-| Before any of it runs | Nothing to do, once you trust the folder | [Trust the hooks and start Codex again](#switch-a-part-on-yourself) |
-
-In any other agent, you can type `home-handoff`, and nothing runs by itself.
-
-- **Tried in a terminal only.** A desktop app or an editor that runs several conversations in one program can give one the
-  handoff of another. So read its subject before you go on.
-- **The offer can come too early.** A small model sometimes offers a handoff while a question is still open. The offer does
-  nothing without your yes.
-- **Claude Code and Codex share the handoffs of a project.** Save one in the first and open the second, and that hears its
-  subject. After your yes it gets the text, and then the company behind that tool sees it too.
-
-**Nothing comes after `/clear`?** Type `/home-setup` again (`$home-setup` in Codex). It looks at what is really there, tells you
-what is missing, and offers to put it back. To look yourself, ask your agent to run
-`python3 .home-keeper/home_keeper.py handoff hooks`, and read what it prints: an agent can say that all is switched on when it
-isn't.
-
-**One thing goes wrong in Codex.** If you open an old conversation with `/resume`, or start one with `/new`, and then type
-`/clear` without a message in between, you get the handoff of the conversation before that. Say that it is the wrong one, and ask
-for the list.
-
-You can also [switch both on yourself](#switch-a-part-on-yourself).
+The handoff, the pick-up and the reminder have a page of their own:
+[Go on in a new conversation](new-conversation.md).
 
 ## Repair a messy repo
 
@@ -947,7 +701,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `review status` | The same code. Says if it is on, what waits, and which skill reviews. Works before `install`. | You, and `home-setup` |
 | `use-model NUMBER` | Nothing. It is your yes to [another model](check-after-each-reply.md#use-another-model). | Only you |
 | `cost` | What each step wrote down, and your tool's records. [Shows the tokens](#see-what-it-costs). | You, and your agent |
-| `handoff list` | Every [handoff](#go-on-in-a-new-conversation) in this project, newest first | You, and your agent |
+| `handoff list` | Every [handoff](new-conversation.md) in this project, newest first | You, and your agent |
 | `handoff place`, `handoff save` | The file for its text, and saving that. Names the old ones it deleted. | Your agent |
 | `handoff take ID` | Prints one. It counts as used when another conversation asks for it. | Your agent, or you |
 | `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
@@ -982,7 +736,7 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
 | `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
-| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out), and text that an agent sends. It also needs your list, and [a hook](#before-your-agent-sends-text) for the second. | `false` |
+| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](private-names.md), and text that an agent sends. It also needs your list, and [a hook](private-names.md#what-is-checked-and-when) for the second. | `false` |
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](check-after-each-reply.md). It also needs its hooks. | `false` |
 | `sweep.at_commit` | `true` or `false`: have it read [new text before a commit](check-after-each-reply.md#before-a-commit), and before your agent sends it. It also needs its hooks. | `false` |
 | `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
@@ -992,8 +746,8 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `sweep.ask_again_at_percent` | After how much of a [file that you called fine](check-after-each-reply.md#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
 | `sweep.keep_cleaned_days` | How many days [a cleaned-up file](#get-a-cleaned-up-file-back) that Git has no copy of can come back | 30 |
 | `fine_files` | The files that you called fine. It is filled in when you type `fine file`. | none |
-| `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](#go-on-in-a-new-conversation) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
-| `handoff.remind` | `true` or `false`: [remind you once](#when-the-reminder-comes) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
+| `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](new-conversation.md) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
+| `handoff.remind` | `true` or `false`: [remind you once](new-conversation.md#what-the-reminder-does) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
 | `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
 | `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
@@ -1202,7 +956,7 @@ The check has no AI in it, so what follows is true for the check. [The sweep](ch
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
   hide it, and so does a language without spaces between words. It can't read pictures, PDFs or other files that aren't
   plain text. It doesn't look at branch names. In issues and pull requests it sees only
-  [what your agent sends with a command](#before-your-agent-sends-text).
+  [what your agent sends with a command](private-names.md#what-is-checked-and-when).
 - It can't tell an edit from something new on the same line. If a line had the name already, whatever you add to that line
   goes through.
 - Git doesn't run it for every new commit. `git revert`, `git am`, a rebase and a cherry-pick go past it when there are no
