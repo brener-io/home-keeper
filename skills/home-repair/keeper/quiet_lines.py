@@ -8,6 +8,8 @@ import ast
 import re
 import warnings
 
+from keeper.python_script import find_last_name
+
 # They look for the project as home-keeper's own hooks do, and only read its settings: what is in somebody's project
 # is never run from here. Whatever goes wrong, the script goes on as before. They leave its standard input alone, take
 # no name that it may use, and hold under "set -eu". When they change, the old form has to stay in FORMS, or nobody
@@ -67,6 +69,10 @@ IN_QUOTES = re.compile(r"'[^'\n]*'")
 OWN_FILE = re.compile(r"\$(?:0(?!\d)|BASH_SOURCE\b(?!\[)|\{(?:0|BASH_SOURCE(?:\[0\])?)\})")
 ONLY_ITS_NAME = re.compile(r"\b(?:dirname|basename|echo|printf)\b[^;|&]*$|[!=]=?\s*\"?$")
 COMPARED = re.compile(r"\"?\s*[!=]=?\s")
+# The same in Python: what still stands for the whole file, and what asks only for its name, its folder or a neighbour.
+STILL_THE_FILE = {"Path", "str", "fspath", "resolve", "absolute", "abspath", "realpath", "normpath", "expanduser"}
+NAME_OR_FOLDER = {"name", "stem", "suffix", "parent", "parents", "with_name", "with_suffix"}
+GIVES_NAME_OR_FOLDER = {"dirname", "basename", "print"}
 
 
 def add_lines(content: bytes, language: str) -> tuple[bytes, int] | None:
@@ -138,7 +144,7 @@ def find_place_in_python(content: bytes) -> int | None:
     those it is after the comments at the start, because some of them count only there.
     """
     code = parse(content)
-    if not code:
+    if not code or reads_itself_in_python(code):
         return None
     first = count_first(code)
     if first:
@@ -149,6 +155,39 @@ def find_place_in_python(content: bytes) -> int | None:
             break
         at += 1
     return at
+
+
+def reads_itself_in_python(code: ast.Module) -> bool:
+    above = {child: node for node in ast.walk(code) for child in ast.iter_child_nodes(node)}
+    return any(names_its_own_file(node) and not is_only_named(node, above) for node in ast.walk(code))
+
+
+def names_its_own_file(node: ast.AST) -> bool:
+    if isinstance(node, ast.Subscript):
+        return ast.unparse(node) in ("sys.argv[0]", "argv[0]")
+    return isinstance(node, (ast.Name, ast.Attribute)) and find_last_name(node) == "__file__"
+
+
+def is_only_named(node: ast.AST, above: dict[ast.AST, ast.AST]) -> bool:
+    """
+    Follow it outwards, through what is still the whole file. A name that it gets isn't followed, so that counts as
+    more.
+    """
+    while True:
+        part, node = node, above[node]
+        if isinstance(node, ast.Compare) or (isinstance(node, ast.Attribute) and node.attr in NAME_OR_FOLDER):
+            return True
+        if isinstance(node, ast.Call) and node.func is not part:
+            name = find_last_name(node.func)
+            if name in GIVES_NAME_OR_FOLDER:
+                return True
+            if name not in STILL_THE_FILE:
+                return False
+        elif isinstance(node, ast.Attribute):
+            if node.attr not in STILL_THE_FILE:
+                return False
+        elif not isinstance(node, (ast.Call, ast.JoinedStr, ast.FormattedValue)):
+            return False
 
 
 def parse(content: bytes) -> ast.Module | None:

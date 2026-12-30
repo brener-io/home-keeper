@@ -202,7 +202,7 @@ MAY_ALSO_IMPORT = {
     "script_work": {"shell"},
     "shell_script": {"script_work", "shell"},
     "python_script": {"script_work"},
-    "quiet_lines": set(),
+    "quiet_lines": {"python_script"},
     "own_file": set(),
     "hook_work": {"python_script", "quiet_lines", "script_work", "shell", "shell_script"},
     "old_handoff_hooks": {"hook_work", "read_hooks", "script_work"},

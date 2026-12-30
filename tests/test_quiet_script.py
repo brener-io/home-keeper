@@ -472,6 +472,21 @@ def test_undo_of_a_script_without_the_lines(owner: Owner, name: str, why: str) -
 # What isn't changed.
 
 SAME_LINE = '"""Keeps"""; from pathlib import Path\nPath("handoff.md").write_text("# Handoff")\n'
+READS_ITSELF = (  # some take a text from a fixed line
+    "title = Path(__file__).read_text().splitlines()[1]",
+    "import os; title = open(os.path.abspath(__file__)).readlines()[1]",
+    "import sys; title = open(sys.argv[0]).readlines()[1]",
+    "here = __file__; title = open(here).readlines()[1]",
+)
+ASKS_FOR_ITS_NAME = """import os
+import sys
+print(f"{Path(__file__).name}: saved")
+folder = Path(__file__).resolve().parent
+same = os.path.dirname(os.path.abspath(__file__))
+print(os.path.basename(sys.argv[0]), __file__)
+if sys.argv[0] == "keep.py":
+    print(folder, same)
+"""
 
 
 @pytest.mark.parametrize(
@@ -486,8 +501,15 @@ SAME_LINE = '"""Keeps"""; from pathlib import Path\nPath("handoff.md").write_tex
         ("keep.sh", f'{SAVES_IN_SHELL}sed -n 2,3p "$0"\n', "{file}", "isn't sure where in its script"),
         ("keep.sh", SAVES_IN_SHELL.replace("\n", "\r\n"), "sh {file}", "isn't sure where in its script"),
         ("keep.py", SAME_LINE, "python3 {file}", "isn't sure where in its script"),
+        *[
+            ("keep.py", f"{PLAIN_PYTHON}{line}\n", "python3 {file}", "isn't sure where in its script")
+            for line in READS_ITSELF
+        ],
     ],
-    ids=["command", "language", "more-work", "unseen", "two", "own-work", "reads-itself", "line-ends", "same-line"],
+    ids=[
+        *("command", "language", "more-work", "unseen", "two", "own-work", "reads-itself", "line-ends", "same-line"),
+        *READS_ITSELF,
+    ],
 )
 def test_nothing_is_changed_when_it_is_not_sure(owner: Owner, name: str, text: str, command: str, why: str) -> None:
     file = owner.add_script(name, text, command)
@@ -499,6 +521,11 @@ def test_nothing_is_changed_when_it_is_not_sure(owner: Owner, name: str, text: s
     assert "handoff quiet" not in owner.look().stdout
     assert file.read_bytes() == text.encode()
     assert os.listdir(file.parent) == [name]
+
+
+def test_a_python_script_that_only_asks_for_its_own_name_or_folder_can_stay_quiet(owner: Owner) -> None:
+    owner.add_script("keep.py", PLAIN_PYTHON + ASKS_FOR_ITS_NAME, "python3 {file}")
+    assert "can stay quiet where home-keeper saves" in owner.show()
 
 
 def test_a_plugins_script_is_not_changed(owner: Owner) -> None:
