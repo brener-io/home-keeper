@@ -407,6 +407,104 @@ def test_bringing_their_branch_up_to_date_does_not_overwrite_it_either(tried: Tr
     assert "is in main." in keep_well(tried)
 
 
+# Merged by hand, without the command
+
+
+def merge_by_hand(tried: Tried) -> None:
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.there.git("merge", "-q", "--no-edit", "main")
+
+
+def test_a_merge_by_hand_does_not_make_it_forget_how_the_clean_up_left_the_notes(tried: Tried) -> None:
+    left = {path: read(tried.there, "rev-parse", f"HEAD:{path}") for path in ("docs/how.md", "docs/plan.md")}
+    start = read(tried.mine, "rev-parse", "HEAD")
+    merge_by_hand(tried)
+    tried.there.write("docs/index.md", "# Index\n\nOnly how.md.\n")
+    commit(tried.there, "3: Shorten the index")
+    index = read(tried.there, "rev-parse", "HEAD:docs/index.md")
+    assert "It is ready" not in keep_well(tried)
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    record = read_record(tried)
+    assert record["starting_commit"] == start
+    assert record["moved"] == {"docs/plan.md": "PLAN.md"}
+    assert {path: record["notes"][path] for path in left} == left
+    assert record["notes"]["docs/index.md"] == index
+    assert (record["notes"]["PLAN.md"], record["notes"]["docs/old.md"]) == ("", "")
+
+
+def test_when_nobody_can_tell_any_more_what_the_clean_up_left_it_says_how_to_get_there(tried: Tried) -> None:
+    merge_by_hand(tried)
+    tried.there.write("docs/how.md", "# How\n\nWay 2 now goes like this.\n")
+    commit(tried.there, "1: Shorten it more")
+    tried.there.write("docs/index.md", "# Index\n\nOnly how.md.\n")
+    commit(tried.there, "3: Shorten the index")
+    before = read(tried.there, "rev-parse", "HEAD")
+    done = keep(tried, "--apply")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "docs/how.md" in done.stderr
+    assert read(tried.there, "rev-parse", "HEAD") == before
+    reset, pick = re.findall(r"git (reset --hard \w+), and then git (cherry-pick(?: \w+)+)", done.stderr)[0]
+    tried.there.git(*reset.split())
+    assert tried.there.run("git", *pick.split()).returncode == 1  # the same lines, so somebody looks at them
+    tried.there.write("docs/how.md", "# How\n\nShort.\n")
+    tried.there.git("add", "-A")
+    tried.there.git("-c", "core.editor=true", "cherry-pick", "--continue")
+    how = read(tried.there, "rev-parse", "HEAD:docs/how.md")
+    assert "docs/how.md" in keep(tried, "--apply").stdout
+    assert read_record(tried)["notes"]["docs/how.md"] == how
+
+
+def test_what_went_into_their_branch_without_the_command_is_remembered_after_all(tried: Tried) -> None:
+    start = read(tried.mine, "rev-parse", "HEAD")
+    tried.mine.git("merge", "-q", "--ff-only", tried.branch)
+    said = keep_well(tried)
+    assert "is in main." in said
+    assert "remember" in said
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    merge_here(tried)
+    assert "remember" not in keep_well(tried)
+    settings = json.loads((tried.mine.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
+    assert settings["try_out"]["starting_commit"] == start
+
+
+# The starting point stays
+
+
+def break_settings(tried: Tried) -> None:
+    path = tried.mine.path / ".home-keeper/config.json"
+    path.write_text(path.read_text(encoding="utf-8").rstrip().rstrip("}") + ",}\n", encoding="utf-8")
+
+
+def forget_try_out(tried: Tried) -> None:
+    path = tried.mine.path / ".home-keeper/config.json"
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    del settings["try_out"]
+    path.write_text(json.dumps(settings), encoding="utf-8")
+
+
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+@pytest.mark.parametrize("change", [break_settings, forget_try_out])
+def test_the_starting_point_stays_whatever_happened_to_their_settings_since(
+    tried: Tried, go_in: Callable[[Tried], None], change: Callable[[Tried], None]
+) -> None:
+    keep_well(tried, "--apply")
+    go_in(tried)
+    change(tried)
+    commit(tried.mine, "Edit the settings by hand")
+    tried.mine.git("switch", "-q", "-c", "another", tried.starting_point)
+    look_at_remove(tried, "--apply", "--lose-changes")
+    assert tried.starting_point in list_branches(tried.mine)
+
+
+def test_it_stays_when_the_work_is_only_in_a_branch_that_nobody_is_on(tried: Tried) -> None:
+    tried.mine.git("switch", "-q", "-c", "another")
+    squash_here(tried)  # without the command, so no settings remember it
+    tried.mine.git("switch", "-q", "main")
+    assert f"This stays: {tried.starting_point}" in look_at_remove(tried)
+    look_at_remove(tried, "--apply", "--lose-changes")
+    assert list_branches(tried.mine) == ["another", tried.starting_point, "main"]
+
+
 # Work that would come along
 
 

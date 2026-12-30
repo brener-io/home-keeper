@@ -13,7 +13,14 @@ from keeper.git import find_changed_files, find_commit, git, split_names
 from keeper.notes import find_links
 from keeper.settings import OWN_COMMAND
 from keeper.try_out import explain, insist_it_can_go, take_the_only_turn
-from keeper.try_out_kept import find_own_branch, find_where_it_is, is_part_of, name_branch, read_starting_commits
+from keeper.try_out_kept import (
+    find_own_branch,
+    find_where_it_is,
+    is_part_of,
+    is_remembered,
+    name_branch,
+    read_starting_commit,
+)
 from keeper.try_out_newest import (
     FOLLOWING,
     bring_in_newest,
@@ -50,7 +57,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
         if unknown:
             raise SetupError(f"the clean-up has no number {join_words(unknown)}. Nothing was changed.")
-        if applies and not is_merging(one) and not find_where_it_is(root, one):
+        if applies and not is_merging(one) and not (find_where_it_is(root, one) and is_remembered(root, one)):
             make_ready(root, one, mine, [number for number in numbers.kept if number in leaves_out], numbers)
             numbers = read_numbers(root, one)
     return tell_state(root, one, mine, numbers, applies)
@@ -75,7 +82,7 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
             return  # those are put right first, because that is still a part of the clean-up
-    if not is_joined:
+    if not is_joined or not read_starting_commit(root, one):
         record_try_out(root, one)
     if not is_part_of(root, mine, one.branch_ref):
         bring_in_newest(one, mine)
@@ -114,6 +121,12 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     place = find_where_it_is(root, one)
     if place:
         print(f"All that you keep of the try-out is in {place}.")
+        if not is_remembered(root, one):
+            print("But no settings there remember where it began, and the way back needs that.")
+            print(
+                f"After the person's yes, this writes it in the try-out, to go into a branch once more: {KEEP} --apply"
+            )
+            return 0
         if place != name_branch(mine):
             tell_how_to_catch_up(root, mine, place)
         print(f"Its folder and its branch can go: {COMMAND} remove")
@@ -129,7 +142,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
             "These still name a note that went with what was taken out. Put them right in the try-out, and commit that:"
         )
         print_some(broken, "")
-    if not read_starting_commits(root, [one.branch_ref])[0]:
+    if not read_starting_commit(root, one):
         if numbers.out:
             print(f"Then go on: {KEEP} --apply")
             return 0

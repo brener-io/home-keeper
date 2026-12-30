@@ -45,6 +45,10 @@ changes only the try-out. What it can say:
   `git log <that branch>..<the branch of the try-out>`.
 - **Files that are only in the person's own folder:** Git has no copy of them, and the merge would put others in their place. Ask
   where each one can go, move it there, and look again.
+- **Their work was merged into it by hand, and nobody can tell any more how the clean-up left a note:** say so, and ask before you
+  take that merge out, the way it says. Settle the same lines again while you put the later commits back.
+- **All of it is in a branch, but no settings there remember where it began:** ask for a yes to write that in the try-out. Then
+  it goes in once more, by step 2.
 - **Your branch has newer commits:** run `--apply` once more.
 
 **Done when** it says "It is ready to go into", and `check` in `<folder>` names nothing that the person hasn't seen. Put right what

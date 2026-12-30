@@ -136,7 +136,7 @@ MAY_ALSO_IMPORT = {
     "try_out_view": {"try_out_loss", "try_out_place"},
     "try_out_numbers": {"notes", "try_out_place"},
     "try_out_kept": {"try_out_place"},
-    "try_out_record": {"commit_files", "note_moves", "try_out", "try_out_kept", "try_out_place"},
+    "try_out_record": {"commit_files", "note_moves", "try_out", "try_out_kept", "try_out_numbers", "try_out_place"},
     "try_out_newest": {"commit_files", "note_changes", "note_moves", "try_out", "try_out_kept", "try_out_place"},
     "try_out_keep": {
         "commit_files",

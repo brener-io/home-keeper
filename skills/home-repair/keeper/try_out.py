@@ -82,7 +82,7 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         print("This goes when the try-out is removed:")
         tell_parts(root, one, but_start=stays)
         if stays:
-            print(f"This stays: {one.starting_point}, the starting point, because the try-out was kept.")
+            print(f"This stays: {one.starting_point}, the starting point, because a branch has what the try-out made.")
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
