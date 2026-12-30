@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from programs import NEEDS_LINKS
+from try_outs import find_folder
 
 PLAN = """\
 ╔══════════════════════════════════════════════════════════════════════╗
@@ -357,8 +358,7 @@ def start(repo: Repo) -> Repo:
     """
     done = repo.keeper("try-out", "start")
     assert (done.returncode, done.stderr) == (0, "")
-    listed = repo.run("git", "worktree", "list", "--porcelain").stdout
-    return repo.at(Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1]))
+    return repo.at(find_folder(repo))
 
 
 def read(drawn: str) -> str:

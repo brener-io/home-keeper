@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
+from try_outs import list_branches, read
 
 NEEDS_KILL = pytest.mark.skipif(WINDOWS, reason="No sh in the place of git: unproven what a stop halfway leaves here")
 
@@ -79,12 +80,6 @@ def look_at_own_folder(repo: Repo) -> Seen:
     }
 
 
-def read(repo: Repo, *args: str) -> str:
-    done = repo.run("git", *args)
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
-
-
 def find_mark(repo: Repo) -> str:
     """
     What the names of the try-out end with. Git knows it, also when the day has changed since. Before a start: today.
@@ -110,10 +105,6 @@ def quietly(repo: Repo, *args: str) -> None:
     Without the project's own hooks, which write down that they ran.
     """
     repo.git("-c", "core.hooksPath=/dev/null", *args)
-
-
-def list_branches(repo: Repo) -> list[str]:
-    return read(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
 
 
 def start(repo: Repo) -> str:

@@ -6,89 +6,12 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from collections.abc import Callable
-from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 from conftest import Repo
-
-PLAN = "# The plan\n\n" + "".join(f"Step {number} of the plan has words of its own.\n" for number in range(40))
-HOW = "# How\n\n" + "".join(f"Way {number} goes like this.\n" for number in range(20))
-
-
-class Tried(NamedTuple):
-    mine: Repo  # the person's own folder
-    there: Repo  # the separate one
-    day: str  # what the names of the try-out end with
-
-    @property
-    def branch(self) -> str:
-        return f"home-keeper-try-out-{self.day}"
-
-    @property
-    def starting_point(self) -> str:
-        return f"before-home-keeper-{self.day}"
-
-
-def commit(repo: Repo, message: str) -> None:
-    repo.git("add", "-A")
-    repo.git("commit", "-q", "--no-verify", "-m", message)
-
-
-def read(repo: Repo, *args: str) -> str:
-    done = repo.run("git", *args)
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
-
-
-def list_branches(repo: Repo) -> list[str]:
-    return read(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
-
-
-@pytest.fixture
-def tried(bare_repo: Repo) -> Tried:
-    """
-    A try-out of which the clean-up is done. Number 2 has two commits, 3 links to where it put the plan, and 4 stands
-    alone.
-    """
-    mine = bare_repo
-    mine.write("AGENTS.md", "# Rules\n\nThe plan is in PLAN.md, and the rest in docs/how.md.\n")
-    mine.write("PLAN.md", PLAN)
-    mine.write("docs/how.md", HOW)
-    mine.write("docs/old.md", "# Old\n\nThis is finished.\n")
-    mine.write("docs/index.md", "# Index\n\nSee how.md and old.md.\n")
-    mine.commit()
-    done = mine.keeper("try-out", "start")
-    assert (done.returncode, done.stderr) == (0, "")
-    listed = mine.run("git", "worktree", "list", "--porcelain").stdout
-    folder = Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
-    there = mine.at(folder)
-    there.write("docs/how.md", HOW.replace("Way 19 goes like this.\n", ""))
-    commit(there, "1: Shorten how it works")
-    there.git("mv", "PLAN.md", "docs/plan.md")
-    there.write("docs/plan.md", PLAN.replace("Step 3 of the plan has words of its own.\n", ""))
-    rules = (folder / "AGENTS.md").read_text(encoding="utf-8")
-    there.write("AGENTS.md", rules.replace("PLAN.md", "docs/plan.md"))
-    commit(there, "2: Move the plan to docs")
-    there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
-    commit(there, "3: Name the plan in the index")
-    there.git("rm", "-q", "docs/old.md")
-    commit(there, "4: Remove what is finished")
-    there.write("docs/plan.md", PLAN)
-    commit(there, "2: Put back the third step")
-    return Tried(mine, there, folder.name.rpartition("-try-out-")[2])
-
-
-def keep(tried: Tried, *more: str) -> subprocess.CompletedProcess[str]:
-    return tried.mine.keeper("try-out", "keep", *more)
-
-
-def keep_well(tried: Tried, *more: str) -> str:
-    done = keep(tried, *more)
-    assert (done.returncode, done.stderr) == (0, "")
-    return done.stdout
+from try_outs import HOW, PLAN, Tried, commit, keep, keep_well, list_branches, merge_here, read, squash_here
 
 
 def leave_out(tried: Tried, *numbers: str) -> str:
@@ -436,22 +359,6 @@ def look_at_remove(tried: Tried, *more: str) -> str:
     done = tried.mine.keeper("try-out", "remove", *more)
     assert (done.returncode, done.stderr) == (0, "")
     return done.stdout
-
-
-def merge_here(tried: Tried) -> None:
-    """
-    With the command that keep prints.
-    """
-    asked = re.findall(r"^  merge it here: git (.+)$", keep_well(tried), re.MULTILINE)[0]
-    tried.mine.git(*asked.split())
-
-
-def squash_here(tried: Tried) -> None:
-    """
-    As a Git server does it with a pull request, when a project wants one commit for each.
-    """
-    tried.mine.git("merge", "-q", "--squash", tried.branch)
-    tried.mine.git("commit", "-q", "--no-verify", "-m", "Set home-keeper up")
 
 
 def add_status(tried: Tried) -> None:

@@ -232,18 +232,22 @@ def test_hooks_in_a_folder_that_other_projects_use_stay(project: Repo) -> None:
     assert not (project.path / ".home-keeper").exists()
 
 
-@pytest.mark.parametrize("change", ["", "\n- More.\n"])
-def test_the_line_in_the_rules_goes_only_as_it_was_written(project: Repo, change: str) -> None:
+def test_the_line_in_the_rules_goes_and_what_came_after_it_stays(project: Repo) -> None:
     put_in(project)
     rules = project.path / "AGENTS.md"
     assert rules.read_text() == f"{RULES}\n{KEEP_OUT}\n"
-    rules.write_text(rules.read_text().replace(KEEP_OUT, f"- {KEEP_OUT}" if not change else KEEP_OUT) + change)
-    said = uninstall(project, "--apply", "--lose-changes")
-    if change:
-        assert rules.read_text() == f"{RULES}\n- More.\n"
-    else:
-        assert "because somebody changed it" in said
-        assert rules.read_text() == f"{RULES}\n- {KEEP_OUT}\n"
+    rules.write_text(f"{RULES}\n{KEEP_OUT}\n\n- More.\n")
+    uninstall(project, "--apply", "--lose-changes")
+    assert rules.read_text() == f"{RULES}\n- More.\n"
+
+
+def test_the_line_in_the_rules_stays_when_somebody_changed_it(project: Repo) -> None:
+    put_in(project)
+    rules = project.path / "AGENTS.md"
+    changed = f"{RULES}\n- {KEEP_OUT}\n"
+    rules.write_text(changed)
+    assert "because somebody changed it" in uninstall(project, "--apply", "--lose-changes")
+    assert rules.read_text() == changed
 
 
 def test_rules_with_the_line_ends_of_windows_keep_them(project: Repo) -> None:

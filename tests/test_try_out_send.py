@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_PS, is_running
+from try_outs import find_folder, list_branches, read
 
 
 @pytest.fixture
@@ -72,23 +73,8 @@ def restart(repo: Repo) -> None:
     start(repo)
 
 
-def read(repo: Repo, *args: str) -> str:
-    done = repo.run("git", *args)
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
-
-
-def list_branches(repo: Repo) -> list[str]:
-    return read(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
-
-
 def name_start(repo: Repo) -> str:
     return next(name for name in list_branches(repo) if name.startswith("before-home-keeper-"))
-
-
-def find_folder(repo: Repo) -> Path:
-    listed = read(repo, "worktree", "list", "--porcelain")
-    return Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
 
 
 def send(repo: Repo, *more: str) -> subprocess.CompletedProcess[str]:

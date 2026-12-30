@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from programs import LIMIT, find_sh, run_apart
 from stand_in import StandIn
+from try_outs import HOW, PLAN, Tried, commit, find_folder
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills/home-repair/home_keeper.py"  # not a link to it, which is a text file on some computers
@@ -227,6 +228,39 @@ def shop(repo: Repo) -> Repo:
     repo.configure(setup={"done": True, "renew_copy": True})
     repo.commit()
     return repo
+
+
+@pytest.fixture
+def tried(bare_repo: Repo) -> Tried:
+    """
+    A try-out of which the clean-up is done. Number 2 has two commits, 3 links to where it put the plan, and 4 stands
+    alone.
+    """
+    mine = bare_repo
+    mine.write("AGENTS.md", "# Rules\n\nThe plan is in PLAN.md, and the rest in docs/how.md.\n")
+    mine.write("PLAN.md", PLAN)
+    mine.write("docs/how.md", HOW)
+    mine.write("docs/old.md", "# Old\n\nThis is finished.\n")
+    mine.write("docs/index.md", "# Index\n\nSee how.md and old.md.\n")
+    mine.commit()
+    done = mine.keeper("try-out", "start")
+    assert (done.returncode, done.stderr) == (0, "")
+    folder = find_folder(mine)
+    there = mine.at(folder)
+    there.write("docs/how.md", HOW.replace("Way 19 goes like this.\n", ""))
+    commit(there, "1: Shorten how it works")
+    there.git("mv", "PLAN.md", "docs/plan.md")
+    there.write("docs/plan.md", PLAN.replace("Step 3 of the plan has words of its own.\n", ""))
+    rules = (folder / "AGENTS.md").read_text(encoding="utf-8")
+    there.write("AGENTS.md", rules.replace("PLAN.md", "docs/plan.md"))
+    commit(there, "2: Move the plan to docs")
+    there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
+    commit(there, "3: Name the plan in the index")
+    there.git("rm", "-q", "docs/old.md")
+    commit(there, "4: Remove what is finished")
+    there.write("docs/plan.md", PLAN)
+    commit(there, "2: Put back the third step")
+    return Tried(mine, there, folder.name.rpartition("-try-out-")[2])
 
 
 @pytest.fixture
