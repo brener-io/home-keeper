@@ -51,6 +51,12 @@ OFFER = (
     " one line that offers a handoff, so that they can clear this session without losing anything. An answer to a"
     " question isn't such work. Offer once for the same work. After a yes, read and follow {skill}."
 )
+# Added where the agent saves by itself, because then nobody asked the person about the list in the handoff yet.
+ASK_LATER = (
+    ' If a handoff that you saved or were given has anything under "Never written down" that the person wasn\'t asked'
+    " about yet, ask about it at the end of that reply, in the place of the offer. {skill} says how, under"
+    ' "Ask when the job is finished".'
+)
 
 
 class Link(NamedTuple):

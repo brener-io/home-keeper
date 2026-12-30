@@ -85,6 +85,14 @@ class Talk:
             {"type": "assistant", "isSidechain": False, "message": {"content": content}, "timestamp": write_time()}
         )
 
+    def make_older(self) -> None:
+        """
+        What this session saved was a minute ago, because a handoff knows only the second.
+        """
+        file = self.window.repo.path / ".home-keeper/work/handoffs/s1.json"
+        kept = json.loads(file.read_text(encoding="utf-8"))
+        file.write_text(json.dumps({**kept, "saved": kept["saved"] - 60}), encoding="utf-8")
+
     def shorten(self, hours: float = A_MINUTE_AGO) -> None:
         """
         So many hours from now, or before now when it is less than 0.

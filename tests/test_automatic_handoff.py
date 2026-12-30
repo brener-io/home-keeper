@@ -20,6 +20,11 @@ from windows import NOTHING, add_worktree, refuse_to_write
 
 SWITCH = {"save_by_itself": True}
 WORN_OUT = "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear now."
+WORN_OUT_BUT = (
+    "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear once all your files are committed"
+    " and nothing runs in the background."
+)
+RUNNING = {"id": "b1", "type": "subagent", "status": "running", "description": "Count the loaves"}
 SIX_AT_ONCE = """
 import subprocess, sys
 told = sys.stdin.buffer.read()
@@ -35,9 +40,12 @@ RUN_BY_A_PROGRAM = {"claude": {"CLAUDE_CODE_EXECPATH": "/bin/claude"}, "codex": 
 
 def ask(talk: Talk, event: str, by_a_program: bool = False, **more: object) -> dict[str, Any]:
     """
-    What home-keeper answers to the hook that the agent waits for.
+    What home-keeper answers to the hook that the agent waits for. At the end of a reply, Claude Code tells it what
+    still runs in the background, and Codex says nothing about that.
     """
-    turn = {"turn_id": "t1"} if talk.tool == "codex" else {}
+    turn: dict[str, Any] = {"turn_id": "t1"} if talk.tool == "codex" else {}
+    if talk.tool == "claude" and event == "Stop":
+        turn = {"background_tasks": [], "session_crons": []}
     told = {
         "hook_event_name": event,
         "session_id": talk.window.session,
@@ -71,11 +79,11 @@ def save_when_asked(talk: Talk, text: str = "Next: paint the door.") -> None:
     talk.window.save("The shed", text)
 
 
-def say_at_the_end(talk: Talk) -> str:
+def say_at_the_end(talk: Talk, **more: object) -> str:
     """
     What the person reads when a reply is over that went on for the handoff.
     """
-    answer = ask(talk, "Stop", stop_hook_active=True)
+    answer = ask(talk, "Stop", False, stop_hook_active=True, **more)
     assert set(answer) <= {"systemMessage"}
     return answer.get("systemMessage", "")
 
@@ -83,10 +91,10 @@ def say_at_the_end(talk: Talk) -> str:
 def end(talk: Talk, by_a_program: bool = False, stop_hook_active: bool = False, **more: object) -> str:
     """
     A reply ends. Returns what the agent is asked to do before it stops, in the form that its tool takes: Claude Code
-    calls the other one an error, and Codex knows only that one.
+    calls the other one an error, and Codex knows only that one. It is empty when only the person hears something.
     """
     answer = ask(talk, "Stop", by_a_program, stop_hook_active=stop_hook_active, **more)
-    if not answer:
+    if answer.keys() <= {"systemMessage"}:
         return ""
     if talk.tool == "codex":
         assert answer == {"decision": "block", "reason": answer["reason"]}
@@ -391,21 +399,177 @@ def test_what_the_last_answer_holds_is_found_behind_a_long_text(talk: Talk) -> N
     assert "76% of the way" in step(talk)
 
 
-def test_a_session_that_is_full_again_at_once_is_called_worn_out_when_its_handoff_is_saved(talk: Talk) -> None:
+def say_not_saved(talk: Talk) -> str:
+    command = {"claude": "/home-handoff", "codex": "$home-handoff"}[talk.tool]
+    return f"home-keeper: Your handoff wasn't saved. To save one now, type {command}"
+
+
+def test_the_person_hears_once_that_nothing_was_saved(talk: Talk) -> None:
     for _ in range(2):
-        talk.shorten()
-        talk.answer(80_000)
-        assert step(talk)
-        save_when_asked(talk)
-        assert say_at_the_end(talk) == WORN_OUT
+        talk.answer(76_000)
+        assert end(talk)
+        assert say_at_the_end(talk) == say_not_saved(talk)
+        talk.answer(91_000)
+        assert end(talk)
         assert say_at_the_end(talk) == ""
+        talk.shorten()
+        talk.answer(30_000)
+        assert say_at_the_end(talk) == ""
+
+
+def test_the_person_hears_it_at_the_end_of_a_long_job(talk: Talk) -> None:
+    talk.answer(76_000)
+    assert step(talk)
+    assert step(talk) == ""
+    assert ask(talk, "Stop", stop_hook_active=False) == {"systemMessage": say_not_saved(talk)}
+
+
+def test_a_handoff_that_was_saved_needs_no_line(talk: Talk) -> None:
+    talk.answer(76_000)
+    assert end(talk)
+    save_when_asked(talk)
+    assert say_at_the_end(talk) == ""
+
+
+def test_a_first_handoff_does_not_hide_that_the_second_was_not_saved(talk: Talk) -> None:
+    talk.answer(76_000)
+    assert step(talk)
+    save_when_asked(talk)
+    talk.make_older()
+    talk.answer(91_000)
+    assert step(talk)
+    assert say_at_the_end(talk) == say_not_saved(talk)
+
+
+def test_a_person_who_asks_for_it_already_does_not_hear_it(talk: Talk) -> None:
+    talk.answer(76_000)
+    assert step(talk)
+    talk.say("/home-handoff")  # after they stopped the agent
+    assert say_at_the_end(talk) == ""
+
+
+def test_after_a_shortening_the_person_hears_that_nothing_was_saved_before_it(talk: Talk) -> None:
+    """
+    It came in the middle of a job. Nothing holds it up.
+    """
+    talk.answer(76_000)
+    assert step(talk)
+    assert talk.hear_of_shortening().person == say_not_saved(talk)
+    talk.answer(30_000)
+    assert say_at_the_end(talk) == ""
+    assert talk.hear_of_shortening().person == ""
+
+
+def test_a_shortening_says_nothing_when_all_was_saved_or_nobody_was_asked(talk: Talk) -> None:
+    talk.answer(74_000)
+    assert talk.hear_of_shortening().person == ""
+    talk.answer(76_000)
+    assert step(talk)
+    save_when_asked(talk)
+    assert talk.hear_of_shortening(hours=1).person == ""
+
+
+def test_a_handoff_that_was_used_and_deleted_later_was_saved_all_the_same(on: Repo, talk: Talk) -> None:
+    talk.answer(76_000)
+    assert end(talk)
+    save_when_asked(talk)
+    assert say_at_the_end(talk) == ""
+    (on.path / ".home-keeper/work/handoffs/s1.json").unlink()
+    assert say_at_the_end(talk) == ""
+
+
+def test_the_reminder_stays_away_where_the_agent_saves(on: Repo, talk: Talk) -> None:
+    on.configure(handoff={**SWITCH, "remind": True, "shortened_at": 100_000})
+    talk.answer(76_000)
+    assert talk.say() == NOTHING
+
+
+def wear_out(talk: Talk) -> None:
+    """
+    It is nearly full right after it was shortened, and the agent saves the handoff.
+    """
+    talk.shorten()
+    talk.answer(80_000)
+    assert step(talk)
+    save_when_asked(talk)
+
+
+def test_the_point_is_where_the_agent_saves(on: Repo, talk: Talk) -> None:
+    on.configure(handoff={**SWITCH, "shortened_at": 100_000})
+    shown = talk.window.handoff("point")
+    assert (shown.returncode, shown.stderr) == (0, "")
+    assert "The agent saves a handoff at 75% of that, 75,000 tokens" in shown.stdout
+    assert "reminder" not in shown.stdout
+
+
+def test_a_session_that_is_full_again_at_once_is_called_worn_out_when_its_handoff_is_saved(talk: Talk) -> None:
+    """
+    In Codex nobody tells the script what still runs, so there the person hears what to look at first.
+    """
+    for _ in range(2):
+        wear_out(talk)
+        assert say_at_the_end(talk) == {"claude": WORN_OUT, "codex": WORN_OUT_BUT}[talk.tool]
+        assert say_at_the_end(talk) == ""
+
+
+@pytest.fixture
+def claude(on: Repo) -> Iterator[Talk]:
+    opened = Talk(on)
+    opened.answer(20_000)
+    yield opened
+    opened.window.close()
+
+
+@pytest.mark.parametrize("waiting", ["background_tasks", "session_crons"])
+def test_nobody_is_told_to_clear_while_work_still_runs(claude: Talk, waiting: str) -> None:
+    """
+    Because /clear would end it. When it is done, Claude Code starts a reply by itself, and the end of that one tells.
+    """
+    wear_out(claude)
+    assert say_at_the_end(claude, **{waiting: [RUNNING]}) == ""
+    assert say_at_the_end(claude, **{waiting: [RUNNING]}) == ""
+    assert ask(claude, "Stop", stop_hook_active=False) == {"systemMessage": WORN_OUT}
+    assert say_at_the_end(claude) == ""
+
+
+def test_an_older_claude_code_that_does_not_say_what_runs_gets_the_careful_words(claude: Talk) -> None:
+    wear_out(claude)
+    assert say_at_the_end(claude, background_tasks=None, session_crons=None) == WORN_OUT_BUT
+
+
+def test_with_files_that_are_not_committed_the_person_hears_to_do_that_first(on: Repo, claude: Talk) -> None:
+    """
+    As the skill, which calls that not safe to clear yet.
+    """
+    on.write("plan.md", "Paint the door.\n")
+    wear_out(claude)
+    assert say_at_the_end(claude) == WORN_OUT_BUT
+    assert say_at_the_end(claude) == ""
+
+
+def test_the_folder_of_another_worktree_is_no_file_to_commit(on: Repo, claude: Talk) -> None:
+    add_worktree(on, "paint")
+    wear_out(claude)
+    assert say_at_the_end(claude) == WORN_OUT
+
+
+def test_a_handoff_from_before_the_last_question_is_not_called_saved(claude: Talk) -> None:
+    wear_out(claude)
+    assert say_at_the_end(claude, background_tasks=[RUNNING]) == ""
+    claude.make_older()
+    claude.answer(91_000)
+    assert step(claude)
+    assert say_at_the_end(claude) == say_not_saved(claude)
+    assert say_at_the_end(claude) == ""
 
 
 def test_without_a_handoff_since_the_shortening_nothing_is_called_worn_out(talk: Talk) -> None:
     talk.window.save("The shed")
-    talk.shorten(hours=1)  # later than that one, which is an old one now
+    talk.make_older()
+    talk.shorten(hours=0)
     talk.answer(80_000)
     assert end(talk)
+    assert say_at_the_end(talk) == say_not_saved(talk)
     assert say_at_the_end(talk) == ""
 
 
@@ -425,16 +589,48 @@ def test_the_reminder_leaves_a_worn_out_session_to_that_message(on: Repo, talk: 
     assert talk.say() == NOTHING
 
 
+ASKS_LATER = '"Never written down"'
+
+
+@pytest.mark.parametrize("settings", [SWITCH, {**SWITCH, "remind": True}])
+@pytest.mark.parametrize("source", ["startup", "clear", "compact"])
+def test_the_agent_hears_that_it_asks_later_about_what_is_in_no_note(
+    on: Repo, talk: Talk, settings: dict[str, bool], source: str
+) -> None:
+    """
+    In the same line as the offer, because the person gets both at once: when the job is finished.
+    """
+    on.configure(handoff=settings)
+    told = talk.window.start("s1", source)
+    assert told.person == ""
+    assert "\n" not in told.agent
+    assert "offers a handoff" in told.agent
+    assert ASKS_LATER in told.agent
+    assert f".agents/skills/{SKILL}" in told.agent
+    assert talk.window.start("s1", "resume") == NOTHING
+
+
+def test_with_only_the_old_switch_the_offer_is_as_it_was(on: Repo, talk: Talk) -> None:
+    on.configure(handoff={"remind": True})
+    told = talk.window.start("s1")
+    assert "offers a handoff" in told.agent
+    assert ASKS_LATER not in told.agent
+
+
 def test_the_new_session_gets_what_was_saved(talk: Talk) -> None:
     """
     Without the switch of the pick-up, because this one stands for the whole of it.
     """
     talk.window.start("s1")
     assert "After /clear, the new session gets it by itself." in talk.window.save("The shed", "Next: paint the door.")
-    assert talk.window.clear("s2").agent.endswith("Next: paint the door.")
+    handoff, offer = talk.window.clear("s2").agent.rsplit("\n\n", 1)
+    assert handoff.endswith("Next: paint the door.")
+    assert ASKS_LATER in offer
 
 
 def test_a_shortened_session_gets_back_what_it_saved(talk: Talk) -> None:
     talk.window.start("s1")
     talk.window.save("The shed", "Next: paint the door.")
-    assert talk.hear_of_shortening().agent.endswith("Next: paint the door.")
+    handoff, offer = talk.hear_of_shortening().agent.rsplit("\n\n", 1)
+    assert handoff.endswith("Next: paint the door.")
+    assert ASKS_LATER in offer

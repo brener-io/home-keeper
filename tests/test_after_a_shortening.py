@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from talks import CodexTalk, Talk, set_nothing
-from windows import NOTHING
 
 
 @pytest.fixture
@@ -39,9 +38,11 @@ def test_an_older_handoff_is_only_named(talk: Talk) -> None:
     talk.answer(30_000)
     told = talk.hear_of_shortening(hours=2)
     assert "paint the door" not in told.agent
-    assert len(told.agent.splitlines()) == 1
-    assert '"The shed" of ' in told.agent
-    assert "handoff take s1" in told.agent
+    named, offer = told.agent.split("\n\n")
+    assert len(named.splitlines()) == 1
+    assert '"The shed" of ' in named
+    assert "handoff take s1" in named
+    assert "offers a handoff" in offer
     assert told.person == ""
     assert "Next: paint the door." in talk.window.handoff("take", "s1").stdout
 
@@ -92,7 +93,10 @@ def test_with_only_the_old_switches_an_older_one_comes_back(on: Repo, talk: Talk
 
 
 def test_nothing_is_named_when_the_session_never_saved_one(talk: Talk) -> None:
-    assert talk.hear_of_shortening() == NOTHING
+    told = talk.hear_of_shortening()
+    assert told.person == ""
+    assert len(told.agent.splitlines()) == 1
+    assert "offers a handoff" in told.agent
 
 
 @pytest.mark.parametrize("record", [None, "", '{"type":"another form"}\n', '{"type":"compacted"}\n', "no JSON\n"])

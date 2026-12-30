@@ -122,7 +122,9 @@ MAY_ALSO_IMPORT = {
     "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "old_handoffs"},
     "fullness": {"session_record", "window"},
     "reminder": {"fullness", "session_record", "window"},
-    "automatic_handoff": {"fullness", "kept_handoffs"},
+    "missed_handoff": {"fullness", "kept_handoffs"},
+    "worn_out": {"fullness", "kept_handoffs"},
+    "automatic_handoff": {"fullness", "kept_handoffs", "missed_handoff", "worn_out"},
     "trial": set(),
     "own_plugin": {"read_hooks"},
     "arrival": {"own_plugin"},
@@ -247,7 +249,7 @@ MAY_ALSO_IMPORT = {
         "write_hooks",
     },
     # These put the jobs together
-    "session_start": {"handoff", "renew_at_start", "review", "skills"},
+    "session_start": {"handoff", "missed_handoff", "renew_at_start", "review", "skills"},
     "hook": {
         "answers",
         "automatic_handoff",
@@ -301,9 +303,18 @@ MAY_ALSO_IMPORT = {
 # session, a settings folder or the agent's own tool finds it in what is shared.
 MAY_IMPORT_A_HANDOFF = {
     "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {"handoff", "old_handoffs", "automatic_handoff", "hook", "uninstall_loss"},
+    "kept_handoffs": {
+        "handoff",
+        "old_handoffs",
+        "automatic_handoff",
+        "missed_handoff",
+        "worn_out",
+        "hook",
+        "uninstall_loss",
+    },
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
+    "missed_handoff": {"automatic_handoff", "session_start"},
     "automatic_handoff": {"hook"},
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
@@ -545,7 +556,8 @@ def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
 
 
 def test_no_other_job_imports_the_handoff() -> None:
-    assert MAY_IMPORT_A_HANDOFF.keys() <= find_neighbours(MODULES)["hook"]
+    neighbours = find_neighbours(MODULES)
+    assert MAY_IMPORT_A_HANDOFF.keys() <= neighbours["hook"] | neighbours["session_start"]
     assert find_wrong_users_of_a_handoff(MODULES) == set()
 
 

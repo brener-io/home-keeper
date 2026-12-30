@@ -10,14 +10,16 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import find_session_file, find_skill, name_session
+from keeper.agent import find_session_file, find_skill
 from keeper.errors import SetupError
 from keeper.event import NOTHING, Project, Told, find_switched_on, name_tool
 from keeper.files import open_work_folder
 from keeper.fullness import Full, find_full_session, has_room, mark_once
-from keeper.git import find_main_folder, find_places, find_root_without_git
-from keeper.kept_handoffs import find_marks_of_saving, find_newest
+from keeper.git import find_main_folder, find_root_without_git
+from keeper.kept_handoffs import find_marks_of_saving
+from keeper.missed_handoff import expect_handoff, is_missing, say_not_saved, stop_expecting
 from keeper.settings import is_saving_on
+from keeper.worn_out import say_worn_out
 
 AGAIN_AT = 90  # percent: the second point, for what happened since the first
 # The skill says how, so that it is written in one place. This costs a part of the room that is left, so it is short.
@@ -26,7 +28,6 @@ ASK = (
     ' didn\'t ask for it. Read {skill} and follow what is under "Save without being asked". Then tell the person'
     ' "Handoff saved."{after}'
 )
-WORN_OUT = "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear now."
 
 
 def ask_to_save(event: dict[str, Any], environment: Mapping[str, str]) -> int:
@@ -60,6 +61,8 @@ def decide(event: dict[str, Any], environment: Mapping[str, str]) -> Told:
     text = "" if at_the_end and event.get("stop_hook_active") else write_request(project, event, environment, full)
     if text or not at_the_end:
         return Told(agent=text)
+    if is_missing(project.root, event):
+        return Told(person=say_not_saved(project.root, event, environment))
     return Told(person=say_worn_out(project.root, event, full))
 
 
@@ -73,6 +76,7 @@ def begin_reply(event: dict[str, Any], environment: Mapping[str, str]) -> None:
         for mark in find_marks_of_saving(project.root, event) if project else []:
             mark.unlink(missing_ok=True)
         if project and "home-handoff" in str(event.get("prompt")):
+            stop_expecting(project.root, event)
             full = find_past_the_point(project, event, environment)
             if full:
                 pass_points(project, event, full)
@@ -88,6 +92,7 @@ def write_request(project: Project, event: dict[str, Any], environment: Mapping[
     # The mark comes before the question, so a save that fails isn't asked for again and again.
     if not skill or not pass_points(project, event, full):
         return ""
+    expect_handoff(project.root, event, full.shortened)
     after = "" if event.get("hook_event_name") == "Stop" else " and go on with your work."
     return ASK.format(percent=full.percent, skill=skill, after=after)
 
@@ -112,13 +117,3 @@ def is_all_saved(root: Path, event: dict[str, Any], full: Full) -> bool:
     """
     saved = [mark.stat().st_mtime for mark in find_marks_of_saving(root, event)]
     return bool(saved) and max(saved) > max(full.worked_at, full.shortened_at)
-
-
-def say_worn_out(root: Path, event: dict[str, Any], full: Full) -> str:
-    """
-    To the person, once after each shortening that left no room. Only a handoff from after it counts as saved.
-    """
-    handoff = find_newest(find_places(root), name_session(event)) if full.from_the_start else None
-    if not handoff or handoff.saved < full.shortened_at:
-        return ""
-    return WORN_OUT if mark_once(root, event, "worn", full.shortened) else ""

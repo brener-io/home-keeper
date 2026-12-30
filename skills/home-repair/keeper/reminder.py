@@ -26,12 +26,12 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         project = find_switched_on(event, is_reminder_on)
     except SetupError:  # wrong settings, which the start of a session tells
         return ""
-    full = find_full_session(*project, event, environment) if project else None
-    if not project or not full:
+    if not project or is_saving_on(project.config):  # then missed_handoff.py speaks, and only if nothing was saved
+        return ""
+    full = find_full_session(*project, event, environment)
+    if not full:
         return ""
     if full.percent >= 100 and not full.from_the_start:  # it got past the point, so it is shortened somewhere else
-        return ""
-    if full.from_the_start and is_saving_on(project.config):  # the person hears of it once the handoff is saved
         return ""
     if not mark_once(project.root, event, "reminded", full.shortened):
         return ""
@@ -69,5 +69,6 @@ def show_point(root: Path, environment: Mapping[str, str]) -> int:
     who = f"{CONFIG} says that a session is shortened" if given else f"{TOOLS[tool]} shortens this session"
     print(f"home-keeper: {who} at about {point:,} tokens.")
     figure = f"{point * percent // 100:,} tokens"
-    print(f"The reminder comes at {percent}% of that, {figure}. handoff.remind_at_percent sets that.")
+    what = "The agent saves a handoff" if is_saving_on(config) else "The reminder comes"
+    print(f"{what} at {percent}% of that, {figure}. handoff.remind_at_percent sets that.")
     return 0

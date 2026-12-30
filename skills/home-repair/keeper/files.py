@@ -51,8 +51,10 @@ OWN_FILES = {
     "sessions": (
         "*.asked",
         "*.asked-again",
+        "*.expected",
         "*.files",
         "*.json",
+        "*.missed",
         "*.record",
         "*.reminded",
         "*.saved",

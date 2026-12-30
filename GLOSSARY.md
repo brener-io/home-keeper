@@ -79,8 +79,8 @@ A new session gets the handoff by itself, or hears that one is waiting. It isn't
 _Avoid_: restore, import, resume
 
 **Reminder**:
-One line that says a session is close to being shortened, so that the person can ask for a handoff in time. It isn't a step of
-home-check.
+One line that tells the person to ask for a handoff: because the automatic one wasn't saved or, where those are switched off,
+because the session is close to being shortened. It isn't a step of home-check.
 _Avoid_: warning, alert
 
 **Reading map**:
