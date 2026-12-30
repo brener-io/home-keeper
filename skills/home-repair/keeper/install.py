@@ -33,7 +33,9 @@ from keeper.settings import (
 )
 
 # A project has only the script and not the guide, so this is a page on the web.
-SWITCHES_PAGE = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/everything.md#switch-a-part-on-yourself"
+SWITCHES_PAGE = (
+    "https://github.com/brener-io/home-keeper/blob/main/docs/guide/settings-and-commands.md#switch-a-part-on-yourself"
+)
 
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
