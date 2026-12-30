@@ -1,5 +1,5 @@
 """
-Says how far a try-out is and what is in it.
+Says what is in a try-out, and which commands go on from there.
 """
 
 from __future__ import annotations
@@ -71,11 +71,11 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
 
 
 def tell_parts(root: Path, one: TryOut, but_start: bool = False) -> None:
-    gone = find_gone_branches(root, one)
+    gone = dict.fromkeys(find_gone_branches(root, one), " (this branch is gone)")
     print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
-    print(f"  branch: {one.branch}{' (this branch is gone)' if one.branch in gone else ''}")
+    print(f"  branch: {one.branch}{gone.get(one.branch, '')}")
     if not but_start:
-        print(f"  starting point: {one.starting_point}{' (this branch is gone)' if one.starting_point in gone else ''}")
+        print(f"  starting point: {one.starting_point}{gone.get(one.starting_point, '')}")
     if one.plan.is_file():
         print(f"  its plan: {one.plan}")
 

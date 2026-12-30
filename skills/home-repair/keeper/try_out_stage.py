@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.try_out_kept import find_where_it_is, is_part_of, is_remembered, read_starting_commit
+from keeper.try_out_kept import find_where_it_is, is_part_of, is_remembered, is_their_own, read_starting_commit
 from keeper.try_out_newest import find_last_merge, is_merging
 from keeper.try_out_numbers import read_numbers
 from keeper.try_out_place import TryOut, find_gone_branches
@@ -35,35 +35,35 @@ class Stage(Enum):
     READY = auto()
 
 
-class Found(NamedTuple):
+class FoundStage(NamedTuple):
     stage: Stage
     place: str = ""  # the branch that has all of it, by its name
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
 
 
-def find_stage(root: Path, one: TryOut, mine: str) -> Found:
+def find_stage(root: Path, one: TryOut, mine: str) -> FoundStage:
     """
     From Git each time, so that a later session and another command hear the same. The last one is the branch that the
     person is on, as a whole name. It can be empty, or one of the try-out itself.
     """
     if not one.setup:
-        return Found(Stage.STOPPED)
+        return FoundStage(Stage.STOPPED)
     if find_gone_branches(root, one):
-        return Found(Stage.PART_GONE)
+        return FoundStage(Stage.PART_GONE)
     place = find_where_it_is(root, one)
     if place and is_remembered(root, one):
-        return Found(Stage.IN_PROJECT, place)
+        return FoundStage(Stage.IN_PROJECT, place)
     try:
         is_made_ready = bool(read_starting_commit(root, one))
     except SetupError as problem:
-        return Found(Stage.CANNOT_TELL, place, why=str(problem))
+        return FoundStage(Stage.CANNOT_TELL, place, why=str(problem))
     if place:
-        return Found(Stage.IN_PROJECT_NOT_FINISHED, place)
+        return FoundStage(Stage.IN_PROJECT_NOT_FINISHED, place)
     if is_merging(one):
-        return Found(Stage.WAITS_FOR_CHOICE)
+        return FoundStage(Stage.WAITS_FOR_CHOICE)
     stage = find_stage_once_ready(root, one, mine) if is_made_ready else find_stage_before(root, one)
-    return Found(stage, can_leave_out=not find_last_merge(root, one))
+    return FoundStage(stage, can_leave_out=not find_last_merge(root, one))
 
 
 def find_stage_before(root: Path, one: TryOut) -> Stage:
@@ -71,7 +71,7 @@ def find_stage_before(root: Path, one: TryOut) -> Stage:
 
 
 def find_stage_once_ready(root: Path, one: TryOut, mine: str) -> Stage:
-    if mine in ("", one.branch_ref, one.starting_ref):
+    if not is_their_own(one, mine):
         return Stage.MADE_READY
     if not is_part_of(root, mine, one.branch_ref):
         return Stage.NEWER_WORK

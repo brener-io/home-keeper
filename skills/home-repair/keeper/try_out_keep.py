@@ -16,6 +16,7 @@ from keeper.try_out import explain, insist_it_can_go, take_the_only_turn
 from keeper.try_out_kept import (
     find_own_branch,
     is_part_of,
+    is_their_own,
     name_branch,
 )
 from keeper.try_out_loss import has_lost_git
@@ -30,7 +31,7 @@ from keeper.try_out_newest import (
 from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, read_numbers
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
-from keeper.try_out_stage import Found, Stage, find_stage
+from keeper.try_out_stage import FoundStage, Stage, find_stage
 from keeper.try_out_view import COMMAND, tell_there_is_none
 from keeper.try_out_way_in import (
     find_files_a_merge_takes,
@@ -55,7 +56,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         found = find_stage(root, one, mine)
         if found.stage in (Stage.STOPPED, Stage.PART_GONE):
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
-        if mine in ("", one.branch_ref, one.starting_ref):
+        if not is_their_own(one, mine):
             raise SetupError(
                 "you are not on a branch of your own, so there is nothing for it to go into. Go to one first."
             )
@@ -69,6 +70,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         still_in = [number for number in numbers.kept if number in leaves_out]  # so the same command can run twice
         if still_in:
             insist_they_can_go(found, still_in, applies)
+        # Asked by itself, because a merge can also be half done when all of it is in their branch already
         if applies and not is_merging(one) and not is_done:
             make_ready(root, one, mine, still_in, numbers)
             numbers, found = read_numbers(root, one), find_stage(root, one, mine)
@@ -78,7 +80,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
 # What it does, in this order
 
 
-def insist_it_can_be_read(one: TryOut, found: Found) -> None:
+def insist_it_can_be_read(one: TryOut, found: FoundStage) -> None:
     """
     Its settings, and that its folder has its own branch open. Otherwise the work would land on another one.
     """
@@ -92,7 +94,7 @@ def insist_it_can_be_read(one: TryOut, found: Found) -> None:
         raise SetupError(found.why)
 
 
-def insist_they_can_go(found: Found, numbers: list[int], applies: bool) -> None:
+def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> None:
     named = join_words([f"{number}" for number in numbers])
     if not applies:
         raise SetupError(
@@ -168,7 +170,7 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
 # What it says
 
 
-def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: Found, applies: bool) -> int:
+def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: FoundStage, applies: bool) -> int:
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
         if found.stage is Stage.IN_PROJECT_NOT_FINISHED:

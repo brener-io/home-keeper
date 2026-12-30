@@ -336,61 +336,62 @@ def test_settings_that_cannot_be_read_stop_it_before_a_number_goes(tried: Tried,
         assert f"{file}" in problem
 
 
-@pytest.mark.parametrize("comes_first", ["merge_half_done", "in_their_branch"])
-def test_settings_that_cannot_be_read_stop_it_at_a_later_stage_too(tried: Tried, comes_first: str) -> None:
-    file = tried.there.path / ".home-keeper/config.json"
-    if comes_first == "merge_half_done":
-        edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
-        assert "Git can't join these" in keep(tried, "--apply").stdout
-        tried.there.write("docs/how.md", HOW)
-        file.write_text("{,}\n", encoding="utf-8")
-        tried.there.git("add", "-A")
-        tried.there.git("commit", "-q", "--no-verify", "--no-edit")
-        edit_mine(tried, "docs/how.md", "Way 19 now goes", "Way 19 then goes")
-        tried.there.run("git", "merge", "-q", "main")
-        assert read(tried.there, "rev-parse", "MERGE_HEAD") == read(tried.mine, "rev-parse", "main")
-    else:
-        file.write_text("{,}\n", encoding="utf-8")
-        commit(tried.there, "Edit the settings by hand")
-        tried.mine.git("merge", "-q", "--ff-only", tried.branch)
+def refuse_unread_settings(tried: Tried) -> None:
     for more in ([], ["--apply"]):
         problem = refuse(tried, *more)
         assert "not valid JSON" in problem
-        assert f"{file}" in problem
+        assert f"{tried.there.path / '.home-keeper/config.json'}" in problem
 
 
-def refuse_in_short(tried: Tried) -> str:
+def test_settings_that_cannot_be_read_stop_it_while_a_merge_is_half_done(tried: Tried) -> None:
+    tried.there.write("docs/how.md", HOW.replace("Way 2 goes like this.", "Way 2 is short."))
+    tried.there.write(".home-keeper/config.json", "{,}\n")
+    commit(tried.there, "1: Shorten it more, and break the settings")
+    edit_mine(tried, "docs/how.md", "Way 2 goes like this.", "Way 2 goes like that.")
+    assert tried.there.run("git", "merge", "-q", "main").returncode == 1
+    assert read(tried.there, "rev-parse", "MERGE_HEAD") == read(tried.mine, "rev-parse", "main")
+    refuse_unread_settings(tried)
+
+
+def test_settings_that_cannot_be_read_stop_it_when_all_of_it_is_in_their_branch(tried: Tried) -> None:
+    tried.there.write(".home-keeper/config.json", "{,}\n")
+    commit(tried.there, "Break the settings")
+    tried.mine.git("merge", "-q", "--ff-only", tried.branch)
+    refuse_unread_settings(tried)
+
+
+def refuse_as_a_whole(tried: Tried) -> str:
     """
-    Where it doesn't say that nothing was changed, because there was nothing to change.
+    Where it says the same with and without a yes, and has nothing that it could have changed.
     """
     before = read(tried.mine, "for-each-ref")
-    said = {(done.returncode, done.stdout, done.stderr) for done in (keep(tried), keep(tried, "--apply"))}
-    assert len(said) == 1
-    code, out, problem = said.pop()
-    assert (code, out) == (2, "")
+    done, applied = keep(tried), keep(tried, "--apply")
+    assert (done.returncode, done.stdout) == (applied.returncode, applied.stdout) == (2, "")
+    assert done.stderr == applied.stderr
     assert read(tried.mine, "for-each-ref") == before
-    return problem
+    return done.stderr
 
 
 def test_one_that_was_stopped_while_it_was_being_made_cannot_be_kept(tried: Tried) -> None:
     mark = read(tried.mine, "for-each-ref", "--format=%(refname)", "refs/home-keeper")
     tried.mine.git("update-ref", mark, "HEAD")  # where it is until the setup is in
-    assert "a part of the try-out is gone, so it can't be kept" in refuse_in_short(tried)
+    assert "a part of the try-out is gone, so it can't be kept" in refuse_as_a_whole(tried)
 
 
 @pytest.mark.parametrize("part", ["branch", "starting_point"])
 def test_one_without_all_of_its_branches_cannot_be_kept(tried: Tried, part: str) -> None:
     tried.there.git("switch", "-q", "--detach")
     tried.mine.git("branch", "-q", "-D", getattr(tried, part))
-    assert "a part of the try-out is gone, so it can't be kept" in refuse_in_short(tried)
+    assert "a part of the try-out is gone, so it can't be kept" in refuse_as_a_whole(tried)
 
 
-@pytest.mark.parametrize("is_ready", [False, True])
-def test_without_a_branch_of_their_own_there_is_nothing_for_it_to_go_into(tried: Tried, is_ready: bool) -> None:
-    if is_ready:
-        keep_well(tried, "--apply")
+def test_without_a_branch_of_their_own_there_is_nothing_for_it_to_go_into(tried: Tried) -> None:
     tried.mine.git("switch", "-q", "--detach")
-    assert "you are not on a branch of your own" in refuse_in_short(tried)
+    assert "you are not on a branch of your own" in refuse_as_a_whole(tried)
+    tried.mine.git("switch", "-q", "main")
+    keep_well(tried, "--apply")
+    tried.mine.git("switch", "-q", "--detach")
+    assert "you are not on a branch of your own" in refuse_as_a_whole(tried)
 
 
 def test_numbers_to_leave_out_are_never_dropped_without_a_word(tried: Tried) -> None:
