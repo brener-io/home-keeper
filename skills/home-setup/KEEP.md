@@ -1,9 +1,11 @@
 # Keep the try-out
 
 The person chose to keep all of it, or all of it except some numbers. The order is fixed, and the script reads from Git how far it
-is. So start each step, and each later session, with this, from the person's own folder:
+is. So start each step, and each later session, with this, from the person's own folder. Without a Git server, leave out the first
+line:
 
 ```bash
+git fetch
 python3 <the script> try-out keep
 ```
 
@@ -47,11 +49,12 @@ requests. Say which way that is, and ask for exactly that one:
 - **A merge here:** "Shall I merge it into `main` now?" After the yes, run the command that it printed. Work that isn't
   committed stays as it is. When Git refuses because of such a file, name the file and wait.
 - **A pull request:** "Shall I send the branch and open a pull request?" After the yes, make it the way the project does. Merging it is
-  another yes. While it is open, the try-out waits, and nothing else of setup is done: say that starting setup again goes on
-  from here, and stop.
+  another yes. The branch can be on the server from an earlier session: look for its pull request there before you offer a way in,
+  and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that starting setup again goes on
+  from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
 
-**Is it in?** After a pull request, run `git fetch` and look again. When it names a branch of the Git server, ask to bring the
-person's own branch up to date, such as with `git pull --ff-only`. **Done when** it says "All that you keep of the try-out is in" with the
+**Is it in?** Look again. When it names a branch of the Git server, ask to bring the person's own branch up to date: with
+`git merge --ff-only @{upstream}`, or without `--ff-only` when their branch has commits that the server doesn't have. **Done when** it says "All that you keep of the try-out is in" with the
 person's own branch.
 
 ## 3. Remove the folder

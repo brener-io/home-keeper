@@ -374,6 +374,7 @@ def test_the_starting_point_also_stays_when_only_the_git_server_has_the_result(t
     keep_well(tried, "--apply")
     tried.mine.git("push", "-q", "origin", tried.branch)
     assert "This stays" not in look_at_remove(tried)
+    assert "is on a Git server already" in keep_well(tried)
     tried.mine.git("push", "-q", "origin", f"{tried.branch}:main")
     assert f"This stays: {tried.starting_point}" in look_at_remove(tried)
     assert "is in origin/main." in keep_well(tried)

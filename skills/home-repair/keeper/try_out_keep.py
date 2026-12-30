@@ -148,6 +148,9 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     tell_uncommitted(root)
     print(f"It is ready to go into {name_branch(mine)}, and isn't in it yet. Look at it once more, in {one.folder}:")
     print(f"  {OWN_COMMAND} check")
+    if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
+        print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
+        print("Look at that before anything else: git fetch, and then this again.")
     print("Then one of these, each only after the person's yes to exactly that:")
     print(f"  merge it here: git -c merge.autostash=false merge --ff-only {one.branch}")
     print(f"  a pull request from the branch {one.branch}, the way this project makes them")
