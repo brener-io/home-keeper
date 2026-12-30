@@ -109,12 +109,12 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - **The extras come after that, one at a time:** a note for the next conversation, a second model that reads along, and a code
   review before a push. You hear what each one costs, and it stays off without a yes of its own. "No extras" skips them all.
 - **It also notices what changes later:** when a set of skills was added or taken away, or when a skill needs another one that
-  isn't there, you hear it once. It installs nothing by itself, and [a no is remembered](#when-your-skills-change).
+  isn't there, you hear it once. It installs nothing by itself, and [a no is remembered](set-up-a-project.md#when-your-skills-change).
 - **How it helps you write better code:** from the first day, your agent knows where its rules are and where
   everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
   works.
 
-[Set up a project](#set-up-a-project) has the detail.
+[Set up a project](set-up-a-project.md) has the detail.
 
 ### home-repair: cleans up what is already there
 
@@ -169,8 +169,8 @@ lesson is the same in a small project: write down little, keep it true, and put 
 
 - [The problem](#the-problem)
 - [What each part is for](#what-each-part-is-for)
-- [Quick start](#quick-start)
-- [Set up a project](#set-up-a-project)
+- [Install](install.md)
+- [Set up a project](set-up-a-project.md)
 - [The four rules](#the-four-rules)
 - [Keep private names out](#keep-private-names-out)
 - [How it works](#how-it-works)
@@ -184,143 +184,19 @@ lesson is the same in a small project: write down little, keep it true, and put 
 - [Let the agent decide](#let-the-agent-decide)
 - [Commands](#commands)
 - [Settings](#settings)
-- [Where ideas and tasks go](#where-ideas-and-tasks-go)
-- [Use it with your own way of working](#use-it-with-your-own-way-of-working)
-- [Projects with several repos](#projects-with-several-repos)
-- [How updates reach you](#how-updates-reach-you)
+- [Where ideas and tasks go](set-up-a-project.md#where-ideas-and-tasks-go)
+- [Use it with your own way of working](set-up-a-project.md#use-it-with-your-own-way-of-working)
+- [Projects with several repos](set-up-a-project.md#projects-with-several-repos)
+- [How updates reach you](install.md#how-updates-reach-you)
 - [Everyday jobs](#everyday-jobs)
 - [What it can't do](#what-it-cant-do)
 - [What leaves your machine](#what-leaves-your-machine)
 - [Planned, not built](#planned-not-built)
 - [Working on it](#working-on-it)
 
-## Quick start
+## Install it, and set up a project
 
-You need Git, and Python 3.9 or later. A Mac with Apple's developer tools has both. On Windows, type `py -3` where it says
-`python3` here, or `python` if there is no `py`.
-
-**1. Add the skills to your agent.** Pick one way for each agent, because two give you every skill
-twice:
-
-| Your agent | Install | Then type | Updates |
-| --- | --- | --- | --- |
-| Claude Code | `/plugin install home-keeper --marketplace brener-io/home-keeper` | `/home-keeper:home-setup` | By themselves, [once you turn that on](#how-updates-reach-you) |
-| Codex | `codex plugin marketplace add brener-io/home-keeper`, then `codex plugin add home-keeper@home-keeper` | Close Codex, open it again, and type `$home-keeper:home-setup` | By themselves |
-| Another AI helper (only tried with Codex), or to keep the files in your project | `npx skills add brener-io/home-keeper`, which needs Node.js. Pick all but `find-skills` | `/home-setup`, or `$home-setup` in Codex | `npx skills update` |
-
-**2. Open your project and type `home-setup`,** as in the table. It shows you what it would do and asks if that is
-right. After your yes, home-check is on. **It only warns you,** except about
-[names you want kept out](#keep-private-names-out).
-
-**3. If it says that other notes are a mess, type `home-repair` next.** Setup shortens only the notes that are too long.
-`home-repair` goes through all of them, and changes nothing until you say yes to its plan.
-
-In Claude Code and Codex, a skill here runs only when you ask for it by name.
-
-Tried so far: `home-repair` and `home-best` in Claude Code and Codex, `home-setup` and `home-architecture` in Claude Code.
-`home-setup` reached its first question in Codex after `npx skills`, and in Claude Code from the plugin, added to one project.
-Added to all projects, the plugin was only installed, in Claude Code from a local copy of this repo. `home-best` and
-[the sweep](#what-was-tried) were only tried on small, made-up projects. This repo is private: you need access.
-
-### Without a skill
-
-To add home-check by hand, download this repo and point it at your project's folder:
-
-```sh
-git clone https://github.com/brener-io/home-keeper
-cd home-keeper
-python3 home_keeper.py install ~/path/to/your-project
-```
-
-Does Spec-Kit or another tool write notes?
-[Tell the check to leave them alone](#use-it-with-your-own-way-of-working).
-
-### What you will see
-
-In your project, run:
-
-```sh
-python3 .home-keeper/home_keeper.py check
-```
-
-It lists what is too long, in the wrong place or not linked. Once you switch it to block mode, a commit
-that breaks those three rules is refused:
-
-```text
-home-keeper: refused
-  - AGENTS.md is 904 words, limit 800. Cut what is finished or no longer true.
-  - IDEAS.md is not on the list of notes allowed in the root folder.
-  - docs/old-plan.md: no other note links to it, so nobody will read it. Link it or delete it.
-```
-
-## Set up a project
-
-[`/home-setup`](../../skills/home-setup/SKILL.md) finds out what it can. You answer two questions, and one for each extra.
-
-```mermaid
-flowchart TD
-    look["Look, without changing anything:<br/>notes, tools, issue tracker, Git hooks"] --> big{"Notes over<br/>their limit?"}
-    big -- "no" --> show["Show where notes will go,<br/>and what will run by itself"]
-    big -- "yes" --> plan["Plan how to<br/>shorten them"]
-    plan --> show
-    show --> right{"Is this right?<br/>Which names must stay out?"}
-    right -- "change something" --> show
-    right -- "no" --> stop["Nothing changes"]
-    right -- "yes" --> clean["Shorten those notes, if any,<br/>on a branch for you to read"]
-    clean --> write["Add home-check, its settings<br/>and its hooks, and run it once"]
-    write --> extras{"Four extras, one at a time:<br/>do you want this one?"}
-    extras -- "yes" --> on["Switch that one on"] --> extras
-    extras -- "no" --> extras
-    extras -- "no extras, or all asked" --> done["Done"]
-```
-
-- **Tools you already use are left alone.** It finds [skill sets](#use-it-with-your-own-way-of-working) such as Spec-Kit, and
-  tells home-check to skip the files they write.
-- **It starts by warning only,** except about private names. Settings you already have are kept.
-- **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
-- **Notes that are too big get a plan there and then,** as in [`home-repair`](#repair-a-messy-repo). The same yes carries it
-  out, and a second agent looks for lost facts. Other messy notes wait for `home-repair`.
-- **It can [keep your working files short](#keep-working-files-short)**.
-- **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
-  agents ask you before they add any other kind of note.
-- **The first time, if there are tests,** it offers a rule for agents: at a commit, run only the tests of what changed, and
-  all once before a pull request.
-- **On a new computer,** type it again. Git doesn't copy the commit check, so it offers to switch that on. It also asks
-  where your list of private names is.
-- **Set up earlier?** Type it again to renew an older copy, and for what is missing or new.
-
-It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
-project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
-
-The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
-that would see the text, [the review](#review-before-a-push), which costs the most, and
-[a copy that stays up to date](#how-updates-reach-you).
-
-### When your skills change
-
-A skill can need another skill. If that one isn't installed, the agent is told to use something that isn't there, and goes on
-without it. And when you add or take away a set of skills, the settings no longer fit.
-
-So home-check compares what is installed with the settings, when a conversation starts and at each commit. It tells you each
-thing once, on each computer:
-
-```text
-home-keeper: about the skills in this project:
-- 1: the skill knead isn't here, and bake needs it. bake came from maker/bread.
-Type /home-setup to put it right, or "skip skills 1" to leave it.
-```
-
-- **To put it right,** type `/home-setup`. It shows the command that installs the skill, and runs it only after your yes.
-- **To leave it,** type `skip skills 1` as your whole message. That is kept for you on this computer, in Git's own settings for
-  the project, and not for the others: what is missing on your computer may be there on theirs. An agent can't say it for you.
-  `git config --unset-all home-keeper.skip-skills` takes back every no.
-- **It names only what is certain:** a skill whose own text tells the agent to load another one, by name and without an "if".
-  Skills put this in many ways, so it misses some. It never names a skill that nothing here needs. What a plugin needs is left
-  to Claude Code, which looks after that itself.
-- **It costs nothing** and uses no AI. `setup.notice_skills` switches it off. At the start of a conversation it needs the hooks
-  that `home-setup` adds; at a commit it doesn't. A conversation that an agent started never gets it.
-
-The other home skills look too: in a project without setup, each one offers it once, and carries on if you say no.
+These have pages of their own: [Install HomeKeeper](install.md) and [Set up a project](set-up-a-project.md).
 
 ### Keep working files short
 
@@ -402,7 +278,7 @@ flowchart TD
     fine -- "no" --> out["The name is taken out"] --> ok
 ```
 
-[`home-setup`](#set-up-a-project) asks for the names, and where to keep the list. Pick a folder that is backed up already. It is
+[`home-setup`](set-up-a-project.md) asks for the names, and where to keep the list. Pick a folder that is backed up already. It is
 one text file for all your projects, and you can change it yourself:
 
 ```text
@@ -670,7 +546,7 @@ about another project, and is it written somewhere else already?
   A remark that it is a stray to-do list is then dropped. A pattern such as `docs/*` doesn't count, and `README.md`,
   `AGENTS.md` and `CLAUDE.md` are never the place for one.
 - **Any other to-do list or list of ideas is a stray,** whatever the file is called. Your agent then suggests
-  [where it belongs](#where-ideas-and-tasks-go), and moves nothing before your yes.
+  [where it belongs](set-up-a-project.md#where-ideas-and-tasks-go), and moves nothing before your yes.
 - **What Spec-Kit and Matt Pocock's skills write is left alone,** in `specs/`, `.specify/` and `.scratch/`, unless something
   in it looks private.
 - **A file that you call fine isn't brought up again,** until it has changed a lot. [Type `fine file` and its path](#say-that-a-file-is-fine).
@@ -892,7 +768,7 @@ To take back every yes in a project: `git config --local --unset-all home-keeper
 
 ### Turn it on
 
-[`home-setup`](#set-up-a-project) offers it, and turns it on only after your yes. You can also set `sweep.after_reply`,
+[`home-setup`](set-up-a-project.md) offers it, and turns it on only after your yes. You can also set `sweep.after_reply`,
 `sweep.at_commit` or both to `true` and [add the hooks yourself](#switch-a-part-on-yourself).
 
 What the hooks do: `Stop` looks after each reply and tells you about something private, `UserPromptSubmit` hands over the rest
@@ -1041,7 +917,7 @@ Only code counts. These start no review: notes, settings files such as JSON and 
 
 ### Turn the review on
 
-[`home-setup`](#set-up-a-project) offers it, and says which review skill it found. You can also set `review.before_push` to
+[`home-setup`](set-up-a-project.md) offers it, and says which review skill it found. You can also set `review.before_push` to
 `true` and [add the hooks yourself](#switch-a-part-on-yourself). Then run `install` again as well: that adds a `pre-push` hook,
 for when you push by hand.
 
@@ -1139,7 +1015,7 @@ with `/resume`. Claude Code deletes it only after the days in its setting `clean
 ### What can run by itself
 
 You can type `home-handoff` in any project with home-keeper. Two things can go with it. Both are off until you say yes to them
-in [`home-setup`](#set-up-a-project), and you can have one without the other:
+in [`home-setup`](set-up-a-project.md), and you can have one without the other:
 
 | | The pick-up | The reminder |
 | --- | --- | --- |
@@ -1318,10 +1194,10 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `handoff hooks` | Your tool's settings, for the pick-up and reminder hooks and others about handoffs. Says where, never what a file holds. | Your agent, and `home-setup` |
 | `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one | Only you |
 | `skills` | Your skill sets, and which needed skill is missing. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
-| `skills skip NUMBER...` | Your no to what it said about [your skills](#when-your-skills-change). | Only you |
+| `skills skip NUMBER...` | Your no to what it said about [your skills](set-up-a-project.md#when-your-skills-change). | Only you |
 | `hooks`, `hooks --write` | The settings, and the project's `.claude/settings.json` or `.codex/hooks.json`. Shows what is off or missing, and [adds it](#switch-a-part-on-yourself). In a terminal, say `hooks claude` or `hooks codex`. | `home-setup`, or you |
 | `hook` | The note just saved, text about to be sent, what is new after a reply, a handoff or changed skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
-| `version` | The project's copy, and how [newer ones](#how-updates-reach-you) get to this computer | You, and `home-setup` |
+| `version` | The project's copy, and how [newer ones](install.md#how-updates-reach-you) get to this computer | You, and `home-setup` |
 | `renew REPO` | The copy in `REPO`. Puts this version in its place, unless somebody changed it. | `home-setup`, or you |
 | `install REPO` | Copies the script, settings and git hooks into `REPO` | You |
 
@@ -1365,10 +1241,10 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `review.before_push` | `true` or `false`: have finished code [reviewed before your agent pushes it](#review-before-a-push). It also needs its hooks. | `false` |
 | `review.after_days` | After how many days code that isn't pushed is reviewed. 0 switches this off. | 1 |
 | `review.after_lines` | At how many changed lines. 0 switches this off. | 500 |
-| `setup.done` | Whether [`home-setup`](#set-up-a-project) was done, so that it isn't done twice | `false` |
+| `setup.done` | Whether [`home-setup`](set-up-a-project.md) was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
-| `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
-| `setup.renew_copy` | `true` or `false`: let a newer version [take the place of the copy here](#how-updates-reach-you) by itself. It also needs the hook `SessionStart`. | `false` |
+| `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](set-up-a-project.md#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
+| `setup.renew_copy` | `true` or `false`: let a newer version [take the place of the copy here](install.md#how-updates-reach-you) by itself. It also needs the hook `SessionStart`. | `false` |
 
 `limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
 stops the check with a message.
@@ -1430,114 +1306,6 @@ sweep is off. It also speaks up when the settings file is taken out of Git or ca
 the commit, because the change may be yours. It says nothing when you add home-keeper for the first time, or while
 everything stays off.
 
-## Where ideas and tasks go
-
-Ideas need writing down, but a `TASKS.md` in the root only ever grows, because nothing takes finished work out of it. So
-home-keeper leaves it off the guest list, and each kind of note has one home:
-
-```mermaid
-flowchart TD
-    thought["Something worth<br/>writing down"] --> kind{"What is it?"}
-    kind -- "work to do, or an idea" --> tracker{"Does the repo have<br/>an issue tracker?"}
-    tracker -- "yes" --> issue["An issue.<br/>It leaves the list when closed."]
-    tracker -- "no" --> ideas["One short list,<br/>docs/ideas.md"]
-    kind -- "a decision and its reason" --> adr["A decision record,<br/>docs/adr/"]
-    kind -- "a rule for agents" --> agents["AGENTS.md"]
-    kind -- "how the system works" --> arch["docs/architecture/"]
-    kind -- "none of these" --> ask["Ask the person first"]
-```
-
-With [the sweep](#sweep-after-each-reply) on, a list of work or ideas anywhere else gets a suggestion that fits your project:
-
-- **With an issue tracker,** a ticket for each point that still counts. A project counts as having one when it is on a Git
-  server, or when `docs/agents/issue-tracker.md` says where its tickets are.
-- **Without one,** the list you have already, or else `docs/ideas.md`. That would be a new kind of file, so your agent asks you
-  before it adds it.
-
-To use `docs/ideas.md`, link it from `AGENTS.md` or `README.md`, and give it a size in `limits`, such as
-`"docs/ideas.md": 400`. When it is full, something has to be done, dropped or moved before the next idea goes in.
-
-If your method needs another root file, that is your choice to make: add it to `root_allow`. The check can't tell who
-added it there, so [it names every new exception](#when-an-agent-changes-these-settings) at the commit.
-
-## Use it with your own way of working
-
-home-keeper doesn't depend on any method, skill set or issue tracker. If a tool writes markdown of its own, the check has
-to leave those files alone, or it reports each new one as a note that nobody links to. `home-setup` finds these tools and
-does this for you. By hand:
-
-| You work with | Add to `ignore` | Why |
-| --- | --- | --- |
-| [Spec-Kit](https://github.com/github/spec-kit) | `specs/*`, `.specify/*` | It writes a spec, a plan and a task list for each feature, and reads them by name |
-| [Matt Pocock's skills](https://github.com/mattpocock/skills), with GitHub issues | nothing | Specs and tickets are issues, not files |
-| Matt Pocock's skills, with tickets as files | `.scratch/*` | One small file for each ticket |
-| Anything else that writes notes | the folder it writes to | The tool reads them, so they need no link |
-
-`ignore` replaces the default list, so keep the defaults in it. For Spec-Kit, that is:
-
-```json
-{
-  "ignore": [".claude/*", ".agents/*", ".github/*", "node_modules/*", "specs/*", ".specify/*"]
-}
-```
-
-Set this before you switch to block mode. No rule looks at an ignored file, so a messy `specs/` folder stays messy.
-
-## Projects with several repos
-
-Each repo has its own copy, settings and git hooks. Installing it in one repo does nothing in the others, even when they sit
-in the same folder on your machine. Run `home-setup` or `install` once for each repo you want covered.
-
-```mermaid
-flowchart TD
-    clone["Your clone of home-keeper"] -- "install" --> home["Main repo<br/>its own settings"]
-    clone -- "install" --> back["Backend repo<br/>its own settings"]
-    clone -- "install" --> front["Frontend repo<br/>its own settings"]
-```
-
-That lets one repo refuse commits while another only warns, and lets only the repos that use Spec-Kit ignore its files.
-Start with the messiest repo in warn mode, and add the next one when the first has settled.
-
-In a repo that holds several projects, install it once, in the root. The default limits cover only the `AGENTS.md` and
-`CLAUDE.md` in the root. For the ones in subfolders, add a pattern such as `*/AGENTS.md` to `limits`.
-
-## How updates reach you
-
-Your skills come first, then the copy in each project:
-
-```mermaid
-flowchart LR
-    repo["A new version<br/>of home-keeper"] -- "your agent's plugin update,<br/>or npx skills update" --> skills["The skills"]
-    skills -- "by itself after one yes,<br/>or each time you say yes" --> check["The check<br/>in that repo"]
-    check -- "commit .home-keeper/" --> team["Everyone who<br/>uses that repo"]
-```
-
-**The skills:**
-
-- **Claude Code** updates them once you turn that on: type `/plugin`, choose Marketplaces, then home-keeper, then
-  "Turn on auto-update", and start Claude Code again. It fetches a newer version during a conversation,
-  for the next one.
-- **Codex** updates the plugin when it starts after a restart of the computer.
-- **Added with `npx skills`?** Only by hand: `npx skills update`.
-
-Neither tool tells you when it can't fetch them, but `version` says what switches that off. This repo is private, so Git has to remember your sign-in:
-`gh auth setup-git`.
-
-**The copy:** `home-setup` asks once for each project if it may stay up to date by itself. Then the start of a
-conversation renews it, and you see one line:
-
-```text
-home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
-```
-
-Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.py renew` and your project's folder.
-
-- **It never commits,** and changes no settings, hooks or rules. If it blocks a pull, its line says how to undo it.
-- **It does nothing** when the branch that you pull from has a newer copy, in an added worktree, or for a version that you
-  undid.
-- **The new copy is tried there first.** If it doesn't work, the old one stays.
-- **Did somebody change the copy?** Then it needs your yes to exactly that.
-
 ## Everyday jobs
 
 - **Start refusing commits:** set `mode` to `block`.
@@ -1558,7 +1326,7 @@ Without that yes, `home-setup` asks each time, or you run `python3 home_keeper.p
 The check has no AI in it, so what follows is true for the check. [The sweep](#what-it-cant-do-yet) has its own list.
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
-- It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
+- It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](set-up-a-project.md) or
   [`home-repair`](#repair-a-messy-repo) for what you already have, and by itself for
   [working files](#keep-working-files-short).
 - It can't tell that a note holds something private, except for the names on your list. The line in `AGENTS.md` asks agents

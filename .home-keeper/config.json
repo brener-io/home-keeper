@@ -3,6 +3,8 @@
   "limits": {
     "README.md": 400,
     "docs/guide/everything.md": 18830,
+    "docs/guide/install.md": 1550,
+    "docs/guide/set-up-a-project.md": 2460,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
     "STATUS.md": 700
