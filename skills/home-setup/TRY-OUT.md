@@ -5,7 +5,9 @@ compares and decides. Their own folder, their branch and every hook stay as they
 folder, which is `<folder>` below.
 
 Type `<the script>` as a whole path from here on: `<folder>` has only what is in Git. Run each `try-out` command from the
-person's own folder. The separate folder is outside the project, so your tool may ask the person for permission.
+person's own folder. A try-out writes in the project's `.git` and in a folder outside the project, so your tool may ask the person
+for permission. When that is refused or can't be asked, **stop**: say which command it was and what the person can do. A try-out
+belongs to the project itself. One in a copy or a clone is never found again by a later session.
 
 A try-out is there already? Go to "Pick it up again".
 
@@ -107,13 +109,14 @@ If you can't start such an agent, say so to the person as the first of your line
 One message:
 
 1. The whole screen of `python3 <the script> try-out result`, in a code block.
-2. **At most ten lines of what the fresh agent found, bad news first:** what is missing and in which note it was, then what is worse,
-   then what is better. Plain words, for somebody who never read the notes. If little got better, that is the first line.
+2. **What the fresh agent found, in at most ten lines and in this order:** `Missing:` with the note that it was in, `Worse:`,
+   `Better:`. The first line after the screen is a `Missing:` line, also when it says "nothing". What you put back or put right is
+   named there too. Plain words, for somebody who never read the notes. The screen has the figures already.
 3. "Do you want to keep nothing, or decide later?"
 
 Then wait. What the answer does:
 
-- **Keep nothing:** run `python3 <the script> try-out remove`, which only lists what goes. Show that list. The commits in it are
+- **Keep nothing:** run `python3 <the script> try-out remove`, which only lists what goes. Show that list as it was printed. The commits in it are
   the try-out's own; say it separately when anything is there that you didn't make. Ask once: "Shall I remove all of this?" After a
   yes, run `python3 <the script> try-out remove --apply --lose-changes`, and delete your temporary files.
 - **Decide later,** or no clear answer: leave everything. Say where the folder is, and that starting setup again finds it.
