@@ -134,6 +134,18 @@ MAY_ALSO_IMPORT = {
     "try_out_view": {"try_out_loss", "try_out_place"},
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
     "try_out": {"install", "own_project", "try_out_loss", "try_out_place", "try_out_view"},
+    "uninstall_loss": {"cleanup", "copy_changes", "kept_handoffs"},
+    "uninstall_plan": {
+        "git_hooks",
+        "install",
+        "model_yes",
+        "names",
+        "skills",
+        "try_out_place",
+        "uninstall_loss",
+        "write_hooks",
+    },
+    "uninstall": {"own_project", "try_out_loss", "try_out_view", "uninstall_loss", "uninstall_plan"},
     "read_hooks": set(),
     "write_hooks": {"git_hooks", "own_project", "read_hooks"},
     "handoff_hooks": {"old_handoffs", "read_hooks", "write_hooks"},
@@ -190,16 +202,17 @@ MAY_ALSO_IMPORT = {
         "try_out",
         "try_out_compare",
         "try_out_view",
+        "uninstall",
         "write_hooks",
         "yes",
     },
 }
 # The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
-# long an old handoff is kept. So another job that needs a session, a settings folder or the agent's own tool finds it
-# in what is shared.
+# long an old handoff is kept, and uninstall_loss, which names those that would be gone. So another job that needs a
+# session, a settings folder or the agent's own tool finds it in what is shared.
 MAY_IMPORT_A_HANDOFF = {
     "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {"handoff", "old_handoffs", "hook"},
+    "kept_handoffs": {"handoff", "old_handoffs", "hook", "uninstall_loss"},
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
 }

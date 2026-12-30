@@ -9,15 +9,7 @@ from pathlib import Path
 
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder, find_root, git
-from keeper.git_hooks import (
-    ADD_TO_HOOK,
-    ADD_TO_MESSAGE_HOOK,
-    ADD_TO_PUSH_HOOK,
-    COMMIT_MSG,
-    HOOKS_FROM_BEFORE,
-    PRE_COMMIT,
-    PRE_PUSH,
-)
+from keeper.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook
 from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.renew import put_copy
 from keeper.settings import (
@@ -70,26 +62,40 @@ def add_keep_out(rules: Path, root: Path) -> bool:
     return True
 
 
-def add_git_hook(root: Path, name: str, command: str, script: str, line: str) -> None:
+def take_keep_out(text: str) -> str:
+    """
+    The rules without the line, and without the empty one that came with it. A line that somebody changed stays.
+    """
+    lines = text.splitlines(keepends=True)
+    at = next((number for number, line in enumerate(lines) if line.rstrip("\r\n") == KEEP_OUT), None)
+    if at is None:
+        return text
+    is_last = at + 1 == len(lines) or not lines[at + 1].strip()
+    start = at - 1 if at and is_last and not lines[at - 1].strip() else at
+    return "".join([*lines[:start], *lines[at + 1 :]])
+
+
+def add_git_hook(root: Path, hook: GitHook) -> None:
+    name = hook.name
     path = find_in_git_folder(root, f"hooks/{name}")
     now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else None
     # With "\r\n" too, because reading turns that into "\n". In home-keeper's own project every hook stays, even
     # an empty one: everybody at work there shares it, and somebody may have emptied it to switch the check off.
-    may_replace = now in ("", *HOOKS_FROM_BEFORE) and not is_own_project(root)
+    may_replace = now in ("", *hook.scripts[1:]) and not is_own_project(root)
     if now is not None and not may_replace:
-        if f"$python {HOME}/home_keeper.py {command}" in now:
+        if f"$python {HOME}/home_keeper.py {hook.command}" in now:
             print(f"The {name} check is already in {path}")
             return
-        if f"home_keeper.py {command}" in now:
+        if f"home_keeper.py {hook.command}" in now:
             print(f"The {name} check is already in {path}, in an older form that needs python3.")
             print("To let it find another Python, put this line in place of the one that has home_keeper.py in it:")
         else:
             print(f"This repo already has a {name} hook, so I left it alone.")
             print(f"Add this line near the top of {path}, above any line that starts with exec:")
-        print(f"  {line}")
+        print(f"  {hook.lines[0]}")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(script.encode())  # as it is: sh stops at a "\r"
+    path.write_bytes(hook.scripts[0].encode())  # as it is: sh stops at a "\r"
     path.chmod(0o755)
     print(f"{'Renewed' if now else 'Added'} the {name} check: {path}")
 
@@ -134,10 +140,10 @@ def install(folder: str, leaves_hooks: bool) -> int:
             "No hook was added, in Git or for Claude Code and Codex. Installing again without that option adds Git's."
         )
         return 0
-    add_git_hook(root, "pre-commit", "check --staged", PRE_COMMIT, ADD_TO_HOOK)
-    add_git_hook(root, "commit-msg", "check --message", COMMIT_MSG, ADD_TO_MESSAGE_HOOK)
+    add_git_hook(root, PRE_COMMIT_HOOK)
+    add_git_hook(root, COMMIT_MSG_HOOK)
     if is_review_on(load_config(root)):
-        add_git_hook(root, "pre-push", "check --push", PRE_PUSH, ADD_TO_PUSH_HOOK)
+        add_git_hook(root, PRE_PUSH_HOOK)
     print(f"For what else can run by itself, see 'Switch a part on yourself' in home-keeper's guide: {SWITCHES_PAGE}")
     hooks = f"{OWN_COMMAND} hooks"
     print(f"Once its switch is on, {hooks} claude --write adds its hooks. For Codex: {hooks} codex --write")

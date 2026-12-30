@@ -46,28 +46,45 @@ def make_version(repo: Repo, version: int = 0) -> Path:
 
 
 @cache
-def read_the_one_before_versions() -> bytes:
-    asked = ["git", "archive", BEFORE_VERSIONS, "skills/home-repair"]
+def read_from_history(commit: str) -> bytes:
+    """
+    The script as it was then: one file in the root at first, and the folder of the skill later.
+    """
+    asked = ["git", "archive", commit, "home_keeper.py", *(["skills/home-repair"] if has_skills(commit) else [])]
     done = subprocess.run(asked, cwd=ROOT, capture_output=True, check=False)
     assert done.returncode == 0, f"This needs the whole history, not a shallow clone: {done.stderr.decode()}"
     return done.stdout
 
 
-def install_the_one_before_versions(repo: Repo) -> None:
-    folder = repo.path.parent / "before-versions"
-    with tarfile.open(fileobj=io.BytesIO(read_the_one_before_versions())) as files:
+def has_skills(commit: str) -> bool:
+    asked = ["git", "ls-tree", "--name-only", commit, "skills"]
+    return bool(subprocess.run(asked, cwd=ROOT, capture_output=True, check=False).stdout)
+
+
+def install_from_history(repo: Repo, commit: str) -> str:
+    """
+    Install with the script of that commit, and return what it said.
+    """
+    folder = repo.path.parent / f"from-{commit}"
+    with tarfile.open(fileobj=io.BytesIO(read_from_history(commit))) as files:
         for file in files:
             content = files.extractfile(file) if file.isfile() else None
             if content:
                 place = folder / file.name
                 place.parent.mkdir(parents=True, exist_ok=True)
                 place.write_bytes(content.read())
-    install_from(repo, folder / "skills/home-repair" / SCRIPT.name)
+    start = folder / "skills/home-repair" / SCRIPT.name
+    return install_from(repo, start if start.exists() else folder / SCRIPT.name)
 
 
-def install_from(repo: Repo, start: Path) -> None:
+def install_the_one_before_versions(repo: Repo) -> None:
+    install_from_history(repo, BEFORE_VERSIONS)
+
+
+def install_from(repo: Repo, start: Path) -> str:
     done = repo.run(sys.executable, str(start), "install", ".")
     assert done.returncode == 0, done.stderr
+    return done.stdout
 
 
 def renew(repo: Repo, start: Path, *more: str) -> subprocess.CompletedProcess[str]:

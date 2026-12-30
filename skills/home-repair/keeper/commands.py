@@ -34,6 +34,7 @@ from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
 from keeper.try_out_view import show_try_out
+from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
 
@@ -87,6 +88,8 @@ and out of what agents send to a Git server.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
+  home_keeper.py uninstall         what goes when home-keeper is taken out of this project. With --apply it goes, and
+                                   --lose-changes is for what is nowhere else. It never commits
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
   home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
@@ -185,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     installed = commands.add_parser("install")
     installed.add_argument("repo")
     installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    taken_out = commands.add_parser("uninstall", help="show what goes when it is taken out, and change nothing")
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
     tried = tried_out.add_subparsers(dest="do")
@@ -193,8 +197,10 @@ def main(argv: list[str] | None = None) -> int:
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
     for one in (compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
-    ended.add_argument("--apply", action="store_true", help="remove it, only after a yes")
-    ended.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
+    for one in (ended, taken_out):
+        one.add_argument("--apply", action="store_true", help="do it, only after a yes")
+        one.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")
+    taken_out.add_argument("--all", action="store_true", help="the whole of each list")
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")
     saved = handoffs.add_parser("save", help="keep the text on standard input for the next session")
@@ -233,6 +239,8 @@ def main(argv: list[str] | None = None) -> int:
             return read_for_a_commit()
         if args.command == "try-out":
             return run_try_out(find_root("."), args)
+        if args.command == "uninstall":
+            return uninstall(find_root("."), args.apply, args.lose_changes, args.all, os.environ)
         if args.command == "cost":
             return show_cost(find_root("."), args.days, os.environ)
         if args.command == "review":

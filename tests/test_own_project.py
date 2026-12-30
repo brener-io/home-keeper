@@ -198,3 +198,17 @@ def test_a_project_that_keeps_the_skill_in_the_same_place_is_another_project(rep
     put_skill(repo, SOURCE)
     repo.commit()
     assert "Copied into" in install_in(add_tree(repo)).stdout
+
+
+@pytest.mark.parametrize("more", [(), ("--apply",), ("--apply", "--lose-changes")])
+@pytest.mark.parametrize("is_in_worktree", [False, True])
+def test_home_keeper_is_never_taken_out_of_its_own_project(
+    own: Repo, more: tuple[str, ...], is_in_worktree: bool
+) -> None:
+    place = add_tree(own) if is_in_worktree else own
+    before = read_all(place.path, own.path)
+    done = place.keeper("uninstall", *more)
+    assert read_all(place.path, own.path) == before
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "nothing was taken out" in done.stderr
+    assert "home-keeper's own project" in done.stderr

@@ -584,6 +584,18 @@ def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Re
     assert not (repo.path / HOME).exists()
 
 
+def test_a_copy_that_is_taken_out_while_another_waits_stays_out(repo: Repo) -> None:
+    with renew_that_waits(repo) as (waiting, turn):
+        uninstall = ("uninstall", "--apply", "--lose-changes")
+        with start_beside(repo, str(SCRIPT), *uninstall) as leaving:
+            with pytest.raises(subprocess.TimeoutExpired):
+                leaving.wait(timeout=2)
+            turn.close()
+            assert leaving.wait(timeout=60) == 0
+        waiting.communicate(timeout=60)
+    assert not (repo.path / HOME).exists()
+
+
 def test_one_that_waited_waits_again_when_the_copy_was_installed_again_meanwhile(repo: Repo) -> None:
     with renew_that_waits(repo) as (waiting, turn):
         shutil.rmtree(repo.path / HOME)
