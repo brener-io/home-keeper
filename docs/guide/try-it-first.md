@@ -14,8 +14,8 @@ you need? So try it on a copy, compare, and only then decide.
 
 ## What happens to your project
 
-**While you try, none of your files change.** All the work is done in a separate folder next to yours, on a branch of its own. Your
-notes, your code and your settings stay as they are, and nothing of HomeKeeper runs by itself. Git keeps one more branch, with
+**While you try, none of your files change.** All the work is done in a separate folder next to yours, on a branch of its own.
+Your notes, your code and your settings stay as they are, and nothing of HomeKeeper runs by itself. Git keeps one more branch, with
 your project as it was at your last commit: your **starting point**. That is your way back.
 
 Files that you didn't commit aren't part of the try-out. They stay in your own folder, and your helper names them.
@@ -25,7 +25,8 @@ Files that you didn't commit aren't part of the try-out. They stay in your own f
 First [install HomeKeeper](install.md). Then:
 
 1. Open your helper in the folder of your project. Type `/home-keeper:home-setup`, or `$home-keeper:home-setup` in Codex. Did you
-   install it with `npx`? Then [leave out](install.md#type-the-name-of-a-skill) `home-keeper:`. Choose to try it first.
+   install it with `npx`? Then [leave out](install.md#type-the-name-of-a-skill) `home-keeper:`. When it asks, choose to
+   try it first.
 2. **Look at the plan.** It shows each note, and what would happen to it. Nothing is made yet. Ask for a change, or say yes.
 3. If your project has a Git server, such as GitHub, your helper asks if a copy of the starting point may go there. "No" is fine:
    the one on your computer is enough.
@@ -53,7 +54,7 @@ that one. Your helper then says so, and lets you choose. You can still change yo
 ## Go back later
 
 You kept it, and now you miss a text. Ask your helper for it, or look yourself in a terminal, a window for typed commands. The
-starting point is a branch whose name ends in the day that you started:
+starting point is a branch whose name ends in the day that you started, so put in yours:
 
 ```sh
 git show before-home-keeper-2026-12-30:STATUS.md
@@ -93,4 +94,4 @@ We did this on a Mac in Claude Code, in made-up projects, without the plugin: ke
 and take it out with the old notes back. After each one we compared the files with those of before.
 
 In Codex we only saw the plan, a try-out that it found again, and the list of what goes. The rest should work there too, once you
-allow it, but nobody tried that yet. Nor did we try Windows, a pull request, or a Git server on the internet.
+allow it, but nobody tried that. Nor did we try Windows, a pull request, or a Git server on the internet.
