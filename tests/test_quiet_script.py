@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_LINKS, NEEDS_READ_ONLY, WINDOWS
+from talks import Talk
 from test_hooks import KEY, Person, name_hooks
 from windows import SESSION_OF_A_COMMAND, add_worktree
 
@@ -316,11 +317,54 @@ def test_a_yes_counts_for_the_script_as_it_was_shown(owner: Owner) -> None:
     changed = SAVES_IN_SHELL + "echo more\n"
     file.write_text(changed, encoding="utf-8")
     done = owner.agree(said)
-    assert (done.returncode, done.stderr) == (1, "")
-    assert "somebody changed it since these lines were shown" in done.stdout
-    assert "To switch it off, take this hook out of that file." in done.stdout
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "somebody changed it since these lines were shown" in done.stderr
+    assert "To switch it off, take this hook out of that file." in done.stderr
     assert file.read_text(encoding="utf-8") == changed
     assert os.listdir(file.parent) == ["keep.sh"]
+
+
+def test_a_yes_to_a_script_that_can_no_longer_stay_quiet_changes_nothing(owner: Owner) -> None:
+    file = owner.add_script("keep.sh", SAVES_IN_SHELL)
+    said = owner.show()
+    changed = SAVES_IN_SHELL + "npm test\n"
+    file.write_text(changed, encoding="utf-8")
+    done = owner.agree(said)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "nothing was changed for old hook 1" in done.stderr
+    assert "and that would stop too" in done.stderr
+    assert file.read_text(encoding="utf-8") == changed
+
+
+NOTHING_IS_SAVED = "With them, nothing is saved at all where home-keeper can't save"
+NO_POINT = "That is so in this session: nobody can say where it gets shortened."
+NO_SKILL = "That is so here: the skill home-handoff isn't there."
+
+
+def test_it_says_when_neither_of_the_two_would_save(owner: Owner) -> None:
+    owner.add_script("keep.sh", SAVES_IN_SHELL)
+    said = owner.show()
+    assert all(line in said for line in (NOTHING_IS_SAVED, NO_POINT, NO_SKILL))
+    owner.repo.write(".agents/skills/home-handoff/SKILL.md", "Make it safe to clear.\n")
+    said = owner.show()
+    assert NO_POINT in said
+    assert NO_SKILL not in said
+    owner.repo.configure(handoff={"save_by_itself": True, "shortened_at": 200_000})
+    said = owner.show()
+    assert NOTHING_IS_SAVED in said  # another session can be in Codex, or have another model
+    assert NO_POINT not in said
+
+
+def test_the_record_of_the_session_says_whether_the_point_is_known(owner: Owner) -> None:
+    owner.add_script("keep.sh", SAVES_IN_SHELL)
+    talk = Talk(owner.repo)
+    talk.record = owner.own / "projects/-shed/s1.jsonl"
+    talk.record.parent.mkdir(parents=True)
+    talk.answer(20_000)
+    assert NO_POINT not in owner.show()
+    talk.answer(20_000, model="claude-opus-4-6")
+    assert NO_POINT in owner.show()
+    talk.window.close()
 
 
 def test_a_yes_counts_for_one_script(owner: Owner) -> None:
