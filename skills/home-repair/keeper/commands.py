@@ -8,6 +8,7 @@ import argparse
 import datetime
 import io
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -33,6 +34,8 @@ from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
+from keeper.try_out_plan import plan_try_out
+from keeper.try_out_result import show_result
 from keeper.try_out_view import show_try_out
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING
@@ -88,7 +91,11 @@ and out of what agents send to a Git server.
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
                                    --without-hooks it touches no hook
   home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
+  home_keeper.py try-out plan FILE
+                                   draw what one would do, from a plan that an agent wrote, and make nothing. It is
+                                   refused when it doesn't fit the notes. With --all every note is on it
   home_keeper.py try-out start     start one. Your own folder, your branch and the hooks stay as they are
+  home_keeper.py try-out result    draw what it made of the notes, on one screen. With --all every note is on it
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
                                    after, and the notes that changed most. With --all every one of them, and more
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
@@ -118,6 +125,10 @@ def run_handoff(root: Path, args: argparse.Namespace) -> int:
 def run_try_out(root: Path, args: argparse.Namespace) -> int:
     if args.do == "start":
         return start_try_out(root, datetime.date.today(), os.environ)
+    if args.do == "plan":
+        return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
+    if args.do == "result":
+        return show_result(root, args.all, shutil.get_terminal_size().columns, os.environ)
     if args.do == "remove":
         return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
     if args.do == "compare":
@@ -188,10 +199,13 @@ def main(argv: list[str] | None = None) -> int:
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
     tried = tried_out.add_subparsers(dest="do")
+    planned = tried.add_parser("plan", help="draw what a try-out would do, and make nothing")
+    planned.add_argument("file", type=Path, help="the plan of the clean-up, as JSON")
     tried.add_parser("start", help="make the folder, and set home-keeper up in it")
+    resulted = tried.add_parser("result", help="draw what it made of the notes, on one screen")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
-    for one in (compared, ended):
+    for one in (planned, resulted, compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")
     ended.add_argument("--apply", action="store_true", help="remove it, only after a yes")
     ended.add_argument("--lose-changes", action="store_true", help="also what is nowhere else, after a yes to that")

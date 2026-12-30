@@ -66,9 +66,31 @@ def say_first(comparison: Comparison) -> list[str]:
         are = "is" if comparison.wrong_gone == 1 else "are"
         said.append(f"{count_as(comparison.wrong_gone, 'note')} that broke a rule {are} gone.")
     if after.wrong > before.wrong:
-        worse = f"More notes break a rule than before: {after.wrong}, and it was {before.wrong}."
         is_good = after.sent <= before.sent and not comparison.is_little
-        said.insert(0 if is_good else len(said), worse)
+        said.insert(0 if is_good else len(said), say_worse(before, after))
+    return [*said, *explain(comparison)]
+
+
+def warn(comparison: Comparison) -> list[str]:
+    """
+    Only the bad news, for a screen that shows the figures itself.
+    """
+    before, after = comparison.before, comparison.after
+    is_bad = comparison.is_little or after.sent > before.sent
+    said = [say_how_much(before, after, comparison.is_little)] if is_bad else []
+    return [*said, say_worse(before, after)] if after.wrong > before.wrong else said
+
+
+def say_worse(before: Side, after: Side) -> str:
+    return f"More notes break a rule than before: {after.wrong}, and it was {before.wrong}."
+
+
+def explain(comparison: Comparison) -> list[str]:
+    """
+    What the figures don't show by themselves.
+    """
+    before, after = comparison.before, comparison.after
+    said = []
     outside = name_outside(before, after)
     if outside:
         named = [shorten_path(name) for name in outside[:MOST_NAMED]]

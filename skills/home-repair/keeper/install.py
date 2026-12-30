@@ -52,6 +52,13 @@ def ask_agents_to_keep_private_things_out(root: Path) -> list[str]:
     return [f"I didn't change {rules.name}. Make sure it has this line:", f"  {KEEP_OUT}"]
 
 
+def has_room_for_keep_out(name: str, text: str) -> bool:
+    """
+    Also False when the line is there already.
+    """
+    return KEEP_OUT not in text and len(f"{text} {KEEP_OUT}".split()) <= DEFAULTS["limits"][name]
+
+
 def add_keep_out(rules: Path, root: Path) -> bool:
     """
     Add the line, unless it is there already, it doesn't fit the limit or the file isn't this repo's to change.
@@ -60,7 +67,7 @@ def add_keep_out(rules: Path, root: Path) -> bool:
         return False
     text = rules.read_text(encoding="utf-8", errors="replace")
     end = "\r\n" if b"\r\n" in rules.read_bytes() else "\n"  # as the rest of the file, on every system
-    if KEEP_OUT in text or len(f"{text} {KEEP_OUT}".split()) > DEFAULTS["limits"][rules.name]:
+    if not has_room_for_keep_out(rules.name, text):
         return False
     try:
         with rules.open("a", encoding="utf-8", newline=end) as file:

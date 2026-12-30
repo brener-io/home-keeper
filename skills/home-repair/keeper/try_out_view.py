@@ -10,9 +10,12 @@ from pathlib import Path
 from keeper.git import find_commit, git
 from keeper.try_out_loss import Loss, find_unsaved
 from keeper.try_out_place import TryOut, find_try_out, refuse_when_sent_elsewhere
+from keeper.wording import count_as
 
 COMMAND = "home_keeper.py try-out"
 MOST_SHOWN = 20  # of each list, so that a long one never hides another
+MOST_ON_A_SCREEN = 10  # notes
+SHOW_ALL = "Show all notes"  # the choice that means the same command with --all
 
 
 def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
@@ -65,6 +68,14 @@ def tell_losses(losses: list[Loss], how: str) -> None:
     for loss in losses:
         print(f"  {loss.what}{':' if loss.names else ''}")
         print_some(loss.names, how)
+
+
+def say_not_shown(changes: int, others: int) -> str:
+    """
+    For a screen that leaves notes out.
+    """
+    counted = [count_as(changes, "smaller change")] * bool(changes) + [count_as(others, "other note")] * bool(others)
+    return f"Not shown: {' and '.join(counted)}."
 
 
 def print_some(names: list[str], how: str) -> None:
