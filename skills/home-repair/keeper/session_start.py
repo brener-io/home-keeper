@@ -11,7 +11,7 @@ from typing import Any
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Told, find_switched_on, print_at_start
-from keeper.handoff import ASK_LATER, OFFER, pick_up
+from keeper.handoff import ASK_LATER, OFFER, is_given_back, pick_up
 from keeper.missed_handoff import say_not_saved
 from keeper.renew_at_start import renew_by_itself
 from keeper.review import say_what_waits
@@ -43,7 +43,9 @@ def gather(root: Path, config: dict[str, Any], event: dict[str, Any], environmen
     try:
         picked = pick_up(root, config, event) if is_pick_up_on(config) else NOTHING
         was_shortened = event.get("source") == "compact" and is_saving_on(config)
-        missed = say_not_saved(root, event, environment) if was_shortened else ""
+        # The shortening can come right after the second question, before the agent can answer it. That is no loss.
+        is_lost = was_shortened and not is_given_back(picked)
+        missed = say_not_saved(root, event, environment) if is_lost else ""
     except (SetupError, OSError) as reason:
         failed = f"home-keeper: no handoff could be picked up: {shorten_line(str(reason))}"
         return Told(renewed.agent, join_lines(renewed.person, failed))

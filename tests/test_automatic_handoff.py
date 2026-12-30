@@ -469,6 +469,34 @@ def test_a_shortening_says_nothing_when_all_was_saved_or_nobody_was_asked(talk: 
     assert talk.hear_of_shortening(hours=1).person == ""
 
 
+def test_a_shortening_right_after_the_second_question_is_no_loss(talk: Talk) -> None:
+    """
+    The agent had no time to answer it, and gets back what it saved at the first one.
+    """
+    talk.answer(76_000)
+    assert step(talk)
+    save_when_asked(talk)
+    talk.make_older()
+    talk.answer(94_000)
+    assert step(talk)
+    told = talk.hear_of_shortening()
+    assert "Next: paint the door." in told.agent
+    assert told.person == ""
+
+
+def test_a_handoff_from_before_the_last_shortening_does_not_hide_a_loss(talk: Talk) -> None:
+    talk.answer(76_000)
+    assert step(talk)
+    save_when_asked(talk)
+    talk.make_older()
+    talk.shorten(hours=0)
+    talk.answer(76_000)
+    assert step(talk)
+    told = talk.hear_of_shortening(hours=1)
+    assert "Next: paint the door." not in told.agent
+    assert told.person == say_not_saved(talk)
+
+
 def test_a_handoff_that_was_used_and_deleted_later_was_saved_all_the_same(on: Repo, talk: Talk) -> None:
     talk.answer(76_000)
     assert end(talk)

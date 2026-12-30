@@ -284,6 +284,13 @@ def give_back(root: Path, config: dict[str, Any], own: Handoff, record: Path) ->
     return Told(explain_handoff(own, SHORTENED, find_where(root, own)))
 
 
+def is_given_back(told: Told) -> bool:
+    """
+    Whether a shortened session got what it saved, not only the name of an older one.
+    """
+    return SHORTENED in told.agent
+
+
 def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
     change_handoff(root, handoff, handoff._replace(given=session))
     return Told(
