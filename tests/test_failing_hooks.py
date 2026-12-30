@@ -83,6 +83,5 @@ def test_settings_that_cant_be_read_are_not_told_as_a_handoff(repo: Repo) -> Non
     repo.write(".home-keeper/config.json", "{")
     done = repo.keeper("hook", stdin=repo.describe("SessionStart", {"session_id": "a1", "source": "startup"}))
     line = read_line((done.returncode, done.stdout, done.stderr))
-    assert "nothing could be done for this session" in line
-    assert "config.json" in line
+    assert "nothing could be done for this session: the settings are not valid JSON" in line
     assert "handoff" not in line
