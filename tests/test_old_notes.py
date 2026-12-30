@@ -1,0 +1,384 @@
+"""
+Getting the notes from before a kept try-out back, when home-keeper is taken out.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+import pytest
+from conftest import Repo
+from programs import NEEDS_LINKS, NEEDS_READ_ONLY
+from test_try_out_keep import HOW, PLAN, Tried, commit, keep_well, merge_here, read, squash_here
+from test_try_out_keep import tried as kept  # noqa: F401 (a fixture)
+
+CONFIG = ".home-keeper/config.json"
+BACK = ("uninstall", "--apply", "--old-notes")
+KEEP_OUT = "Only write down what this project needs."
+CHANGED = "# How\n\nQuite another way.\n"
+
+
+def run(repo: Repo, *args: str) -> str:
+    done = repo.apart(*args)
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def refuse(repo: Repo, *args: str) -> str:
+    done = repo.apart(*args)
+    assert done.returncode == 2
+    return done.stderr
+
+
+def list_notes(repo: Repo) -> dict[str, bytes]:
+    """
+    Every note on disk, by its name as the disk has it.
+    """
+    found = (path for path in repo.path.rglob("*.md") if ".git" not in path.parts and path.is_file())
+    return {path.relative_to(repo.path).as_posix(): path.read_bytes() for path in found}
+
+
+def take_in(one: Tried, go_in: Callable[[Tried], None] = merge_here) -> Repo:
+    """
+    Keep all of it, and finish the setup as the skill does. Gives the person's own folder.
+    """
+    keep_well(one, "--apply")
+    go_in(one)
+    run(one.mine, "try-out", "remove", "--apply")
+    run(one.mine, "install", ".")
+    settings = json.loads((one.mine.path / CONFIG).read_text(encoding="utf-8"))
+    one.mine.write(CONFIG, json.dumps({**settings, "setup": {"done": True}}))
+    commit(one.mine, "Switch home-keeper on")
+    return one.mine
+
+
+def is_out(repo: Repo) -> bool:
+    return not (repo.path / ".home-keeper").exists()
+
+
+# All of them
+
+
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+def test_every_note_comes_back_as_it_was(kept: Tried, go_in: Callable[[Tried], None]) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept, go_in)
+    head = read(mine, "rev-parse", "HEAD")
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+    assert is_out(mine)
+    assert read(mine, "rev-parse", "HEAD") == head
+    assert read(mine, "diff", "--cached", "--name-only") == ""
+
+
+def test_the_plan_names_them_and_changes_nothing(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    for more in ((), ("--old-notes",)):
+        said = run(mine, "uninstall", *more)
+        assert "  - PLAN.md, and docs/plan.md goes\n" in said
+        assert "  - docs/how.md, as it was then\n" in said
+        assert "  - docs/old.md, which the clean-up took away\n" in said
+        assert "home_keeper.py uninstall --apply --old-notes\n" in said
+    assert read(mine, "status", "--short") == ""
+
+
+def test_the_yes_to_taking_it_out_leaves_them_alone_and_they_can_come_later(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    said = run(mine, "uninstall", "--apply")
+    assert is_out(mine)
+    assert set(list_notes(mine)) == {"AGENTS.md", "docs/how.md", "docs/index.md", "docs/plan.md"}
+    assert "Until this is committed, they can still come back: home_keeper.py uninstall --apply --old-notes" in said
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+    commit(mine, "Take home-keeper out")
+    assert "old note" not in run(mine, "uninstall")
+
+
+def test_without_a_try_out_it_says_nothing_about_them(shop: Repo) -> None:
+    assert "old note" not in run(shop, "uninstall").lower()
+    assert "There are no old notes to put back here" in run(shop, *BACK)
+    assert is_out(shop)
+
+
+# A note that changed since
+
+
+def test_one_that_changed_stays_and_both_versions_are_shown(kept: Tried) -> None:  # noqa: F811
+    start = read(kept.mine, "rev-parse", "HEAD")
+    mine = take_in(kept)
+    mine.write("docs/how.md", CHANGED)
+    commit(mine, "Another way")
+    said = run(mine, "uninstall")
+    then = f"git show {start[:12]}:docs/how.md"
+    assert f"  - docs/how.md\n      then: {then}\n      now:  docs/how.md\n" in said
+    assert mine.run_line(then).stdout == HOW
+    run(mine, *BACK)
+    after = list_notes(mine)
+    assert after["docs/how.md"] == CHANGED.encode()
+    assert after["PLAN.md"] == PLAN.encode()
+
+
+def test_one_that_changed_comes_back_once_the_person_names_it(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    mine.write("docs/how.md", CHANGED)
+    mine.write("docs/plan.md", PLAN + "One more step.\n")
+    commit(mine, "Another way, and one more step")
+    run(mine, *BACK, "docs/how.md", "docs/plan.md")
+    assert list_notes(mine) == before
+
+
+def test_a_change_that_is_not_committed_is_never_lost(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    mine.write("docs/how.md", CHANGED)
+    assert "      First commit docs/how.md, or put it somewhere else" in run(mine, "uninstall")
+    said = refuse(mine, *BACK, "docs/how.md")
+    assert "docs/how.md would be lost" in said
+    assert "Nothing was changed" in said
+    assert read(mine, "status", "--short") == "M docs/how.md"
+
+
+def test_one_that_moved_and_was_deleted_since_is_a_choice_too(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    mine.git("rm", "-q", "docs/plan.md")
+    commit(mine, "The plan is done")
+    assert "      now:  it isn't there any more\n" in run(mine, "uninstall")
+    assert "PLAN.md" not in list_notes(mine)
+    run(mine, *BACK, "PLAN.md")
+    assert list_notes(mine)["PLAN.md"] == PLAN.encode()
+
+
+def test_a_name_that_is_no_old_note_stops_it_before_anything_changes(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    assert "docs/nothing.md is no old note" in refuse(mine, *BACK, "docs/nothing.md")
+    assert read(mine, "status", "--short") == ""
+
+
+# Something else in the old place
+
+
+@pytest.mark.parametrize("kind", ["ignored", "not committed", "committed"])
+def test_what_is_in_an_old_place_by_now_is_not_overwritten(kept: Tried, kind: str) -> None:  # noqa: F811
+    mine = take_in(kept)
+    places = ("PLAN.md", "docs/old.md")  # of one that moved, and of one that the clean-up took away
+    if kind == "ignored":
+        mine.write(".gitignore", "".join(f"/{place}\n" for place in places))
+        commit(mine, "Leave them out")
+    for place in places:
+        mine.write(place, "Something else.\n")
+    if kind == "committed":
+        commit(mine, "Something else")
+    before = list_notes(mine)
+    said = run(mine, "uninstall")
+    for place in places:
+        assert f"  - {place}\n      then: git show " in said
+        assert f"      now:  {place}, which is something else by now" in said
+        if kind != "committed":
+            assert f"{place} would be lost" in refuse(mine, *BACK, place)
+    assert list_notes(mine) == before
+    run(mine, *BACK)
+    after = list_notes(mine)
+    assert {after[place] for place in places} == {b"Something else.\n"}
+    assert after["docs/how.md"] == HOW.encode()
+    assert "docs/plan.md" in after
+
+
+def test_a_folder_in_an_old_place_stays(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    mine.write("PLAN.md/drawing.txt", "A door.\n")
+    run(mine, *BACK)
+    assert (mine.path / "PLAN.md/drawing.txt").read_text(encoding="utf-8") == "A door.\n"
+    assert list_notes(mine)["docs/plan.md"] == PLAN.encode()
+
+
+@NEEDS_LINKS
+def test_nothing_is_written_through_a_link_that_came_since(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    outside = mine.path.parent / "outside"
+    (mine.path / "docs").rename(outside)
+    (mine.path / "docs").symlink_to(outside, target_is_directory=True)
+    before = {path.name: path.read_bytes() for path in outside.iterdir()}
+    said = run(mine, *BACK)
+    assert "  - docs/how.md can't come back: docs is a link now\n" in said
+    assert {path.name: path.read_bytes() for path in outside.iterdir()} == before
+    assert is_out(mine)
+
+
+# What a clean-up can do with a name
+
+
+def test_a_move_to_other_capitals_comes_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.git("mv", "docs/index.md", "docs/INDEX.md")
+    commit(kept.there, "5: Index in capitals")
+    mine = take_in(kept)
+    assert "docs/INDEX.md" in list_notes(mine)
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_a_move_into_a_folder_with_its_own_old_name_comes_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.path.joinpath("PLAN.md").mkdir()
+    kept.there.git("mv", "docs/plan.md", "PLAN.md/plan.md")
+    commit(kept.there, "5: A folder for the plan")
+    mine = take_in(kept)
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_a_move_over_another_note_brings_both_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    kept.there.git("mv", "-f", "docs/plan.md", "docs/how.md")
+    commit(kept.there, "5: The plan is how")
+    mine = take_in(kept)
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+@NEEDS_LINKS
+def test_the_link_that_a_clean_up_left_makes_room(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    (kept.there.path / "PLAN.md").symlink_to("docs/plan.md")
+    commit(kept.there, "5: Leave a link")
+    mine = take_in(kept)
+    run(mine, *BACK)
+    assert not (mine.path / "PLAN.md").is_symlink()
+    assert list_notes(mine) == before
+
+
+def test_one_that_the_clean_up_made_goes_unless_another_note_uses_it(kept: Tried) -> None:  # noqa: F811
+    kept.there.write("docs/parts.md", "# Parts\n\nA hinge.\n")
+    kept.there.write("docs/index.md", "# Index\n\nSee how.md, old.md, plan.md and parts.md.\n")
+    commit(kept.there, "5: Write the parts down")
+    mine = take_in(kept)
+    assert "  - docs/parts.md goes, because the clean-up made it\n" in run(mine, "uninstall")
+    mine.write("docs/index.md", "# Index\n\nThe parts are in parts.md, the plan is in plan.md.\n")
+    mine.write(".claude/skills/one/SKILL.md", "Such as docs/plan.md.\n")
+    commit(mine, "A shorter index")
+    said = run(mine, *BACK)
+    assert "  - docs/parts.md, which the clean-up made: docs/index.md links to it\n" in said
+    assert "  - docs/index.md links to docs/plan.md, which goes\n" in said
+    assert "SKILL.md links to" not in said
+    assert "docs/parts.md" in list_notes(mine)
+
+
+# The line of home-keeper in the rules, and line ends
+
+
+def test_rules_that_got_the_line_after_the_try_out_come_back(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    rules = (kept.there.path / "AGENTS.md").read_text(encoding="utf-8")
+    line = next(line for line in rules.splitlines(keepends=True) if KEEP_OUT in line)
+    kept.there.write("AGENTS.md", rules.replace(f"\n{line}", ""))
+    commit(kept.there, "5: Rules without the line")
+    mine = take_in(kept)
+    mine.write("AGENTS.md", (mine.path / "AGENTS.md").read_text(encoding="utf-8") + f"\n{line}")
+    commit(mine, "The line that setup asks for")
+    assert "  - AGENTS.md, as it was then\n" in run(mine, "uninstall")
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_rules_that_got_another_line_since_are_a_choice(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    rules = (mine.path / "AGENTS.md").read_text(encoding="utf-8")
+    mine.write("AGENTS.md", rules + "- Run the tests of what you change.\n")
+    commit(mine, "A line about tests")
+    assert "      now:  AGENTS.md\n" in run(mine, "uninstall")
+    run(mine, *BACK)
+    after = (mine.path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "- Run the tests of what you change.\n" in after
+    assert KEEP_OUT not in after
+
+
+def test_line_ends_of_windows_are_no_change(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    mine.git("config", "core.autocrlf", "true")
+    for path in list_notes(mine):
+        (mine.path / path).unlink()
+    mine.git("checkout", "--", ".")
+    assert b"\r\n" in list_notes(mine)["docs/how.md"]
+    run(mine, *BACK)
+    assert list_notes(mine) == {path: text.replace(b"\n", b"\r\n") for path, text in before.items()}
+
+
+# On another computer, and a record that is of no use
+
+
+@pytest.mark.parametrize("has_start", [True, False])
+def test_on_another_computer_it_needs_the_commit(kept: Tried, has_start: bool) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept, squash_here)
+    there = mine.at(mine.path.parent / "clone")
+    mine.git("clone", "-q", "--no-local", *(() if has_start else ("--depth", "1")), str(mine.path), str(there.path))
+    after = set(list_notes(there))
+    said = run(there, *BACK)
+    assert is_out(there)
+    if has_start:
+        assert list_notes(there) == before
+    else:
+        assert "can't come back: Git doesn't have the commit with them here" in said
+        assert set(list_notes(there)) == after
+
+
+def test_a_record_that_leads_elsewhere_or_is_damaged_does_not_keep_it_in(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    mine.write("../outside.md", "Of somebody else.\n")
+    settings = json.loads((mine.path / CONFIG).read_text(encoding="utf-8"))
+    record = settings["try_out"]
+    blob = record["notes"]["docs/plan.md"]
+    elsewhere = ["docs/../../outside.md", ".git/note.md", ".GIT/note.md", ".home-keeper/note.md", "/x.md", "orders.py"]
+    records = [
+        "a word",
+        {"notes": []},
+        {**record, "starting_commit": "abc"},
+        {**record, "notes": {**record["notes"], "docs/how.md": "abc"}},
+        {**record, "moved": {"docs/nothing.md": "PLAN.md"}},
+        *({**record, "notes": {**record["notes"], path: blob}} for path in elsewhere),
+        *({**record, "moved": {"docs/plan.md": path}} for path in elsewhere),
+        {**record, "moved": {"docs/plan.md": "../outside.md"}},
+    ]
+    for one in records:
+        mine.write(CONFIG, json.dumps({**settings, "try_out": one}))
+        said = run(mine, "uninstall")
+        assert "can't come back: what .home-keeper/config.json remembers of the try-out is damaged.\n" in said, one
+    commit(mine, "Edit the settings")
+    before = set(list_notes(mine))
+    assert "is damaged.\n" in run(mine, *BACK)
+    assert is_out(mine)
+    assert set(list_notes(mine)) == before
+    assert (mine.path.parent / "outside.md").read_text(encoding="utf-8") == "Of somebody else.\n"
+
+
+def test_settings_that_nobody_can_read_do_not_hide_the_old_notes(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    mine.write(CONFIG, "{ half a")
+    run(mine, *BACK, "--lose-changes")
+    assert is_out(mine)
+    assert list_notes(mine) == before
+
+
+# Stopped halfway
+
+
+@NEEDS_READ_ONLY
+def test_after_a_stop_halfway_the_same_command_does_the_rest(kept: Tried) -> None:  # noqa: F811
+    before = list_notes(kept.mine)
+    mine = take_in(kept)
+    docs = mine.path / "docs"
+    docs.chmod(0o555)
+    try:
+        said = refuse(mine, *BACK)
+    finally:
+        docs.chmod(0o755)
+    assert "It stopped at the old note " in said
+    assert "home_keeper.py uninstall --apply --old-notes" in said
+    assert not is_out(mine)
+    run(mine, *BACK)
+    assert is_out(mine)
+    assert list_notes(mine) == before

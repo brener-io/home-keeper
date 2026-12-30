@@ -50,10 +50,15 @@ class Plan(NamedTuple):
     The one list for what is shown and for what is done.
     """
 
-    goes: list[Step]
+    parts: list[Step]
+    folders: list[Step]  # after the parts, with the settings and all that home-keeper kept
     stays: list[str]
     kept: list[Kept]  # nowhere else, so it needs a yes of its own
     here: int  # how many files only this computer has
+
+    @property
+    def goes(self) -> list[Step]:
+        return [*self.parts, *self.folders]
 
 
 def make_plan(root: Path, loses_changes: bool, env: Mapping[str, str]) -> Plan:
@@ -88,15 +93,16 @@ def make_plan(root: Path, loses_changes: bool, env: Mapping[str, str]) -> Plan:
     strange = {file for file in (own / HOME).glob("*") if file.name not in OWN_PARTS}
     stays += [f"{HOME}/{file.name}: home-keeper didn't put it there" for file in sorted(strange)]
     but |= strange | (set() if own in folders else {own / WORK})
+    last = []
     if any(is_left(file, but) for file in (own / HOME).glob("*")):
-        goes.append(Step(f"{HOME}: home-keeper itself, its settings and what it kept", partial(clear, own, HOME, but)))
+        last.append(Step(f"{HOME}: home-keeper itself, its settings and what it kept", partial(clear, own, HOME, but)))
     if own != main and main in folders and any(is_left(file, but) for file in (main / WORK).glob("*")):
-        goes.append(Step(f"{main / WORK}: what home-keeper kept", partial(clear, main, WORK, but)))
+        last.append(Step(f"{main / WORK}: what home-keeper kept", partial(clear, main, WORK, but)))
     stays += find_mentions(own)
     if read_setting(own, "--get", NAMES_SETTING):
         stays.append(f"the list of private names, and its place in Git's settings: {NAMES_SETTING}")
     here = [file for folder in folders for file in (folder / WORK).rglob("*") if file.is_file()]
-    return Plan(goes, stays, kept, len([file for file in here if file.name != ".gitignore"]))
+    return Plan(goes, last, stays, kept, len([file for file in here if file.name != ".gitignore"]))
 
 
 def find_other_copies(root: Path) -> list[Path]:
