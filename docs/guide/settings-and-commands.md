@@ -116,7 +116,7 @@ Your AI helper uses these when you ask for a [handoff](new-conversation.md).
 | `handoff take ID` | Shows one. The list gives its `ID`. A new conversation that asks for it uses it up. |
 | `handoff place` | Names the file in which your AI helper writes the text |
 | `handoff save` | Saves the text that it is given, or with `--from-place` that file, and deletes handoffs that are too old |
-| `handoff point` | Says when this conversation gets shortened, and when you are reminded |
+| `handoff point` | Says when this conversation gets shortened, and when a handoff is saved |
 | `handoff hooks` | Checks the hooks for handoffs, and lists your old ones. Only your AI helper can run it. |
 | `handoff quiet NUMBER` | Shows lines that keep your old script quiet where HomeKeeper saves. After your yes, `--apply` adds them. `--undo` takes them out. |
 
@@ -194,10 +194,10 @@ These belong to [a new conversation](new-conversation.md).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
-| `handoff.pick_up` | Gives a handoff to the new conversation. It needs hooks. | `false` |
-| `handoff.remind` | Tells you once that a conversation is about to be shortened, and lets your AI helper offer a handoff when work is finished. It needs hooks. | `false` |
-| `handoff.save_by_itself` | Has your AI helper save a handoff at that point and at 90%, for the new conversation. It needs hooks. | `false` |
-| `handoff.remind_at_percent` | When that point comes, in percent of the way to where the conversation is shortened | 75 |
+| `handoff.save_by_itself` | Has your AI helper save a handoff before a conversation is shortened, and gives it back. It replaces the next two, and needs hooks. | `false` |
+| `handoff.pick_up` | Only gives a handoff to the new conversation. It needs hooks. | `false` |
+| `handoff.remind` | Only tells you before a conversation is shortened, and lets your AI helper offer a handoff. It needs hooks. | `false` |
+| `handoff.remind_at_percent` | When that happens, in percent of the way to the shortening. A second save comes at 90%. | 75 |
 | `handoff.shortened_at` | Where a conversation is shortened, in tokens. With 0, HomeKeeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked about one that was never used | 14 |
 | `handoff.delete_after_days` | After how many days one that was never used is deleted, if you don't answer. You always get a week to answer. | 30 |

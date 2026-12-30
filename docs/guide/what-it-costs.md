@@ -25,7 +25,7 @@ These use no AI, and send nothing. A small program on your own computer does the
 
 - the [four rules](how-it-works.md#the-four-rules) for your notes, such as how long one may be
 - the search for [private names](private-names.md) from your list
-- the reminder that a conversation is getting full
+- the look at how full a conversation is
 - every command that you type in a terminal, a window for typed commands, except two of those that [run by
   themselves](settings-and-commands.md#what-runs-by-itself): with the sweep on, `check --staged` and `read` ask an AI model
 
@@ -42,7 +42,7 @@ code that your helper wrote. A **handoff** is the short text that one conversati
 | [A sweep after each reply](check-after-each-reply.md#after-each-reply). Off until your yes. | About 3,000 tokens in Claude Code, and 15,000 in Codex | Not at all: it runs while you read | What your helper just wrote, and [parts of your notes](#what-goes-along-with-a-sweep) |
 | [A sweep before a commit](check-after-each-reply.md#before-a-commit), or before your helper sends a text. Off until your yes. | The same. Nothing if a sweep read that text already. | Mostly 3 to 10 seconds, and 20 at most | That text, also what you typed yourself, and [parts of your notes](#what-goes-along-with-a-sweep) |
 | [A review before a push](check-after-each-reply.md#before-a-push). Off until your yes. | [The most of all](#what-a-review-uses) | Until the review is done. We didn't time it. | The new code, and what the new helpers open to understand it |
-| [The handoff that a new conversation gets](new-conversation.md). Off until your yes. | Reading it, at most about four pages | Not at all | That handoff |
+| [The handoff that saves itself](new-conversation.md). Off until your yes. | One or two extra steps, at most twice before a conversation is shortened. Reading it: four pages at most. | While it is saved | That handoff |
 | [Trying another model](check-after-each-reply.md#use-another-model) for the sweep. Only when you ask. | Ten sweeps, once | Until it has done them | Ten made-up examples, and nothing of yours |
 | [The skills](../../README.md#five-skills), jobs that you start by name. Only when you ask. | Depends on your project. We didn't measure it. | Until the job is done | [What your helper reads for it](#what-each-skill-reads) |
 
