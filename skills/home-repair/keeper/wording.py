@@ -27,6 +27,10 @@ def count_as(number: float, what: str) -> str:
     return f"{shown} {what}{'s' * (number != 1)}"
 
 
+def say_words(number: int) -> str:
+    return f"{number:,} word{'s' * (number != 1)}"
+
+
 def count_note(text: str) -> int:
     """
     As the limit of a note counts it.

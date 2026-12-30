@@ -14,7 +14,7 @@ from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_view import COMMAND, print_some, tell_there_is_none
-from keeper.wording import count_as
+from keeper.wording import count_as, say_words
 
 # So that all of it fits on one screen, a long line included
 MOST_ROWS = 5
@@ -106,7 +106,7 @@ def explain(comparison: Comparison) -> list[str]:
 
 
 def say_how_much(before: Side, after: Side, is_little: bool) -> str:
-    sizes = f"{after.sent:,} words, and it was {before.sent:,}."
+    sizes = f"{say_words(after.sent)}, and it was {before.sent:,}."
     if not before.has_rules_for_agents and not after.has_rules_for_agents:
         said = "before and after, there are no rules for agents, so they are sent to nothing."
     elif after.sent > before.sent:
@@ -127,7 +127,7 @@ def describe(notes: list[Note], one: str, more: str) -> tuple[str, str, str]:
     return (
         f"{count_as(len(notes), 'note')} {one if is_one else more}",
         "it" if is_one else "them",
-        f"{words:,} word{'s' * (words != 1)}",
+        say_words(words),
     )
 
 

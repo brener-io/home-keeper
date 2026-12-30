@@ -24,6 +24,7 @@ from keeper.settings import (
     load_config,
 )
 from keeper.try_out_place import refuse_in_try_out
+from keeper.wording import count_note
 
 # A project has only the script and not the guide, so this is a page on the web.
 SWITCHES_PAGE = "https://github.com/brener-io/home-keeper/blob/main/docs/guide/everything.md#switch-a-part-on-yourself"
@@ -49,7 +50,7 @@ def has_room_for_keep_out(name: str, text: str) -> bool:
     """
     Also False when the line is there already.
     """
-    return KEEP_OUT not in text and len(f"{text} {KEEP_OUT}".split()) <= DEFAULTS["limits"][name]
+    return KEEP_OUT not in text and count_note(f"{text} {KEEP_OUT}") <= DEFAULTS["limits"][name]
 
 
 def add_keep_out(rules: Path, root: Path) -> bool:

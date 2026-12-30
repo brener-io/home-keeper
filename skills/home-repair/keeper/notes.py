@@ -16,6 +16,7 @@ from keeper.files import read_as_git_does
 from keeper.git import Notes, find_commit_on_a_branch, find_main_on_server, git, has_a_commit, read_blobs, split_names
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK, is_ignored
+from keeper.wording import count_note
 
 Problems = dict[tuple[str, str], tuple[int, str]]  # (rule, path) -> (size, message)
 
@@ -107,7 +108,7 @@ def find_problems(notes: Notes, config: dict[str, Any]) -> Problems:
     links = find_links(notes)
     problems: Problems = {}
     for path, text in sorted(notes.items()):
-        size = len(text.split())
+        size = count_note(text)
         limit = find_limit(path, config)
         if limit is not None and size > limit:
             problems["size", path] = (

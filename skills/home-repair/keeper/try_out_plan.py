@@ -18,6 +18,7 @@ from keeper.settings import LOADED_WITHOUT_A_LINK
 from keeper.try_out import insist_it_can_start
 from keeper.try_out_place import find_try_out
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_about
+from keeper.wording import say_words
 
 NOT_NUMBERED = "   "
 AS_IT_IS = "stays as it is"
@@ -89,7 +90,7 @@ def make_rows(project: str, plan: Plan, shown: set[str], gets_line: str) -> list
         path = branch.path
         if path in plan.notes:
             words = plan.notes[path]
-            size = "a link" if words is None else count_words(words)
+            size = "a link" if words is None else say_words(words)
             step = steps.get(path)
             other = Line(NOT_NUMBERED, say_without_number(path, plan, gets_line))
             happens = [describe(step) if step and step.number else other]
@@ -115,10 +116,6 @@ def find_rules_that_get_a_line(files: CommitFiles) -> str:
     return ""
 
 
-def count_words(words: int) -> str:
-    return f"{words:,} word{'s' * (words != 1)}"
-
-
 def describe(step: Step) -> Line:
     return Line(f"{step.number}".ljust(len(NOT_NUMBERED)), say_what(step))
 
@@ -134,8 +131,8 @@ def say_without_number(path: str, plan: Plan, gets_line: str) -> str:
 
 def say_what(step: Step) -> str:
     to = " and ".join(shorten_name(place, MOST_LETTERS) for place in step.to)
-    if step.do is Do.SHORTEN:
-        return f"shorten to about {step.words:,} words{f', the rest to {to}' if to else ''}"
+    if step.do is Do.SHORTEN and step.words:
+        return f"shorten to about {say_words(step.words)}{f', the rest to {to}' if to else ''}"
     if step.do is Do.MOVE:
         folder, name = name_folder(step.to[0]), step.to[0].rsplit("/", 1)[-1]
         is_same_name = name.lower() == step.note.rsplit("/", 1)[-1].lower()

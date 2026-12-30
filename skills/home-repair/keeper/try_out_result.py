@@ -17,6 +17,7 @@ from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
+from keeper.wording import say_words
 
 LABEL = 9  # letters for what happened
 INDENT = "  "
@@ -98,7 +99,7 @@ def name_kind(change: NoteChange) -> str:
 def draw_bars(comparison: Comparison) -> list[Line | Bar]:
     sizes = {"before ": comparison.before.sent, "after  ": comparison.after.sent}
     most = max(*sizes.values(), 1)
-    return [Bar(f"{INDENT}{name}", words / most, f"{words:,} words") for name, words in sizes.items()]
+    return [Bar(f"{INDENT}{name}", words / most, say_words(words)) for name, words in sizes.items()]
 
 
 def add_space(text: str) -> Line:

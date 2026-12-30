@@ -406,6 +406,16 @@ def test_when_little_changed_the_result_says_so_at_the_top(project: Repo) -> Non
     insist_it_is_straight(drawn, 72)
 
 
+def test_one_word_is_not_words_on_both_screens(project: Repo) -> None:
+    project.write("AGENTS.md", "Short!")
+    project.commit()
+    steps = [{"note": "PLAN.md", "do": "shorten", "words": 1}, STEPS[2]]
+    happens = read_happens(draw_plan(project, steps, root_allow=["AGENTS.md", "README.md", "PLAN.md"]))
+    assert happens["PLAN.md"] == "1 shorten to about 1 word"
+    start(project)
+    assert re.search(r"before .* 1 word ", draw_result(project))
+
+
 def test_the_result_has_the_figures_of_the_comparison(project: Repo) -> None:
     """
     Nothing is counted in a second way, and what the figures don't show is said in the same words.
