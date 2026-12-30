@@ -608,6 +608,11 @@ def write_a_handoff_that_is_not_saved_yet(there: Repo) -> str:
     return ".home-keeper/work/texts/session.txt"
 
 
+def write_something_of_your_own_in_the_work_folder(there: Repo) -> str:
+    there.write(".home-keeper/work/my-own-idea.md", "mine")
+    return ".home-keeper/work/my-own-idea.md"
+
+
 def lose_the_link_to_git(there: Repo) -> str:
     (there.path / ".git").unlink()
     return "everything in that folder"
@@ -625,6 +630,7 @@ def lose_the_link_to_git(there: Repo) -> str:
         commit_on_no_branch,
         commit_on_no_branch_and_lose_the_folder,
         write_a_handoff_that_is_not_saved_yet,
+        write_something_of_your_own_in_the_work_folder,
         lose_the_link_to_git,
     ],
 )

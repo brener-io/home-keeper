@@ -312,6 +312,7 @@ def test_what_is_nowhere_else_goes_only_after_a_yes_of_its_own(project: Repo) ->
     assert first < said.index("1 handoff that no session used") < said.index("This goes:")
     assert '"Paint the shed" of ' in said
     assert "1 kept copy of a file:\n  - docs/old.md" in said
+    assert "didn't put in" not in said
     said = uninstall(project, "--apply")
     left = {path.relative_to(work).parts[0] for path in work.rglob("*") if path.is_file()}
     assert left == {"handoffs", "cleaned", "fine", "texts", ".gitignore"}
@@ -328,6 +329,22 @@ def test_what_is_nowhere_else_goes_only_after_a_yes_of_its_own(project: Repo) ->
     after = look(project)
     assert after == before
     assert "There is nothing of home-keeper to take out" in uninstall(project)
+
+
+def test_what_somebody_else_put_in_the_work_folder_is_named_and_stays_until_the_second_yes(project: Repo) -> None:
+    put_in(project)
+    project.commit()
+    leave_things(project)
+    theirs = ("my-own-idea.md", "ideas", "cleaned/list.txt", "try-out/sketch.md")
+    for name in theirs:
+        project.write(f".home-keeper/work/{'ideas/shed.md' if name == 'ideas' else name}", "Mine.\n")
+    said = uninstall(project)
+    named = said.split("  4 paths that home-keeper didn't put in .home-keeper/work:\n")[1].splitlines()[:4]
+    assert sorted(named) == sorted(f"  - .home-keeper/work/{name}" for name in theirs)
+    uninstall(project, "--apply")
+    assert all((project.path / ".home-keeper/work" / name).exists() for name in (*theirs, "ideas/shed.md"))
+    uninstall(project, "--apply", "--lose-changes")
+    assert not (project.path / ".home-keeper").exists()
 
 
 def test_settings_that_no_commit_has_are_named_and_stay_too(project: Repo) -> None:

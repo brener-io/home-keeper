@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.files import KEPT_PARTS
+from keeper.files import KEPT_PARTS, find_files_of_others
 from keeper.git import find_changed_files, find_commit, find_root, find_shared_git_folder, git, split_names
 from keeper.settings import WORK
 from keeper.try_out_kept import find_where_it_is, is_starting_point_needed
@@ -77,9 +77,11 @@ def find_unsaved_files(folder: Path) -> list[Loss]:
         kept = [
             f"{WORK}/{part}/{file.name}" for part in KEPT_PARTS for file in sorted((folder / WORK / part).glob("*"))
         ]
+        others = [path.relative_to(folder).as_posix() for path in find_files_of_others(folder)]
     except (OSError, SetupError):
         return [Loss(EVERYTHING, [])]
     found = (
+        (f"{count_as(len(others), 'path')} that home-keeper didn't put in {WORK}", others),
         (f"{count_as(len(kept), 'file')} that home-keeper kept there itself", kept),
         (f"{count_as(len(changed), 'file')} with changes that aren't committed", changed),
         (f"{count_as(len(ignored), 'path')} that Git ignores", ignored),

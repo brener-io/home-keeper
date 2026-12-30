@@ -11,7 +11,7 @@ from typing import NamedTuple
 from keeper.cleanup import ANY_COPY, is_in_last_commit
 from keeper.copy_changes import find_changes_from_before
 from keeper.copy_state import State, look_at_copy
-from keeper.files import TEXTS
+from keeper.files import TEXTS, find_files_of_others
 from keeper.git import has_a_commit
 from keeper.kept_handoffs import find_handoff_files, name_handoff, read_handoff
 from keeper.records import make_record
@@ -30,8 +30,10 @@ def find_kept(folder: Path) -> list[Kept]:
     """
     In the work folder of this one. What was used, or is only a note of home-keeper to itself, isn't in here.
     """
-    work = folder / WORK
-    return [kept for kept in (*find_handoffs(folder), find_copies(work), *find_words(work)) if kept.files]
+    work, others = folder / WORK, find_files_of_others(folder)
+    what = f"{count_as(len(others), 'path')} that home-keeper didn't put in {WORK}"
+    theirs = Kept(what, [path.relative_to(folder).as_posix() for path in others], others)
+    return [kept for kept in (theirs, *find_handoffs(folder), find_copies(work), *find_words(work)) if kept.files]
 
 
 def find_handoffs(folder: Path) -> list[Kept]:
