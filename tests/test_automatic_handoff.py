@@ -218,6 +218,26 @@ def test_where_the_skill_is_missing_nobody_is_asked(on: Repo, talk: Talk) -> Non
     assert end(talk) == ""
 
 
+def test_where_the_skill_is_missing_the_person_hears_at_the_start_how_to_add_it(on: Repo, talk: Talk) -> None:
+    """
+    Such as somebody who has just got a copy of the project.
+    """
+    skill = on.path / ".agents/skills" / SKILL
+    skill.unlink()
+    for source in ("startup", "clear", "resume"):
+        told = talk.window.start("s1", source)
+        assert "\n" not in told.person
+        assert "No handoff is saved by itself" in told.person
+        assert "doesn't have the skill home-handoff" in told.person
+        assert "docs/guide/install.md" in told.person
+    assert talk.hear_of_shortening() == NOTHING
+    on.configure(handoff={"remind": True})
+    assert talk.window.start("s1") == NOTHING
+    on.configure(handoff=SWITCH)
+    skill.touch()
+    assert talk.window.start("s1").person == ""
+
+
 def test_in_a_worktree_the_session_is_not_asked_again(on: Repo, talk: Talk) -> None:
     talk.answer(76_000)
     assert end(talk)

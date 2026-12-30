@@ -11,7 +11,7 @@ from typing import Any
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Told, find_switched_on, print_at_start
-from keeper.handoff import ASK_LATER, OFFER, is_given_back, pick_up
+from keeper.handoff import ASK_LATER, NO_SKILL, OFFER, is_given_back, pick_up
 from keeper.missed_handoff import say_not_saved
 from keeper.renew_at_start import renew_by_itself
 from keeper.review import say_what_waits
@@ -52,11 +52,12 @@ def gather(root: Path, config: dict[str, Any], event: dict[str, Any], environmen
     told = Told(picked.agent, join_lines(renewed.person, picked.person, missed))
     if not is_typed_by_an_agent(environment):  # in a session that an agent started, nobody can answer
         source = event.get("source")
-        # One that goes on from an earlier one has the offer already.
-        is_offered = (is_reminder_on(config) or is_saving_on(config)) and source != "resume"
-        skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_offered else ""
-        offer = f"{OFFER}{ASK_LATER}" if is_saving_on(config) else OFFER
-        told = add(told, Told(offer.format(skill=skill)) if skill else NOTHING)
+        is_saved = is_saving_on(config)
+        skill = find_skill(root, environment, "home-handoff/SKILL.md") if is_saved or is_reminder_on(config) else ""
+        if skill and source != "resume":  # one that goes on from an earlier one has the offer already
+            told = add(told, Told((f"{OFFER}{ASK_LATER}" if is_saved else OFFER).format(skill=skill)))
+        elif is_saved and not skill and source != "compact":
+            told = add(told, Told(person=NO_SKILL))
         if source in ("startup", "clear"):
             told = add(told, notice_skills(root, config, environment, count_room(told)))
         if source != "compact":

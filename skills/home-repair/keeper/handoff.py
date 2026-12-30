@@ -57,6 +57,11 @@ ASK_LATER = (
     " about yet, ask about it at the end of that reply, in the place of the offer. {skill} says how, under"
     ' "Ask when the job is finished".'
 )
+# A project has only the script and not the guide, so this is a page on the web.
+NO_SKILL = (
+    "home-keeper: No handoff is saved by itself, because your helper doesn't have the skill home-handoff."
+    " How to add it: https://github.com/brener-io/home-keeper/blob/main/docs/guide/install.md#pick-one-way"
+)
 
 
 class Link(NamedTuple):
