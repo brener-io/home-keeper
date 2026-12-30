@@ -13,7 +13,7 @@ from typing import NamedTuple
 from keeper.commit_names import find_names_in_commits
 from keeper.errors import SetupError
 from keeper.git import Answer, ask_server, find_commit, git, read_setting
-from keeper.names import NoNames, Place, PrivateName, hide, list_names, read_private
+from keeper.names import NoNames, Place, PrivateName, hide, hide_in_a_hook, list_names, read_private
 from keeper.settings import PYTHON, STARTER
 from keeper.try_out_place import (
     TryOut,
@@ -30,18 +30,37 @@ STALE = "(stale info)"  # what Git says when a branch isn't as we said it is
 # Seconds for a send. A long history and the project's own checks take their time, and Claude Code stops a command after
 # ten minutes.
 LONGEST = 540
-MOST_LINES = 10  # of what Git says when it fails
+MOST_LINES = 10  # of what Git says when it fails, and as many of the project's hook
 # Only this one branch goes, whatever the person's own settings add to a push.
 PUSH = ("push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no")
-LOGIN = re.compile(r"(?<=://)[^/@\s]+@")  # in an address, where it can hold a password
+# How it went at one address, in the report that --porcelain asks for: a sign, the branch and a few words
+RESULT = re.compile(r"([-+*=! ])\t\S*:refs/heads/\S+\t(.*)")
+# Who logs in, at the start of an address, often with a password. Both can have an "@" in them, so this goes on to the
+# last one before the path. A colon without a port after it means that the password has a slash in it too.
+LOGIN = re.compile(r"(?<=://)(?:[^/]*:(?!\d*(?:/|$))[^/@\]]*/.*@|[^/]*@)|^[^/:]*@(?=[^/:]*:)")
+LOGIN_IN_TEXT = re.compile(r"(?<=://)[^/\s]+@")
 
 
 class Server(NamedTuple):
     name: str
-    addresses: list[str]
+    addresses: list[str]  # where a push goes, which can be several places
+    fetches_from: str
+
+    @property
+    def is_known(self) -> bool:
+        """
+        Git's own note of what the server has is about the address that it fetches from. Any other can have less.
+        """
+        return set(self.addresses) == {self.fetches_from}
 
     def __str__(self) -> str:
         return f"{self.name} ({' and '.join(LOGIN.sub('', address) for address in self.addresses)})"
+
+
+class Report(NamedTuple):
+    signs: set[str]  # one for each address: "*" for a new branch, "-" for a deleted one, "!" for a refusal
+    refusals: list[str]
+    others: list[str]  # what the project's hook printed, which Git passes on in between
 
 
 def send_starting_point(root: Path, applies: bool, has_no_names: bool, seconds: int) -> int:
@@ -52,14 +71,15 @@ def send_starting_point(root: Path, applies: bool, has_no_names: bool, seconds: 
     if not one:
         return 0
     before = find_server_with_copy(root, one)
-    server = Server(before, find_addresses(root, before)) if before else find_server(root)
+    server = read_server(root, before) if before else find_server(root)
     if not server:
         return 0
     if before and not applies:
         print(f"The starting point was sent to {server} already, as {one.starting_point}.")
         print(f"If that was stopped halfway, this sends it when it isn't there yet: {SEND} --apply")
         return 0
-    listed = git(root, "rev-list", "--reverse", one.starting_ref, "--not", f"--remotes={server.name}")
+    known = ("--not", f"--remotes={server.name}") if server.is_known else ()
+    listed = git(root, "rev-list", "--reverse", one.starting_ref, *known)
     commits = listed.decode().split()
     if not applies:
         tell_what_it_means(one, server, len(commits))
@@ -94,28 +114,53 @@ def delete_sent_copy(root: Path, applies: bool, seconds: int) -> int:
         if one:
             print("The starting point wasn't sent to a Git server from here, so there is nothing to delete there.")
         return 0
-    where = f"{one.starting_point} on {Server(name, find_addresses(root, name))}"
+    server = read_server(root, name)
+    where = f"{one.starting_point} on {server}"
     if not applies:
         print(f"This goes for everybody who uses that server: {where}. The starting point on this computer stays.")
         print(f"Nothing was deleted. After the person's yes to this: {SEND} --delete --apply")
         return 0
-    lease = f"--force-with-lease={one.starting_ref}:{find_commit(root, one.starting_ref)}"
+    sent = find_commit(root, one.starting_ref)
+    lease = f"--force-with-lease={one.starting_ref}:{sent}"
     answer = ask_server(root, *PUSH, lease, name, f":{one.starting_ref}", seconds=seconds)
-    if answer.code:
-        left = ask_server(root, "ls-remote", name, one.starting_ref, seconds=seconds)
-        if left.code == 0 and not left.said.strip():
-            forget_copy(root, one)
-            print(f"There is no {where} any more, so there was nothing to delete.")
-            return 0
     if answer.code == 0:
         forget_copy(root, one)
         print(f"Deleted {where}.")
         return 0
-    if STALE in answer.said:
+    if answer.code is None:
+        print(f"Not deleted: {where}. {explain(answer, server, seconds)}")
+        return 1
+    there = set()
+    for address in server.addresses:
+        commit = ask_for_branch(root, address, one.starting_ref, seconds)
+        if commit is None:
+            print(f"It isn't known whether {where} is gone: {LOGIN.sub('', address)} can't be asked now.")
+            print(f"This computer remembers that it was sent. To try again later: {SEND} --delete --apply")
+            print(hide_in_a_hook(root, explain(answer, server, seconds)))
+            return 1
+        there.add(commit)
+    if there == {""}:
+        forget_copy(root, one)
+        # Of several addresses, those where it was gone already make the whole answer a failure.
+        was_there = "-" in read_report(answer).signs
+        print(f"Deleted {where}." if was_there else f"There is no {where} any more, so there was nothing to delete.")
+        return 0
+    if there - {"", sent}:
         print(f"Not deleted: {where} isn't as it was sent any more. Somebody can have work in it, so it stays.")
     else:
-        print(f"Not deleted: {where}. {explain(answer, seconds)}")
+        print(f"Not deleted: {where}. {hide_in_a_hook(root, explain(answer, server, seconds))}")
     return 1
+
+
+def ask_for_branch(root: Path, address: str, ref: str, seconds: int) -> str | None:
+    """
+    The commit that the branch has there. Empty when there is no such branch, and None when that can't be found out.
+    """
+    # A push took this address as it is. When Git would ask at another one instead, the answer says nothing.
+    if git(root, "ls-remote", "--get-url", "--", address).decode(errors="replace").rstrip("\n") != address:
+        return None
+    answer = ask_server(root, "ls-remote", "--", address, ref, seconds=seconds)
+    return answer.said.partition("\t")[0] if answer.code == 0 else None
 
 
 # What the person hears
@@ -125,7 +170,13 @@ def tell_what_it_means(one: TryOut, server: Server, commits: int) -> None:
     print("The starting point can go to the Git server too, so that it is still there when this computer breaks.")
     print(f"  server: {server}")
     print(f"  branch: {one.starting_point}")
-    print(f"  commits that aren't there yet: {commits}, as far as this computer knows")
+    if server.is_known:
+        print(f"  commits that aren't there yet: {commits}, as far as this computer knows")
+    else:
+        print(
+            f"  commits that aren't there yet: {commits}, which is all of them. This computer can't know what is there"
+        )
+        print("  already, because Git doesn't push to the address that it fetches from.")
     print("Others who can read that server can then read those commits, also those that nobody has seen yet.")
     print("A new branch there can start the project's own automatic builds.")
     print("Work that isn't committed isn't in it.")
@@ -145,15 +196,44 @@ def tell_names(root: Path, names: list[PrivateName], found: dict[int, list[Place
     print(f"  Then ask about the sending itself, with what this says now: {SEND}")
 
 
-def explain(answer: Answer, seconds: int) -> str:
+def explain(answer: Answer, server: Server, seconds: int) -> str:
     """
     In Git's own words, or those of the project's hook.
     """
     if answer.code is None:
         return f"It took longer than {count_as(seconds, 'second')}. It may have waited for a login."
-    refused = [line.split("\t")[-1] for line in answer.said.splitlines() if line.startswith("!")]
-    said = [LOGIN.sub("", line) for line in (*answer.wrong.splitlines(), *refused) if line.strip()]
-    return "\n".join(["Git says:", *(f"  {line}" for line in said[-MOST_LINES:])])
+    report = read_report(answer)
+    git_says = [*answer.wrong.splitlines(), *report.refusals]
+    shown = []
+    for who, lines in (("The project's hook says:", report.others), ("Git says:", git_says)):
+        said = [f"  {hide_logins(line, server)}" for line in lines if line.strip()]
+        shown += [who, *said[-MOST_LINES:]] if said else []
+    return "\n".join(shown)
+
+
+def read_report(answer: Answer) -> Report:
+    report = Report(set(), [], [])
+    lines = answer.said.splitlines()
+    for line, following in zip(lines, [*lines[1:], ""]):
+        if found := RESULT.fullmatch(line):
+            report.signs.add(found[1])
+            if found[1] == "!":
+                report.refusals.append(found[2])
+        elif not (line == "Done" or (line.startswith("To ") and RESULT.fullmatch(following))):
+            report.others.append(line)
+    return report
+
+
+def hide_logins(text: str, server: Server) -> str:
+    """
+    Git hides one itself, but only as far as the first "@".
+    """
+    for address in server.addresses:
+        if login := LOGIN.search(address):
+            host = re.split("[/:]", address[login.end() :])[0]
+            for part in (login[0], login[0].partition("@")[2]):
+                text = text.replace(f"{part}{host}", host)
+    return LOGIN_IN_TEXT.sub("", text)
 
 
 # Where it goes
@@ -185,17 +265,16 @@ def find_server(root: Path) -> Server | None:
         usual = known[0] if len(known) == 1 else "origin"
         chosen = read_setting(root, "--get", "remote.pushDefault") or usual
     if chosen in known:
-        return Server(chosen, find_addresses(root, chosen))
+        return read_server(root, chosen)
     print(f"None of this project's Git servers ({', '.join(known)}) is where Git sends the branch that is open here.")
     print(f"So there is nothing to ask. {STAYS_HERE}")
     return None
 
 
-def find_addresses(root: Path, name: str) -> list[str]:
-    """
-    One server can have several, and a push goes to all of them.
-    """
-    return git(root, "remote", "get-url", "--push", "--all", name).decode(errors="replace").splitlines()
+def read_server(root: Path, name: str) -> Server:
+    ask = ("remote", "get-url")
+    addresses = git(root, *ask, "--push", "--all", name).decode(errors="replace").splitlines()
+    return Server(name, addresses, git(root, *ask, name).decode(errors="replace").rstrip("\n"))
 
 
 # Sending
@@ -208,21 +287,21 @@ def push(root: Path, one: TryOut, server: Server, names: list[PrivateName], seco
     # With nothing after the colon, Git refuses when the server has a branch with this name already.
     lease = f"--force-with-lease={one.starting_ref}:"
     answer = ask_server(root, *PUSH, lease, server.name, f"{one.starting_ref}:{one.starting_ref}", seconds=seconds)
-    results = {line[0] for line in answer.said.splitlines() if "\t" in line}
-    if answer.code == 0 and ("*" in results or was_known):
+    report = read_report(answer)
+    if answer.code == 0 and ("*" in report.signs or was_known):
         print(f"The starting point is on {server} now, as {one.starting_point}.")
         return 0
-    if answer.code is not None and "*" not in results and not was_known:
+    if answer.code is not None and "*" not in report.signs and not was_known:
         forget_copy(root, one)
-    if answer.code == 0 or STALE in answer.said:
+    if answer.code == 0 or any(STALE in refusal for refusal in report.refusals):
         print(f"The starting point wasn't sent: {server} has a branch {one.starting_point} already, which stays.")
-    elif "*" in results:
-        print(f"The starting point is only on a part of {server}. {hide(explain(answer, seconds), names)}")
+    elif "*" in report.signs:
+        print(f"The starting point is only on a part of {server}. {hide(explain(answer, server, seconds), names)}")
     elif answer.code is None:
-        print(f"It isn't known whether the starting point is on {server}. {explain(answer, seconds)}")
+        print(f"It isn't known whether the starting point is on {server}. {explain(answer, server, seconds)}")
         print(f"To try again, with more time: {SEND} --apply --seconds {seconds * 6}")
     else:
-        print(f"The starting point wasn't sent to {server}. {hide(explain(answer, seconds), names)}")
+        print(f"The starting point wasn't sent to {server}. {hide(explain(answer, server, seconds), names)}")
     print(STAYS_HERE)
     return 1
 

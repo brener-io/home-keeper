@@ -51,6 +51,14 @@ def add_server(repo: Repo, name: str) -> Repo:
     return repo.at(place)
 
 
+def push_to(repo: Repo, *places: Path) -> None:
+    """
+    Every push of the project goes to these, whichever place it fetches from.
+    """
+    for place in places:
+        repo.git("remote", "set-url", "--add", "--push", "origin", str(place))
+
+
 def start(repo: Repo) -> None:
     done = repo.keeper("try-out", "start")
     assert (done.returncode, done.stderr) == (0, "")
@@ -123,15 +131,34 @@ def test_without_a_try_out_there_is_nothing_to_send(bare_repo: Repo, server: Rep
     assert done.stdout.startswith("There is no try-out here.")
 
 
-def test_a_password_in_the_address_is_not_shown(project: Repo) -> None:
-    project.git("remote", "set-url", "origin", "https://somebody:hush@git.example.com/shop.git")
-    assert "server: origin (https://git.example.com/shop.git)" in send(project).stdout
+@pytest.mark.parametrize(
+    ("address", "shown"),
+    [
+        ("http://wilma:hush@localhost:1/shop.git", "http://localhost:1/shop.git"),
+        ("http://wilma@flint.example:hush@localhost:1/shop.git", "http://localhost:1/shop.git"),
+        ("http://wilma@flint.example:hu@sh@localhost:1/@team/shop.git", "http://localhost:1/@team/shop.git"),
+        ("http://wilma@flint.example:hu sh@localhost:1/shop.git", "http://localhost:1/shop.git"),
+        ("http://wilma@flint.example:hu/sh@localhost:1/shop.git", "http://localhost:1/shop.git"),
+        ("http://localhost:1/@flint/shop.git", "http://localhost:1/@flint/shop.git"),
+        ("wilma@flint.example@localhost:shop@2.git", "localhost:shop@2.git"),
+        ("gone/wilma@flint:hush.git", "gone/wilma@flint:hush.git"),
+    ],
+)
+def test_no_part_of_a_login_in_the_address_is_shown(project: Repo, address: str, shown: str) -> None:
+    project.git("remote", "set-url", "origin", address)
+    project.git("config", "core.sshCommand", "echo 'wilma@flint.example@localhost: Permission denied' >&2; exit 1 #")
+    asked = send(project)
+    assert f"server: origin ({shown})\n" in asked.stdout
+    failed = send(project, "--apply")
+    assert "Git says:" in failed.stdout
+    for done in (asked, failed):
+        rest = done.stdout.replace(shown, "")
+        assert not re.search("wilma|flint|hu.?sh|sh@", rest), rest
 
 
 def test_every_address_that_it_goes_to_is_named(project: Repo, server: Repo) -> None:
     second = add_server(project, "second")
-    for place in (server, second):
-        project.git("remote", "set-url", "--add", "--push", "origin", str(place.path))
+    push_to(project, server.path, second.path)
     assert f"server: origin ({server.path} and {second.path})" in send(project).stdout
 
 
@@ -308,11 +335,16 @@ def test_once_it_is_there_nothing_is_asked_again(project: Repo) -> None:
     assert send(project, "--apply").returncode == 0
 
 
-def test_the_own_hook_of_the_project_runs_and_can_refuse(project: Repo, server: Repo) -> None:
-    hook = project.path / ".git/hooks/pre-push"
+def add_push_hook(repo: Repo, *lines: str) -> None:
+    hook = repo.path / ".git/hooks/pre-push"
     hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\necho 'No: the tests of Blue Heron fail' >&2\nexit 1\n", encoding="utf-8")
+    hook.write_text("\n".join(("#!/bin/sh", *lines, "exit 1\n")), encoding="utf-8")
     hook.chmod(0o755)
+
+
+@pytest.mark.parametrize("where", ["", " >&2"], ids=["on standard output", "on standard error"])
+def test_the_own_hook_of_the_project_runs_and_can_refuse(project: Repo, server: Repo, where: str) -> None:
+    add_push_hook(project, f"echo 'No: the tests of Blue Heron fail'{where}")
     done = send(project, "--apply")
     assert done.returncode == 1
     assert "wasn't sent" in done.stdout
@@ -320,6 +352,25 @@ def test_the_own_hook_of_the_project_runs_and_can_refuse(project: Repo, server: 
     assert done.stdout.endswith("The try-out goes on with the starting point on this computer.\n")
     assert list_branches(server) == ["main"]
     assert "sent to the Git server" not in project.keeper("try-out").stdout
+
+
+def test_a_reason_that_looks_like_the_report_of_git_is_shown_and_not_believed(project: Repo, server: Repo) -> None:
+    lines = ("To push, run the tests", "*\\tshop: 3 passed", "!\\tcart: 1 failed")
+    add_push_hook(project, *(f"printf '{line}\\n'" for line in lines), "seq 100 >&2")
+    done = send(project, "--apply")
+    assert done.returncode == 1
+    for line in ("To push, run the tests", "*\tshop: 3 passed", "!\tcart: 1 failed"):
+        assert done.stdout.count(f"  {line}\n") == 1
+    assert "The starting point wasn't sent" in done.stdout
+    assert "sent to the Git server" not in project.keeper("try-out").stdout
+
+
+def test_a_hook_that_refuses_the_delete_is_heard_too(project: Repo, server: Repo) -> None:
+    assert send(project, "--apply").returncode == 0
+    add_push_hook(project, "echo 'No: ask Blue Heron first'")
+    done = send(project, "--delete", "--apply")
+    assert (done.returncode, "No: ask *** first" in done.stdout) == (1, True)
+    assert name_start(project) in list_branches(server)
 
 
 def test_when_the_server_is_gone_the_try_out_goes_on(project: Repo) -> None:
@@ -415,3 +466,73 @@ def test_a_copy_that_somebody_deleted_is_no_problem(project: Repo, server: Repo)
     done = send(project, "--delete", "--apply")
     assert (done.returncode, "nothing to delete" in done.stdout) == (0, True)
     assert "sent to the Git server" not in project.keeper("try-out").stdout
+
+
+@pytest.mark.parametrize("others", [0, 1], ids=["the only one", "the second of two"])
+def test_a_copy_stays_known_while_a_place_that_it_was_sent_to_is_away(project: Repo, server: Repo, others: int) -> None:
+    second = add_server(project, "second")
+    push_to(project, *[server.path][:others], second.path)
+    assert send(project, "--apply").returncode == 0
+    begun = name_start(project)
+    away = second.path.rename(second.path.with_name("away.git"))
+    for _ in range(2):  # the second time, the first place has no such branch any more
+        done = send(project, "--delete", "--apply")
+        assert done.returncode == 1
+        assert f"{second.path} can't be asked now" in done.stdout
+        assert "Git says:" in done.stdout
+        assert "nothing to delete" not in done.stdout
+        assert "Somebody can have work in it" not in done.stdout
+        assert "sent to the Git server origin too" in project.keeper("try-out").stdout
+    away.rename(second.path)
+    done = send(project, "--delete", "--apply")
+    assert (done.returncode, f"Deleted {begun} on origin" in done.stdout) == (0, True)
+    assert (list_branches(server), list_branches(second)) == (["main"], [])
+    assert "sent to the Git server" not in project.keeper("try-out").stdout
+
+
+def test_a_place_that_refuses_the_delete_is_not_taken_for_somebody_elses_work(project: Repo, server: Repo) -> None:
+    second = add_server(project, "second")
+    push_to(project, server.path, second.path)
+    assert send(project, "--apply").returncode == 0
+    second.git("config", "receive.denyDeletes", "true")
+    for _ in range(2):  # the second time, the first place has no such branch any more
+        done = send(project, "--delete", "--apply")
+        assert (done.returncode, "deletion prohibited" in done.stdout) == (1, True)
+        assert "Somebody can have work in it" not in done.stdout
+    assert (list_branches(server), list_branches(second)) == (["main"], [name_start(project)])
+    assert "sent to the Git server origin too" in project.keeper("try-out").stdout
+
+
+def test_a_copy_stays_known_when_git_would_ask_for_it_at_another_place(project: Repo, server: Repo) -> None:
+    second = add_server(project, "second")
+    push_to(project, Path("shop"))
+    project.git("config", f"url.{second.path}.insteadOf", "shop")
+    project.git("config", f"url.{server.path}.insteadOf", str(second.path))
+    assert send(project, "--apply").returncode == 0
+    assert list_branches(second) == [name_start(project)]
+    second.git("config", "receive.denyDeletes", "true")
+    done = send(project, "--delete", "--apply")
+    assert (done.returncode, f"{second.path} can't be asked now" in done.stdout) == (1, True)
+    assert "sent to the Git server origin too" in project.keeper("try-out").stdout
+
+
+# When Git pushes to another place than it fetches from
+
+
+@pytest.mark.parametrize("others", [0, 1], ids=["the only one", "the second of two"])
+def test_a_place_that_nothing_is_fetched_from_gets_every_commit_looked_at(
+    project: Repo, server: Repo, others: int
+) -> None:
+    project.write("docs/plan.md", "for Blue Heron\n")
+    project.commit()
+    project.git("push", "-q")
+    restart(project)
+    second = add_server(project, "second")
+    assert "commits that aren't there yet: 0," in send(project).stdout
+    push_to(project, *[server.path][:others], second.path)
+    asked = send(project)
+    assert "commits that aren't there yet: 4, which is all of them" in asked.stdout
+    for done in (asked, send(project, "--apply")):
+        assert "the name on line 2 of the list: docs/plan.md (commit " in done.stdout
+        assert "No private name" not in done.stdout
+    assert list_branches(second) == []
