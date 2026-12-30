@@ -41,10 +41,14 @@ RESULT = re.compile(r"([-+*=! ])\t\S*:refs/heads/\S+\t(.*)")
 # last one before the path. A colon without a port after it means that the password has a slash in it too.
 LOGIN = re.compile(r"(?<=://)(?:[^/]*:(?!\d*(?:/|$))[^/@\]]*/.*@|[^/]*@)|^[^/:]*@(?=[^/:]*:)")
 LOGIN_IN_TEXT = re.compile(r"(?<=://)[^/\s]+@")
+# A password that starts with digits and a slash looks like a port with a path behind it. It can be either one, so the
+# name before it stays. An "@" right after a slash is taken for the start of a folder's name.
+LIKE_A_PORT = re.compile(r"(?<=://)(?:[^/]*@)?([^/@:]+):((\d+)/.*[^/])@(?=[^/@]+/)")
 
 
 def show(address: str) -> str:
-    return LOGIN.sub("", address)
+    hidden = LIKE_A_PORT.sub(r"\1:***@", address)
+    return LOGIN.sub("", address) if hidden == address else hidden
 
 
 class Server(NamedTuple):
@@ -259,7 +263,9 @@ def hide_logins(text: str, server: Server) -> str:
     Git hides one itself, but only as far as the first "@".
     """
     for address in server.addresses:
-        if login := LOGIN.search(address):
+        if found := LIKE_A_PORT.search(address):
+            text = re.sub(rf"\bport {found[3]}\b", "port ***", text.replace(found[2], "***"))
+        elif login := LOGIN.search(address):
             host = re.split("[/:]", address[login.end() :])[0]
             for part in (login[0], login[0].partition("@")[2]):
                 text = text.replace(f"{part}{host}", host)

@@ -156,6 +156,29 @@ def test_no_part_of_a_login_in_the_address_is_shown(project: Repo, address: str,
         assert not re.search("wilma|flint|hu.?sh|sh@", rest), rest
 
 
+@pytest.mark.parametrize(
+    ("address", "shown"),
+    [
+        ("http://wilma:5150/4711@localhost:1/shop.git", "http://wilma:***@localhost:1/shop.git"),
+        ("http://wilma:5150/47@11@gitbox/team/shop.git", "http://wilma:***@gitbox/team/shop.git"),
+        ("http://wilma@flint.example:5150/47@localhost:1/shop.git", "http://flint.example:***@localhost:1/shop.git"),
+        ("http://localhost:1/team/shop@2.git", "http://localhost:1/team/shop@2.git"),
+        ("http://localhost:1/@team/shop.git", "http://localhost:1/@team/shop.git"),
+    ],
+)
+def test_a_password_of_digits_with_a_slash_in_it_is_hidden(project: Repo, address: str, shown: str) -> None:
+    """
+    It looks like a port with a path behind it.
+    """
+    project.git("remote", "set-url", "origin", address)
+    asked = send(project)
+    assert f"server: origin ({shown})\n" in asked.stdout
+    failed = send(project, "--apply")
+    assert "Git says:" in failed.stdout
+    for done in (asked, failed):
+        assert not re.search("5150|/47|4711", done.stdout), done.stdout
+
+
 def test_every_address_that_it_goes_to_is_named(project: Repo, server: Repo) -> None:
     second = add_server(project, "second")
     push_to(project, server.path, second.path)
