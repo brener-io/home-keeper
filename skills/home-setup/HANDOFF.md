@@ -11,12 +11,13 @@ session by itself, and the **reminder** says when it is time for one. The person
 3. **Matt Pocock's `handoff`.** `/home-handoff` follows it for the text, and works without it too. Step 2 of `home-handoff`
    has the command that finds it, and three signs that a skill is his. One of them is enough. Run that command as it is: it
    also looks in the person's home folder, where his skill mostly is.
-4. **Other hooks about a handoff.** `python3 <the script> handoff hooks` looks in the settings of the tool you are, the
-   project's and the person's own, and prints only where such a hook is. Those settings can hold passwords and keys, and what
-   you read goes to the company behind your model. So go by what it prints, and leave the settings files and the scripts of
-   their hooks closed.
+4. **Old handoff hooks.** `python3 <the script> handoff hooks` lists each hook about a handoff that isn't HomeKeeper's: the
+   project's, the person's own and those of plugins, in Claude Code and in Codex. It says where each one is, when it runs,
+   what it does and how to switch it off. Those settings and scripts can hold passwords and keys, and what you read goes to
+   the company behind your model. So go by what it prints, and leave the files themselves closed.
 
-**Done when** you have the point or know that the script can't say it, and know whose `handoff` skill is there.
+**Done when** you have the point or know that the script can't say it, know whose `handoff` skill is there, and have the list
+of old handoff hooks or the line that there is none.
 
 ## Ask
 
@@ -39,9 +40,12 @@ Change it only for what applies:
 
 - **The script couldn't say the point:** tell them so, and ask at how many tokens a session gets shortened. Without a figure
   the reminder stays silent, and is no use.
-- **They have a handoff hook of their own:** name it and its file, and say that with the pick-up on, one session can get two
-  handoffs. They choose which one to keep, and take theirs out themselves. If the script was refused, or named a file or a hook
-  that it couldn't judge, ask: "Do you have a hook of your own that keeps or gives a summary of a session?"
+- **There are old handoff hooks:** add **"You already have hooks for this:"** and every `Old hook` line, each as one plain
+  sentence with its number: its file, when it runs, what it does, what else it does, and how to switch it off. Where nobody can
+  tell what it does, say just that, and ask them what it is for. Say that with the pick-up on, one session can get two
+  handoffs. They choose which to keep, and switch theirs off themselves.
+- **The script was refused, or couldn't look in a file:** ask "Do you have a hook of your own that keeps or gives a summary of
+  a session?"
 - **Matt Pocock's `handoff` isn't there:** add **"Shall I also install Matt Pocock's `handoff`, for you and not for this
   project? It says how to write a good note."**, with the command from [Switch it on](#switch-it-on). If they have another
   skill named `handoff`, that command would write over it: leave out the question, and say why.

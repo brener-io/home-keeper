@@ -106,8 +106,8 @@ reminder are off:
 - **Claude Code and Codex:** all of this. They share the handoffs of a project, so you can save one in the first and use it in the
   second.
 - **Any other AI helper:** you can start `home-handoff`, but nothing on this page comes by itself.
-- **You have another tool that passes on a summary?** Then a new conversation can get two. Setup tells you when it finds one,
-  and leaves it alone. Keep the one you like best.
+- **You have another tool that passes on a summary?** Then a new conversation can get two. Setup lists each
+  one, says what it does and how to switch it off, and leaves it alone. Keep the one you like best.
 
 ## Only if you know your way around commands
 
