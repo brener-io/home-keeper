@@ -102,6 +102,23 @@ def test_without_a_try_out_it_says_nothing_about_them(shop: Repo) -> None:
     assert is_out(shop)
 
 
+def test_a_correction_that_came_after_the_newest_work_goes_with_the_clean_up(kept: Tried) -> None:  # noqa: F811
+    kept.mine.write("docs/how.md", HOW.replace("Way 2 goes", "Way 2 now goes"))
+    commit(kept.mine, "My own work")
+    before = list_notes(kept.mine)
+    keep_well(kept, "--apply")
+    kept.there.write("docs/plan.md", PLAN + "The rest is in more.md.\n")
+    kept.there.write("docs/more.md", "# More\n\nA hinge.\n")
+    commit(kept.there, "Put right what the check found")
+    mine = take_in(kept)
+    said = run(mine, *BACK)
+    after = list_notes(mine)
+    how = after.pop("docs/how.md")
+    assert how == HOW.replace("Way 2 goes", "Way 2 now goes").replace("Way 19 goes like this.\n", "").encode()
+    assert "  - docs/how.md\n      then: git show " in said  # both sides changed it, so the person chooses
+    assert after == {path: text for path, text in before.items() if path != "docs/how.md"}
+
+
 # A note that changed since
 
 

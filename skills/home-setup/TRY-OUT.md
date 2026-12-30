@@ -157,7 +157,7 @@ or when it can't be deleted, the copy stays there: say so with its name, and go 
 ## Pick it up again
 
 Run `python3 <the script> try-out keep` first. If it says that something was taken out, that it is ready, that it waits for a choice,
-that their branch has newer commits, or that all of it is in a branch, the person is keeping it already: go on in
+that their branch has newer commits, that the settings don't have the latest corrections, or that all of it is in a branch, the person is keeping it already: go on in
 [KEEP.md](KEEP.md), at the step for what it says.
 
 Otherwise run `python3 <the script> try-out`. It names the folder, the plan and the commits so far. Compare the numbers of the commits with

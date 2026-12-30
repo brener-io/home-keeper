@@ -32,7 +32,7 @@ from keeper.try_out_newest import (
 )
 from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, read_numbers
 from keeper.try_out_place import TryOut, find_try_out
-from keeper.try_out_record import record_try_out
+from keeper.try_out_record import is_up_to_date, record_try_out
 from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
 from keeper.try_out_way_in import (
     find_files_a_merge_takes,
@@ -121,8 +121,7 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
             return  # those are put right first, because that is still a part of the clean-up
-    if not find_last_merge(root, one) or not read_starting_commit(root, one):
-        record_try_out(root, one)
+    record_try_out(root, one)
     if not is_part_of(root, mine, one.branch_ref):
         bring_in_newest(one, mine)
 
@@ -219,6 +218,10 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
     if not is_part_of(root, mine, one.branch_ref):
         print(f"{name_branch(mine)} has newer commits that the try-out doesn't have. To bring them in: {KEEP} --apply")
         return int(applies)
+    if not is_up_to_date(root, one):
+        print("But the settings don't have the latest corrections in the try-out yet, and the way back needs those.")
+        print(f"To write them in: {KEEP} --apply")
+        return 0
     tell_uncommitted(root)
     print(f"It is ready to go into {name_branch(mine)}, and isn't in it yet. Look at it once more, in {one.folder}:")
     print(f"  {OWN_COMMAND} check")

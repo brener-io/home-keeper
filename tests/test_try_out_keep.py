@@ -304,6 +304,41 @@ def test_work_that_came_later_can_still_come_in(tried: Tried) -> None:
     assert "1 can't be taken out any more" in refuse(tried, "--apply", "--except", "1")
 
 
+@pytest.mark.parametrize("has_newer_work", [False, True])
+def test_a_correction_after_it_was_ready_still_belongs_to_the_clean_up(tried: Tried, has_newer_work: bool) -> None:
+    if has_newer_work:
+        edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    keep_well(tried, "--apply")
+    record = read_record(tried)
+    tried.there.write("docs/plan.md", PLAN + "The rest is in more.md.\n")
+    tried.there.write("docs/more.md", "# More\n\nA hinge.\n")
+    commit(tried.there, "Put right what the check found")
+    said = keep_well(tried)
+    assert "It is ready" not in said
+    assert "the settings don't have the latest corrections" in said
+    assert read_record(tried) == record
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    assert "It is ready to go into main" in keep_well(tried)
+    left = {path: read(tried.there, "rev-parse", f"HEAD:{path}") for path in ("docs/plan.md", "docs/more.md")}
+    assert read_record(tried) == {**record, "notes": {**record["notes"], **left}}
+
+
+def test_a_correction_of_a_note_that_the_person_changed_too_leaves_it_theirs(tried: Tried) -> None:
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    keep_well(tried, "--apply")
+    record = read_record(tried)
+    how = (tried.there.path / "docs/how.md").read_text(encoding="utf-8")
+    tried.there.write("docs/how.md", how.replace("Way 2 now goes like this.\n", ""))
+    tried.there.write("docs/index.md", "# Index\n\nWay 2 now goes like this. See how.md and plan.md.\n")
+    commit(tried.there, "Their second way belongs in the index")
+    assert "It is ready to go into main" in keep_well(tried)
+    tried.there.write("docs/plan.md", PLAN + "The end.\n")
+    commit(tried.there, "End the plan")
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    plan = read(tried.there, "rev-parse", "HEAD:docs/plan.md")
+    assert read_record(tried) == {**record, "notes": {**record["notes"], "docs/plan.md": plan}}
+
+
 def test_making_it_ready_leaves_their_branch_alone_and_runs_no_hook(tried: Tried) -> None:
     for name in ("pre-commit", "post-commit", "post-merge", "commit-msg", "post-checkout"):
         tried.mine.write(f".git/hooks/{name}", f"#!/bin/sh\necho ran >>'{tried.mine.path.parent}/ran'\n")
@@ -427,7 +462,7 @@ def test_a_file_that_git_ignores_is_named_before_the_yes_and_never_overwritten(t
     keep_well(tried, "--apply")
     asked = re.findall(r"^  merge it here: git (.+)$", keep_well(tried), re.MULTILINE)[0]
     add_status(tried)
-    for more in ([], ["--apply"]):
+    for more in (["--apply"], []):
         said = keep_well(tried, *more)
         assert "  - STATUS.md\n" in said
         assert "merge it here: git" not in said

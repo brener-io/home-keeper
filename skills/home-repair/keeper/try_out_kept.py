@@ -5,6 +5,7 @@ Whether what a try-out made is in a branch of the person.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from keeper.errors import SetupError
 from keeper.git import find_commit, find_main_on_server, git, read_blobs, read_setting
@@ -72,15 +73,19 @@ def find_start(root: Path, one: TryOut) -> str:
 
 
 def read_starting_commit(root: Path, one: TryOut) -> str:
+    return read_what_is_remembered(root, one)["starting_commit"]
+
+
+def read_what_is_remembered(root: Path, one: TryOut) -> dict[str, Any]:
     """
-    What the settings of the try-out remember of where it began. Empty until it is made ready.
+    By the settings of the try-out: where it began, and how its clean-up left the notes. Empty until it is made ready.
     """
     name, file = f"{one.branch_ref}:{CONFIG}", one.folder / CONFIG
     text = read_blobs(root, [name], "").get(name)
     if text is None:
         raise SetupError(f"the try-out has no settings any more. Put {file} back and commit it. Nothing was changed.")
     try:
-        return parse_config(text)["try_out"]["starting_commit"]
+        return parse_config(text)["try_out"]
     except SetupError as wrong:
         raise SetupError(f"{wrong}, in {file}. Put that right there and commit it. Nothing was changed.") from None
 

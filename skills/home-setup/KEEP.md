@@ -52,6 +52,8 @@ changes only the try-out. What it can say:
   it goes in once more, by step 2.
 - **Your branch has newer commits:** run `--apply` once more. Is its pull request open? Then do that only when the person wants
   the newer work in it, and ask for a yes to send the branch again.
+- **The settings don't have the latest corrections:** you committed one after it was ready. Run `--apply` once more before anything
+  goes in. Without it, that correction counts as the person's own work, and stays when they want their old notes back.
 
 **Done when** it says "It is ready to go into", and `check` in `<folder>` names nothing that the person hasn't seen. Put right what
 it names, commit that in `<folder>`, and look again.

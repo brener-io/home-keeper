@@ -15,14 +15,15 @@ from keeper.note_moves import find_moves
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
 from keeper.try_out import QUIETLY
-from keeper.try_out_kept import find_start
+from keeper.try_out_kept import find_start, read_what_is_remembered
 from keeper.try_out_numbers import read_edits
 from keeper.try_out_place import TryOut
 
 
 def record_try_out(root: Path, one: TryOut) -> None:
     """
-    Before the person's newest work comes in, because from then on a note can hold that too.
+    First before the person's newest work comes in, because from then on a note can hold that too. And again after each
+    correction in the try-out.
     """
     record = describe_notes(root, one)
     file = one.folder / CONFIG
@@ -33,27 +34,41 @@ def record_try_out(root: Path, one: TryOut) -> None:
         git(one.folder, *QUIETLY, "commit", "--quiet", "-m", message, "--", CONFIG)
 
 
+def is_up_to_date(root: Path, one: TryOut) -> bool:
+    return describe_notes(root, one) == read_what_is_remembered(root, one)
+
+
 def describe_notes(root: Path, one: TryOut) -> dict[str, Any]:
     """
     Only of the notes that are not as they were. Links to a note count too.
     """
     start = find_start(root, one)
     old, new = CommitFiles(root, start), CommitFiles(root, find_commit(root, one.branch_ref))
-    left = read_ids_as_left(root, one, new)
-    paths = (path for path in sorted({*old.ids, *left}) if is_note(path) and not path.startswith(f"{HOME}/"))
-    notes = {path: left.get(path, "") for path in paths if old.ids.get(path, "") != left.get(path, "")}
-    moves = sorted(find_moves(old, new).items())  # of which some can be the person's own
-    return {
-        "starting_commit": start,
-        "notes": notes,
-        "moved": {path: first for path, first in moves if path in notes and first in notes},
+    known = read_what_is_remembered(root, one)
+    left = read_ids_as_left(root, one, new, bool(known["starting_commit"]))
+    notes = {
+        path: left.get(path, "")
+        for path in sorted({*old.ids, *left})
+        if is_of_the_project(path) and old.ids.get(path, "") != left.get(path, "")
     }
+    moved: dict[str, str] = {}
+    # One that is known can have changed too much by now to be found again. Some that are found are the person's own.
+    for path, first in (*known["moved"].items(), *find_moves(old, new).items()):
+        if notes.get(path) and first in notes and path not in moved and first not in moved.values():
+            moved[path] = first
+    return {"starting_commit": start, "notes": notes, "moved": dict(sorted(moved.items()))}
 
 
-def read_ids_as_left(root: Path, one: TryOut, new: CommitFiles) -> dict[str, str]:
+def is_of_the_project(path: str) -> bool:
+    return is_note(path) and not path.startswith(f"{HOME}/")
+
+
+def read_ids_as_left(root: Path, one: TryOut, new: CommitFiles, is_known: bool) -> dict[str, str]:
     """
-    Git's id of each file as the clean-up left it. Did somebody merge the person's work by hand? Then that is how it was
-    before that merge, with what the clean-up did later to files without a change of the person in them.
+    Git's id of each file as the clean-up left it. Once the person's work was merged, that is how it was before, with
+    what the clean-up did later to notes without a change of the person in them. A later commit that touches one with
+    such a change can put the person's words in any other note, so nothing in that commit counts. And when nothing was
+    known before the merge, somebody did it by hand.
     """
     shown = ("rev-list", "--first-parent", "--reverse", "--parents", f"{one.setup}..{one.branch_ref}")
     steps = [line.split() for line in git(root, *shown).decode().splitlines()]
@@ -64,14 +79,16 @@ def read_ids_as_left(root: Path, one: TryOut, new: CommitFiles) -> dict[str, str
     ids = {**CommitFiles(root, before).ids}
     later = [commit for commit, *parents in steps[merges[0] :] if len(parents) == 1]
     for commit in later:
-        for path, edit in read_edits(root, commit).items():
-            if is_note(path) and ids.get(path, "") != edit.before:
-                raise SetupError(
-                    f"{path} was changed in the try-out after your own work was merged into it by hand. So nobody can "
-                    "tell any more how the clean-up itself left it, and the way back needs that. Nothing was changed. "
-                    f"Take that merge out first, in {one.folder}: git reset --hard {before[:12]}, and then "
-                    f"git cherry-pick {' '.join(one_more[:12] for one_more in later)}. Your newest work then comes in "
-                    "by itself, with the same command as now."
-                )
-            ids[path] = edit.after
+        edits = {path: edit for path, edit in read_edits(root, commit).items() if is_of_the_project(path)}
+        theirs = [path for path, edit in edits.items() if ids.get(path, "") != edit.before]
+        if theirs and not is_known:
+            raise SetupError(
+                f"{theirs[0]} was changed in the try-out after your own work was merged into it by hand. So nobody can "
+                "tell any more how the clean-up itself left it, and the way back needs that. Nothing was changed. "
+                f"Take that merge out first, in {one.folder}: git reset --hard {before[:12]}, and then "
+                f"git cherry-pick {' '.join(one_more[:12] for one_more in later)}. Your newest work then comes in "
+                "by itself, with the same command as now."
+            )
+        if not theirs:
+            ids.update({path: edit.after for path, edit in edits.items()})
     return ids
