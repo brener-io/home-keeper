@@ -8,8 +8,9 @@ import os
 from pathlib import Path
 
 from keeper.commit_files import find_starts
-from keeper.git import git, split_names
+from keeper.git import find_main_on_server, git, split_names
 from keeper.try_out_kept import is_part_of, name_branch
+from keeper.try_out_loss import read_commits
 from keeper.try_out_place import TryOut
 from keeper.try_out_view import COMMAND
 from keeper.wording import print_some
@@ -20,6 +21,7 @@ SAFELY = "--ff-only --no-overwrite-ignore"
 
 
 def tell_ways_in(root: Path, one: TryOut, mine: str) -> None:
+    tell_what_comes_along(root, one, mine)
     is_held_up = tell_files_in_the_way(root, mine, one.branch_ref)
     print("Then one of these, each only after the person's yes to exactly that:")
     print(f"  merge it here: {'not before those are moved' if is_held_up else f'{MERGE} {SAFELY} {one.branch}'}")
@@ -35,6 +37,29 @@ def tell_how_to_catch_up(root: Path, mine: str, place: str) -> None:
         how = SAFELY if is_part_of(root, mine, place) else "--no-edit"
         print(f"To bring {name_branch(mine)} up to date, after the person's yes:")
         print(f"  {MERGE} {how} {place}")
+
+
+def tell_what_comes_along(root: Path, one: TryOut, mine: str) -> None:
+    """
+    A merge here goes into the person's own branch, and a pull request into the main one of the Git server.
+    """
+    places: dict[tuple[str, ...], list[str]] = {}
+    for place in (mine, find_main_on_server(root)):
+        others = find_what_comes_along(root, one, place) if place else []
+        if others:
+            places.setdefault(tuple(others), []).append(name_branch(place or ""))
+    for others, names in places.items():
+        print(f"This isn't the try-out's own, and would come along into {' and '.join(names)}:")
+        print_some(list(others), "")
+        print("It needs a yes of its own, before the one for the try-out.")
+
+
+def find_what_comes_along(root: Path, one: TryOut, place: str) -> list[str]:
+    """
+    Commits that it began on, or that came in from another branch since, and that this place doesn't have.
+    """
+    own = {*git(root, "rev-list", "--first-parent", f"{one.setup}^..{one.branch_ref}").decode().split()}
+    return [said for commit, said in read_commits(root, (), [one.branch_ref, "--not", place]) if commit not in own]
 
 
 def tell_files_in_the_way(root: Path, mine: str, coming: str) -> bool:

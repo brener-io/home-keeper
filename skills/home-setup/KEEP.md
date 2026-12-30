@@ -11,7 +11,7 @@ python3 <the script> try-out keep
 
 It only looks. `<the script>`, `<folder>` and the rule about permission in Codex are those of [TRY-OUT.md](TRY-OUT.md). Four
 things need a yes of their own, each after you said what it does: making it ready, the merge or the pull request, the
-removal, and the other questions of setup.
+removal, and the other questions of setup. Work that isn't the try-out's own needs one more.
 
 ## 1. Make it ready
 
@@ -36,6 +36,10 @@ changes only the try-out. What it can say:
   the try-out, and say so. Write what they chose, commit it the way it says, and look again.
 - **Both sides changed these notes:** show that list as it is. It is no question. Look yourself whether a fact that the person
   changed is also in another note that the clean-up wrote, still in its old form, and name it if so.
+- **Work that would come along:** ask about that by itself, first: "The try-out began on `feature`. Two unfinished commits of it
+  would go into `main` too. Is that fine?" After a no, the person goes to the branch where that work belongs, and you look again
+  from there. The yes counts for the branch that the script names. Does a pull request go into another one? Then look yourself, with
+  `git log <that branch>..<the branch of the try-out>`.
 - **Files that are only in the person's own folder:** Git has no copy of them, and the merge would put others in their place. Ask
   where each one can go, move it there, and look again.
 - **Your branch has newer commits:** run `--apply` once more.

@@ -26,7 +26,7 @@ from keeper.try_out_numbers import Numbers, find_builders, find_placed, read_num
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
 from keeper.try_out_view import COMMAND, can_be_compared, tell_there_is_none
-from keeper.try_out_way_in import tell_files_in_the_way, tell_how_to_catch_up, tell_ways_in
+from keeper.try_out_way_in import tell_files_in_the_way, tell_how_to_catch_up, tell_ways_in, tell_what_comes_along
 from keeper.wording import count_as, name_files, print_some
 
 KEEP = f"{COMMAND} keep"
@@ -135,6 +135,7 @@ def tell_state(root: Path, one: TryOut, mine: str, numbers: Numbers, applies: bo
             return 0
         tell_numbers(root, numbers)
         print(f"It goes into {name_branch(mine)}.")
+        tell_what_comes_along(root, one, mine)
         tell_uncommitted(root)
         tell_files_in_the_way(root, mine, one.branch_ref)
         print(f"After the person's yes: {KEEP} --apply. To leave numbers out, add them, such as --except 2 4")

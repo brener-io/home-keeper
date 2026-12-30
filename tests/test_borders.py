@@ -150,7 +150,7 @@ MAY_ALSO_IMPORT = {
         "try_out_view",
         "try_out_way_in",
     },
-    "try_out_way_in": {"commit_files", "try_out_kept", "try_out_place", "try_out_view"},
+    "try_out_way_in": {"commit_files", "try_out_kept", "try_out_loss", "try_out_place", "try_out_view"},
     "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
     "try_out_send": {"commit_names", "names", "try_out_place", "try_out_view"},
     "try_out": {

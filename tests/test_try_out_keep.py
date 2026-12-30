@@ -150,6 +150,33 @@ def test_what_names_a_note_that_went_is_put_right_before_it_goes_on(tried: Tried
     assert read_record(tried)["notes"]["docs/index.md"] == index
 
 
+def revert(tried: Tried, message: str) -> None:
+    tried.there.git("revert", "--no-edit", read(tried.there, "log", "-1", "--format=%H", f"--grep=^{message}$"))
+
+
+def test_a_number_that_was_put_back_is_in_again_and_can_be_left_out_again(tried: Tried) -> None:
+    keep_well(tried, "--apply", "--except", "2", "4")
+    revert(tried, "Take out 2 and 4")
+    assert "Taken out" not in keep_well(tried)
+    said = keep_well(tried, "--apply", "--except", "2")
+    assert "Taken out: 2.\n" in said
+    assert (tried.there.path / "PLAN.md").exists()
+    assert not (tried.there.path / "docs/plan.md").exists()
+    assert not (tried.there.path / "docs/old.md").exists()
+
+
+def test_the_last_word_counts_when_a_number_goes_back_and_forth(tried: Tried) -> None:
+    keep_well(tried, "--apply", "--except", "4")
+    revert(tried, "Take out 4")
+    revert(tried, 'Revert "Take out 4"')
+    assert "Taken out: 4.\n" in keep_well(tried)
+    tried.there.git("rm", "-q", "docs/old.md")
+    commit(tried.there, "4: Remove it after all")
+    assert "Taken out" not in keep_well(tried)
+    assert "Taken out: 4.\n" in keep_well(tried, "--apply", "--except", "4")
+    assert (tried.there.path / "docs/old.md").exists()
+
+
 def test_a_note_that_still_names_it_does_not_hold_it_up_twice(tried: Tried) -> None:
     keep_well(tried, "--apply", "--except", "2")
     assert "It is ready to go into main" in keep_well(tried, "--apply")
@@ -378,6 +405,49 @@ def test_bringing_their_branch_up_to_date_does_not_overwrite_it_either(tried: Tr
     assert ("--no-overwrite-ignore" in asked) != has_own_work
     tried.mine.git(*asked.split())
     assert "is in main." in keep_well(tried)
+
+
+# Work that would come along
+
+
+def test_work_of_the_branch_that_it_began_on_is_named_before_each_yes(bare_repo: Repo) -> None:
+    mine = bare_repo
+    mine.write("AGENTS.md", "# Rules\n")
+    mine.commit()
+    mine.git("switch", "-q", "-c", "feature")
+    mine.write("half.py", "x = 1\n")
+    commit(mine, "Half a feature")
+    mine.keeper("try-out", "start")
+    first = mine.keeper("try-out", "keep").stdout
+    assert "Half a feature" not in first  # it goes back to where that is already
+    mine.git("switch", "-q", "main")
+    for more in ([], ["--apply"], []):
+        said = mine.keeper("try-out", "keep", *more).stdout
+        named = said.split("would come along into main:\n")[1]
+        assert re.match(r"  - [0-9a-f]+ Half a feature\n\S", named), "and nothing else"
+        assert "a yes of its own" in named
+
+
+def test_work_that_came_in_from_another_branch_is_named_too(tried: Tried) -> None:
+    tried.mine.git("switch", "-q", "-c", "feature")
+    tried.mine.write("half.py", "x = 1\n")
+    commit(tried.mine, "Half a feature")
+    keep_well(tried, "--apply")
+    tried.mine.git("switch", "-q", "main")
+    said = keep_well(tried)
+    assert "Half a feature" in said.split("would come along into main:\n")[1]
+
+
+def test_a_pull_request_is_compared_with_the_branch_on_the_git_server(tried: Tried) -> None:
+    add_server(tried)
+    tried.mine.git("push", "-q", "origin", "main")
+    keep_well(tried, "--apply")
+    assert "come along" not in keep_well(tried)
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    said = keep_well(tried, "--apply")
+    named = said.split("would come along into origin/main:\n")[1]
+    assert "My own work" in named
+    assert "Move the plan" not in named
 
 
 @pytest.mark.parametrize("go_in", [merge_here, squash_here])
