@@ -65,7 +65,12 @@ Only what they said yes to:
    ```
 
    If it fails, say so and go on: `/home-handoff` works without it.
-4. If this setup offers the second extra too, go on with it in this same reply: open [SWEEP.md](SWEEP.md) first, because
+4. **`handoff.save_by_itself` is on, and an `Old hook` line says that its script can stay quiet:** run
+   `python3 .home-keeper/home_keeper.py handoff quiet NUMBER`. Send the person the file and every line that it prints
+   for it, ask about that one script, and wait. Each script needs its own yes, after its own lines. With a yes, run the
+   `--apply` command that it ended with, and pass on where the copy is and how to undo it. Without one, or when it says
+   that nothing was changed, say how to switch that hook off. What it prints is all you need of the script.
+5. If this setup offers the second extra too, go on with it in this same reply: open [SWEEP.md](SWEEP.md) first, because
    only that file has its message, and end with it.
 
 **Done when** [HOOKS.md](HOOKS.md) is done for each one, `python3 .home-keeper/home_keeper.py handoff hooks` says that its hooks
