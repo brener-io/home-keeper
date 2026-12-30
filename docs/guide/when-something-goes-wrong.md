@@ -151,10 +151,10 @@ You can also [switch off one part](settings-and-commands.md#settings), and keep 
 
 ## Take it out
 
-Type this in your helper. In Codex it starts with `$home-setup`, and with a plugin `home-keeper:` goes before `home-setup`:
+Type this in Claude Code. In Codex it starts with `$`. Did you install it with `npx`? Then leave out `home-keeper:`.
 
 ```text
-/home-setup take home-keeper out
+/home-keeper:home-setup take home-keeper out
 ```
 
 You see what goes and what stays, and nothing changes before your yes. HomeKeeper's folder `.home-keeper` goes, with its hooks,
