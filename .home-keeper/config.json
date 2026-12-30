@@ -3,6 +3,10 @@
   "limits": {
     "README.md": 400,
     "docs/guide/everything.md": 18830,
+    "docs/guide/how-it-works.md": 1420,
+    "docs/guide/clean-up-notes.md": 1270,
+    "docs/guide/architecture.md": 800,
+    "docs/guide/let-the-agent-decide.md": 850,
     "AGENTS.md": 800,
     "CLAUDE.md": 800,
     "STATUS.md": 700

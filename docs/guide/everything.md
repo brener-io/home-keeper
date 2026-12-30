@@ -22,41 +22,6 @@ Agents are quick to write notes, and nobody tidies up after them. A few weeks la
 the login works one way and the code works another, the agent may well build the wrong thing, and build it confidently. You
 then spend your time finding out why.
 
-## How home-keeper helps
-
-It does for your notes what you would do yourself if you had the time: stop the mess growing, clean up what is there, and
-write down how the system really works. When a conversation gets long, it helps you start a new one without losing what
-matters. And when your agent asks something you can't judge, it can decide for you and explain why.
-
-```mermaid
-flowchart LR
-    setup["home-setup<br/>once, after your yes"] --> check
-    setup -- "notes too big?" --> repair
-    messy["A messy project"] --> repair["home-repair<br/>cleans it up once"]
-    repair --> tidy["A tidy project"]
-    tidy --> check["home-check<br/>every save, commit<br/>and reply"]
-    check --> tidy
-    system["Your code and<br/>running system"] --> arch["home-architecture<br/>when it has changed"]
-    arch --> page["A map of how<br/>it all fits"]
-    page --> tidy
-    long["A long<br/>conversation"] --> handoff["home-handoff<br/>before you clear it"]
-    handoff --> fresh["A new one that knows<br/>where you were"]
-    question["A question you<br/>can't judge"] --> best["home-best<br/>when you ask for it"]
-    best --> decision["A decision, explained<br/>and written down"]
-    decision --> tidy
-```
-
-For you as a developer, that means:
-
-- **The agent starts from facts**, so it makes fewer wrong guesses.
-- **Your rules get followed more often**, because they are short enough to be read properly.
-- **You repeat yourself less** at the start of each conversation.
-- **You can find things too**, and so can the next person who joins.
-
-Mostly, it looks after what your agent reads before it writes code. Only `home-best` changes how your code is written, and
-only in small, safe steps unless you say yes to more. We haven't measured how much better the code gets, so we don't claim a
-number.
-
 ### Who made this
 
 It comes from experience. The author has spent 25 years designing systems, including award-winning work and
@@ -75,113 +40,20 @@ lesson is the same in a small project: write down little, keep it true, and put 
 | **Skill** | Written instructions that teach an agent to do one job well. You start it by typing its name. |
 | **Root** | The top folder of your project |
 
-## What each part is for
-
-### home-check: stops the mess growing
-
-- **The problem:** notes pile up a little at a time. No single one looks like a mistake, so nobody stops it.
-- **Why it matters:** the longer the instructions, the more the agent misses. The more stray notes, the more likely it reads
-  an old one.
-- **What it does:** each time you commit, and each time an agent saves a note if you turn that on, it checks three things.
-  Is the note too long? Is it in the wrong place? Does anything link to it? It can also
-  [keep names out](#keep-private-names-out) that don't belong in the project, such as a client's, and out of what your
-  agent writes in issues and pull requests. These checks use no AI and cost nothing. They start by only warning you, except
-  about those names.
-- **It can also have a second model look.** After each reply, that model reads what your agent just wrote, and points out what
-  doesn't belong. This is [the sweep](#sweep-after-each-reply). It can also look [right before a commit](#before-a-commit), and
-  hold that when something private is in it. It uses some of your plan, so it stays off until you say yes.
-- **It can also have finished code reviewed** before your agent pushes it, with the review skill you already have. This is
-  [the review](#review-before-a-push). It uses the most of your plan, so it stays off until you say yes.
-- **How it helps you write better code:** your rules stay short enough for the agent to follow.
-
-[The four rules](#the-four-rules), [Sweep after each reply](#sweep-after-each-reply) and
-[Review before a push](#review-before-a-push) have the detail.
-
-### home-setup: switches it on, with two questions
-
-- **The problem:** a new tool is hard to set up. You can't tell what it will change, what it will do by itself later, or
-  whether it will get in the way of the tools you already use.
-- **Why it matters:** if you aren't sure what a tool does, you switch it off, or never switch it on. And a check that
-  complains about another tool's files is soon ignored.
-- **What it does:** the agent looks at your project first. Then it shows you a small picture of where notes will go, and a
-  table of what will run by itself. If some notes are too big, it also shows a plan to shorten them. It asks if this is right,
-  and which names must stay out. Nothing is written or moved before your yes.
-- **The extras come after that, one at a time:** a note for the next conversation, a second model that reads along, and a code
-  review before a push. You hear what each one costs, and it stays off without a yes of its own. "No extras" skips them all.
-- **It also notices what changes later:** when a set of skills was added or taken away, or when a skill needs another one that
-  isn't there, you hear it once. It installs nothing by itself, and [a no is remembered](#when-your-skills-change).
-- **How it helps you write better code:** from the first day, your agent knows where its rules are and where
-  everything else goes. The files it reads every time get short, and stay short. You don't need to know how any of it
-  works.
-
-[Set up a project](#set-up-a-project) has the detail.
-
-### home-repair: cleans up what is already there
-
-- **The problem:** you already have a mess. There are too many notes to read, and you are afraid to delete the one that
-  mattered.
-- **Why it matters:** the agent reads the wrong notes along with the right ones, and so does every new person.
-- **What it does:** the agent reads every note, checks it against the code and shows you one plan: what to keep, fix, move,
-  merge or delete. Nothing changes until you say yes. Then a second agent, starting fresh, looks for anything that got lost.
-- **How it helps you write better code:** the agent stops building on things that are no longer true.
-
-[Repair a messy repo](#repair-a-messy-repo) has the detail.
-
-### home-architecture: writes down how it really works
-
-- **The problem:** nobody can say how the whole system fits together, or the page that explains it is out of date.
-- **Why it matters:** without that picture, an agent changes one part and breaks another it didn't know about.
-- **What it does:** it works out the truth from your code and, if you agree, your running system. Then it writes a short
-  map, with a page for each area and diagrams.
-- **How it helps you write better code:** you and the agent can see what a change will touch before you make it.
-
-[Write the architecture down](#write-the-architecture-down) has the detail.
-
-### home-best: decides what you can't judge
-
-- **The problem:** your agent asks "a queue, or a cron job?", and you don't know what either one is. So you guess, or say
-  yes to the first thing on the list.
-- **Why it matters:** choices like that are easy to make and hard to undo. A month later nobody knows why it was done that
-  way, or that nobody really chose it.
-- **What it does:** you type its name, and the agent decides. It looks at your project first. Then it tells you in plain
-  words what it chose, why, what that costs you and what it turned down. It writes that down as its own decision, so you can
-  come back to it. On work that was just finished, it asks if there is a clearly better way. "It's fine as it is" is a
-  good answer. If it finds a mistake, it tells you that first.
-- **How it helps you write better code:** the choice fits your project instead of being a guess. And because you get the
-  reason each time, you learn to judge the next one yourself.
-
-[Let the agent decide](#let-the-agent-decide) has the detail.
-
-### home-handoff: lets you start fresh
-
-- **The problem:** a conversation with your agent gets long. Sooner or later the tool shortens it to a summary, and details that
-  you agreed on are gone. If you start a new one instead, that one knows nothing.
-- **Why it matters:** an agent that lost a decision makes its own. It asks again what you answered yesterday, or builds what
-  you turned down.
-- **What it does:** you type its name when you want to start fresh. It lists what was never written down, puts that in the right
-  place after your yes, and saves a short note, the handoff. The next conversation can get that by itself. It can also remind
-  you before the old one gets too long.
-- **How it helps you write better code:** the agent goes on with your decisions, and not with its guesses.
-
-[Go on in a new conversation](#go-on-in-a-new-conversation) has the detail.
-
 ## Find your way
 
 - [The problem](#the-problem)
-- [What each part is for](#what-each-part-is-for)
 - [Quick start](#quick-start)
 - [Set up a project](#set-up-a-project)
-- [The four rules](#the-four-rules)
+- [How it works, with the four rules](how-it-works.md)
 - [Keep private names out](#keep-private-names-out)
-- [How it works](#how-it-works)
-- [Warn on save](#warn-on-save)
 - [Sweep after each reply](#sweep-after-each-reply)
 - [Review before a push](#review-before-a-push)
 - [See what it costs](#see-what-it-costs)
 - [Go on in a new conversation](#go-on-in-a-new-conversation)
-- [Repair a messy repo](#repair-a-messy-repo)
-- [Write the architecture down](#write-the-architecture-down)
-- [Let the agent decide](#let-the-agent-decide)
+- [Clean up notes](clean-up-notes.md)
+- [Write the architecture down](architecture.md)
+- [Let the agent decide](let-the-agent-decide.md)
 - [Commands](#commands)
 - [Settings](#settings)
 - [Where ideas and tasks go](#where-ideas-and-tasks-go)
@@ -278,9 +150,9 @@ flowchart TD
   tells home-check to skip the files they write.
 - **It starts by warning only,** except about private names. Settings you already have are kept.
 - **Are some of those names fine in this project?** Then you also type `fine` with their numbers, because only you can say that.
-- **Notes that are too big get a plan there and then,** as in [`home-repair`](#repair-a-messy-repo). The same yes carries it
+- **Notes that are too big get a plan there and then,** as in [`home-repair`](clean-up-notes.md). The same yes carries it
   out, and a second agent looks for lost facts. Other messy notes wait for `home-repair`.
-- **It can [keep your working files short](#keep-working-files-short)**.
+- **It can [keep your working files short](clean-up-notes.md#keep-working-files-short)**.
 - **Without an issue tracker,** it uses the list of ideas you have, or offers a short one. It also adds a rule that
   agents ask you before they add any other kind of note.
 - **The first time, if there are tests,** it offers a rule for agents: at a commit, run only the tests of what changed, and
@@ -289,7 +161,7 @@ flowchart TD
   where your list of private names is.
 - **Set up earlier?** Type it again to renew an older copy, and for what is missing or new.
 
-It adds [these files](#how-it-works), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
+It adds [these files](how-it-works.md#what-it-adds-to-your-project), and the hooks for [what you switched on](#switch-a-part-on-yourself). Where your
 project needs them, also a list for ideas and a one-line `CLAUDE.md`, because Claude Code doesn't read `AGENTS.md`.
 
 The extras are [the handoff](#go-on-in-a-new-conversation), [the sweep](#sweep-after-each-reply), with the name of the company
@@ -321,69 +193,6 @@ Type /home-setup to put it right, or "skip skills 1" to leave it.
   that `home-setup` adds; at a commit it doesn't. A conversation that an agent started never gets it.
 
 The other home skills look too: in a project without setup, each one offers it once, and carries on if you say no.
-
-### Keep working files short
-
-A status file or a to-do list fills up with finished work, because nobody takes it out. Your agent then reads all of it
-every time. So `home-setup` asks once if the agent may take finished entries out of the files you name. This is the only
-thing it later does to your notes without asking again.
-
-```mermaid
-flowchart TD
-    over["The agent writes to STATUS.md<br/>and it goes over its limit"] --> copy{"Is the entry on the Git<br/>server's main branch?"}
-    copy -- "not yet" --> stay["It stays until it is"]
-    copy -- "yes" --> done{"Finished, clear, not private,<br/>nothing in it you still need?"}
-    done -- "no, or not sure" --> ask["The agent asks you"]
-    done -- "yes" --> out["It comes out, and you get<br/>one line that says so"]
-```
-
-- **You can get it back.** The line names the command that shows the old version. Only the main branch counts, because
-  other branches are often deleted after a merge.
-- **Not online?** Then a commit on your computer is enough.
-- **Several conversations at once?** The agent fetches the newest version first, and stops if the file changes while it
-  works.
-- **It never stops a commit,** even in block mode, because an entry may have to be committed before it can go.
-- **Never your rules.** `AGENTS.md` and `CLAUDE.md` can't be on the list.
-
-home-check decides which copy counts and tells the agent. The agent judges what is finished, so it can get one wrong.
-To switch it off, empty [`working_files`](#settings).
-
-## The four rules
-
-This is the part of home-check that uses no AI. In the rest of this page, "the check" means these rules.
-
-| Rule | Why | How to put it right |
-| --- | --- | --- |
-| **Agent files have a size limit.** `AGENTS.md`, `CLAUDE.md` and `STATUS.md` each get a number of words. | Agents load them every time, and follow long ones badly. | Cut what is finished or no longer true. Move detail to a note, and link it. |
-| **The root folder has a guest list.** Only the markdown files you name may sit there. | The root is where one-off files pile up. | Move the note into a folder, delete it, or add it to `root_allow`. |
-| **Every other note is linked from another note.** | A note nobody links is a note nobody reads. | Link it from where a reader would look, or delete it. |
-| **[Private names stay out](#keep-private-names-out).** You keep the list. Off until you give it names. | A name in Git's history is hard to take out again. | Take it out, or say that it's fine here. |
-
-**An old problem is never refused.** Every rule compares with the last commit, so you can add home-keeper to a messy repo
-today. It only stops things getting worse: a file over its limit may shrink or stay the same size, but not grow. A renamed note
-counts as a new one.
-
-### What counts as a link
-
-A markdown link, a path in backticks, a plain path, or an `@path` import, read from the linking file's folder or from
-the root. Naming a folder, such as `docs/adr/`, covers the notes directly inside it but not its subfolders. `AGENTS.md`
-and `CLAUDE.md` need no link in any folder, because agents load them by name.
-
-### How much agents are sent to read
-
-Short notes can be a lot together. This adds them up, biggest first, without tokens:
-
-```bash
-python3 .home-keeper/home_keeper.py reading-map
-```
-
-It starts at `AGENTS.md` and `CLAUDE.md` in the root. Their imports, such as `@path`, load by themselves too. Other files
-that a tool loads, such as `.claude/rules/`, aren't counted.
-
-- **It shows what an agent can reach,** not what it really read.
-- **Left out:** paths in blocks of code, folders, and notes outside the project.
-- **Your README is for people,** so it stands apart, with what only it leads to. An imported one counts.
-- **A tool can load only one of the two:** Claude Code `CLAUDE.md`, Codex `AGENTS.md`.
 
 ## Keep private names out
 
@@ -541,95 +350,14 @@ Nothing tells you about these:
 
 ## How it works
 
-It looks at three moments: when an agent saves a note, when you commit, and when an agent
-[sends text to your Git server](#before-your-agent-sends-text). With [the sweep](#sweep-after-each-reply) on, there is a fourth:
-when the agent has finished a reply. And a commit can then wait for something else than the rules, too:
-[a private detail](#before-a-commit). The [handoff](#go-on-in-a-new-conversation) adds the start of a conversation, and each
-message you send. [The review](#review-before-a-push) adds the moment that an agent pushes. These are the first two:
-
-```mermaid
-flowchart LR
-    save["An agent saves a note"] --> warnAgent["Tells the agent"]
-    commit["You commit"] --> worse{"Worse than the<br/>last commit?"}
-    worse -- "no" --> ok["Commit goes through"]
-    worse -- "yes, warn mode" --> warn["Prints a warning"] --> ok
-    worse -- "yes, block mode" --> stop["Commit is refused"]
-```
-
-Each check finds the problems twice, once now and once in the last commit, and compares the two:
-
-```mermaid
-flowchart TD
-    now["Notes now"] --> rules["The first<br/>three rules"]
-    before["Notes in the last commit"] --> rules
-    rules --> compare{"Was this problem<br/>there before?"}
-    compare -- "no" --> new["New: warn or refuse"]
-    compare -- "yes, and it grew" --> new
-    compare -- "yes, same or smaller" --> old["Old: listed by check,<br/>never refused"]
-```
-
-`install` adds these to a repo:
-
-```text
-your-repo/
-├── .home-keeper/
-│   ├── home_keeper.py     # starts the script
-│   ├── keeper/            # the script itself
-│   └── config.json        # your settings
-├── AGENTS.md              # one line added: leave out personal details and other projects
-└── .git/hooks/
-    ├── pre-commit         # runs the check on each commit
-    └── commit-msg         # looks for private names in the commit message
-```
-
-With [the review](#review-before-a-push) on, `pre-push` goes in there too.
-
-Each of these looks for `python3`, `python` and `py -3`, and takes the first that is Python 3.9 or newer. When there is none,
-the commit goes through, and one line says that it wasn't checked and where to get Python. That line also tells an agent to
-ask you before it installs anything. A push goes on too. The same happens when `keeper/` is missing or broken: run
-`install` again. Do that too for hooks from an older home-keeper, which need `python3`.
-
-The line goes in once, so updating won't bring it back if you take it out. A repo with only a `CLAUDE.md`
-gets it there. Where it can't be added, as when it would break the size limit, `install` prints it.
-
-The sweep keeps its own files in `.home-keeper/work/`, and Git ignores that folder. The
-[handoffs](#go-on-in-a-new-conversation) are in there too, always in the project's main folder, so they are still there when
-a worktree is gone. You can delete the folder when no handoff in it waits for a new conversation, and you need no
-[cleaned-up file](#get-a-cleaned-up-file-back) back. Your answers about private things are in there too, so those are asked again.
-
-Commit `.home-keeper/`. Git hooks aren't part of a clone, so each person runs `home-setup`, or `install`, once on their
-own machine. If the repo already has one of these hooks, `install` leaves it alone and prints the line to add.
-`home-setup` adds that line for you, if you agreed to it.
-
-## Warn on save
-
-This one is optional and works in Claude Code. The agent hears about a problem as soon as it saves the note, while it can
-still fix it cheaply.
-
-```mermaid
-sequenceDiagram
-    participant Agent
-    participant Claude as Claude Code
-    participant Keeper as home-keeper
-    Agent->>Claude: save IDEAS.md
-    Claude->>Keeper: hook, with the path
-    Keeper->>Keeper: check that one note
-    alt new problem
-        Keeper-->>Agent: IDEAS.md is not on the list
-        Agent->>Claude: move, link or delete it
-    else all fine
-        Keeper-->>Claude: says nothing
-    end
-```
-
-`home-setup` offers it, and you can also [switch it on yourself](#switch-a-part-on-yourself).
-
-It never blocks a save, even in block mode.
+[How it works](how-it-works.md) has the four rules, and what happens when a note breaks one. The skills have pages of their own:
+[Clean up notes](clean-up-notes.md), [Write the architecture down](architecture.md) and
+[Let the agent decide](let-the-agent-decide.md). On this page, "the check" means the four rules.
 
 ## Sweep after each reply
 
 Your agent builds what you asked for. It also leaves behind a script it needed once, a to-do list nobody asked for, or a
-customer's phone number in a note. [The four rules](#the-four-rules) can't see that, because they don't understand what a
+customer's phone number in a note. [The four rules](how-it-works.md#the-four-rules) can't see that, because they don't understand what a
 file says.
 
 So after each reply, a second AI model can read what your agent just wrote. This is the **sweep**. It is off until you
@@ -897,7 +625,7 @@ To take back every yes in a project: `git config --local --unset-all home-keeper
 
 What the hooks do: `Stop` looks after each reply and tells you about something private, `UserPromptSubmit` hands over the rest
 and hears your `fine finding 1`, `PostToolUse` remembers which files the agent wrote, and `PreToolUse` looks at what the agent
-sends. The last one is for `sweep.at_commit`, which also needs the Git hook that [`install`](#how-it-works) adds.
+sends. The last one is for `sweep.at_commit`, which also needs the Git hook that [`install`](how-it-works.md#what-it-adds-to-your-project) adds.
 
 **Set it up before, with `"async": true` for `Stop` in Claude Code?** That still works, but something private then waits for your
 next message. The same command puts the newer hook in its place.
@@ -1017,7 +745,7 @@ flowchart TD
 
 - **Your own review skill does the work,** such as `code-review` from
   [`mattpocock/skills`](https://github.com/mattpocock/skills). Without one, only the last question is asked. That
-  question is the one from [`home-best`](#let-the-agent-decide). "It's fine as it is" is a good answer.
+  question is the one from [`home-best`](let-the-agent-decide.md). "It's fine as it is" is a good answer.
 - **You get the matters of opinion.** What clearly breaks a written rule gets fixed, and a small, safe improvement gets made.
   Anything bigger comes to you, with what your agent would do.
 - **It never keeps anybody from pushing.** If the review can't run, your agent pushes again, and tells you that nobody
@@ -1210,96 +938,13 @@ for the list.
 
 You can also [switch both on yourself](#switch-a-part-on-yourself).
 
-## Repair a messy repo
-
-The check stops things getting worse. [`/home-repair`](../../skills/home-repair/SKILL.md) deals with what is already there.
-
-```mermaid
-flowchart TD
-    list["List every note:<br/>size, last change, links, rules broken"] --> read["Read each one and<br/>check it against the code"]
-    read --> plan["Show what looks private,<br/>and one numbered plan"]
-    plan --> yes{"You choose<br/>which numbers"}
-    yes -- "none" --> stop["Nothing changes"]
-    yes -- "all, or some" --> branch["Do those on a branch:<br/>move, fix, merge, cut, delete"]
-    branch --> links["Fix every mention<br/>of the old names"]
-    links --> second["A fresh agent looks<br/>for lost facts"]
-    second --> pr["You read it and merge"]
-```
-
-Every note gets one verdict: keep, fix, move, merge, cut, turn into an issue, or delete. The plan puts whatever loses text
-first, and lists each fact that would go. Afterwards it checks that every other fact reached its new home. Decision
-records are never reworded, and a note git can't bring back is never deleted.
-
-It also asks about anything that doesn't look like it belongs: personal details, other projects, passwords, private
-conversation. You say whether each one stays, moves or goes. It is a judgement, so it can miss some. Taking text out of a
-note doesn't take it out of git history.
-
-## Write the architecture down
-
-[`/home-architecture`](../../skills/home-architecture/SKILL.md) works backwards from the code and the live platform to a few
-short pages with diagrams. Run it again when the system has changed, and it redoes only the pages whose code has moved.
-
-```text
-ARCHITECTURE.md        one line that points to the map
-docs/architecture/
-  README.md            the map: the areas, how they connect, the rules that hold everywhere
-  billing.md           one page for each area. A small system needs only the map.
-```
-
-```mermaid
-flowchart LR
-    code["Code and deploy files"] --> facts["Facts, each<br/>with its source"]
-    live["Live platform,<br/>read only, after your yes"] --> facts
-    facts --> compare["Where code, platform<br/>and old notes disagree"]
-    notes["Old notes"] --> compare
-    compare --> you{"You settle what<br/>can't be looked up"}
-    you --> map["The map"]
-    map --> page["A page for each area,<br/>busiest first"]
-```
-
-Old notes are only clues. Anything it couldn't see is listed on the page as not checked. If the repo has the check, the
-skill offers to add word limits for these files, so the root file stays at one line.
-
-## Let the agent decide
-
-Type [`/home-best`](../../skills/home-best/SKILL.md) when you can't answer what your agent asks, or with a question of your own:
-
-```text
-/home-best Should the order email go out during the order, through a queue, or through an email service?
-```
-
-It works in any project, with any skill set. You don't need the rest of home-keeper for it.
-
-```mermaid
-flowchart TD
-    typed["You type home-best"] --> open{"Is there a<br/>question?"}
-    open -- "yes" --> decide["It decides, explains it<br/>and writes it down"]
-    decide -- "small and safe" --> change
-    decide -- "big" --> recommend
-    open -- "no" --> done{"Finished work: is there<br/>a clearly better way?"}
-    done -- "no" --> fine["It's fine as it is"]
-    done -- "yes, small and safe" --> change["It makes the change<br/>and tells you"]
-    done -- "yes, but big" --> recommend["It recommends,<br/>and waits for your yes"]
-```
-
-**Some things always wait for your yes,** also when they follow from its decision: deleting, publishing, spending money, and
-changing who can see private things. It asks about each one just before it would do it, even if you said yes before you knew
-its decision. Anything big waits too, such as building a new feature. A decision you made yourself before stays, unless you
-agree to change it.
-
-**Where the decision goes:** where your project keeps decisions already, such as `docs/adr/`, or in the plan the question
-came from. In an issue only after you have seen the text and said yes. If there is no such place, it offers to start one.
-Each one says that the agent decided it, so nobody takes it for your choice.
-
-It is still a judgement, and it can be wrong. That is why it always says what would make it the wrong choice.
-
 ## Commands
 
 | Command | What it reads | Who runs it |
 | --- | --- | --- |
 | `check` | Every note on disk, for old and new problems, and switches without their hook | You |
 | `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
-| `reading-map` | Rules for agents and [all they lead to](#how-much-agents-are-sent-to-read). Works before `install`. | You |
+| `reading-map` | Rules for agents and [all they lead to](how-it-works.md#how-much-your-helper-is-sent-to-read). Works before `install`. | You |
 | `check --staged` | The commit. Shows only what gets worse, and new exceptions. | The git hook |
 | `check --message FILE` | The commit message, for private names | The git hook |
 | `fine LINE...` | Your list of private names. Adds this project to those lines. | Only you |
@@ -1343,8 +988,8 @@ It is still a judgement, and it can be wrong. That is why it always says what wo
 | `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
 | `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
 | `ignore` | Paths that no rule looks at, and the sweep doesn't either | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
-| `working_files` | Files that the agent may [take finished entries out of](#keep-working-files-short) when they go over their limit | none |
-| `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](#warn-on-save). | `true` |
+| `working_files` | Files that the agent may [take finished entries out of](clean-up-notes.md#keep-working-files-short) when they go over their limit | none |
+| `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](how-it-works.md#when-it-looks). | `true` |
 | `rules.on_commit` | `true` or `false`: look at each commit | `true` |
 | `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](#keep-private-names-out), and text that an agent sends. It also needs your list, and [a hook](#before-your-agent-sends-text) for the second. | `false` |
 | `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](#sweep-after-each-reply). It also needs its hooks. | `false` |
@@ -1559,8 +1204,8 @@ The check has no AI in it, so what follows is true for the check. [The sweep](#w
 
 - It can't tell whether a note is true, only whether it is short, in place and linked.
 - It doesn't tidy anything itself. It lists the mess, and an agent tidies it: with [`home-setup`](#set-up-a-project) or
-  [`home-repair`](#repair-a-messy-repo) for what you already have, and by itself for
-  [working files](#keep-working-files-short).
+  [`home-repair`](clean-up-notes.md) for what you already have, and by itself for
+  [working files](clean-up-notes.md#keep-working-files-short).
 - It can't tell that a note holds something private, except for the names on your list. The line in `AGENTS.md` asks agents
   not to write it down, and only [the sweep](#before-a-commit) can hold a commit for it.
 - It finds a private name only as you wrote it, not a nickname or a description. Signs in the middle, such as `*` or `%20`,
