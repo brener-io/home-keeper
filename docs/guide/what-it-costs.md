@@ -11,7 +11,7 @@ and who gets to see what.
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
-- **Note:** a text file in your project that tells your helper how things work.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Model:** the AI inside such a program. It runs on the computers of a company, and not on yours.
 - **Plan:** what you pay for your helper. With a subscription, you reach its limit sooner when more AI is used. If you pay for
   what you use, the bill goes up.
@@ -26,27 +26,27 @@ These use no AI, and send nothing. A small program on your own computer does the
 - the [four rules](how-it-works.md#the-four-rules) for your notes, such as how long one may be
 - the search for [private names](private-names.md) from your list
 - the reminder that a conversation is getting full
-- every command that you type in a terminal, a window for typed commands
+- every command that you type in a terminal, a window for typed commands, except two of those that [run by
+  themselves](settings-and-commands.md#what-runs-by-itself): with the sweep on, `check --staged` and `read` ask an AI model
 
 Your helper does read what this program says. Mostly that is a few lines. When the program stops a commit, your helper has to give
 one more answer. That is all that these parts use of your plan.
 
 ## What uses AI
 
-In a **look**, a second AI model reads what is new and says if something doesn't belong. In a **review**, new helpers check the
-code that your helper wrote. The looks, the review and the note for a new conversation are off until your yes. The last two in
-this table run only when you ask for them.
+In a **sweep**, a second AI model reads what is new and says if something doesn't belong. In a **review**, new helpers check the
+code that your helper wrote. A **handoff** is the short text that one conversation leaves for the next.
 
-| What | AI use, each time | How long you wait | What the company sees |
+| What, and when it runs | AI use, each time | How long you wait | What the company sees |
 | --- | --- | --- | --- |
-| [A look after each reply](check-after-each-reply.md#after-each-reply) | About 3,000 tokens in Claude Code, and 15,000 in Codex | Not at all: it runs while you read | What your helper just wrote, and [parts of your notes](#what-goes-along-with-a-look) |
-| [A look before a commit](check-after-each-reply.md#before-a-commit), or before your helper sends a text | The same. Nothing if a look read that text already. | Mostly 3 to 10 seconds, and 20 at most | That text, also what you typed yourself, and [parts of your notes](#what-goes-along-with-a-look) |
-| [A review before a push](check-after-each-reply.md#before-a-push) | [The most of all](#what-a-review-uses) | Until the review is done. We didn't time it. | The new code, and what the new helpers open to understand it |
-| [The note for a new conversation](new-conversation.md) | Reading the note, at most about four pages | Not at all | That note |
-| [Trying another model](check-after-each-reply.md#use-another-model) for the looks | Ten looks, once | Until it has done them | Ten made-up examples, and nothing of yours |
-| [The skills](../../README.md#five-skills), jobs that you start by name | Depends on your project. We didn't measure it. | Until the job is done | [What your helper reads for it](#what-each-skill-reads) |
+| [A sweep after each reply](check-after-each-reply.md#after-each-reply). Off until your yes. | About 3,000 tokens in Claude Code, and 15,000 in Codex | Not at all: it runs while you read | What your helper just wrote, and [parts of your notes](#what-goes-along-with-a-sweep) |
+| [A sweep before a commit](check-after-each-reply.md#before-a-commit), or before your helper sends a text. Off until your yes. | The same. Nothing if a sweep read that text already. | Mostly 3 to 10 seconds, and 20 at most | That text, also what you typed yourself, and [parts of your notes](#what-goes-along-with-a-sweep) |
+| [A review before a push](check-after-each-reply.md#before-a-push). Off until your yes. | [The most of all](#what-a-review-uses) | Until the review is done. We didn't time it. | The new code, and what the new helpers open to understand it |
+| [The handoff that a new conversation gets](new-conversation.md). Off until your yes. | Reading it, at most about four pages | Not at all | That handoff |
+| [Trying another model](check-after-each-reply.md#use-another-model) for the sweep. Only when you ask. | Ten sweeps, once | Until it has done them | Ten made-up examples, and nothing of yours |
+| [The skills](../../README.md#five-skills), jobs that you start by name. Only when you ask. | Depends on your project. We didn't measure it. | Until the job is done | [What your helper reads for it](#what-each-skill-reads) |
 
-The figures for a look come from our trials, with a few short files. More text costs more. For comparison: 3,000 tokens is about
+The figures for a sweep come from our trials, with a few short files. More text costs more. For comparison: 3,000 tokens is about
 four pages of text. In Codex, most of the 15,000 are its own instructions, which it reads again each time. That costs less.
 
 ### What a review uses
@@ -63,9 +63,9 @@ anyway. With a part of HomeKeeper switched on, it sees more.
 
 ### Which company it is
 
-You don't need a new account, because each look goes through the helper that you use already:
+You don't need a new account, because each sweep goes through the helper that you use already:
 
-| You use | The model that looks | Who sees the text |
+| You use | The model of the sweep | Who sees the text |
 | --- | --- | --- |
 | Claude Code | Claude Sonnet | Anthropic |
 | Codex | GPT 6.2 Sol | OpenAI |
@@ -80,13 +80,13 @@ If you [choose another model](check-after-each-reply.md#use-another-model), you 
 anything is sent, or that your computer can't tell. Only if your employer set such an address for Codex from a distance,
 HomeKeeper doesn't notice it, and names OpenAI.
 
-### What goes along with a look
+### What goes along with a sweep
 
-The model needs to know what your project is about. So each look sends:
+The model needs to know what your project is about. So each sweep sends:
 
 - **the new text:** new files from start to end, and what was added to notes and settings. That includes a file with passwords, if
   your helper wrote one.
-- **the names of your other files,** at most 200
+- **the names of your other files,** at most 200, and of the notes that your settings allow
 - **the start of** `README.md`, `AGENTS.md` and `CLAUDE.md`, the notes that say what your project is and what its rules are
 - **up to five passages from your other notes,** the ones that look most like the new text
 
@@ -100,8 +100,7 @@ The model needs to know what your project is about. So each look sends:
 | `home-best` | The code and notes that your question is about. It may also look something up on the web. |
 | `home-handoff` | The conversation, your notes and your list of tasks |
 
-If you save a note for a new conversation in Claude Code and go on in Codex, or the other way round, the second company sees that
-note too.
+If you save a handoff in Claude Code and go on in Codex, or the other way round, the second company sees that handoff too.
 
 ## See what it used in your project
 
@@ -118,8 +117,7 @@ You get the last 7 days. For 30 days, put ` --days 30` at the end. It looks like
 | Held text (about) | 1 | 700 (0.2%) | 41,000 (0.4%) | 80 (0.1%) | 11% |
 | Sweep | 12 | 45,000 (14%) | 0 | 1,100 (2.0%) | 13% |
 
-- **Sweep** is the name for the looks. **Held text** is a commit or a text that was stopped, so your helper needed one more
-  answer.
+- **Held text** is a commit or a text that was stopped, so your helper needed one more answer.
 - **New** is what a model read for the first time. **Cached** is what it read again, which costs less. **Written** is its answer.
 - **The percentages in brackets** are shares of all the AI that you used in this project with the same helper.
 - **The last column** compares it with the most that fits in one conversation.
@@ -136,9 +134,9 @@ computer. It prints only numbers, uses no AI and sends nothing.
 ## Is it too much?
 
 Ask your helper to [switch a part off](check-after-each-reply.md#switch-each-one-on-or-off). The free parts go on working. Or use
-[a smaller model](check-after-each-reply.md#use-another-model) for the looks.
+[a smaller model](check-after-each-reply.md#use-another-model) for the sweep.
 
 ## Where to go next
 
-- [The check after each reply](check-after-each-reply.md): what the looks and the review do for you
+- [The check after each reply](check-after-each-reply.md): what the sweep and the review do for you
 - [When something goes wrong](when-something-goes-wrong.md)

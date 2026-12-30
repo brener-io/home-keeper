@@ -35,8 +35,8 @@ Ana
 ```
 
 The first line only explains the list, but it counts as line 1. So Blue Heron is on line 2. Two projects may mention it, and
-none may mention Ana. You don't have to type what comes after the colon: HomeKeeper adds the project when you say that a name is
-fine there.
+none may mention Ana. `birds/shop` is a project as GitHub writes it: its owner, a slash and its name. You don't have to type what
+comes after the colon: HomeKeeper adds the project when you say that a name is fine there.
 
 **Names that you type to your AI helper go to the company behind it.** If you don't want that, say during setup that you will
 write them in the file yourself. HomeKeeper's messages tell your helper to keep that file closed.
@@ -63,8 +63,8 @@ flowchart TD
 | **Before your helper sends a text** to the Git server | The title and text of an issue, a pull request or a comment, new or changed |
 
 - **Names that were in the project already don't stop a commit.** A new line with the name does. When your helper changes a text
-  on the server, an old name in it does count, because the check can't see what is there already.
-- **The check before sending works in Claude Code and Codex.** Setup offers to switch it on. The check at a commit works
+  on the server, an old name in it does count, because HomeKeeper can't see what is there already.
+- **A text is looked at before sending only in Claude Code and Codex.** Setup offers to switch that on. A commit is looked at
   whichever helper you use, once setup is done.
 
 You read where the name was found, and on which line of your list it is. The name itself isn't repeated. Here it is in a file
@@ -114,32 +114,30 @@ This catches slips. It isn't a lock, and it can't take back a name that is out a
 - **Other text, or another way:** the news about a new version, or a connection that you made between your helper and the website.
 - **A helper that goes around it on purpose,** for example by writing in your list itself.
 
-It was tried in real conversations with Claude Code and Codex on a Mac, with made-up names. No name went out before the person
-typed `fine`. Other AI helpers and Windows weren't tried.
+In [our trials](about.md#where-it-was-tried), with made-up names, no name went out before the person typed `fine`.
 
 ## Switch it off
 
 Ask your AI helper to set `rules.names` to `false` in HomeKeeper's settings for this project. Your list stays as it is.
 
-## Where to go next
-
-- [The check after each reply](check-after-each-reply.md): a second AI that looks for private things that aren't on your list
-- [What leaves your computer](what-it-costs.md#what-leaves-your-computer), and to which company it goes
-
 ## Only if you know your way around commands
 
 Everything above works without this.
 
-- **The check before sending looks at the command** that your helper is about to run, such as `gh issue create` or `glab mr note
+- **Before sending, HomeKeeper looks at the command** that your helper is about to run, such as `gh issue create` or `glab mr note
   create`. It says nothing about text that goes through an MCP server, with `curl`, or by a script that sends something itself.
 - **It can miss a name** when `gh` or `glab` has a short name of your own, when the text comes from a very large file or a whole
   folder, or when a program changes a file in the same command.
 - **Sometimes it stops a text without a name,** because the same command also uses another file with a private name in it. Your
   helper is told what works: save the clean text with one command, and send it with the next.
-- **[Some commits skip the check](when-something-goes-wrong.md#what-it-cant-do),** and the names of branches aren't checked at
-  all.
-- **`fine` needs a terminal** with other AI helpers, when the check before sending is off, and when your helper is at work in
+- **[Git skips some commits](when-something-goes-wrong.md#what-it-cant-do),** and nobody looks at the names of branches.
+- **`fine` needs a terminal** with other AI helpers, when nothing is looked at before sending, and when your helper is at work in
   another project than the one you started it in.
 - **Two projects whose folders have the same name** look the same to it. A project without a Git server is in your list by its
   folder. If you move that, you are asked again.
 - **Where is my list?** `git config --type=path --get home-keeper.names` prints its place.
+
+## Where to go next
+
+- [The check after each reply](check-after-each-reply.md): a second AI that looks for private things that aren't on your list
+- [What leaves your computer](what-it-costs.md#what-leaves-your-computer), and to which company it goes

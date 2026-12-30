@@ -28,8 +28,7 @@ page. Both are off until you say yes, and you can have one without the other:
 
 ## Save a handoff
 
-1. **Type `/home-handoff`,** or `$home-handoff` in Codex. If your helper doesn't know it, type `/home-keeper:home-handoff` or
-   `$home-keeper:home-handoff`.
+1. **Type `home-handoff`,** [the way your helper wants it](install.md#type-the-name-of-a-skill).
 2. **Read the list.** Your helper saves the handoff first. Then it shows what you decided that isn't written down anywhere, and
    in which file of your project it would put each thing. Say yes, or change it.
 3. **Wait for "Safe to clear".** Then type `/clear`, and go on.
@@ -73,18 +72,19 @@ it again. Claude Code keeps it for a number of days. For Codex, nothing is promi
 to put back what is missing. In Codex, also [trust the hooks](set-up-a-project.md#in-codex-trust-the-hooks).
 
 **Is it the wrong one?** Say so, and ask your helper for the list of handoffs. This can happen in a desktop app or an editor with
-several conversations open, because HomeKeeper was tried only in a terminal, a window for typed commands.
+several conversations open. HomeKeeper was [tried only in a terminal](about.md#where-it-was-tried), a window for typed commands.
 
 ## What the reminder does
 
 You read one line, together with your own message:
 
 ```text
-home-keeper: this session is 76% of the way to where it gets shortened. To go on in a new one without losing anything, type /home-handoff
+home-keeper: this session is 76% of the way to where it gets shortened.
+To go on in a new one without losing anything, type /home-handoff
 ```
 
-- **It comes once,** at 75% of the way to the point where the conversation is replaced with a summary. After that has happened,
-  it can come once more.
+- **It comes once,** [some time before](settings-and-commands.md#handoffs) the conversation is replaced with a summary. After that
+  has happened, it can come once more.
 - **It also lets your helper offer a handoff** when a piece of work is finished. Nothing is made before your yes. The offer
   sometimes comes too early, while a question is still open.
 - **It can miss the moment** when one very long job fills the conversation, because it comes only with a message of yours.
@@ -105,14 +105,9 @@ reminder are off:
 
 - **Claude Code and Codex:** all of this. They share the handoffs of a project, so you can save one in the first and use it in the
   second.
-- **Any other AI helper:** you can start `home-handoff`, but nothing on this page comes by itself. No other one was tried.
+- **Any other AI helper:** you can start `home-handoff`, but nothing on this page comes by itself.
 - **You have another tool that passes on a summary?** Then a new conversation can get two. Setup tells you when it finds one,
   and leaves it alone. Keep the one you like best.
-
-## Where to go next
-
-- [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
-- [Let the agent decide](let-the-agent-decide.md), when there is a choice that you can't judge
 
 ## Only if you know your way around commands
 
@@ -127,6 +122,10 @@ Everything above works without this.
     sets for its computers
 - **One thing goes wrong in Codex.** If you open an old conversation with `/resume`, or start one with `/new`, and then type
   `/clear` without a message in between, you get the handoff of the conversation before that.
-- **Handoffs are in `.home-keeper/work/`,** in the main folder of the project, also when you work in a worktree, an extra folder that Git
-  made. If one
-  can't be saved there, you are told. A full clean-up with `git clean -fdx` deletes them all.
+- **Handoffs are in `.home-keeper/work/`,** in the main folder of the project, also when you work in a worktree, an extra
+  folder that Git made. If one can't be saved there, you are told. A full clean-up with `git clean -fdx` deletes them all.
+
+## Where to go next
+
+- [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
+- [Let the agent decide](let-the-agent-decide.md), when there is a choice that you can't judge

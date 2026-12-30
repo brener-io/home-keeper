@@ -2,23 +2,27 @@
 
 [Back to the front page](../../README.md)
 
-An AI helper is a program that builds software with you, such as Claude Code or Codex. It remembers nothing from one conversation
-to the next. So it depends on **notes**: text files in your project that say how things work, and what the rules are.
+After a few weeks of work with an AI helper, a project is full of notes, and nobody knows which ones are still true. Your helper
+believes them all. HomeKeeper is there to stop that.
 
-This page says why HomeKeeper is there, where everything about it is written, and how you can help.
+An **AI helper** is a program that builds software with you, such as Claude Code or Codex. It remembers nothing from one
+conversation to the next. So it depends on **notes**: text files in your project that say how things work, and what the rules are.
+
+This page says where everything about HomeKeeper is written, why it exists, and how you can help.
 
 ## Every page
 
-Were you sent here by an old bookmark? The long text that used to be on the front page is now in short pages:
+Were you sent here by an old bookmark? Here is where each subject is:
 
 | You want to know | Page |
 | --- | --- |
 | How to install it, and how you get newer versions | [Install HomeKeeper](install.md) |
 | What the setup asks and changes, and where ideas and tasks go | [Set up a project](set-up-a-project.md) |
+| How to try it in a separate folder before you decide | [Settings and commands](settings-and-commands.md#try-it-before-you-decide) |
 | The four rules for notes, and when they are checked | [How it works](how-it-works.md) |
 | How to clean up all your notes, or keep `STATUS.md` short | [Clean up notes](clean-up-notes.md) |
 | How to keep the name of a client out | [Keep private names out](private-names.md) |
-| The sweep, the look before a commit, and the review before a push | [The check after each reply](check-after-each-reply.md) |
+| The sweep, after each reply and before a commit, and the review before a push | [The check after each reply](check-after-each-reply.md) |
 | How to start fresh without losing anything | [Go on in a new conversation](new-conversation.md) |
 | How to get your project described | [Write the architecture down](architecture.md) |
 | What to do with a choice that you can't judge | [Let the agent decide](let-the-agent-decide.md) |
@@ -29,7 +33,7 @@ Were you sent here by an old bookmark? The long text that used to be on the fron
 
 ## Why it exists
 
-After a few weeks of work with an AI helper, many projects look like this:
+Many projects look like this:
 
 - **The rules are too long.** The file that your helper reads at the start of every conversation has grown to thousands of words,
   and your helper starts to miss some of them.
@@ -53,7 +57,8 @@ work, as long as the text of that licence stays with it. It comes without any gu
 
 ## Where it was tried
 
-- **On a Mac:** in real conversations with Claude Code and Codex.
+- **On a Mac:** in real conversations with Claude Code and Codex, in a terminal. Their desktop apps weren't tried. With a small
+  model in Codex, the setup didn't always finish.
 - **On Linux:** only its automatic tests, and they pass. No AI helper worked with it there yet.
 - **On Windows:** nothing was tried yet.
 

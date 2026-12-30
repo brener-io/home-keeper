@@ -18,7 +18,7 @@ nothing at all. Look for what you notice, and read only that part.
 
 - **AI helper:** the program that works on your project with you, such as Claude Code or Codex. HomeKeeper's messages call it an
   "agent".
-- **Note:** a text file in your project that tells your helper how things work.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Git:** the program that keeps the history of your project. A **commit** saves a step in it. A **push** sends those steps to a
   website such as GitHub.
 - **Terminal:** a window for typed commands. Type the commands on this page there, in the folder of your project.
@@ -35,9 +35,10 @@ Nothing is lost: your files are as they were. Only the commit wasn't made. The m
 | `refused` | A note breaks a rule. Ask your helper to put it right. Or [allow it](#it-is-wrong-about-a-file). |
 | `because it adds private names`, or `it has private names in it` | A name on [your list](private-names.md) is in it. Say "leave it out", or type [what your helper tells you](private-names.md#when-a-name-is-fine). |
 | `because a second model found something` | It may be private. Say "take it out", or type [`fine finding 1`](check-after-each-reply.md#before-a-commit), with the number that you see. |
-| `unknown setting`, or `the settings are not valid JSON` | There is a typing mistake in the settings file. Ask your helper to repair it. Or go back to the last one that you committed: `git checkout HEAD -- .home-keeper/config.json` |
+| `because the settings call`, the name of a file, and `fine` | Your settings say that you want to keep that file. Is that so? Then type [`fine file`](check-after-each-reply.md#say-that-a-file-is-fine) and its name. If not, ask your helper to take that line out. |
+| `unknown setting`, `the settings are not valid JSON`, or another line about a setting | There is a typing mistake in the settings file. Ask your helper to repair it. Or go back to the last one that you committed: `git checkout HEAD -- .home-keeper/config.json` |
 
-**In a hurry?** This makes the commit without any check, once:
+**In a hurry?** This makes the commit without home-check, the part of HomeKeeper that stopped it, once:
 
 ```sh
 git commit --no-verify
@@ -83,13 +84,16 @@ for your file in the history of the project.
 
 ### When there is no copy
 
-- **After 30 days** a copy is deleted. You can [change that number](settings-and-commands.md#the-sweep).
+- **It was too long ago.** A copy is kept for [a number of days](settings-and-commands.md#the-sweep) that you can change.
 - **It was deleted in another way.** What you delete yourself isn't kept, and neither is what your helper deletes without
   HomeKeeper's own command.
 - **All of them were deleted at once.** The copies are in `.home-keeper/work/`, a folder that Git leaves alone. The command `git
   clean -fdx` empties it.
 
 ### When it won't delete a file
+
+This is only about a file that isn't in your last commit in the same form. If it is, it can be deleted, because Git brings it
+back.
 
 A file that seems to hold a password isn't copied and isn't deleted, and your helper asks you first. The same goes for pictures
 and very long files, because the program can't look through those. A password that doesn't look like one it can miss, and then the
@@ -119,7 +123,7 @@ python3 .home-keeper/home_keeper.py check
 setup](set-up-a-project.md#somebody-else-on-the-same-project). In Codex, also [trust the
 hooks](set-up-a-project.md#in-codex-trust-the-hooks).
 
-**Does it say that something wasn't checked?** Then your work went on without the check, and the line says why. Often
+**Does it say that something wasn't checked?** Then your work went on without home-check, and the line says why. Often
 [Python](install.md#what-you-need) is missing, or too old.
 
 ## It is wrong about a file
@@ -129,14 +133,19 @@ You decide. Tell it once, and it stops:
 | It says | What to do |
 | --- | --- |
 | Something doesn't belong in your project | Type `fine file` and the name of the file to your helper, as [your whole message](check-after-each-reply.md#say-that-a-file-is-fine) |
-| A note isn't allowed in the root folder, the top folder of your project | Ask your helper to add its name to `root_allow` in the settings file |
+| A note isn't allowed in the root folder, which is the main folder of your project | Ask your helper to add its name to `root_allow` in the settings file |
 | A note is too long | Ask your helper to shorten it, or to give it a higher number under `limits` |
 | No other note links to it | Ask your helper to add a link to it in a note that is read |
 
 ## Pause it
 
-Ask your helper: "Set `mode` to `off` in HomeKeeper's settings." Then everything stops, also the search for private names. To
-start again, set it back to what it was: `warn` or `block`. This counts for everybody on the project, once you commit it.
+Ask your helper: "Set `mode` to `off` in HomeKeeper's settings." Then the rules stop at once, and so does the search for private
+names. To start again, set it back to what it was: `warn` or `block`. This counts for everybody on the project, once you commit
+it.
+
+- **A commit that waits for what a second model found** goes on waiting, until the changed settings are in an earlier commit. So
+  commit the settings file by itself first.
+- **Old copies** of cleaned-up files, and [old handoffs](new-conversation.md#what-happens-to-old-handoffs), are still deleted.
 
 You can also [switch off one part](settings-and-commands.md#settings), and keep the rest.
 
@@ -166,8 +175,16 @@ Then offer to commit it.
   nothing.
 - **Your list of private names** isn't in the project, so it stays. If no other project uses it, you can delete it, and make your
   computer forget where it was: `git config --global --unset home-keeper.names`
-- **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other projects. To delete those
-  too:
+- **Two answers of yours** stay in Git's own settings of this project: your yes to another model, and your no about skills. To
+  delete those, type this in the project's folder:
+
+  ```sh
+  git config --local --unset-all home-keeper.model
+  git config --unset-all home-keeper.skip-skills
+  ```
+
+- **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other projects. To delete
+  those too:
 
   | How you [installed](install.md#pick-one-way) them | Type in a terminal |
   | --- | --- |
@@ -177,7 +194,7 @@ Then offer to commit it.
 
 ## What it can't do
 
-HomeKeeper's own checks, the four rules and the list of private names, use no AI. So they miss things that a person would see:
+The four rules, with your list of private names, use no AI. So they miss things that a person would see:
 
 - **Whether a note is true.** They only see if it is short, in its place and linked. [`home-repair`](clean-up-notes.md) compares
   your notes with the code.
@@ -185,7 +202,7 @@ HomeKeeper's own checks, the four rules and the list of private names, use no AI
 - **Whether something is private,** apart from [the names on your list](private-names.md#what-can-still-slip-through). A second
   AI [can look for that](check-after-each-reply.md), if you switch it on. It [misses things
   too](check-after-each-reply.md#what-it-cant-do).
-- **Every commit.** Git skips the check when it makes a commit from earlier ones, for example to undo one. If you know these
+- **Every commit.** Git skips home-check when it makes a commit from earlier ones, for example to undo one. If you know these
   commands: `git revert`, `git rebase`, `git cherry-pick` and `git am`. When it joins two versions of your project without
   trouble, only the message of that commit is read.
 - **Stopping somebody who wants to get past it.** It catches slips. It isn't a lock.

@@ -20,8 +20,8 @@ It works in any project, also when you use nothing else of HomeKeeper there.
 
 ## What you type
 
-[Install HomeKeeper](install.md) first. Then type `/home-best` to your AI helper, or `$home-best` in Codex. If a list shows the
-longer name `home-keeper:home-best`, pick that. It is the same skill.
+[Install HomeKeeper](install.md) first. Then type `home-best`, [the way your helper wants
+it](install.md#type-the-name-of-a-skill).
 
 If you type only the name, it answers the question that your helper just asked you. You can also put your own question behind
 it:

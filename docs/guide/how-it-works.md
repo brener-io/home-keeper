@@ -24,7 +24,7 @@ The skill `home-setup` [switches home-check on](set-up-a-project.md). The rest o
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project. It is also called an
   **agent**.
 - **Project:** the folder with everything you are building.
-- **Note:** a text file whose name ends in `.md` or `.mdx`.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Main folder:** the top folder of your project. In messages it is called the root.
 - **Git:** the program that keeps the history of your project. A **commit** is one saved step in it.
 
@@ -70,7 +70,7 @@ docs/hours.md
 | You or your helper make a commit | All four rules |
 | Your helper posts a text on a website such as GitHub, where projects are kept | Private names |
 
-You can also have [a second AI read along](check-after-each-reply.md). That is off until you say yes.
+You can also have [the sweep](check-after-each-reply.md): a second AI model that reads along. It is off until you say yes.
 
 ## What happens when a note breaks a rule
 
@@ -117,7 +117,8 @@ python3 .home-keeper/home_keeper.py reading-map
 - **It shows what your helper can reach,** not what it really read. Claude Code loads only `CLAUDE.md` by itself, and Codex only
   `AGENTS.md`.
 - **Your `README.md` is for people,** so it is counted apart, with the notes that you can only reach from there.
-- **It leaves out** links to a whole folder, notes outside the project, and rules in other files, such as `.claude/rules/`.
+- **It counts** a note that is pulled in with `@`, such as `@docs/hours.md`. **It leaves out** links to a whole folder, links in a
+  block of code, notes outside the project, and rules in other files, such as `.claude/rules/`.
 
 ## What you get from it
 

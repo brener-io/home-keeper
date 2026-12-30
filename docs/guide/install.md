@@ -6,23 +6,24 @@ HomeKeeper keeps the notes in your project short and true. But your AI helper do
 it to your helper. This page shows how, and how newer versions reach you later.
 
 What you add is five **skills**. A skill is a written instruction that teaches your helper one job.
-[What each one does](../../README.md#five-skills). A skill starts only when you type its name. Adding them doesn't touch your
-notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
+[What each one does](../../README.md#five-skills). A skill starts when you type its name. Only [the
+review](check-after-each-reply.md#before-a-push), which is off until your yes, uses one by itself: `home-best`. Adding them
+doesn't touch your notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
 
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
 - **Project:** a folder with work that belongs together, such as a website.
-- **Note:** a text file that tells your helper how the project works.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Terminal:** a window for typed commands. On a Mac, that is the app Terminal.
 
 ## What you need
 
 | You need | What it is for | Look if you have it |
 | --- | --- | --- |
-| **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was tried with these two. | You can open it |
+| **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project. Such a step is called a **commit**. | `git --version` |
-| **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that runs HomeKeeper's checks on your notes | `python3 --version`, or `py -3 --version` on Windows |
+| **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that HomeKeeper runs with | `python3 --version`, or `py -3 --version` on Windows |
 | **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept, so ask them. For that you need an account there, which is free. | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. You have the program if you see its name and a number, such as `Python
@@ -89,10 +90,11 @@ tried it with Codex. It needs [Node.js](https://nodejs.org), a free program that
    somebody else. Type `n` for that one.
 3. Close your helper and open it again. Type `/home-setup`, or `$home-setup` in Codex.
 
-### Only the checks, without skills
+### Only home-check, without skills
 
-For somebody who is used to a terminal. You get the checks at each commit. Nobody asks you anything, and you fill in
-[the settings](settings-and-commands.md#settings) yourself, in a file in your project.
+For somebody who is used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself. This way you
+get it at each commit. Nobody asks you anything, and you fill in [the settings](settings-and-commands.md#settings) yourself, in a
+file in your project.
 
 ```sh
 git clone https://github.com/brener-io/home-keeper
@@ -100,10 +102,22 @@ cd home-keeper
 python3 home_keeper.py install ~/path/to/your-project
 ```
 
+## Type the name of a skill
+
+The other pages give only the name of a skill, such as `home-setup`. What you type depends on your helper, and on how you added
+the skills:
+
+| | In Claude Code | In Codex |
+| --- | --- | --- |
+| As a plugin | `/home-keeper:home-setup` | `$home-keeper:home-setup` |
+| With `npx` | `/home-setup` | `$home-setup` |
+
+Does your helper show a list while you type? Then you can also pick the skill there.
+
 ## How updates reach you
 
 You need this part only later. HomeKeeper is in two places: the skills on your computer, and a small **copy** of its program in
-each project that you set up. With that copy, the checks work for everybody on the project. A new version reaches the skills
+each project that you set up. With that copy, home-check works for everybody on the project. A new version reaches the skills
 first, and then the copy.
 
 ```mermaid
@@ -149,11 +163,6 @@ home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. I
 Did you say no? Then start the setup again whenever you want a newer copy. Without the skills, go to the folder where you
 downloaded HomeKeeper. Type `git pull`, which gets the newest version, and then `python3 home_keeper.py renew` with your
 project's folder behind it.
-
-## What was tried
-
-On a Mac, in a terminal: installing in both helpers, and the setup in made-up projects. With a small model in Codex, the setup
-didn't always finish. The desktop apps of both helpers, Windows and Linux weren't tried.
 
 ## Where to go next
 

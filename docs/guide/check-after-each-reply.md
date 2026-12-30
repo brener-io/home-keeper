@@ -20,7 +20,7 @@ HomeKeeper is an add-on for your AI helper that keeps a project tidy. It can hav
 
 - **AI helper:** a program that works on your project when you ask it to, such as Claude Code or Codex.
 - **Model:** the AI inside such a program. The second one didn't take part in your conversation.
-- **Note:** a text file that tells your helper about your project.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Git:** the program that keeps every version of a project. A **commit** saves a version on your computer. A **push** sends your
   commits to a website, such as GitHub, where others may see them.
 - **Terminal:** a window for typed commands.
@@ -42,14 +42,15 @@ flowchart TD
 **It asks this about each file:** Is it a leftover, or a stray list of tasks or ideas? Is it in the right folder? Is something in
 it private, or about another project? Is it written somewhere else already?
 
-**It reads** new files, and what was added to notes and settings. It doesn't read pictures, changes to code that you had already, or
-what was there before your message.
+**It reads** new files, and what was added to notes and settings. It doesn't read pictures, changes to code that you had already,
+or what was there before your message.
 
 ### When it finds something
 
 When you send your next message, your helper gets the list, and ends its reply with a line about each file.
 
-- **A clear leftover that it just made,** it cleans up. You can [get it back](when-something-goes-wrong.md#get-a-cleaned-up-file-back).
+- **A clear leftover that it just made,** it cleans up. You can [get it
+  back](when-something-goes-wrong.md#get-a-cleaned-up-file-back).
 - **For anything else, it asks you.** Answer in your own words, such as "delete it" or "move it to the docs folder".
 - **For a stray list of tasks or ideas,** it suggests [where that belongs](set-up-a-project.md#where-ideas-and-tasks-go).
 - **Something private can't wait.** Claude Code asks you at once. Codex can't do that, so there you hear it with your next
@@ -65,12 +66,15 @@ Do you want to keep a file that it pointed at? Type this as your whole message, 
 fine file scripts/once.py
 ```
 
-The sweep then leaves that file alone, until about a quarter of it has changed. If something private turns up in it, you are
-still asked.
+The sweep then leaves that file alone, until [a good part of it](settings-and-commands.md#the-sweep) has changed. If something
+private turns up in it, you are still asked.
 
-- **For more files,** put a comma between them: `fine file a.py, b.py`. A path with spaces needs quotes round it.
+- **For more files,** put a comma between them: `fine file a.py, b.py`. Is there a space in a name? Then put quotes round it, with
+  the folder: `fine file "my notes/plan.md"`.
 - **It counts for everybody on the project,** once you commit it. Your answer is a line under `fine_files` in the
-  [settings](settings-and-commands.md#settings). To take it back, delete that line.
+  [settings](settings-and-commands.md#settings). Commit it on the computer where you typed it, because on another one that commit
+  waits. To take it back, delete that line.
+- **It goes along when the file gets another name,** but it doesn't count for a copy of the file.
 - **Only you can say it.** If your helper writes that line for you, the next commit waits until you type it yourself.
 
 For a list of tasks that you keep on purpose, give the file a [limit of its own](settings-and-commands.md#your-notes), such as
@@ -78,13 +82,13 @@ For a list of tasks that you keep on purpose, give the file a [limit of its own]
 
 ## Before a commit
 
-The look after a reply can come too late: your helper may commit before its reply is finished. Or you commit something that you
+The sweep after a reply can come too late: your helper may commit before its reply is finished. Or you commit something that you
 typed yourself. So the sweep can also read new text right before a commit. The same goes for text that your helper is about to
 send to a website such as GitHub: a task, a comment, or a request to add its work to the project.
 
 ```mermaid
 flowchart TD
-    commit["A commit, or text that is about to be sent"] --> read["A second model reads what is new, for at most 20 seconds"]
+    commit["A commit, or text that is about to be sent"] --> read["A second model reads what is new, for a few seconds"]
     read --> private{"May something be private?"}
     private -- "no" --> through["It goes through"]
     private -- "yes" --> wait["It waits for your answer"]
@@ -105,14 +109,14 @@ found something in it that may be private
   because your helper must not be able to answer for you.
 - **You don't answer?** Then it goes on waiting.
 
-Your yes counts for that text in every file of the project. If the same text is about to be sent to a website, you are asked once
-more.
+Your yes counts for that text in every file of the project. The same thing in other words is new text, so then you are asked
+again. You are also asked once more if the text is about to be sent to a website.
 
 **Most commits don't wait.** A stray script or a list in the wrong place never holds one up, and text that was read before isn't
 read again.
 
-**When it can't be read, your work goes on.** The model can be too slow or missing, or there can be more than 8,000 new words. One
-line then says that it wasn't checked.
+**When it can't be read, your work goes on.** The model can be too slow or missing, or there can be [too much new
+text](settings-and-commands.md#the-sweep). One line then says that it wasn't checked.
 
 ## Before a push
 
@@ -139,7 +143,8 @@ improvements. Anything bigger, and every matter of taste, it brings to you with 
 - **A push is never kept back for good.** If the review can't run, your helper pushes again, and a line says that nobody finished
   a review.
 - **When you push by hand,** nothing is stopped. A line says how much code nobody reviewed.
-- **Code that you don't push** gets its review after a day, or at about 500 changed lines.
+- **Code that you don't push** gets its review too, after [some time or many changed
+  lines](settings-and-commands.md#the-review-before-a-push).
 - **The same code isn't reviewed twice,** and notes and settings aren't reviewed at all.
 
 To see what waits for a review, type this in a terminal, in your project's folder:
@@ -150,11 +155,12 @@ python3 .home-keeper/home_keeper.py review status
 
 ## Switch each one on or off
 
-**On:** type `/home-keeper:home-setup` in Claude Code, or `$home-keeper:home-setup` in Codex, and say which one you want. It says
-what each costs. In Codex, you then [trust the hooks](set-up-a-project.md#in-codex-trust-the-hooks). If you don't have HomeKeeper
-yet, [install it](install.md) first.
+**On:** type `home-setup`, [the way your helper wants it](install.md#type-the-name-of-a-skill), and say which one you want. It
+says what each costs. In Codex, you then [trust the hooks](set-up-a-project.md#in-codex-trust-the-hooks). If you don't have
+HomeKeeper yet, [install it](install.md) first.
 
-**Off:** ask your helper to switch it off, such as "switch off the look before each commit".
+**Off:** ask your helper to switch it off, such as "switch off the sweep before each commit". Does a commit wait already? Then
+[that isn't enough by itself](when-something-goes-wrong.md#pause-it).
 
 ## What it costs, and who sees your text
 
@@ -188,10 +194,11 @@ git config --local --unset-all home-keeper.model
 - **It doesn't read the message that goes with a commit.** A [list of private names](private-names.md) is checked there.
 - **It doesn't stop a push because of something private.** That is looked for before the commit. If it is found only later, your
   helper is told not to push, and nothing stops it.
-- **It can't tell if a review was any good,** only that one was done.
+- **It can't tell if a review was any good.** Your helper can even say that one was done when nothing shows it. Then the push goes
+  ahead, and a line says so.
 - **A helper that is out to cheat can get past it.**
 
 ## Where to go next
 
-- [Keep private names out](private-names.md): a check without AI, for names that you choose
+- [Keep private names out](private-names.md): a search without AI, for names that you choose
 - [What it costs, and what leaves your computer](what-it-costs.md)

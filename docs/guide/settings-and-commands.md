@@ -11,11 +11,12 @@ AI helper in your own words: "Let `STATUS.md` have 900 words."
 - [Commands](#commands): what you, or your AI helper, can type
 - [Settings](#settings): what you can change
 - [Switch a part on yourself](#switch-a-part-on-yourself)
+- [When an agent changes these settings](#when-an-agent-changes-these-settings)
 
 | Word | What it means here |
 | --- | --- |
 | **AI helper** | A program such as Claude Code or Codex, which reads and changes the files in your project |
-| **Note** | A text file whose name ends in `.md`. `AGENTS.md` and `CLAUDE.md` have the rules for your AI helper. |
+| **Note** | A text file whose name ends in `.md` or `.mdx`, which tells your helper about your project. `AGENTS.md` and `CLAUDE.md` have the rules for your AI helper. |
 | **Commit, push** | A commit is one saved step in the history of your project, which the program Git keeps. A push sends your commits to a website such as GitHub. |
 | **Hook** | A line in a settings file, or a small file for Git, that makes your AI helper or Git run HomeKeeper by itself |
 | **Sweep** | A second AI model looks at new text, for what doesn't belong or may be private |
@@ -52,7 +53,7 @@ These change nothing.
 ### Try it before you decide
 
 A try-out is the whole setup in a separate folder. Your own folder stays as it is, so you can compare the two. HomeKeeper isn't
-in your project yet then. So [download it](install.md#only-the-checks-without-skills), and name that place in front:
+in your project yet then. So [download it](install.md#only-home-check-without-skills), and name that place in front:
 `python3 ~/home-keeper/home_keeper.py try-out start`. `list`, `reading-map` and `review status` work that way too.
 
 | Command | What it does |
@@ -71,7 +72,7 @@ in your project yet then. So [download it](install.md#only-the-checks-without-sk
 | `install REPO` | Copies HomeKeeper into the project, with its first settings and Git's hooks. It also adds one line to the rules for your AI helper: leave private details out, if that fits. With `--without-hooks` it adds no hook. |
 | `hooks claude`, `hooks codex` | Shows which hooks Claude Code or Codex still needs for what you switched on |
 | `hooks` | The same, when your AI helper types it: then it knows which one it is. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
-| `skills` | Says which sets of skills are here, and which skill is missing that another one needs |
+| `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
 
@@ -121,14 +122,14 @@ You never have to type these. You may see them in a settings file or a message.
 | --- | --- | --- |
 | `check --staged` | Looks at a commit, only for what gets worse | Git, at each commit |
 | `check --message FILE` | Looks for private names in the words that go with a commit | Git, at each commit |
-| `check --push` | Says in one line when code goes out that nobody reviewed. It never stops a push. | Git, at each push |
+| `check --push` | Says in one line when code goes out that nobody reviewed. It never stops a push. | Git, at each push, if the review was on at `install` |
 | `hook` | Looks at what just happened, such as a saved note or your message. With `--wake` it can also call your AI helper back, for something private. | Your AI helper |
 | `read` | Has the sweep read the new text that a commit waits for | HomeKeeper |
 | `review` | Tells your AI helper how to have its code reviewed | Your AI helper |
 | `review done` | Marks that code as reviewed | Your AI helper |
 
 **For your own scripts:** a command ends with 0 when all is fine or there was only a warning, with 1 when something was refused or
-has to wait, and with 2 when the command or a setting is wrong. `hook` always ends with 0.
+has to wait, and with 2 when the command or a setting is wrong. `hook --wake` also ends with 2 when it calls your AI helper back.
 
 ## Settings
 
@@ -154,10 +155,10 @@ program for plain text, or ask your AI helper.
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
-| `mode` | `warn` only tells you about a problem. `block` also refuses a commit that adds one. `off` stops everything, and `check` then says nothing either. | `warn` |
+| `mode` | `warn` only tells you about a problem. `block` also refuses a commit that adds one. `off` stops everything, [apart from a few things](when-something-goes-wrong.md#pause-it), and `check` then says nothing. | `warn` |
 | `limits` | The most words that a file may have | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
-| `root_allow` | The notes that may be in the top folder of your project | `AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
-| `ignore` | What the rules, the sweep and the review leave alone. Private names are still looked for there. | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
+| `root_allow` | The notes that may be in the main folder of your project, the top one. Messages call it the root folder. | `AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
+| `ignore` | What the rules, the sweep and the review don't read. A private name, or private text that was found before, still stops a commit there. | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
 | `working_files` | Notes that your AI helper may [take finished work out of](clean-up-notes.md#keep-working-files-short) by itself, when they get too long | none |
 | `rules.on_save` | Tells your AI helper about a problem as soon as it saves a note. Only in Claude Code, and it needs a hook. | `true` |
 | `rules.on_commit` | Looks at the notes in each commit | `true` |
@@ -167,7 +168,7 @@ In `limits` and `ignore`, a `*` stands for anything: `docs/*` is everything in t
 
 ### The sweep
 
-This is [the look after each reply](check-after-each-reply.md).
+This is [the second AI model that reads along](check-after-each-reply.md).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -196,7 +197,7 @@ These belong to [a new conversation](new-conversation.md).
 
 ### The review before a push
 
-This is [the look at finished code](check-after-each-reply.md#before-a-push).
+Here [other helpers check finished code](check-after-each-reply.md#before-a-push).
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
@@ -211,12 +212,12 @@ This is [the look at finished code](check-after-each-reply.md#before-a-push).
 | Setting | What it does | At the start |
 | --- | --- | --- |
 | `setup.done` | Says that setup was done, so that it isn't done twice | `false` |
-| `setup.skill_sets` | The sets of skills that it found. Their files are left alone. | none |
+| `setup.skill_sets` | The skill sets that it found. Their files are left alone. | none |
 | `setup.notice_skills` | Tells you once when something changed about your skills. Only after setup, and it needs hooks to say so at the start of a conversation. | `true` |
 | `setup.kept_lists` | The lists of open work that you want to keep [beside your tickets](set-up-a-project.md#two-lists-of-work). Take one out to be asked about it again. | none |
 | `setup.renew_copy` | Lets a newer version of HomeKeeper take the place of the one here by itself. It needs a hook. | `false` |
 
-### Switch a part on yourself
+## Switch a part on yourself
 
 Setup does this for you. To do it by hand:
 
@@ -228,26 +229,28 @@ Setup does this for you. To do it by hand:
    ```
 
 3. **Add them:** type the same with `--write` at the end. That writes in `.claude/settings.json` or `.codex/hooks.json` in your
-   project, and leaves all else in there alone.
-4. **Only for `review.before_push`,** also type `python3 .home-keeper/home_keeper.py install .`, for the pushes that you do yourself.
+   project, and leaves all else in there alone. Do this again whenever you switch something on: it also brings older hooks of
+   HomeKeeper up to date.
+4. **Only for `review.before_push`,** also type `python3 .home-keeper/home_keeper.py install .`, for the pushes that you do
+   yourself.
 5. **In Codex,** [trust the hooks](set-up-a-project.md#in-codex-trust-the-hooks).
 
 **On Windows,** Claude Code runs the hooks with Git Bash, a program that comes with Git for Windows. Without it, Claude Code can
-stop every command of your AI helper, and says why. Codex needs `py`, a command that comes with Python. Nobody tried the hooks on
-Windows yet.
+stop every command of your AI helper, and says why. Codex needs `py`, a command that comes with Python. On Windows, [nobody tried
+this yet](about.md#where-it-was-tried).
 
 **To switch it off again,** set the switch to `false`. Its hook stays and does nothing. You can delete it yourself.
 
-### When an agent changes these settings
+## When an agent changes these settings
 
-An agent is another word for an AI helper. It could get past a rule by changing the settings, and leave the note as it is. So
-when a commit makes the settings less strict, one line tells you what changed:
+An agent is another word for an AI helper. It could get past a rule by changing the settings, and leave the note as it is. A
+change that lets through what a rule would have reported is called an **exception**. When a commit has one, a line tells you:
 
 ```text
 home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored
 ```
 
-**The commit still goes through,** because the change may be yours. There is one exception: when your AI helper writes in
+**The commit still goes through,** because the change may be yours. Only in one case it doesn't: when your AI helper writes in
 `fine_files` that you called a file fine, and you didn't, the commit
 [waits for you](check-after-each-reply.md#say-that-a-file-is-fine). With the sweep off, you only get the line.
 

@@ -14,7 +14,7 @@ what a change will touch, before you make it.
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
 - **Code:** the part of your project that a computer runs.
-- **Note:** a text file in your project whose name ends in `.md`, such as an explanation or a list.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 
 ## When to use it
 
@@ -23,8 +23,8 @@ what a change will touch, before you make it.
 
 ## What you type
 
-[Install HomeKeeper](install.md) first. Then type `/home-architecture` to your AI helper, or `$home-architecture` in Codex. If a
-list shows the longer name `home-keeper:home-architecture`, pick that. It is the same skill.
+[Install HomeKeeper](install.md) first. Then type `home-architecture`, [the way your helper wants
+it](install.md#type-the-name-of-a-skill).
 
 ## What you get to see
 
@@ -63,7 +63,8 @@ part.
 - **Each page.** You see it before it is saved.
 - **Shortening an old description.** The new pages take its place. You first see each fact that isn't in the new pages, and
   would be lost.
-- **Word limits for these pages,** if this project [has HomeKeeper's checks](set-up-a-project.md).
+- **Word limits for these pages,** if this project [uses home-check](set-up-a-project.md), the part of HomeKeeper that looks at
+  new work by itself.
 - **Installing a small tool** that tests the pictures. They are written as text, and a mistake in it gives no picture at all. If
   you say no, your helper tells you that they weren't tested.
 

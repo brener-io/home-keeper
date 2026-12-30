@@ -13,7 +13,7 @@ your yes.**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
 - **Code:** the part of your project that a computer runs.
-- **Note:** a text file whose name ends in `.md` or `.mdx`.
+- **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
 - **Git:** the program that keeps the history of your project. A **commit** is one saved step in it.
 - **Branch:** a separate version of your project, where changes wait. To **merge** them is to add them to the main version.
 
@@ -29,8 +29,7 @@ and a mess? Then take `home-repair`.
 
 1. [Install HomeKeeper](install.md), if you haven't yet.
 2. Ask your helper to commit your work. If something isn't committed yet, `home-repair` stops and says so.
-3. Type `/home-repair` to your helper, or `$home-repair` in Codex. If a list shows the longer name `home-keeper:home-repair`,
-   pick that. It is the same skill.
+3. Type `home-repair`, [the way your helper wants it](install.md#type-the-name-of-a-skill).
 
 ## What you get to see
 
@@ -114,5 +113,5 @@ HomeKeeper.
 
 ## Where to go next
 
-- [How it works](how-it-works.md): what HomeKeeper checks from then on
+- [How it works](how-it-works.md): how home-check, another part of HomeKeeper, looks at new notes from then on
 - [Write the architecture down](architecture.md): one true description of your project, instead of many old ones
