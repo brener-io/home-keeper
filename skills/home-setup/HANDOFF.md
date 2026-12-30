@@ -33,8 +33,8 @@ applies:
 - **There are old handoff hooks:** add **"You already have hooks for this:"** and every `Old hook` line, each as one plain
   sentence with its number: its file, when it runs, what it does, what else it does, and how to switch it off. Where nobody can
   tell what it does, say just that, and ask them what it is for. Say that with this on, one session can get two handoffs.
-  Where the line says that its script can stay quiet, say that you ask about that one after the setup. The others they switch
-  off themselves.
+  Where the line says that its script can stay quiet, say that you ask about that one after the setup, and in Codex once the
+  hooks are trusted. The others they switch off themselves.
 - **The script was refused, or couldn't look in a file:** ask "Do you have a hook of your own that keeps or gives a summary of
   a session?"
 - **Matt Pocock's `handoff` isn't there:** add a question after the other two: **"Shall I also install Matt Pocock's `handoff`,
@@ -64,16 +64,30 @@ there, or the person knows what is missing.
 
 ## Old scripts, one at a time
 
-Only with `handoff.save_by_itself` on and its hooks there, for each `Old hook` line that says its script can stay quiet. Step 5 of
-[SKILL.md](SKILL.md) sends you here.
+For each `Old hook` line that says its script can stay quiet. Step 5 of [SKILL.md](SKILL.md) sends you here.
 
-1. Run `python3 .home-keeper/home_keeper.py handoff quiet NUMBER`. What it prints is all you need of the script.
+**First make sure that HomeKeeper can save here.** The old script goes quiet by the project's switch alone, so without one of
+these nothing saves a handoff any more:
+
+- `handoff.save_by_itself` is on, and its hooks are there
+- `handoff point` gave a point, or `handoff.shortened_at` has one
+- the skill `home-handoff` is there
+- in Codex, the hooks are trusted. A session where they are began with a line from home-keeper, and right after a first setup
+  none did
+
+**Is one missing?** Then ask about no script now. Say which one it is, that the old scripts go on as they are, and that you ask
+once it is there: they start this skill again, in Codex after they trusted the hooks and restarted it. That settles these
+scripts for now, so go on with what comes next.
+
+1. Run `python3 .home-keeper/home_keeper.py handoff quiet NUMBER`. What it prints is all you need of the script. If a line there
+   begins with "That is so", one is missing after all.
 2. End your reply with the file, every line that it prints for it, and the question about that one script. Then wait. Each script
    needs its own yes, after its own lines.
-3. **HomeKeeper's hooks are in only one of `.claude/settings.json` and `.codex/hooks.json`?** The lines go by the project's
-   switch, so the script goes quiet in both tools. Say so right before the question, with the name of the other tool: "If you
-   also work here in Codex: it goes quiet there too, and nothing saves a handoff there until you run `$home-setup` in Codex."
+3. **The script goes quiet in the other tool too.** Say so right before the question, unless you are Codex and HomeKeeper's hooks
+   are in `.claude/settings.json`. In Claude Code: "If you also work here in Codex: it goes quiet there too, and nothing saves a
+   handoff there until you run `$home-setup` in Codex and trust the hooks." With the hooks in `.codex/hooks.json` already, only
+   the trust is left to say. In Codex: "... in Claude Code until you run `/home-setup` there."
 4. **With a yes,** run the `--apply` command that it ended with, and pass on where the copy is and how to undo it. **Without
    one,** or when it says that nothing was changed, say how to switch that hook off.
 
-**Done when** each of these scripts has its own answer.
+**Done when** each of these scripts has its own answer, or the person knows what has to be there before you ask.

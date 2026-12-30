@@ -98,7 +98,7 @@ With a yes to anything, do all of this in one reply:
    that same branch, in a commit after it.
 7. Do what [TASK-LISTS.md](TASK-LISTS.md) says about their answer to its offer. After a yes, end this same reply with "Show
    the tickets". Without that yes, or once the list is settled, end it with the first question of "Old scripts, one at a time" in
-   [HANDOFF.md](HANDOFF.md), if the handoff is on and a script can stay quiet. Once those are answered, or without any, end it with
+   [HANDOFF.md](HANDOFF.md), if a script can stay quiet and that part lets you ask now. Once those are answered, or without any, end it with
    the message of the first extra that is new here. The person waits for that question, because you said that you would ask. Then follow step 5 of [SKILL.md](SKILL.md) for the extras that are
    new here, and its step 6. A no to an extra goes in the settings as `false`, so that setup doesn't ask about it again.
 
