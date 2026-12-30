@@ -9,10 +9,9 @@ from typing import NamedTuple
 
 from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.git import find_commit, git, split_names
+from keeper.git import QUIETLY, find_commit, git, split_names
 from keeper.note_changes import find_changes
 from keeper.note_moves import find_moves
-from keeper.try_out import QUIETLY
 from keeper.try_out_kept import name_branch
 from keeper.try_out_place import TryOut
 

@@ -16,7 +16,7 @@ from keeper.clean_up_plan import read_plan
 from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.files import open_work_folder, take_turn
-from keeper.git import find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
+from keeper.git import QUIETLY, find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
 from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, STARTER, WORK
@@ -41,14 +41,6 @@ from keeper.wording import count_as, print_some, put_in_one_line
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
 REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)  # by the rights of a folder, or by a sandbox
-# For each command that changes something: no hook of the project runs, no clean-up of its history starts, and Git
-# doesn't write in the project's settings that its folders are linked in another way.
-QUIETLY = (
-    *("-c", "core.hooksPath=/dev/null"),
-    *("-c", "gc.auto=0"),
-    *("-c", "maintenance.auto=false"),
-    *("-c", "worktree.useRelativePaths=false"),
-)
 # Folders of Git's own that a try-out can bring into being. Git needs none of them, and leaves them behind.
 LEFT_BY_GIT = ("worktrees", "refs/home-keeper", "logs/refs/home-keeper", "logs/refs/heads", "logs/refs", "logs")
 
