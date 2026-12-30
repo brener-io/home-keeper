@@ -105,7 +105,7 @@ it back. So the sweep tells your agent to delete and cut files with a command th
 | `undo 3 --to old/plan.md` | Puts it somewhere else |
 
 - **Copies are kept for 30 days,** and then deleted by themselves, at your next message, commit or `undo`. You can
-  [change the number](#settings). With 0 no copy is kept, so a file that Git doesn't have isn't deleted either. Your agent
+  [change the number](settings-and-commands.md#settings). With 0 no copy is kept, so a file that Git doesn't have isn't deleted either. Your agent
   then has to ask you whether it may go for good.
 - **A full Git clean-up deletes them all.** They are in `.home-keeper/work/cleaned/`, which Git ignores, and `git clean -fdx`
   deletes everything that Git ignores. `git clean -fd`, without the `x`, leaves them alone.
@@ -204,142 +204,9 @@ your conversations in this project. It prints only numbers, and sends nothing.
 The handoff, the pick-up and the reminder have a page of their own:
 [Go on in a new conversation](new-conversation.md).
 
-## Commands
+## Commands and settings
 
-| Command | What it reads | Who runs it |
-| --- | --- | --- |
-| `check` | Every note on disk, for old and new problems, and switches without their hook | You |
-| `list` | Every note on disk, as a table: words, last change, links to it, rules it breaks. Works before `install`. | You, and `home-repair` |
-| `reading-map` | Rules for agents and [all they lead to](how-it-works.md#how-much-your-helper-is-sent-to-read). Works before `install`. | You |
-| `check --staged` | The commit. Shows only what gets worse, and new exceptions. | The git hook |
-| `check --message FILE` | The commit message, for private names | The git hook |
-| `fine LINE...` | Your list of private names. Adds this project to those lines. | Only you |
-| `fine file PATH...` | The file. Notes that [it may stay as it is](check-after-each-reply.md#say-that-a-file-is-fine). | Only you |
-| `remove FILE...`, `copy FILE...` | The file. [Keeps a copy](#get-a-cleaned-up-file-back) if Git has none, and `remove` then deletes it. | Your agent, or you |
-| `undo [NUMBER...]` | The copies. Lists them, or puts one back. | You, and your agent |
-| `check --push` | The code in a push. Prints a line when nobody but your agent reviewed it. Never stops a push. | The git hook |
-| `review` | The code that isn't pushed. Says how to [review](check-after-each-reply.md#before-a-push) it. `review done` marks it as reviewed. | Your agent |
-| `review status` | The same code. Says if it is on, what waits, and which skill reviews. Works before `install`. | You, and `home-setup` |
-| `use-model NUMBER` | Nothing. It is your yes to [another model](check-after-each-reply.md#use-another-model). | Only you |
-| `cost` | What each step wrote down, and your tool's records. [Shows the tokens](#see-what-it-costs). | You, and your agent |
-| `handoff list` | Every [handoff](new-conversation.md) in this project, newest first | You, and your agent |
-| `handoff place`, `handoff save` | The file for its text, and saving that. Names the old ones it deleted. | Your agent |
-| `handoff take ID` | Prints one. It counts as used when another conversation asks for it. | Your agent, or you |
-| `handoff point` | Where this conversation gets shortened, and when the reminder comes | Your agent, and `home-setup` |
-| `handoff hooks` | Your tool's settings, for the pick-up and reminder hooks and others about handoffs. Says where, never what a file holds. | Your agent, and `home-setup` |
-| `handoff keep NUMBER...`, `handoff let-go NUMBER...` | Your answer about an old one | Only you |
-| `skills` | Your skill sets, and which needed skill is missing. Prints the list for `setup.skill_sets`. | `home-setup`, or you |
-| `skills skip NUMBER...` | Your no to what it said about [your skills](set-up-a-project.md#when-your-skills-change). | Only you |
-| `hooks`, `hooks --write` | The settings, and the project's `.claude/settings.json` or `.codex/hooks.json`. Shows what is off or missing, and [adds it](#switch-a-part-on-yourself). In a terminal, say `hooks claude` or `hooks codex`. | `home-setup`, or you |
-| `hook` | The note just saved, text about to be sent, what is new after a reply, a handoff or changed skills when a conversation starts, a push, or your `fine 2`, `skip skills 1` or `use model 1` | Claude Code. Codex for all but the first. |
-| `version` | The project's copy, and how [newer ones](install.md#how-updates-reach-you) get to this computer | You, and `home-setup` |
-| `renew REPO` | The copy in `REPO`. Puts this version in its place, unless somebody changed it. | `home-setup`, or you |
-| `install REPO` | Copies the script, settings and git hooks into `REPO` | You |
-
-**Only you:** in a window that no agent started.
-
-| Exit code | Meaning |
-| --- | --- |
-| 0 | Fine, or warn mode |
-| 1 | Refused: a new problem in block mode, a private name in any mode but `off`, or a file that `remove` left alone. For `handoff hooks`: something switched on doesn't work. `hook` prints its no instead. |
-| 2 | The setup is wrong, such as a misspelt setting |
-
-## Settings
-
-`.home-keeper/config.json`:
-
-| Setting | What it does | Default |
-| --- | --- | --- |
-| `mode` | `off`, `warn` or `block` | `warn` |
-| `limits` | Most words allowed in a file | `AGENTS.md` 800, `CLAUDE.md` 800, `STATUS.md` 700 |
-| `root_allow` | Markdown files allowed in the root | the three above, `README.md`, `ARCHITECTURE.md`, `GLOSSARY.md` |
-| `ignore` | Paths that no rule looks at, and the sweep doesn't either | `.claude/*`, `.agents/*`, `.github/*`, `node_modules/*` |
-| `working_files` | Files that the agent may [take finished entries out of](clean-up-notes.md#keep-working-files-short) when they go over their limit | none |
-| `rules.on_save` | `true` or `false`: tell the agent about a note it just saved. It also needs [the hook](how-it-works.md#when-it-looks). | `true` |
-| `rules.on_commit` | `true` or `false`: look at each commit | `true` |
-| `rules.names` | `true` or `false`: make a commit wait when it adds a [private name](private-names.md), and text that an agent sends. It also needs your list, and [a hook](private-names.md#what-is-checked-and-when) for the second. | `false` |
-| `sweep.after_reply` | `true` or `false`: have a second model [read what is new after each reply](check-after-each-reply.md). It also needs its hooks. | `false` |
-| `sweep.at_commit` | `true` or `false`: have it read [new text before a commit](check-after-each-reply.md#before-a-commit), and before your agent sends it. It also needs its hooks. | `false` |
-| `sweep.words` | Most words it reads at a time. The rest is named, not read. | 8000 |
-| `sweep.seconds` | How long it waits for the model | 60 |
-| `sweep.commit_seconds` | How long a commit, or text that is sent, waits for it at most | 20 |
-| `sweep.model` | [Another model](check-after-each-reply.md#use-another-model) for the sweep: the tool, then the model, such as `claude haiku`. Each person has to say yes to it first. | none: [the usual one](#which-company-sees-the-text) of the tool you use |
-| `sweep.ask_again_at_percent` | After how much of a [file that you called fine](check-after-each-reply.md#say-that-a-file-is-fine) has changed you are asked again, in percent | 25 |
-| `sweep.keep_cleaned_days` | How many days [a cleaned-up file](#get-a-cleaned-up-file-back) that Git has no copy of can come back | 30 |
-| `fine_files` | The files that you called fine. It is filled in when you type `fine file`. | none |
-| `handoff.pick_up` | `true` or `false`: [give a handoff to the new conversation](new-conversation.md) after `/clear`. It also needs the hooks `SessionStart`, `UserPromptSubmit` and `Stop`. | `false` |
-| `handoff.remind` | `true` or `false`: [remind you once](new-conversation.md#what-the-reminder-does) that a conversation is about to be shortened, and let the agent offer a handoff when work is finished. It also needs the hooks `SessionStart` and `UserPromptSubmit`. | `false` |
-| `handoff.remind_at_percent` | When the reminder comes, in percent of the way to the point where a conversation is shortened | 75 |
-| `handoff.shortened_at` | That point, in tokens. With 0, home-keeper looks it up. | 0 |
-| `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked once about one that was never used | 14 |
-| `handoff.delete_after_days` | After how many days one that was never used is deleted when you don't answer. You always get a week to answer. | 30 |
-| `review.before_push` | `true` or `false`: have finished code [reviewed before your agent pushes it](check-after-each-reply.md#before-a-push). It also needs its hooks. | `false` |
-| `review.after_days` | After how many days code that isn't pushed is reviewed. 0 switches this off. | 1 |
-| `review.after_lines` | At how many changed lines. 0 switches this off. | 500 |
-| `setup.done` | Whether [`home-setup`](set-up-a-project.md) was done, so that it isn't done twice | `false` |
-| `setup.skill_sets` | The skill sets it found, whose files are left alone | none |
-| `setup.notice_skills` | `true` or `false`: say once [what changed about the skills](set-up-a-project.md#when-your-skills-change), at the start of a conversation or at a commit. Only after `home-setup`. The first also needs the hooks `SessionStart` and `UserPromptSubmit`. | `true` |
-| `setup.renew_copy` | `true` or `false`: let a newer version [take the place of the copy here](install.md#how-updates-reach-you) by itself. It also needs the hook `SessionStart`. | `false` |
-
-`limits` and `ignore` take patterns, and `*` also matches `/`. A setting you leave out keeps its default. A misspelt one
-stops the check with a message.
-
-A name with a dot sits inside a group. This switches off the look at each commit and leaves the one on save as it is:
-
-```json
-{
-  "rules": { "on_commit": false }
-}
-```
-
-`mode` set to `off` stops everything. You can still run `check` yourself when only the switches are off.
-
-### Switch a part on yourself
-
-`home-setup` does this for you. To do it without a skill:
-
-1. **Set the switch** in `.home-keeper/config.json` to `true`, such as `sweep.after_reply`.
-2. **See which hooks it needs.** A hook is a line in your agent's settings that makes it run home-keeper by itself. For Codex,
-   type `codex` in the place of `claude`:
-
-   ```sh
-   python3 .home-keeper/home_keeper.py hooks claude
-   ```
-
-3. **Add them:** the same command with `--write` at the end.
-
-It writes only in the project's own file: `.claude/settings.json`, or `.codex/hooks.json` for Codex. Every other hook and setting
-there stays, and your own settings are never opened. Run it again whenever you switch something on. It also brings
-home-keeper's older hooks up to date.
-
-It never takes a hook away. One for something that you switched off does nothing, and you can delete it yourself.
-
-**Codex skips new hooks without a word until you trust them.** Trust the project, type `/hooks` and trust each one. Do that again
-whenever they change. Then close Codex and start it again, because a session that was open already runs without them. Claude Code
-asks once if you trust the folder.
-
-**On Windows,** Claude Code runs the hooks in Git Bash, which comes with Git for Windows. Without it, Claude Code can stop every
-command of your agent, and says why. Codex needs the `py` that comes with Python. The hooks weren't tried on a Windows computer yet.
-
-**Is a switch on without its hook?** Then it does nothing. `check` says so, with the command that adds the hook.
-
-### When an agent changes these settings
-
-An agent could get past a rule by changing the settings instead of the note. So a commit that loosens them says so in one
-line, and names what changed:
-
-```text
-home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored
-```
-
-It counts a new root file, a new ignored path, a higher or missing limit, a new working file, a looser `mode` and a switch
-turned off, the sweep's and the review's included, a commit that waits less long for the sweep, and a file that you called fine
-being allowed to change more. It also counts a sweep that reads less, waits less long or uses another model, a copy or a
-handoff that is kept for less long, and a review of code that isn't pushed that comes later or never. A line under
-`fine_files` that you didn't say yourself [makes the commit wait](check-after-each-reply.md#say-that-a-file-is-fine), or is named here while the
-sweep is off. It also speaks up when the settings file is taken out of Git or can't be read. For the rest it never refuses
-the commit, because the change may be yours. It says nothing when you add home-keeper for the first time, or while
-everything stays off.
+Every command and every setting: [Settings and commands](settings-and-commands.md).
 
 ## Everyday jobs
 
@@ -349,7 +216,7 @@ everything stays off.
 - **Allow one more root file:** add its name to `root_allow`.
 - **Skip it once:** `git commit --no-verify`.
 - **Pause it:** set `mode` to `off`, which stops the sweep, the handoff and the review too. To stop only one part, use
-  [`rules`, `sweep`, `handoff` or `review`](#settings).
+  [`rules`, `sweep`, `handoff` or `review`](settings-and-commands.md#settings).
 - **Remove it:** delete `.home-keeper/` and the handoffs in it, its blocks in `.claude/settings.json` and
   `.codex/hooks.json`, and the files
   `pre-commit`, `commit-msg` and `pre-push` in `.git/hooks/` if their second line says `# home-keeper`. Take the added line out of
