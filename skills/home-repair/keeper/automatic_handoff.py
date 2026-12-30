@@ -74,7 +74,7 @@ def begin_reply(event: dict[str, Any], environment: Mapping[str, str]) -> None:
     asks for a handoff, nobody has to ask the agent in the middle of it.
     """
     with suppress(SetupError, OSError):  # wrong settings, or Git can't say. The start of a session tells
-        project = find_switched_on(event, is_saving_on)
+        project = find_switched_on(event, is_saving_on, find_root_without_git)
         for mark in find_marks_of_saving(project.root, event) if project else []:
             mark.unlink(missing_ok=True)
         if project and is_asking_for_handoff(event):

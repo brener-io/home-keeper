@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, WINDOWS
-from talks import SKILL, CodexTalk, Talk, set_nothing
+from talks import COMMANDS, MENTIONS, SKILL, CodexTalk, Talk, set_nothing
 from windows import NOTHING, add_worktree, refuse_to_write
 
 SWITCH = {"save_by_itself": True}
@@ -24,6 +25,7 @@ WORN_OUT_BUT = (
     "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear once all your files are committed"
     " and nothing runs in the background."
 )
+STARTS_BEFORE = 5  # of Git for one message, in the last version without the automatic handoff
 RUNNING = {"id": "b1", "type": "subagent", "status": "running", "description": "Count the loaves"}
 SIX_AT_ONCE = """
 import subprocess, sys
@@ -366,6 +368,20 @@ def test_a_handoff_that_the_person_asks_for_is_not_interrupted(talk: Talk) -> No
     assert end(talk) == ""
 
 
+@pytest.mark.parametrize("message", COMMANDS)
+def test_each_way_to_type_the_command_asks_for_a_handoff(talk: Talk, message: str) -> None:
+    talk.answer(91_000)
+    talk.say(message)
+    assert step(talk) == ""
+
+
+@pytest.mark.parametrize("message", MENTIONS)
+def test_a_message_that_only_names_the_skill_does_not_ask_for_a_handoff(talk: Talk, message: str) -> None:
+    talk.answer(91_000)
+    talk.say(message)
+    assert step(talk)
+
+
 def test_a_long_job_after_a_handoff_in_the_same_reply_is_asked(talk: Talk) -> None:
     talk.say("/home-handoff and then build the shed")
     save_when_asked(talk)
@@ -387,6 +403,22 @@ def test_far_from_the_point_no_program_is_started(talk: Talk, tmp_path: Path) ->
         talk.answer(tokens)
         assert talk.window.keeper("hook", "--save", stdin=event, env=path).stdout == ""
         assert ran.exists() == is_near
+
+
+@pytest.mark.skipif(WINDOWS, reason="the stand-in is a shell script")
+def test_a_message_starts_git_no_more_often_than_before_this_existed(on: Repo, tmp_path: Path) -> None:
+    """
+    Every message of the person waits for it, also in a project that has it switched off.
+    """
+    on.configure(handoff={})
+    stubs, ran = tmp_path / "stubs", tmp_path / "ran"
+    stubs.mkdir()
+    git = shutil.which("git", path=on.env["PATH"])
+    (stubs / "git").write_text(f"#!/bin/sh\necho git >> '{ran}'\nexec '{git}' \"$@\"\n", encoding="utf-8")
+    (stubs / "git").chmod(0o755)
+    on.env["PATH"] = f"{stubs}{os.pathsep}{on.env['PATH']}"
+    assert on.tell("UserPromptSubmit", session_id="s1", prompt="paint the door") == {}
+    assert 0 < len(ran.read_text(encoding="utf-8").splitlines()) <= STARTS_BEFORE
 
 
 def test_what_the_last_answer_holds_is_found_behind_a_long_text(talk: Talk) -> None:
