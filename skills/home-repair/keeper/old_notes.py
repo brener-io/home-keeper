@@ -205,6 +205,8 @@ class Judge:
 def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
     found = []
     for path in dict.fromkeys(chosen):
+        if not path:  # which is also where a note that went is now
+            raise SetupError("an empty name is no old note. Nothing was changed.")
         if path in judge.done or any(path in (one.path, one.now) for one in judge.back):
             continue
         note = next((one for one in judge.changed if path in (one.path, one.now)), None)

@@ -156,6 +156,15 @@ def test_a_name_that_is_no_old_note_stops_it_before_anything_changes(kept: Tried
     assert read(mine, "status", "--short") == ""
 
 
+def test_an_empty_name_is_refused_and_not_taken_for_a_note_that_went(kept: Tried) -> None:  # noqa: F811
+    mine = take_in(kept)
+    assert "an empty name is no old note" in refuse(mine, *BACK, "")
+    mine.write("docs/old.md", CHANGED)
+    commit(mine, "Another old one")
+    assert "an empty name is no old note" in refuse(mine, *BACK, "docs/how.md", "")
+    assert read(mine, "status", "--short") == ""
+
+
 # Something else in the old place
 
 
