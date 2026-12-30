@@ -35,8 +35,9 @@ SWITCHES = {
     "remind": ("reminder", ("SessionStart", "UserPromptSubmit")),
     "save_by_itself": ("automatic handoff", ("SessionStart", "UserPromptSubmit", "Stop")),
 }
-# A second hook on Stop. The agent waits for it, because one that runs beside it can't ask it to go on.
-TO_SAVE = "Stop, to save a handoff"
+# The hooks that can ask for a handoff, beside another one on the same event. The agent waits for these, because one
+# that runs beside it can't ask it for anything. A long job is mostly commands, so they are for each of its tools.
+TO_SAVE = {"Stop, to save a handoff": "Stop", "PostToolUse, to save a handoff": "PostToolUse"}
 SAVES, COMMANDS = "Write|Edit", "Bash|PowerShell"
 # The events that each switch needs a hook for, and for which of the agent's tools. One hook for an event does for all,
 # but for TO_SAVE.
@@ -48,7 +49,7 @@ NEEDS = {
     "sweep.after_reply": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES},
     "sweep.at_commit": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES, "PreToolUse": COMMANDS},
     **{f"handoff.{switch}": dict.fromkeys(events, "") for switch, (_, events) in SWITCHES.items()},
-    "handoff.save_by_itself": dict.fromkeys((*SWITCHES["save_by_itself"][1], TO_SAVE), ""),
+    "handoff.save_by_itself": dict.fromkeys((*SWITCHES["save_by_itself"][1], *TO_SAVE), ""),
     "review.before_push": {"PreToolUse": f"{COMMANDS}|Skill", "UserPromptSubmit": "", "SessionStart": ""},
 }
 RUN_IN_CLAUDE = (
@@ -152,7 +153,7 @@ def write_command(event: str, need: Need, tool: str) -> dict[str, Any]:
     What home-keeper sets in its hook. A reply never waits at its end, and with the sweep that can wake the agent.
     Only the hook that can ask for a handoff is waited for, and it is quick.
     """
-    if event == TO_SAVE:
+    if event in TO_SAVE:
         in_codex = {"command": SAVE_IN_CODEX, "commandWindows": SAVE_IN_CODEX_ON_WINDOWS}
         return {"type": "command", **(in_codex if tool == "codex" else {"command": SAVE_IN_CLAUDE})}
     if tool == "codex":
@@ -204,7 +205,7 @@ def fit_hooks(settings: dict[str, Any], needs: dict[str, Need], tool: str) -> tu
                 group.update(set_matcher(matcher))
     left += [
         f"{event} is there, and nothing that is switched on needs it. It does nothing, so I left it"
-        for event in [*hooks, *([TO_SAVE] if "Stop" in hooks else [])]
+        for event in [*hooks, *(name for name in TO_SAVE if find_event(name) in hooks)]
         if event not in needs
         and any(is_ours_for(event, entry) for group in hooks[find_event(event)] for entry in group["hooks"])
     ]
@@ -256,14 +257,14 @@ def find_event(event: str) -> str:
     """
     What the tool calls it.
     """
-    return "Stop" if event == TO_SAVE else event
+    return TO_SAVE.get(event, event)
 
 
 def is_ours_for(event: str, entry: dict[str, Any]) -> bool:
     """
-    One that runs home-keeper, and not the other one on Stop.
+    One that runs home-keeper, and not the other one on the same event.
     """
-    return runs_home_keeper(entry) and (" hook --save" in entry["command"]) == (event == TO_SAVE)
+    return runs_home_keeper(entry) and (" hook --save" in entry["command"]) == (event in TO_SAVE)
 
 
 def runs_home_keeper(entry: dict[str, Any]) -> bool:

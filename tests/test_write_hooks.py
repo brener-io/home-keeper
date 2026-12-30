@@ -200,7 +200,7 @@ def test_the_agent_waits_only_for_the_hook_that_can_ask_it_to_save(
 ) -> None:
     switch(shop, "handoff.save_by_itself")
     write(shop, tool)
-    assert list(read(shop, tool)["hooks"]) == ["SessionStart", "UserPromptSubmit", "Stop"]
+    assert list(read(shop, tool)["hooks"]) == ["SessionStart", "UserPromptSubmit", "Stop", "PostToolUse"]
     assert list_at_the_end(shop, tool) == [alone, ("save", "")]
     switch(shop, "handoff.save_by_itself", "sweep.after_reply")
     said = write(shop, tool)
@@ -222,6 +222,23 @@ def test_a_project_that_has_hooks_gets_the_one_that_can_ask(shop: Repo, tool: st
     assert list_at_the_end(shop, tool) == [("", "async"), ("save", "")]
 
 
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_the_agent_can_be_asked_after_every_step_beside_the_hook_for_notes(shop: Repo, tool: str) -> None:
+    """
+    A long job is mostly commands, so this one is for each of the agent's tools.
+    """
+    switch(shop, "handoff.save_by_itself", "sweep.after_reply")
+    write(shop, tool)
+    settings = read(shop, tool)
+    for_notes, to_save = settings["hooks"]["PostToolUse"]
+    assert for_notes["matcher"] == "Write|Edit"
+    assert " hook --save" not in for_notes["hooks"][0]["command"]
+    assert "matcher" not in to_save
+    assert to_save["hooks"] == settings["hooks"]["Stop"][-1]["hooks"]
+    assert "added" not in write(shop, tool)
+    assert read(shop, tool) == settings
+
+
 def test_the_hook_that_can_ask_works_on_windows_in_codex_too(shop: Repo) -> None:
     switch(shop, "handoff.save_by_itself")
     write(shop, "codex")
@@ -235,9 +252,11 @@ def test_the_hook_that_can_ask_stays_and_is_named_when_its_switch_is_off(shop: R
     before = read(shop)
     switch(shop, "rules.names", *others)
     said = write(shop)
-    assert "Stop, to save a handoff is there, and nothing that is switched on needs it" in said
+    for event in ("Stop", "PostToolUse"):
+        assert f"{event}, to save a handoff is there, and nothing that is switched on needs it" in said
     assert ("Stop is there, and nothing that is switched on needs it" in said) == (not others)
-    assert read(shop)["hooks"]["Stop"] == before["hooks"]["Stop"]
+    for event in ("Stop", "PostToolUse"):
+        assert read(shop)["hooks"][event] == before["hooks"][event]
 
 
 def test_codex_is_told_everything_that_the_person_has_to_do_first(shop: Repo) -> None:
@@ -592,7 +611,8 @@ def test_check_misses_the_hook_that_can_ask_the_agent_to_save(shop: Repo, tool: 
     switch(shop, "handoff.pick_up", "handoff.remind")
     write(shop, tool)
     switch(shop, "handoff.pick_up", "handoff.remind", "handoff.save_by_itself")
-    assert f"no hook on Stop, to save a handoff in {FILES[tool]}, for handoff.save_by_itself" in look(shop)
+    missing = "Stop, to save a handoff and PostToolUse, to save a handoff"
+    assert f"no hook on {missing} in {FILES[tool]}, for handoff.save_by_itself" in look(shop)
     write(shop, tool)
     assert look(shop) == ""
 

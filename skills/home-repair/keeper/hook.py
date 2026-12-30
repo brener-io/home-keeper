@@ -85,7 +85,7 @@ def answer_event(event: dict[str, Any], can_wake: bool) -> int:
         return answer_start(event, os.environ)
     if name == "UserPromptSubmit":
         use_handoff(event)
-        begin_reply(event)
+        begin_reply(event, os.environ)
         said = (
             take_yes(event, os.environ)
             or take_answer(event, os.environ)

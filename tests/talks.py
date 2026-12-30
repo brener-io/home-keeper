@@ -7,6 +7,7 @@ The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 writ
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from conftest import Repo
@@ -33,6 +34,14 @@ def set_nothing(repo: Repo, folder: Path) -> None:
     repo.set_home(folder / "home")
     repo.env.update(CLAUDE_CONFIG_DIR=str(folder / "claude"), CODEX_HOME=str(folder / "codex"))
     repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
+
+
+def tell_time(minutes: float = 0) -> str:
+    """
+    As both tools write it, so many minutes from now.
+    """
+    when = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    return when.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 class Talk:
@@ -66,8 +75,19 @@ class Talk:
         message = {"model": model, "usage": usage}
         self.add({"type": "assistant", "isSidechain": False, "message": message, "version": self.version, **more})
 
-    def shorten(self) -> None:
-        self.add({"type": "system", "subtype": "compact_boundary", "compactMetadata": {"trigger": "auto"}})
+    def work(self) -> None:
+        """
+        The agent takes a step, such as a command.
+        """
+        content = [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "make"}}]
+        self.add({"type": "assistant", "isSidechain": False, "message": {"content": content}, "timestamp": tell_time()})
+
+    def shorten(self, minutes: float = -1) -> None:
+        """
+        A minute ago, because a handoff knows only the second in which it was saved.
+        """
+        data = {"compactMetadata": {"trigger": "auto"}, "timestamp": tell_time(minutes)}
+        self.add({"type": "system", "subtype": "compact_boundary", **data})
 
     def say(self, message: str = "go on", **more: str) -> Told:
         return self.window.tell("UserPromptSubmit", prompt=message, transcript_path=str(self.record), **more)
@@ -93,8 +113,13 @@ class CodexTalk(Talk):
         self.add({"type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {}}})
         self.count(tokens, tokens - 5)
 
-    def shorten(self) -> None:
-        self.add({"type": "compacted", "payload": {"message": "", "replacement_history": []}})
+    def work(self) -> None:
+        call = {"type": "function_call", "name": "exec_command", "arguments": "{}", "call_id": "call_1"}
+        self.add({"timestamp": tell_time(), "type": "response_item", "payload": call})
+
+    def shorten(self, minutes: float = -1) -> None:
+        payload = {"message": "", "replacement_history": []}
+        self.add({"timestamp": tell_time(minutes), "type": "compacted", "payload": payload})
         self.count(200_000, 0)  # its own guess of what is left, before the next answer
 
     def say(self, message: str = "go on", **more: str) -> Told:

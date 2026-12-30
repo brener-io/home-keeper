@@ -11,8 +11,9 @@ from typing import Any
 from keeper.agent import TOOLS, find_own_tool, name_command
 from keeper.errors import SetupError
 from keeper.event import find_switched_on, name_tool
-from keeper.fullness import find_full_session, find_record, mark_once, read_record
-from keeper.settings import CONFIG, is_reminder_on, load_config_or_defaults
+from keeper.fullness import find_full_session, mark_once
+from keeper.session_record import find_record, read_record
+from keeper.settings import CONFIG, is_reminder_on, is_saving_on, load_config_or_defaults
 from keeper.window import find_shortening_point
 
 
@@ -29,6 +30,8 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
     if not project or not full:
         return ""
     if full.percent >= 100 and not full.from_the_start:  # it got past the point, so it is shortened somewhere else
+        return ""
+    if full.from_the_start and is_saving_on(project.config):  # the person hears of it once the handoff is saved
         return ""
     if not mark_once(project.root, event, "reminded", full.shortened):
         return ""

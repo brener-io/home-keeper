@@ -195,7 +195,7 @@ These belong to [a new conversation](new-conversation.md).
 | --- | --- | --- |
 | `handoff.pick_up` | Gives a handoff to the new conversation. It needs hooks. | `false` |
 | `handoff.remind` | Tells you once that a conversation is about to be shortened, and lets your AI helper offer a handoff when work is finished. It needs hooks. | `false` |
-| `handoff.save_by_itself` | Has your AI helper save a handoff at that point, and gives it to the new conversation. It needs hooks. | `false` |
+| `handoff.save_by_itself` | Has your AI helper save a handoff at that point and at 90%, for the new conversation. It needs hooks. | `false` |
 | `handoff.remind_at_percent` | When that point comes, in percent of the way to where the conversation is shortened | 75 |
 | `handoff.shortened_at` | Where a conversation is shortened, in tokens. With 0, HomeKeeper looks it up. | 0 |
 | `handoff.old_after_days` | After how many days a used handoff is deleted, and you are asked about one that was never used | 14 |

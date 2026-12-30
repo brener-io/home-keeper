@@ -67,8 +67,8 @@ and out of what agents send to a Git server.
                                    (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
                                    about the skills, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
-  home_keeper.py hook --save       for a second Stop hook, which the agent waits for: it asks the agent to save a
-                                   handoff when the session is nearly full
+  home_keeper.py hook --save       for a second hook on Stop and on PostToolUse, which the agent waits for: it asks the
+                                   agent to save a handoff when the session is nearly full, and once more at 90%
   home_keeper.py read              used by itself: a model reads what a commit waits for, also when it stops waiting
   home_keeper.py handoff place     the file in which an agent writes the text of a handoff
   home_keeper.py handoff save      keep the text on standard input for the next session, its subject on the first line.

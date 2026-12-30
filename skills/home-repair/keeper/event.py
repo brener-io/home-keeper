@@ -26,13 +26,13 @@ def is_powershell(event: dict[str, Any]) -> bool:
     return event.get("tool_name") == "PowerShell" or (name_tool(event) == "codex" and sys.platform == "win32")
 
 
-def find_project(event: dict[str, Any]) -> Path | None:
+def find_project(event: dict[str, Any], find: Callable[[str], Path] = find_root) -> Path | None:
     """
     The project the agent works in, also when the command runs somewhere else.
     """
     for folder in (event.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR")):
         try:
-            root = find_root(folder) if folder else None
+            root = find(folder) if folder else None
         except SetupError:
             continue  # not in a git repo
         if root and (root / CONFIG).is_file():
@@ -80,11 +80,15 @@ class Project(NamedTuple):
     config: dict[str, Any]
 
 
-def find_switched_on(event: dict[str, Any], is_switched_on: Callable[[dict[str, Any]], bool]) -> Project | None:
+def find_switched_on(
+    event: dict[str, Any],
+    is_switched_on: Callable[[dict[str, Any]], bool],
+    find: Callable[[str], Path] = find_root,
+) -> Project | None:
     """
     Nothing for a helper that the agent started, because the person talks with the agent itself.
     """
-    root = None if event.get("agent_id") else find_project(event)
+    root = None if event.get("agent_id") else find_project(event, find)
     config = load_config_or_defaults(root)
     return Project(root, config) if root and is_switched_on(config) else None
 

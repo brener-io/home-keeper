@@ -109,6 +109,17 @@ def find_root(folder: Path | str) -> Path:
     return ask_for_path(folder, "--show-toplevel")
 
 
+def find_root_without_git(folder: Path | str) -> Path:
+    """
+    The same for where Git would take too long, such as after every step of an agent.
+    """
+    inside = Path(folder).resolve()
+    for root in (inside, *inside.parents):
+        if (root / ".git").exists():
+            return root
+    raise SetupError(f"{folder} isn't in a Git repo")
+
+
 def split_names(output: bytes) -> list[str]:
     return output.decode(errors="surrogateescape").split("\0")[:-1]
 
