@@ -198,6 +198,30 @@ def fit_hooks(settings: dict[str, Any], needs: dict[str, Need], tool: str) -> tu
     return changes, left
 
 
+def take_out_hooks(settings: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """
+    Take home-keeper's hooks out of the settings of the tool, and nothing that somebody else wrote. Returns the events
+    of those that went, and of those that somebody changed.
+    """
+    gone, left = [], []
+    hooks = settings.get("hooks", {})
+    for event, groups in list(hooks.items()):
+        for group in list(groups):
+            for entry in [entry for entry in group["hooks"] if runs_home_keeper(entry)]:
+                if not is_only_ours(entry):
+                    left.append(event)
+                    continue
+                group["hooks"].remove(entry)
+                gone.append(event)
+                if not group["hooks"]:
+                    groups.remove(group)
+        if event in gone and not groups:
+            del hooks[event]
+    if gone and not hooks:
+        del settings["hooks"]
+    return gone, left
+
+
 def set_matcher(matcher: str) -> dict[str, str]:
     return {"matcher": matcher} if matcher else {}
 
