@@ -22,9 +22,9 @@ project, it is stopped, and you are asked. No AI is used for this, and it costs 
 ## Make your list
 
 [Install HomeKeeper](install.md), and [set up your project](set-up-a-project.md). The setup asks which names must stay out, and
-where to keep the list. Pick a folder that is backed up already, such as iCloud Drive or Dropbox. The setup makes the list there, a text file named
-`private-names.txt` unless you choose another name, and remembers where it is. All your projects use the same one. Do the setup
-once in each project that has to use it.
+where to keep the list. Pick a folder that is backed up already, such as iCloud Drive or Dropbox. The setup makes the list
+there, a text file named `private-names.txt` unless you choose another name, and remembers where it is. All your projects use
+the same one. Do the setup once in each project that has to use it.
 
 You can change the list yourself at any time:
 
