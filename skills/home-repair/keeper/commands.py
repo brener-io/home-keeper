@@ -34,6 +34,7 @@ from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_out import remove_try_out, start_try_out
 from keeper.try_out_compare import compare_try_out
+from keeper.try_out_keep import keep_try_out
 from keeper.try_out_plan import plan_try_out
 from keeper.try_out_result import show_result
 from keeper.try_out_view import show_try_out
@@ -102,6 +103,8 @@ and out of what agents send to a Git server.
   home_keeper.py try-out result    draw what it made of the notes, on one screen. With --all every note is on it
   home_keeper.py try-out compare   what it made of the notes, in numbers: how much agents are sent to read before and
                                    after, and the notes that changed most. With --all every one of them, and more
+  home_keeper.py try-out keep      what of it can be kept, and how far that is. With --apply it is made ready for your
+                                   branch, together with your newest commits. --except NUMBER... leaves those out
   home_keeper.py try-out remove    what goes when it is removed. With --apply it goes, and --lose-changes is for what
                                    is nowhere else. With --all no list is cut, here and without "remove"
 
@@ -133,6 +136,8 @@ def run_try_out(root: Path, args: argparse.Namespace) -> int:
         return plan_try_out(root, args.file, args.all, shutil.get_terminal_size().columns, os.environ)
     if args.do == "result":
         return show_result(root, args.all, shutil.get_terminal_size().columns, os.environ)
+    if args.do == "keep":
+        return keep_try_out(root, args.apply, args.leaves_out, os.environ)
     if args.do == "remove":
         return remove_try_out(root, args.apply, args.lose_changes, args.all, os.environ)
     if args.do == "compare":
@@ -210,6 +215,11 @@ def main(argv: list[str] | None = None) -> int:
     started.add_argument("--plan", type=Path, help="the plan that the person said yes to, to keep in that folder")
     resulted = tried.add_parser("result", help="draw what it made of the notes, on one screen")
     compared = tried.add_parser("compare", help="show what it made of the notes, before and after")
+    kept = tried.add_parser("keep", help="show what of it can be kept, and change nothing")
+    kept.add_argument("--apply", action="store_true", help="do it, only after a yes")
+    kept.add_argument(
+        "--except", dest="leaves_out", metavar="NUMBER", type=int, nargs="+", default=[], help="leave these out"
+    )
     ended = tried.add_parser("remove", help="show what goes, and remove nothing")
     for one in (planned, resulted, compared, ended):
         one.add_argument("--all", action="store_true", default=argparse.SUPPRESS, help="the whole of each list")

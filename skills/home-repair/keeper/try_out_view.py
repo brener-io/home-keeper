@@ -25,6 +25,7 @@ def show_try_out(root: Path, shows_all: bool, env: Mapping[str, str]) -> int:
         tell_about(root, one, shows_all)
         if can_be_compared(root, one):
             print(f"To see what it made of the notes, before and after: {COMMAND} compare")
+            print(f"To keep all of it or a part, and how far that is: {COMMAND} keep")
         print(f"To take it away again: {COMMAND} remove")
     else:
         tell_there_is_none()
@@ -51,6 +52,8 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
         print("Its commits so far:")
         print_some(said.splitlines(), how)
+    if one.folder.is_dir() and find_commit(one.folder, "MERGE_HEAD"):
+        print(f"Bringing in your newest work is half done. What it waits for: {COMMAND} keep")
     unsaved = find_unsaved(root, one)
     if unsaved:
         print("Not in those commits:")
