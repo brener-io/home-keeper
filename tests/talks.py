@@ -7,6 +7,7 @@ The records here have the layout that Claude Code 2.1.354 and Codex 0.180.0 writ
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from conftest import Repo
@@ -35,6 +36,13 @@ def set_nothing(repo: Repo, folder: Path) -> None:
     repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")
 
 
+def write_time(hours: float) -> str:
+    """
+    As both tools write it, so many hours from now.
+    """
+    return time.strftime("%Y-%m-%dT%H:%M:%S.250Z", time.gmtime(time.time() + hours * 3600))
+
+
 class Talk:
     """
     A session of Claude Code, with the record that it keeps.
@@ -43,8 +51,8 @@ class Talk:
     tool = "claude"
     version = "2.1.354"
 
-    def __init__(self, repo: Repo) -> None:
-        self.record = repo.path.parent / "record.jsonl"
+    def __init__(self, repo: Repo, name: str = "record") -> None:
+        self.record = repo.path.parent / f"{name}.jsonl"
         self.record.touch()
         self.window = Window(repo, self.tool)
         self.window.session = "s1"
@@ -66,8 +74,19 @@ class Talk:
         message = {"model": model, "usage": usage}
         self.add({"type": "assistant", "isSidechain": False, "message": message, "version": self.version, **more})
 
-    def shorten(self) -> None:
-        self.add({"type": "system", "subtype": "compact_boundary", "compactMetadata": {"trigger": "auto"}})
+    def shorten(self, hours: float = 0) -> None:
+        """
+        So many hours from now, or before now when it is less than 0.
+        """
+        self.add({"type": "system", "subtype": "compact_boundary", "timestamp": write_time(hours)})
+
+    def hear_of_shortening(self, hours: float = 0) -> Told:
+        """
+        What the session gets to hear when it is shortened. Claude Code writes it down only after that.
+        """
+        told = self.window.tell("SessionStart", source="compact", transcript_path=str(self.record))
+        self.shorten(hours)
+        return told
 
     def say(self, message: str = "go on", **more: str) -> Told:
         return self.window.tell("UserPromptSubmit", prompt=message, transcript_path=str(self.record), **more)
@@ -93,9 +112,17 @@ class CodexTalk(Talk):
         self.add({"type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {}}})
         self.count(tokens, tokens - 5)
 
-    def shorten(self) -> None:
-        self.add({"type": "compacted", "payload": {"message": "", "replacement_history": []}})
+    def shorten(self, hours: float = 0) -> None:
+        payload = {"message": "", "replacement_history": []}
+        self.add({"type": "compacted", "timestamp": write_time(hours), "payload": payload})
         self.count(200_000, 0)  # its own guess of what is left, before the next answer
+
+    def hear_of_shortening(self, hours: float = 0) -> Told:
+        """
+        Codex writes it down first.
+        """
+        self.shorten(hours)
+        return self.window.tell("SessionStart", source="compact", transcript_path=str(self.record))
 
     def say(self, message: str = "go on", **more: str) -> Told:
         return super().say(message, turn_id="t1", **more)

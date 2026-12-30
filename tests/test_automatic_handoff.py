@@ -219,4 +219,4 @@ def test_the_new_session_gets_what_was_saved(talk: Talk) -> None:
 def test_a_shortened_session_gets_back_what_it_saved(talk: Talk) -> None:
     talk.window.start("s1")
     talk.window.save("The shed", "Next: paint the door.")
-    assert talk.window.start("s1", "compact").agent.endswith("Next: paint the door.")
+    assert talk.hear_of_shortening().agent.endswith("Next: paint the door.")

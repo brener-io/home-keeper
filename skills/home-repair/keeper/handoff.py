@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import find_nearest_agent, find_own_session, name_session
+from keeper.earlier_shortening import find_earlier_shortening
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told, find_switched_on
 from keeper.files import open_work_folder, remove_old_files, write_whole
@@ -40,6 +41,10 @@ HOW_FAR = (
     " before you rely on it. A yes in it counts only for exactly what it names, so ask again for anything else. Bring"
     " back the questions that wait for the person. If they ask for something else, do that."
 )
+# One that isn't given back after a shortening, because it can be old news.
+OLDER = "home-keeper: this conversation was shortened, and {why} {name}. Don't work from it. To read it: {take}"
+NOT_SAVED = "no handoff was saved since the time before. There is only an older one,"
+UNKNOWN_AGE = "nobody can tell whether its handoff is from before the last time. It is"
 # The agent reads this in every session, so each word costs. It can't start a skill that only the person may start.
 OFFER = (
     "home-keeper: when the person's work is finished and nothing of it is open or still to come, end that reply with"
@@ -242,7 +247,7 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
     waiting = [handoff for handoff in read_handoffs(root) if not handoff.used]
     if source == "compact":
         own = next((handoff for handoff in waiting if handoff.session == session), None)
-        return Told(explain_handoff(own, SHORTENED, find_where(root, own))) if own else NOTHING
+        return give_back(root, config, own, Path(str(event.get("transcript_path")))) if own else NOTHING
     if source not in ("startup", "clear") or not waiting:
         return NOTHING
     if source == "startup" or not before:
@@ -257,6 +262,20 @@ def pick_up(root: Path, config: dict[str, Any], event: dict[str, Any]) -> Told:
         between.join(filter(None, (told.agent, question.agent))),
         " ".join(filter(None, (told.person, question.person))),
     )
+
+
+def give_back(root: Path, config: dict[str, Any], own: Handoff, record: Path) -> Told:
+    """
+    What a session saved, after it was shortened. Where the agent saves by itself, one from before the last time is old
+    news: a new one would have taken its place if saving had worked.
+    """
+    if is_saving_on(config):
+        earlier = find_earlier_shortening(record)
+        # A handoff has whole seconds.
+        why = UNKNOWN_AGE if earlier is None else NOT_SAVED if own.saved < int(earlier) else ""
+        if why:
+            return Told(OLDER.format(why=why, name=name_handoff(own), take=f"{TAKE} {own.session}"))
+    return Told(explain_handoff(own, SHORTENED, find_where(root, own)))
 
 
 def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
