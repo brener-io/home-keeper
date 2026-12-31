@@ -12,13 +12,12 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import find_nearest_agent, find_own_session, name_session
-from keeper.earlier_shortening import find_earlier_shortening
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told, find_switched_on
 from keeper.files import open_work_folder, remove_old_files, write_whole
 from keeper.git import find_main_folder, git, name_folder
-from keeper.handoff_place import close_place, name_place, open_place, read_place
-from keeper.kept_handoffs import (
+from keeper.handoffs.earlier_shortening import find_earlier_shortening
+from keeper.handoffs.kept import (
     Handoff,
     change_handoff,
     mark_saving,
@@ -27,8 +26,9 @@ from keeper.kept_handoffs import (
     show_time,
     write_handoff,
 )
-from keeper.missed_handoff import is_missing
-from keeper.old_handoffs import ask_once_about_old, clear_up, explain_answer, name_question
+from keeper.handoffs.missed import is_missing
+from keeper.handoffs.old import ask_once_about_old, clear_up, explain_answer, name_question
+from keeper.handoffs.place import close_place, name_place, open_place, read_place
 from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, is_saving_on, load_config
 
 MOST_IN_A_SUBJECT = 100  # letters

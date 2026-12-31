@@ -15,7 +15,7 @@ from keeper.agent import count_agents, is_run_by_an_agent, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import MOST_WAITING, NOTHING, Told, find_switched_on
 from keeper.files import DAY
-from keeper.kept_handoffs import Handoff, change_handoff, drop_handoff, name_handoff, read_handoffs
+from keeper.handoffs.kept import Handoff, change_handoff, drop_handoff, name_handoff, read_handoffs
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.settings import is_in_use
 from keeper.wording import AROUND_A_YES, count_as

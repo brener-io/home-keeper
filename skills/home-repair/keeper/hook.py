@@ -11,16 +11,16 @@ from collections.abc import Mapping
 from typing import Any
 
 from keeper.answers import take_yes
-from keeper.automatic_handoff import ask_to_save, begin_reply
 from keeper.check import check_saved_note
 from keeper.event import Verdict
-from keeper.handoff import use_handoff
-from keeper.kept_handoffs import bring_home
+from keeper.handoffs.automatic import ask_to_save, begin_reply
+from keeper.handoffs.kept import bring_home
+from keeper.handoffs.old import take_answer
+from keeper.handoffs.reminder import remind
+from keeper.handoffs.save_and_give import use_handoff
 from keeper.model_use.ask import IN_A_SWEEP
 from keeper.model_use.yes import take_model
-from keeper.old_handoffs import take_answer
 from keeper.outgoing import look_before_sending, read_ahead
-from keeper.reminder import remind
 from keeper.review import look_before_push, see_other_review
 from keeper.session_start import answer_start
 from keeper.skills import take_skip

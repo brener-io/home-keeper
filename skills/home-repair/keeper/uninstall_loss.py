@@ -12,7 +12,7 @@ from keeper.copy_changes import find_changes_from_before
 from keeper.copy_state import State, look_at_copy
 from keeper.files import TEXTS, find_files_of_others
 from keeper.git import has_a_commit
-from keeper.kept_handoffs import find_handoff_files, name_handoff, read_handoff
+from keeper.handoffs.kept import find_handoff_files, name_handoff, read_handoff
 from keeper.note_files.cleanup import ANY_COPY, is_in_last_commit
 from keeper.records import make_record
 from keeper.settings import CONFIG, DEFAULTS, WORK

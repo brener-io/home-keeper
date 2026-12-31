@@ -13,7 +13,7 @@ from keeper.errors import SetupError
 from keeper.event import Project, name_tool
 from keeper.files import open_work_folder, remove_old_files, take_turn, write_whole
 from keeper.git import find_main_folder
-from keeper.session_record import find_record, read_last_reply, read_record
+from keeper.handoffs.session_record import find_record, read_last_reply, read_record
 from keeper.window import Reply, find_shortening_point
 
 

@@ -11,9 +11,9 @@ from typing import Any
 from keeper.agent import name_command, name_session
 from keeper.event import name_tool
 from keeper.files import write_whole
-from keeper.fullness import find_main_session_file, mark_once
 from keeper.git import find_places
-from keeper.kept_handoffs import find_newest
+from keeper.handoffs.fullness import find_main_session_file, mark_once
+from keeper.handoffs.kept import find_newest
 
 NOT_SAVED = "home-keeper: Your handoff wasn't saved. To save one now, type {command}"
 BY_THE_PERSON = -1  # in the place of how often the session was shortened

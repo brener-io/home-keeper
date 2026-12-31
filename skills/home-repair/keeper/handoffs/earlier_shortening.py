@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from keeper.handoffs.session_record import is_shortening, read_reply
 from keeper.records import pick, read_time
-from keeper.session_record import is_shortening, read_reply
 
 COUNTS = re.compile('"(?:assistant|compact_boundary|compacted|token_count)"')  # a line that can say something here
 

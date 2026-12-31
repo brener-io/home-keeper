@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import name_session
-from keeper.fullness import Full, mark_once
 from keeper.git import find_changed_files, find_places
-from keeper.kept_handoffs import find_newest
+from keeper.handoffs.fullness import Full, mark_once
+from keeper.handoffs.kept import find_newest
 
 WORN_OUT = "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear {when}."
 CAREFULLY = "once all your files are committed and nothing runs in the background"

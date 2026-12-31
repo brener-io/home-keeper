@@ -13,12 +13,12 @@ from typing import Any
 from keeper.agent import find_skill
 from keeper.errors import SetupError
 from keeper.event import NOTHING, Project, Told, find_switched_on, is_asking_for_handoff, name_tool
-from keeper.fullness import Full, find_full_session, find_main_session_file, has_room, mark_once
 from keeper.git import find_root_without_git
-from keeper.kept_handoffs import find_marks_of_saving
-from keeper.missed_handoff import expect_handoff, is_missing, say_not_saved
+from keeper.handoffs.fullness import Full, find_full_session, find_main_session_file, has_room, mark_once
+from keeper.handoffs.kept import find_marks_of_saving
+from keeper.handoffs.missed import expect_handoff, is_missing, say_not_saved
+from keeper.handoffs.worn_out import say_worn_out
 from keeper.settings import is_saving_on
-from keeper.worn_out import say_worn_out
 
 AGAIN_AT = 90  # percent: the second point, for what happened since the first
 # The skill says how, so that it is written in one place. This costs a part of the room that is left, so it is short.

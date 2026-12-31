@@ -13,7 +13,7 @@ from typing import NamedTuple
 from keeper.agent import find_settings_folders, find_skill
 from keeper.errors import SetupError
 from keeper.event import Project
-from keeper.fullness import find_own_point
+from keeper.handoffs.fullness import find_own_point
 from keeper.hook_work import MOST_OF_A_SCRIPT
 from keeper.old_handoff_hooks import OldHook, find_old_hooks, name_tool_at_work, say_how
 from keeper.own_file import explain_not_changeable, keep_copy, replace_whole

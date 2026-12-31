@@ -11,8 +11,8 @@ from typing import Any
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, NOTHING, Told, find_switched_on, print_at_start
-from keeper.handoff import ASK_LATER, NO_SKILL, OFFER, is_given_back, pick_up
-from keeper.missed_handoff import say_not_saved
+from keeper.handoffs.missed import say_not_saved
+from keeper.handoffs.save_and_give import ASK_LATER, NO_SKILL, OFFER, is_given_back, pick_up
 from keeper.renew_at_start import renew_by_itself
 from keeper.review import say_what_waits
 from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on, is_saving_on

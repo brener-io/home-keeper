@@ -11,7 +11,7 @@ from typing import Any
 from keeper.agent import TOOLS, find_own_tool, name_command
 from keeper.errors import SetupError
 from keeper.event import Project, find_switched_on, is_asking_for_handoff, name_tool
-from keeper.fullness import find_full_session, find_own_point, mark_once
+from keeper.handoffs.fullness import find_full_session, find_own_point, mark_once
 from keeper.settings import CONFIG, is_reminder_on, is_saving_on, load_config_or_defaults
 
 
@@ -24,7 +24,7 @@ def remind(event: dict[str, Any], environment: Mapping[str, str]) -> str:
         project = find_switched_on(event, is_reminder_on)
     except SetupError:  # wrong settings, which the start of a session tells
         return ""
-    if not project or is_saving_on(project.config):  # then missed_handoff.py speaks, and only if nothing was saved
+    if not project or is_saving_on(project.config):  # then missed.py speaks, and only if nothing was saved
         return ""
     full = find_full_session(project, event, environment)
     if not full:
