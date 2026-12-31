@@ -12,6 +12,7 @@ from keeper.errors import SetupError
 from keeper.git import A_LINK, Notes, git
 from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.rules import find_links, notes_on_disk, without_ignored
+from keeper.older_notes.during import Change, find_changes_during
 from keeper.older_notes.names import find_lines_that_name
 from keeper.older_notes.places import (
     CLOSED,
@@ -42,6 +43,7 @@ class OldNote(NamedTuple):
     here: Found = ABSENT  # what is in its new place, when that is another one
     is_in_its_own_way: bool = False  # the new place has to be empty before the old one can be filled
     only_here: tuple[str, ...] = ()  # what would be lost for good, because the last commit doesn't have it
+    during: tuple[Change, ...] = ()  # what the project itself did with it while the try-out went on
 
 
 class OldNotes(NamedTuple):
@@ -52,6 +54,7 @@ class OldNotes(NamedTuple):
     broken: list[str] = []  # links to a note that goes
     named: list[str] = []  # lines in other files that name such a note
     why_not: str = ""  # none of them can come back
+    unknown: str = ""  # why nobody can tell all that changed during the try-out
 
 
 def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
@@ -75,12 +78,14 @@ def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
     changed = [one for one in judge.changed if one not in back]
     back, linked, broken = follow_links(now, judge.start.notes, back)
     named = find_lines_that_name(root, name_what_goes(back), now)
-    return OldNotes(record.commit, back, changed, [*judge.stays.values(), *linked], broken, named)
+    return OldNotes(
+        record.commit, back, changed, [*judge.stays.values(), *linked], broken, named, unknown=judge.during.unknown
+    )
 
 
 class Judge:
     """
-    Compares each note with the starting point, and with how the clean-up left it.
+    Compares each note with the starting point, with how the clean-up left it, and with what the project did meanwhile.
     """
 
     def __init__(self, root: Path, record: Record) -> None:
@@ -88,6 +93,7 @@ class Judge:
         self.left = record.left
         self.start = CommitFiles(root, record.commit)
         self.last = CommitFiles(root, "HEAD").ids
+        self.during = find_changes_during(root, self.start)
         ids = self.start.ids
         self.gone = [path for path, blob in self.left.items() if not blob and path in ids]
         self.instead = self.find_instead()
@@ -153,17 +159,20 @@ class Judge:
         except SetupError as problem:
             self.stays[path] = f"{path} can't come back: {put_in_one_line(str(problem))}"
             return
-        if is_left and has_room:
+        during = self.during.find(path, now)
+        if is_left and has_room and not during:
             self.back.append(note)
         else:
-            self.changed.append(note._replace(only_here=self.find_only_here(note)))
+            self.changed.append(note._replace(only_here=self.find_only_here(note), during=during))
 
     def judge_new(self, now: str) -> None:
         """
         One that the clean-up made, so it wasn't there at the starting point.
         """
         here = look_at(self.root, now)
-        if self.is_as_left(now, here, self.left[now]):
+        if self.is_as_left(now, here, self.left[now]) and self.during.find(now):
+            self.stays[now] = f"{now}, which the clean-up made: the project got one there too during the try-out"
+        elif self.is_as_left(now, here, self.left[now]):
             kept_out = self.find_kept_out(now)
             if kept_out:
                 self.stays[now] = f"{now}, which the clean-up made: it is in the place of {kept_out}"

@@ -10,7 +10,20 @@ from collections.abc import Callable
 import pytest
 from conftest import Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, NEEDS_ONE_SPELLING, NEEDS_READ_ONLY
-from with_try_outs import HOW, PLAN, Tried, commit, keep_well, merge_here, read, squash_here
+from with_try_outs import (
+    HOW,
+    PLAN,
+    Tried,
+    commit,
+    edit,
+    find_folder,
+    keep,
+    keep_well,
+    merge_here,
+    push_from_elsewhere,
+    read,
+    squash_here,
+)
 
 CONFIG = ".home-keeper/config.json"
 BACK = ("uninstall", "--apply", "--old-notes")
@@ -179,6 +192,173 @@ def test_an_empty_name_is_refused_and_not_taken_for_a_note_that_went(tried: Trie
     commit(mine, "Another old one")
     assert "an empty name is no old note" in refuse(mine, *BACK, "docs/how.md", "")
     assert read(mine, "status", "--short") == ""
+
+
+# A note that somebody else changed during the try-out
+
+
+def change_elsewhere(tried: Tried, path: str, old: str, new: str) -> str:
+    """
+    Somebody else changes a note, and the person pulls that. Gives the commit.
+    """
+    push_from_elsewhere(tried, path, old, new)
+    tried.mine.git("merge", "-q", "--no-edit", "origin/main")
+    return read(tried.mine, "rev-parse", "origin/main")
+
+
+def keep_as_the_clean_up_has_it(tried: Tried, path: str, *more: str) -> None:
+    """
+    Git can't join what both changed, and the person chooses the side of the try-out.
+    """
+    done = keep(tried, "--apply", *more)
+    assert done.returncode == 1, done.stderr
+    assert f"  - {path}\n      the try-out: " in done.stdout
+    if tried.there.run("git", "cat-file", "-e", f"HEAD:{path}").returncode == 0:
+        tried.there.git("checkout", "--ours", "--", path)
+        tried.there.git("add", path)
+    else:
+        tried.there.git("rm", "-q", path)
+    tried.there.git("commit", "-q", "--no-verify", "--no-edit")
+
+
+@pytest.mark.parametrize("more", [(), ("--except", "1")])
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+def test_a_new_price_of_somebody_else_does_not_go_back_to_the_old_one_without_a_word(
+    tried: Tried, go_in: Callable[[Tried], None], more: tuple[str, ...]
+) -> None:
+    start = read(tried.mine, "rev-parse", "HEAD")
+    theirs = change_elsewhere(tried, "docs/old.md", "This is finished.", "A cake costs 12.")
+    keep_as_the_clean_up_has_it(tried, "docs/old.md", *more)
+    edit(tried.there, "docs/index.md", "See how.md", "A cake costs 12. See how.md", "The price is in the index now")
+    mine = take_in(tried, go_in)
+    said = run(mine, "uninstall")
+    then, between = f"git show {start[:12]}:docs/old.md", f"git show {theirs[:12]}:docs/old.md"
+    assert (
+        f"  - docs/old.md\n      then: {then}\n      during the try-out: {between}\n"
+        "      now:  it isn't there any more\n"
+    ) in said
+    assert "This is finished." in mine.run_line(then).stdout
+    assert "A cake costs 12." in mine.run_line(between).stdout
+    assert "  - docs/old.md, which the clean-up took away\n" not in said
+    assert "  - PLAN.md, and docs/plan.md goes\n" in said  # nobody else changed that one
+    run(mine, "uninstall", "--apply")
+    run(mine, *BACK)
+    after = list_notes(mine)
+    assert "docs/old.md" not in after
+    assert after["PLAN.md"] == PLAN.encode()
+    run(mine, *BACK, "docs/old.md")
+    assert list_notes(mine)["docs/old.md"] == b"# Old\n\nThis is finished.\n"
+
+
+def test_one_that_the_clean_up_cut_moved_or_merged_is_a_choice_when_somebody_else_changed_it(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md and plan.md.\n\n## Old\n\nThis is finished.\n")
+    commit(tried.there, "4: Put the old one in another")
+    edit(tried.there, "docs/plan.md", "Step 5 of the plan has words of its own.\n", "", "2: Shorten the plan")
+    changed = {
+        "docs/how.md": ("Way 19 goes", "Way 19 costs 12 and goes"),
+        "PLAN.md": ("Step 5 of", "Step 5 costs 12 and is part of"),
+        "docs/old.md": ("This is", "This costs 12 and is"),
+    }
+    for path, (old, new) in changed.items():
+        change_elsewhere(tried, path, old, new)
+    theirs = read(tried.mine, "rev-parse", "origin/main")
+    assert keep(tried, "--apply").returncode == 1
+    tried.there.git("rm", "-q", "docs/old.md")
+    tried.there.git("checkout", "--ours", "--", "docs/how.md", "docs/plan.md")
+    commit(tried.there, "All as the try-out has it")
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    for path in changed:
+        assert f"      during the try-out: git show {theirs[:12]}:{path}\n      now:  " in said
+    assert "      now:  docs/plan.md, where the clean-up put it. That one goes\n" in said
+    left = list_notes(mine)
+    run(mine, *BACK)
+    after = list_notes(mine)
+    assert after["docs/index.md"] == before["docs/index.md"]
+    assert {path: after.get(path) for path in changed} == {path: left.get(path) for path in changed}
+    assert after["docs/plan.md"] == left["docs/plan.md"]
+    run(mine, *BACK, *changed)
+    assert list_notes(mine) == before
+
+
+def test_one_that_somebody_else_took_away_or_made_is_named_too(tried: Tried) -> None:
+    tried.there.write("docs/parts.md", "# Parts\n\nA hinge.\n")
+    commit(tried.there, "5: Write the parts down")
+    change_elsewhere(tried, "AGENTS.md", "# Rules", "# The rules")  # which Git can join
+    theirs = tried.mine.at(tried.mine.path.parent / "theirs")
+    theirs.git("rm", "-q", "docs/how.md", "docs/old.md")
+    theirs.write("docs/parts.md", "# Parts\n\nA hinge costs 12.\n")
+    commit(theirs, "Away with those, and what the parts cost")
+    theirs.git("push", "-q", "origin", "main")
+    tried.mine.git("pull", "-q", "--ff-only", "origin", "main")
+    assert keep(tried, "--apply").returncode == 1
+    tried.there.git("checkout", "--ours", "--", "docs/how.md", "docs/parts.md")
+    commit(tried.there, "All as the try-out has it")
+    mine = take_in(tried)
+    said = run(mine, *BACK)
+    for path in ("docs/how.md", "docs/old.md"):
+        assert f":{path}\n      during the try-out: somebody took {path} away\n" in said
+    assert "  - docs/parts.md, which the clean-up made: the project got one there too during the try-out\n" in said
+    after = list_notes(mine)
+    assert "docs/old.md" not in after
+    assert after["docs/how.md"] == HOW.replace("Way 19 goes like this.\n", "").encode()
+    assert after["docs/parts.md"] == b"# Parts\n\nA hinge.\n"
+
+
+def test_one_that_is_as_it_was_after_all_comes_back_without_a_question(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    theirs = change_elsewhere(tried, "docs/old.md", "This is finished.", "A cake costs 12.")
+    tried.mine.git("revert", "--no-edit", theirs)
+    mine = take_in(tried)
+    assert "during the try-out" not in run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_a_branch_from_before_the_starting_point_changed_only_what_it_changed_itself(bare_repo: Repo) -> None:
+    mine = bare_repo
+    mine.write("docs/how.md", "# How\n\nThe first way.\n")
+    mine.write("docs/old.md", "# Old\n\nThis is finished.\n")
+    commit(mine, "The first notes")
+    mine.git("switch", "-q", "-c", "older")
+    edit(mine, "docs/old.md", "This is finished.", "A cake costs 12.")
+    mine.git("switch", "-q", "main")
+    mine.write("docs/how.md", HOW)
+    commit(mine, "Another way")
+    assert mine.keeper("try-out", "start").returncode == 0
+    there = mine.at(find_folder(mine))
+    there.write("docs/how.md", "# How\n\nShort.\n")
+    there.git("rm", "-q", "docs/old.md")
+    commit(there, "1: Shorten them")
+    mine.git("merge", "-q", "--no-edit", "older")
+    tried = Tried(mine, there, there.path.name.rpartition("-try-out-")[2])
+    keep_as_the_clean_up_has_it(tried, "docs/old.md")
+    take_in(tried)
+    said = run(mine, "uninstall")
+    assert "  - docs/how.md, as it was then\n" in said
+    assert said.count("      during the try-out: ") == 1
+
+
+def test_it_says_so_when_git_cannot_tell_what_somebody_else_changed(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried, squash_here)
+    commit_of_start = read(mine, "rev-parse", tried.starting_point)
+    there = clone(mine, "--depth", "1", "--branch", "main")
+    said = run(there, "uninstall")
+    assert "during the try-out" not in said  # nothing can come back without the starting point
+    there.git("fetch", "-q", "--depth", "1", "origin", commit_of_start)
+    said = run(there, *BACK)
+    assert "What changed in them during the try-out can't all be told: this copy of the project has only" in said
+    assert "git fetch --unshallow" in said
+    assert list_notes(there) == before
+
+
+def test_it_says_so_when_the_project_got_home_keeper_in_another_way_too(tried: Tried) -> None:
+    tried.mine.write(CONFIG, "{}")
+    commit(tried.mine, "Home-keeper by hand")
+    keep_as_the_clean_up_has_it(tried, CONFIG)
+    mine = take_in(tried)
+    assert "can't all be told: Git doesn't show one clear moment when home-keeper came into" in run(mine, "uninstall")
 
 
 # Something else in the old place
