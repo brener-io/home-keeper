@@ -1,15 +1,31 @@
-# The skills that changed
+# The skill sets
+
+## The folders to leave alone
+
+| Skill set | Leave alone |
+| --- | --- |
+| `spec-kit` | `specs/*`, `.specify/*` |
+| `mattpocock/skills` | `.scratch/*`, only when its tickets are files |
+| Any other, also skills that the list doesn't have | Each folder that its skills say they write notes to |
+
+For any other set, find those folders by reading its skills.
+
+**In the plan,** add a line under the table: the skill sets you found, and that their files are left alone. That is part of "Is
+this right?", and no question of its own.
+
+## To put right
 
 `python3 <the script> skills` prints lines under "to put right". Show the person each one, with its number if it has one and
 what their yes does:
 
 | The line says | Their yes |
 | --- | --- |
-| A skill set is here, and the settings don't have it | Its name goes in `setup.skill_sets`, and the folders that it writes notes to go in `ignore`, as in step 1 of [SKILL.md](SKILL.md) |
+| A skill set is here, and the settings don't have it | Its name goes in `setup.skill_sets`, and the folders that it writes notes to go in `ignore`, as [the first part](#the-folders-to-leave-alone) says |
 | A skill set is in the settings, and isn't here any more | Its name leaves `setup.skill_sets`. A folder of its own leaves `ignore` once no file is left in it. |
 | A skill isn't here, and another one needs it | You install it, the way the next part says |
 
-Ask about all of them in one question that names each: **"Shall I (what the yes does)?"** Do only what they say yes to.
+Ask about all of them in one question that names each: **"Shall I (what the yes does)?"** In a new setup, it goes with the
+questions of step 2. Do only what they say yes to. Setup goes on whatever they answer: a missing skill never holds it up.
 
 ## Install a missing skill
 

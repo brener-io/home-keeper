@@ -17,28 +17,26 @@ where.
 
 **They want home-keeper out of this project?** Follow [TAKE-OUT.md](TAKE-OUT.md) in place of every step below.
 
+**When this conversation gets shortened,** a summary takes its place, and this page can be gone too. Put in that summary, word
+for word: the path of this page, the step and point where you are, and each answer of the person with its question. **After
+it,** open this page again by that path, and then [HALF-WAY.md](HALF-WAY.md): it says how to find your step.
+
 ## 1. Look
 
-**The repo.** Setup covers the one Git repo you are in. Repos that belong together each get their own look, their own yes
-and their own settings, even in one folder. In a folder that only holds repos, list them and ask which is first. With no
-Git repo at all, say that home-keeper needs one, and offer `git init`.
+**The repo.** Setup covers the one Git repo you are in. Repos that belong together each get their own look, their own yes and
+their own settings, even in one folder. In a folder that only holds repos, or with no Git repo at all, read
+[MISSING.md](MISSING.md).
 
 **Python.** Every command below needs Python 3.9 or newer. Run `python3 --version; python --version; py -3 --version`, and take
-the first that prints such a version. All three count: on Windows, `python3` can be only a pointer to a shop. Type that one wherever you
-read `python3`. With none, everything else waits, and your reply is only this:
-
-> home-keeper needs Python, which is free, and this computer has none that runs. I would install it with [the command for this
-> system]. Shall I?
-
-- **Yes:** install it, look again whether it prints a version, and go on.
-- **No:** stop. Say that setup needs it, and that commits go through unchecked on this computer until it is installed.
+the first that prints such a version. All three count: on Windows, `python3` can be only a pointer to a shop. Type that one
+wherever you read `python3`. With none, follow [MISSING.md](MISSING.md) first.
 
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to the one that this file is in. You
 opened this file by a path: put `home-repair/home_keeper.py` in place of `home-setup/SKILL.md` at its end. With this file in
 `.agents/skills/home-setup/SKILL.md`, the script is `.agents/skills/home-repair/home_keeper.py`. That one is `<the script>`
-everywhere below, also when the project has a copy in `.home-keeper`: that one can be older, and only yours can renew it. Run `ls`
-on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, say that `home-repair` has to be
-installed too, the same way as this skill, and stop.
+everywhere below, also when the project has a copy in `.home-keeper`: that one can be older, and only yours can renew it. Run
+`ls` on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, read
+[MISSING.md](MISSING.md).
 
 **What is set up already.** Open `.home-keeper/config.json` by its path. A search such as `rg --files` skips hidden folders, so
 it can't tell you that there is none:
@@ -46,8 +44,7 @@ it can't tell you that there is none:
 | Settings file | Do this |
 | --- | --- |
 | None | Ask "Now, or try it first" right below, before you look at anything else |
-| There, `setup.done` isn't `true`, and `try_out.starting_commit` is filled in | A try-out was kept, and the hooks are still missing. Go on with step 4 of [KEEP.md](KEEP.md). |
-| There, `setup.done` isn't `true` in any other case | Go on with this step. Keep every setting the person has, `mode` included. If `python3 <the script> version` says that the copy there is older, or that somebody changed it, say so in step 2, with both versions. |
+| There, `setup.done` isn't `true` | Read [HALF-WAY.md](HALF-WAY.md) now. It says where you go on. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
 
 **Now, or try it first.** Only without a settings file. Run `python3 <the script> try-out`. If it names a try-out, open
@@ -63,71 +60,51 @@ the person said already which one they want:
 - **Now:** go on with this step.
 - **Try it first:** follow [TRY-OUT.md](TRY-OUT.md) from here on. It says which parts of this file it needs.
 
-**The commit check.** It goes in two **hook files**:
+**The commit check.** It goes in two **hook files**. `git rev-parse --git-path hooks/pre-commit` says where the first one is,
+and the same with `hooks/commit-msg` the other:
 
-| Hook file | `git rev-parse --git-path` with | Looks at | On when it holds |
-| --- | --- | --- | --- |
-| `pre-commit` | `hooks/pre-commit` | The files in the commit | `home_keeper.py check --staged` |
-| `commit-msg` | `hooks/commit-msg` | The commit message, only for private names | `home_keeper.py check --message` |
+- `pre-commit` looks at the files in the commit. It is on when it holds `home_keeper.py check --staged`.
+- `commit-msg` looks for private names in the message. It is on when it holds `home_keeper.py check --message`.
 
-`git config core.hooksPath` shows two exceptions:
-
-- **A folder inside the project** belongs to a hook manager. The hook files are then the ones that the manager keeps in
-  Git, such as `.husky/pre-commit` and `.husky/commit-msg` for Husky, even though `install` prints another path. Git copies
-  these, so everybody on the project gets the commit check with them.
-- **A folder outside the project** is shared by every project that uses it. The commit check does nothing in a project without
-  home-keeper, but tell the person that it goes there.
+If `git config core.hooksPath` prints a folder, or one of these files is there already, read [OTHER-HOOKS.md](OTHER-HOOKS.md)
+now. It says which files to use, and what to add in steps 2 and 3.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. Take it as it is:
 a name that the person put in the settings stays in it, unless the script can look for that set and doesn't find it.
 
-| Skill set | Leave alone |
-| --- | --- |
-| `spec-kit` | `specs/*`, `.specify/*` |
-| `mattpocock/skills` | `.scratch/*`, only when its tickets are files |
-| Any other, also skills that the list doesn't have | Each folder that its skills say they write notes to |
-
-For any other set, find those folders by reading its skills. Specs and tickets kept as files are left alone whichever tool
-wrote them. So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`.
-
-If it prints a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now, and ask its question with the ones in step
-2. Setup goes on whatever they answer: a missing skill never holds it up.
+If the list has a name in it, or there is a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now. It says which
+folders of each set to leave alone, and what to ask. Specs and tickets kept as files are left alone whichever tool wrote them.
+So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`.
 
 **The tracker.** Where does work to do go: GitHub issues, GitLab issues, tickets as files, or nowhere?
 `docs/agents/issue-tracker.md` says so if it exists. Otherwise look at `git remote -v`: a project on a Git server uses that
 server's issues, unless you can see that they are switched off. A project with no Git server and no tickets as files has no
-tracker. A skill set's own task lists stay with that skill set. Without a tracker, look for a list of ideas or work to do
-that the project keeps already, such as `TODO.md` or a part of `STATUS.md`. With a tracker, do "Look" in
-[TASK-LISTS.md](TASK-LISTS.md) now: a list beside the tickets gets a question of its own in step 5.
+tracker. A skill set's own task lists stay with that skill set. Without a tracker, read [NO-TRACKER.md](NO-TRACKER.md) now: it
+says where ideas and work to do go. With one, do "Look" in [TASK-LISTS.md](TASK-LISTS.md) now: a list beside the tickets gets a
+question of its own in step 5.
 
 **The notes.** Run `python3 <the script> list`. It only reads, and works before anything is installed. Count the notes that
 will still break a rule after setup: leave out the skill sets' files, and the root files that a tool or a Git server reads by
 name, such as `CHANGELOG.md` and `CONTRIBUTING.md`. Setup allows those by name. A note that is linked only from a skill
 set's files counts, because those links are no longer seen.
 
-**The working files.** A working file is a note whose entries get finished, such as `STATUS.md`, `TASKS.md` or a to-do
-list. A skill set's lists and tickets, rules for agents, changelogs and decision records are something else. A working file without
-a limit gets one of 700 words, and a new `docs/ideas.md` gets 400.
+**The working files.** A working file is a note whose entries get finished, such as `STATUS.md`, `TASKS.md` or a to-do list. A
+skill set's lists and tickets, rules for agents, changelogs and decision records are something else. A working file without a
+limit gets one of 700 words.
 
 **Too big.** If any note is over its limit, the new limits included, read [CLEAN-UP.md](CLEAN-UP.md) now. It adds a plan
 to what you show in step 2, and the same yes carries it out.
 
-**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`. They are **closed** when the file is a link to one outside
-this repo, which other projects share, and for each line that would take them over their limit. Setup adds up to three lines,
-in this order: private details, ideas, tests. Count each one together with those before it. A line that they are closed for
-stays out: the person gets it to add.
-
-**The line about tests.** Look for test files, and for what the rules for agents, and the files they import, say about when to
-run tests. Offer the line in step 2 only when there are tests and the rules say nothing about when. Any such line counts, also
-one that says something else: the person chose it.
+**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`, and setup adds up to three lines to them. Read
+[RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) now if one of these holds: the file is a link to one outside this repo, it is nearly
+at its limit, or the project has tests.
 
 **The private names.** [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says how to see whether this computer has the person's list of
 names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
 
-**The agent.** The look at a note that was just saved works only in Claude Code. What starts with a session or before a text is
-sent works in Claude Code and Codex, and so do the handoff and the extras. If you are another agent, leave out what doesn't work
-in you.
+**The agent.** If you are neither Claude Code nor Codex, read [OTHER-AGENT.md](OTHER-AGENT.md) now: not everything works in
+you.
 
 **The handoff.** In Claude Code and Codex, do "Look" in [HANDOFF.md](HANDOFF.md) now. It gives you the figures for the plan, and
 says what else the plan has to say about it.
@@ -184,32 +161,24 @@ date. All are off. After this I ask about them one at a time. Say "no extras" to
 - **Rules for agents** stay in the file that has them now. With no such file, `AGENTS.md` is new. Claude Code reads only
   `CLAUDE.md`, so if you are Claude Code and there is only an `AGENTS.md`, old or new, a `CLAUDE.md` holding just `@AGENTS.md`
   is new too.
-- **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, they go in the list that the
-  project keeps already, wherever it is, and the rules for agents get a line that says so. With no list either, `docs/ideas.md`
-  is new, and `README.md` gets a link to it.
+- **Ideas and work to do:** with a tracker, say under the tree that they go there. Without one, do what
+  [NO-TRACKER.md](NO-TRACKER.md) says.
 
-**The table** has these four rows, in the words above, each on a line of its own. In the last one, "I take finished entries out"
-and "I don't ask each time" have to stay, because a yes gives you exactly that. A row changes only for these reasons:
+**The table** has these four rows, in the words above, each on a line of its own. In the last one, "I take finished entries
+out" and "I don't ask each time" have to stay, because a yes gives you exactly that. A row changes only for these reasons:
 
-| Row | Its switch | Changes when |
-| --- | --- | --- |
-| The rules | `rules.on_save`, `rules.on_commit` | You are Claude Code: "When a note is saved, and at each commit". No other agent looks when a note is saved. |
-| Private names | `rules.names` | There is a list already: "Yes". You are neither Claude Code nor Codex: "At each commit". |
-| The skills | `setup.notice_skills` | You are neither Claude Code nor Codex: "At a commit" |
-| The working files, by name | `working_files` | The project has none: leave it out. In a project that isn't online, a commit on the computer is the safe copy. |
+| Row | Changes when |
+| --- | --- |
+| The rules | You are Claude Code: "When a note is saved, and at each commit". No other agent looks when a note is saved. |
+| Private names | There is a list already: "Yes" |
+| The working files, by name | The project has none: leave it out. In a project that isn't online, a commit on the computer is the safe copy. |
 
 **Under the table,** add a line for each of these that applies:
 
-- The skill sets you found, and that their files are left alone. That is part of "Is this right?", and no question of its own.
 - How many notes break a rule already: they are listed and never refused, and `home-repair` cleans them up. Write a skill's
   name the way the person types it here, such as `/home-repair` in Claude Code.
 - The root files that setup allows by name.
-- Somebody else's hook is there, or a hook manager: which file gets an extra line.
-- The rules for agents are closed: why, for which lines, and that they get those at the end.
-- The line about tests, if step 1 says to offer it: "I also add a line to the rules for agents, so that less time goes to tests:"
-  and then the line itself, from step 3. It belongs to "Is this right?", and they can turn it down like a row.
-- The settings have another `mode` already: what it does.
-- Each task list beside the tickets: that it stays a working file for now, and that you ask about it after this.
+- What a page that step 1 sent you to adds here.
 
 **The handoff** keeps its paragraph and its three points, right above the questions. "In the plan" in [HANDOFF.md](HANDOFF.md)
 says what to add there, and when it stays out.
@@ -223,13 +192,9 @@ only the last paragraph is about them. Then wait.
 - **A yes to "Is this right?"** covers the files, the rows and the handoff that you showed. A yes that names nothing, such as
   "looks good", covers just that.
 - **"Without the handoff"** is a yes to all the rest of the plan, unless they say something else about it.
-- **A question about an extra,** such as what it costs: read that extra's file now, and answer from it in this same reply, with
-  the figures. Change nothing yet, and end with the two questions in one line.
-- **A row they turn down** stays off. If they want something different, change it, show that part again and ask again.
 - **An extra** needs a yes after its own message, because only there they see what it costs and who reads along. So "yes to
   everything" and "the review too" mean here that you send that message in step 5.
-- **No answer about the names:** do the rest. End that reply with this question again, by itself, and go on with step 5 after
-  the answer.
+- **Anything else,** such as a row they turn down, a question, or no answer about the names: read [ANSWERS.md](ANSWERS.md) now.
 
 ## 3. Set it up
 
@@ -245,47 +210,14 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    settings that aren't filled in yet. Points 3 to 8 fill them in, and nothing is set up without them.
    - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
      they have no names to keep out.
-   - For somebody else's hook, add the line it prints to that hook file, near the top.
-   - For closed rules, keep the line it prints, for the person.
-   - If they turned down the look at each commit, leave somebody else's hooks as they were. Delete the hooks that this just
-     made, unless private names are on, which need both.
-3. Change `.home-keeper/config.json`. Everything that `install` put in is right as it is, also a file name or a limit that you
-   didn't show. So only these change. In a project with a `STATUS.md`, no skill sets and a yes to the handoff, that is all of it:
-
-   ```text
-   "working_files": ["STATUS.md"]
-   "limits": {"STATUS.md": 700, and then the ones that are there}
-   "handoff": {"save_by_itself": true, and then what is there}
-   "setup": {"done": true, "skill_sets": [], and then what is there}
-   ```
-
-   What goes in each one:
-   - `ignore`: add the skill sets' folders to the ones already there
-   - `root_allow`: add the root files you showed. Any other root file stays off the list, and is reported as an old problem.
-   - `rules`: `false` for a check they turned down
-   - `working_files`: the working files that the row in your table named, by their path, unless they turned that row down. If the
-     table had no such row, leave it empty: the person doesn't know yet what the agent would do to those files.
-   - `limits`: a line for each working file, also if they turned that row down. Name its exact path, because that is how the
-     sweep knows that open work belongs there. The number is the limit it has already, from a pattern for example, or else
-     700, and 400 for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
-   - `handoff`: what "Switch it on" in [HANDOFF.md](HANDOFF.md) says. After "without the handoff", leave it as it is.
-   - `setup`: the list from step 1 in `skill_sets`, and `"done": true`. If they turned down the row about skills,
-     `"notice_skills": false` too.
+   - Do what [OTHER-HOOKS.md](OTHER-HOOKS.md) and [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) say about the lines it prints, if
+     step 1 sent you there.
+3. Read [SETTINGS.md](SETTINGS.md) now, and change `.home-keeper/config.json` the way it says. That sets `setup.done` too.
 4. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
-5. Without a tracker, add this line to the rules for agents, with the list you showed in it. Closed rules: keep the line for
-   the person.
-
-   ```text
-   Ideas and work to do go in `docs/ideas.md`. Ask before adding any other new kind of note.
-   ```
-
-   Only if the tree marked `docs/ideas.md` as `new`: write it with just the title `# Ideas and work to do`.
-6. If you showed the line about tests and they didn't turn it down, add it to the rules for agents as it is here. Closed rules:
-   keep it for the person.
-
-   ```text
-   At a commit, run only the tests of what you changed. Run all of them once, when the work is finished, before a pull request.
-   ```
+5. Without a tracker, add the line about ideas to the rules for agents, and the list if it is new, the way
+   [NO-TRACKER.md](NO-TRACKER.md) says.
+6. If you showed the line about tests and they didn't turn it down, add it the way [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md)
+   says.
 7. Only with a yes to a missing skill, install it the way [SKILL-SETS.md](SKILL-SETS.md) says, and Matt Pocock's `handoff` the way
    [HANDOFF.md](HANDOFF.md) says.
 8. Add the hooks for all of this. When it says that something waits for `setup.done`, point 3 isn't done yet: do that, and run
@@ -320,32 +252,15 @@ to ask in step 5, or with the names still open, does the reply end here.
 
 ## 5. What is left to ask, one at a time
 
-**Old handoff scripts come first,** if the handoff is on and the list from step 1 has a script that can stay quiet. Do "Old
-scripts, one at a time" in [HANDOFF.md](HANDOFF.md). The yes to the plan covers none of them, and "no extras" doesn't answer them.
+In this order, each with a message and an answer of its own. The yes to the plan covers none of them.
 
-**A task list beside the tickets comes next,** if step 1 found one. Open [TASK-LISTS.md](TASK-LISTS.md) again now, and copy the
-message under "Offer" to the end of your reply, all of it. Then do what the answer asks for. It is no extra, so "no extras"
-doesn't answer it. The reply that settles it ends with the first extra's message, or after "no extras" with step 6.
-
-| Extra | Its file, which you read when its turn comes | Its switches |
-| --- | --- | --- |
-| 1. A second model that reads along | [SWEEP.md](SWEEP.md) | `sweep.after_reply`, `sweep.at_commit` |
-| 2. A review before a push | [REVIEW.md](REVIEW.md) | `review.before_push` |
-| 3. A copy that stays up to date | [RENEWAL.md](RENEWAL.md) | `setup.renew_copy` |
-
-For each one, in this order:
-
-1. Read its file. This table is only a list, and says nothing about what an extra costs.
-2. Do what the file says under "Look" or right above its message.
-3. End your reply with the message from the file, all of its points and its question included, and wait. One message at a time.
-   Number them by how many you really offer.
-
-What their answer does:
-
-- **Yes:** switch it on the way its file says, right away. The same reply ends with the next extra's message.
-- **No, or no clear yes:** it stays `false`. The same reply is only the next extra's message.
-- **A question:** answer it in plain words, and ask that extra's question again.
-- **"No extras",** "stop" or a no to all of them: leave out the rest and go to step 6.
+1. **Old handoff scripts,** if the handoff is on and the list from step 1 has a script that can stay quiet: do "Old scripts,
+   one at a time" in [HANDOFF.md](HANDOFF.md).
+2. **A task list beside the tickets,** if step 1 found one: open [TASK-LISTS.md](TASK-LISTS.md) again now, and copy the message
+   under "Offer" to the end of your reply, all of it. Then do what the answer asks for. The reply that settles it ends with
+   what comes next.
+3. **The three extras:** read [EXTRAS.md](EXTRAS.md) now, and follow it. "No extras" skips these, and leaves 1 and 2 to be
+   asked.
 
 **Done when** each question about an old script or a task list has an answer, and each of the three extras has one or was skipped.
 
@@ -357,8 +272,7 @@ switch that has its hooks, and each one that is off. Then say in a few lines:
 - what is on: only what that command named, and the commit check. `.home-keeper/config.json` holds the switches.
 - what is off, in one line, and how to ask for it, such as "switch on the review"
 - in Codex, what they have to do before the hooks run, all three parts of it: that command says them at its end
-- with the handoff on, that it saves itself. If nobody knows where the session gets shortened, say that nothing is saved by itself
-  until `handoff.shortened_at` has that number.
+- with the handoff on, that it saves itself
 - how they save a handoff themselves, with or without that: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe to
   clear", then type `/clear`
 - with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they

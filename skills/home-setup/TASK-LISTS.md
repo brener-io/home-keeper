@@ -17,6 +17,9 @@ working file, and each note whose name or first lines sound like one, such as `T
 without a tracker, this file is finished: say nothing about it. Until the person's yes, a task list is a working file like any
 other, in the row about those and in the settings.
 
+**In the plan of a new setup,** add a line under the table for each task list: that it stays a working file for now, and that
+you ask about it after this.
+
 ## Offer
 
 One message for all the task lists together. If the person said already what they want with the list, such as "leave it", that
@@ -109,8 +112,8 @@ again. When it prints something else than you wrote down, stop and leave the lis
    number or the path of each.
 3. List the tickets again, and check that every open entry is in one of them, or is one that the person keeps or dropped.
 4. Put what still matters in the notes you named, and change the lines that name the list. If the person keeps an entry, change
-   only the lines that send new work there. For rules for agents that are closed, as step 1 of [SKILL.md](SKILL.md) explains,
-   keep the line for the person.
+   only the lines that send new work there. For rules for agents that are closed, as [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md)
+   explains, keep the line for the person.
 5. Compare again, and go straight on with one of these:
    - **Nothing kept:** `git rm <the list>`. Git refuses that when the list has a change that isn't committed. Then compare once
      more, and never force it. Take the path out of `working_files`, `limits`, `root_allow`, `fine_files` and

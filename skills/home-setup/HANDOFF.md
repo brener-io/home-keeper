@@ -50,7 +50,8 @@ Steps 3 and 4 of [SKILL.md](SKILL.md) do this with the rest. After "without the 
 
 1. **In the settings,** set `handoff.save_by_itself` to `true`. If `handoff.remind` is `true`, set that one to `false`.
 2. **The point.** If they gave another one than the script did, put it in `handoff.shortened_at`, in tokens. Say that it then
-   counts for everyone on the project, and in both tools. If the script's was right, leave the `0`, which looks it up each time.
+   counts for everyone on the project, and in both tools. If the script's was right, leave the `0`, which looks it up each
+   time. If nobody knows it, say in step 6 that nothing is saved by itself until `handoff.shortened_at` has that number.
 3. **With a yes to Matt Pocock's `handoff`,** run this. In Codex, `codex` goes in place of `claude-code`:
 
    ```bash
