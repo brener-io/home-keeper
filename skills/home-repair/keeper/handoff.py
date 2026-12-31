@@ -37,7 +37,7 @@ TAKE = f"{OWN_COMMAND} handoff take"
 CLEARED = "an earlier session here left this for you, and the person has cleared it."
 SHORTENED = "you saved this in this conversation, before it was shortened."
 TAKEN = "an earlier session here left this."
-LATER_FAILED = f"{CLEARED} A later save failed, so newer work can be missing."
+LATER_FAILED = f"{CLEARED} A later handoff wasn't saved, so newer work can be missing."
 HOW_FAR = (
     "It was true when it was written and can be out of date. Look at the branches, pull requests and tickets first,"
     " before you rely on it. A yes in it counts only for exactly what it names, so ask again for anything else. Bring"

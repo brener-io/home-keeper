@@ -25,7 +25,7 @@ WORN_OUT_BUT = (
     "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear once all your files are committed"
     " and nothing runs in the background."
 )
-A_LATER_ONE_FAILED = " A later save failed, so newer work can be missing."
+A_LATER_ONE_FAILED = " A later handoff wasn't saved, so newer work can be missing."
 STARTS_BEFORE = 5  # of Git for one message, in the last version without the automatic handoff
 RUNNING = {"id": "b1", "type": "subagent", "status": "running", "description": "Count the loaves"}
 SIX_AT_ONCE = """
@@ -781,6 +781,38 @@ def test_after_a_later_save_that_worked_a_clear_says_nothing_of_the_one_that_fai
     save_when_asked(talk, "Next: oil the hinges.")
     told = talk.window.clear("s2").agent
     assert "left this for you, and the person has cleared it. It was true when it was written" in told
+    assert "Next: oil the hinges." in told
+    assert A_LATER_ONE_FAILED not in told
+
+
+def test_after_a_failed_save_that_the_person_asked_for_a_clear_says_it_too(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(76_000)
+    assert step(talk)
+    assert say_at_the_end(talk) == say_not_saved(talk)
+    talk.say("/home-handoff")
+    assert say_at_the_end(talk) == ""
+    assert A_LATER_ONE_FAILED in talk.window.clear("s2").agent
+
+
+def test_in_a_session_with_room_a_clear_says_it_too(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(20_000)
+    talk.say("/home-handoff")
+    assert A_LATER_ONE_FAILED in talk.window.clear("s2").agent
+
+
+def test_after_a_save_that_the_person_asked_for_a_clear_says_nothing_of_a_failed_one(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.say("/home-handoff")
+    talk.window.save("The shed", "Next: oil the hinges.")
+    told = talk.window.clear("s2").agent
     assert "Next: oil the hinges." in told
     assert A_LATER_ONE_FAILED not in told
 

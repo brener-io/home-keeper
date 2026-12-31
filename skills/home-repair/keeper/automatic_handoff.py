@@ -16,7 +16,7 @@ from keeper.event import NOTHING, Project, Told, find_switched_on, is_asking_for
 from keeper.fullness import Full, find_full_session, find_main_session_file, has_room, mark_once
 from keeper.git import find_root_without_git
 from keeper.kept_handoffs import find_marks_of_saving
-from keeper.missed_handoff import expect_handoff, is_missing, say_not_saved, stop_expecting
+from keeper.missed_handoff import expect_handoff, is_missing, say_not_saved
 from keeper.settings import is_saving_on
 from keeper.worn_out import say_worn_out
 
@@ -77,7 +77,7 @@ def begin_reply(event: dict[str, Any], environment: Mapping[str, str]) -> None:
         for mark in find_marks_of_saving(project.root, event) if project else []:
             mark.unlink(missing_ok=True)
         if project and is_asking_for_handoff(event):
-            stop_expecting(project.root, event)
+            expect_handoff(project.root, event)
             full = find_past_the_point(project, event, environment)
             if full:
                 pass_points(project, event, full)

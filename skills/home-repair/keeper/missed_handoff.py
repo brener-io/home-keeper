@@ -16,17 +16,14 @@ from keeper.git import find_places
 from keeper.kept_handoffs import find_newest
 
 NOT_SAVED = "home-keeper: Your handoff wasn't saved. To save one now, type {command}"
+BY_THE_PERSON = -1  # in the place of how often the session was shortened
 
 
-def expect_handoff(root: Path, event: dict[str, Any], shortened: int) -> None:
+def expect_handoff(root: Path, event: dict[str, Any], shortened: int = BY_THE_PERSON) -> None:
     """
-    From now on, because the agent is asked for one. The time of the file says since when.
+    From now on, because home-keeper or the person asks the agent for one. The time of the file says since when.
     """
     write_whole(name_file(root, event), shortened)
-
-
-def stop_expecting(root: Path, event: dict[str, Any]) -> None:
-    name_file(root, event).unlink(missing_ok=True)
 
 
 def is_missing(root: Path, event: dict[str, Any]) -> bool:
@@ -40,18 +37,18 @@ def is_missing(root: Path, event: dict[str, Any]) -> bool:
     handoff = find_newest(find_places(root), name_session(event))
     if not handoff or handoff.saved < since:
         return True
-    stop_expecting(root, event)
+    name_file(root, event).unlink(missing_ok=True)
     return False
 
 
 def say_not_saved(root: Path, event: dict[str, Any], environment: Mapping[str, str]) -> str:
     """
-    To the person, once until the session is shortened again.
+    To the person, once until the session is shortened again. Whoever asked for it hears from the agent what came of it.
     """
     if not is_missing(root, event):
         return ""
-    shortened = name_file(root, event).read_text(encoding="utf-8")
-    if not mark_once(root, event, "missed", int(shortened)):
+    shortened = int(name_file(root, event).read_text(encoding="utf-8"))
+    if shortened == BY_THE_PERSON or not mark_once(root, event, "missed", shortened):
         return ""
     return NOT_SAVED.format(command=name_command(root, name_tool(event) == "codex", environment, "home-handoff"))
 

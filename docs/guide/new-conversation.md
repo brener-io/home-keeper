@@ -40,8 +40,8 @@ flowchart TD
 - **A conversation that is past that point as it begins** isn't saved by itself: a new one would be just as full.
 - **Your helper can ask once if the save may run.** You can allow it there. HomeKeeper changes no permission.
 
-**Wasn't it saved in time?** Then you read that, and what to type. After a shortening, your helper only hears of an older
-handoff. After `/clear` it gets that one, and hears that newer work can be missing.
+**Wasn't it saved in time?** Then you read that, and what to type. After `/clear`, your helper gets the last one saved, and
+hears that newer work can be missing. After two shortenings, it only hears of it.
 
 **Full again right after a shortening?** Then you read that this conversation is worn out, once all of it is in the handoff. The
 message waits while something runs in the background. In Claude Code, a program that never stops, such as a web server that your
