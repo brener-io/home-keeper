@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
-from keeper.files import read_as_git_does, read_stamp
+from keeper.files import read_if_there, read_stamp
 from keeper.git import find_main_folder, find_parents, has_a_commit, read_blobs
 from keeper.marks import mark_lines, read_marked
 from keeper.named_file import find_file
@@ -137,7 +137,10 @@ def find_fine_files(root: Path, config: dict[str, Any], paths: Iterable[str]) ->
     gone = [file for file in counts if not read_stamp(root / file)]
     fine: dict[str, bool] = {}
     for path in paths:
-        now = mark_lines(root, read_as_git_does(root / path))
+        text = read_if_there(root / path)
+        if text is None:
+            continue
+        now = mark_lines(root, text)
         if path in counts:
             fine[path] = not has_changed_a_lot(root, marks[path], now, config)
         elif any(not has_changed_a_lot(root, marks[file], now, config) for file in gone):

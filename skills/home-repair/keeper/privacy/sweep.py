@@ -115,7 +115,7 @@ def sweep_reply(root: Path, config: dict[str, Any], event: dict[str, Any]) -> No
             reading = read_in_turn(root, config, name_tool(event), "sweep", fresh)
             notes = [f"No model read what is new in {name_files(fresh.texts)}: {reading.failed}."]
             keep_for_next_message(folder, Waiting(reading.points, notes if reading.failed else []), name)
-    except (SetupError, OSError) as reason:  # a file can go while it is being read
+    except (SetupError, OSError) as reason:  # such as a file that is closed. One that is gone was passed over
         said = f"What the last reply wrote wasn't read: {shorten_line(str(reason))}."
         keep_for_next_message(folder, Waiting([], [said]), name)
 

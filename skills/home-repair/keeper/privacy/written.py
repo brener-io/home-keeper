@@ -18,6 +18,7 @@ from keeper.agent import find_session_file
 from keeper.errors import SetupError
 from keeper.event import find_swept_project
 from keeper.files import (
+    GONE,
     MOST_REMEMBERED,
     find_place,
     find_shared_folder,
@@ -25,6 +26,7 @@ from keeper.files import (
     is_no_text,
     open_work_folder,
     read_as_git_does,
+    read_if_there,
     read_stamp,
 )
 from keeper.git import Notes, git, has_a_commit, read_blobs, split_names
@@ -86,8 +88,12 @@ def look_at(root: Path, config: dict[str, Any]) -> Moment:
     for path in sorted(files, key=lambda path: (not can_be_added_to(path), files[path][0])):
         size = files[path][0]
         if is_swept(path, config) and size <= min(left, config["sweep"]["words"] * LETTERS_A_WORD):
+            text = read_if_there(root / path)
+            if text is None:
+                del files[path]  # so that it is new when it comes back
+                continue
             left -= size
-            lines[path] = mark_lines(root, read_as_git_does(root / path))
+            lines[path] = mark_lines(root, text)
     return Moment(commit, seconds, files, lines)
 
 
@@ -215,7 +221,7 @@ def find_moved_lines(root: Path, before: Moment, config: dict[str, Any]) -> Coun
     """
     moved: Counter[str] = Counter()
     for path, lines in before.lines.items():
-        now = read_as_git_does(root / path) if read_stamp(root / path) else ""
+        now = (read_if_there(root / path) or "") if read_stamp(root / path) else ""
         moved += Counter(lines) - Counter(mark_lines(root, now))
     if before.commit:
         command = ("--no-optional-locks", "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", before.commit)
@@ -226,6 +232,15 @@ def find_moved_lines(root: Path, before: Moment, config: dict[str, Any]) -> Coun
             moved.update(mark_lines(root, text))
     del moved[mark_lines(root, "\n")[0]]
     return moved
+
+
+def holds_text(path: Path) -> bool:
+    """
+    Not a picture, for example, and not gone either.
+    """
+    with suppress(*GONE):
+        return not is_no_text(path)
+    return False
 
 
 def find_fresh(root: Path, before: Moment, now: Moment, ignored: Ignored, config: dict[str, Any]) -> Fresh:
@@ -246,14 +261,16 @@ def find_fresh(root: Path, before: Moment, now: Moment, ignored: Ignored, config
     unread: list[str] = []
     for path in sorted(changed, key=lambda path: (not is_note(path), changed[path], path)):
         size, changed_at = changed[path]
-        if is_no_text(root / path) or (path in was_there and not can_be_added_to(path) and fine.get(path, True)):
+        if not holds_text(root / path) or (path in was_there and not can_be_added_to(path) and fine.get(path, True)):
             continue
         if path not in was_there and changed_at < before.seconds * 10**9:
             continue  # it came from elsewhere, older than the message
         if path not in was_there and size > most * LETTERS_A_WORD:
             unread.append(path)
             continue
-        text = read_as_git_does(root / path)
+        text = read_if_there(root / path)
+        if text is None:
+            continue
         if path in before.files:
             # What the person wrote before their message looks like any other text. Without a record nothing is read.
             text = find_added_lines(root, moved + Counter(before.lines[path]), text) if path in before.lines else ""
