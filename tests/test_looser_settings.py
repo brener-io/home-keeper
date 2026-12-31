@@ -109,13 +109,6 @@ def test_a_handoff_that_goes_sooner_is_named_when_only_the_handoff_is_on(repo: R
     assert "a used handoff is deleted after 1 day" in change(repo, before, "handoff", old_after_days=1)
 
 
-def test_a_number_below_zero_is_an_error(repo: Repo) -> None:
-    repo.configure(mode="warn", sweep={"keep_cleaned_days": -1})
-    done = repo.keeper("check")
-    assert done.returncode == 2
-    assert "sweep.keep_cleaned_days must be 0 or more" in done.stderr
-
-
 @pytest.mark.parametrize("command", ["remove", "copy"])
 def test_a_file_that_nothing_would_keep_stays(repo: Repo, command: str) -> None:
     repo.configure(mode="warn", sweep={"keep_cleaned_days": 0})

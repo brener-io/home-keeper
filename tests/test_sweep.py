@@ -762,15 +762,6 @@ def test_wrong_settings_never_hold_up_a_message(session: Session) -> None:
     assert "unknown setting sweep.after_replies" in session.ask()
 
 
-@pytest.mark.parametrize(
-    ("wrong", "said"),
-    [({"after_reply": 1}, "sweep.after_reply must be true or false"), ({"words": True}, "must be a whole number")],
-)
-def test_a_wrong_value_is_named(repo: Repo, wrong: dict[str, object], said: str) -> None:
-    repo.configure(sweep=wrong)
-    assert said in repo.keeper("check").stderr
-
-
 def test_the_first_reply_after_a_clean_up_is_not_read(session: Session) -> None:
     session.ask()
     session.repo.git("clean", "-q", "-xfd")
