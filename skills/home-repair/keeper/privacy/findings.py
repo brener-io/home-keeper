@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.files import read_as_git_does, write_whole
+from keeper.files import read_if_there, write_whole
 from keeper.git import Notes
 from keeper.model_use.ask import KINDS, Finding
 from keeper.wording import count_as
@@ -92,7 +92,7 @@ def find_point(root: Path, finding: Finding, paths: Iterable[str]) -> Point:
     line, elsewhere = 0, ""
     if finding.kind in ON_A_LINE and finding.words.strip():
         first = finding.words.strip().split("\n")[0]
-        lines = read_as_git_does(root / finding.file).splitlines()
+        lines = (read_if_there(root / finding.file) or "").splitlines()
         line = next((number for number, line in enumerate(lines, 1) if first in line), 0)
     if finding.kind == "copy":
         why = match_path(finding.file).sub(" ", finding.why)  # its own path may have that of another file in it
