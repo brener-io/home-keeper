@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from programs import NEEDS_LINKS
-from try_outs import find_folder
+from with_try_outs import find_folder
 
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nRead docs/plan.md and docs/how.md first.\n"

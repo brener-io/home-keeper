@@ -14,10 +14,10 @@ import time
 
 import pytest
 from conftest import Repo
+from private_finds import ADDRESS, comment, commit_docs, find, is_held, send, shop, tell  # noqa: F401 (a fixture)
 from programs import NEEDS_CLOSED_FILES
 from stand_in import StandIn
-from test_private import ADDRESS, comment, commit_docs, find, is_held, send, shop, tell  # noqa: F401 (a fixture)
-from test_yes import say
+from who_says_it import say
 
 
 @pytest.fixture

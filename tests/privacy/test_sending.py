@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import Repo
+from conftest import Repo, why_not
 from programs import NEEDS_LINKS
 
 
@@ -22,17 +22,6 @@ def ask(repo: Repo, command: str, folder: Path | None = None) -> dict[str, Any]:
     answer = repo.tell("PreToolUse", cwd=place, tool_name="Bash", tool_input={"command": command})
     assert "heron" not in str(answer).lower()
     return answer
-
-
-def why_not(answer: dict[str, Any]) -> str:
-    """
-    What the agent reads when the command isn't run.
-    """
-    assert answer, "it was let through without a word"
-    output = answer["hookSpecificOutput"]
-    assert output["hookEventName"] == "PreToolUse"
-    assert output["permissionDecision"] == "deny"
-    return output["permissionDecisionReason"]
 
 
 def test_a_new_issue_with_a_name_in_it_is_not_sent(repo: Repo, names: Path) -> None:

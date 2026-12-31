@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from conftest import Repo
-from try_outs import (
+from with_try_outs import (
     HOW,
     PLAN,
     Tried,

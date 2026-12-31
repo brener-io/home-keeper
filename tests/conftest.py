@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from programs import LIMIT, find_sh, run_apart
 from stand_in import StandIn
-from try_outs import HOW, PLAN, Tried, commit, find_folder
+from with_try_outs import HOW, PLAN, Tried, commit, find_folder
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills/home-repair/home_keeper.py"  # not a link to it, which is a text file on some computers
@@ -70,6 +70,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def read_answer(done: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     assert (done.returncode, done.stderr) == (0, "")
     return json.loads(done.stdout) if done.stdout else {}
+
+
+def why_not(answer: dict[str, Any]) -> str:
+    """
+    What the agent reads when the command isn't run.
+    """
+    assert answer, "it was let through without a word"
+    output = answer["hookSpecificOutput"]
+    assert output["hookEventName"] == "PreToolUse"
+    assert output["permissionDecision"] == "deny"
+    return output["permissionDecisionReason"]
 
 
 class Repo:
@@ -191,6 +202,10 @@ class Repo:
         """
         event = {"tool_name": "Write", "tool_input": {"file_path": str(self.path / path)}}
         return self.keeper("hook", stdin=json.dumps(event))
+
+
+def write_code(repo: Repo, path: str, lines: int, start: int = 0) -> None:
+    repo.write(path, "".join(f"step_{number} = {number}\n" for number in range(start, start + lines)))
 
 
 @pytest.fixture

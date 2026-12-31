@@ -12,19 +12,11 @@ import unicodedata
 from pathlib import Path
 
 import pytest
-from conftest import Repo, start_apart
-from programs import NEEDS_ANY_NAME, NEEDS_PS, find_sh, put_under, stub_ps
+from conftest import Repo
+from programs import NEEDS_ANY_NAME, NEEDS_PS, find_sh, stub_ps
+from who_says_it import run_under, say
 
 SEND = "gh issue comment 3 -b 'Ask Blue Heron'"
-
-
-def say(repo: Repo, message: str | None, **changes: object) -> dict[str, str]:
-    """
-    What the hook answers to a message that reaches the agent.
-    """
-    answer = repo.tell_apart("UserPromptSubmit", prompt=message, **changes)
-    told = answer.get("hookSpecificOutput", {}).get("additionalContext", "")
-    return {"agent": told, "person": answer.get("systemMessage", "")}
 
 
 def is_sent(repo: Repo) -> bool:
@@ -134,16 +126,6 @@ def test_what_the_sweep_has_to_say_goes_with_the_yes(repo: Repo, names: Path) ->
     assert "Fine in repo" in told["agent"]
     assert "Something went wrong." in told["agent"]
     assert "Something went wrong." in told["person"]
-
-
-def run_under(repo: Repo, programs: list[str], *args: str, stdin: str = "") -> tuple[int, str, str]:
-    """
-    Run a command that was started by these programs, the nearest one last. Only their names are made up.
-    """
-    folder = repo.path.parent / "programs"
-    folder.mkdir(exist_ok=True)
-    done = start_apart(put_under(folder, programs, *args), repo.path, repo.env, stdin)
-    return done.returncode, done.stdout, done.stderr
 
 
 def put_mark(marks: str, *args: str) -> tuple[str, ...]:

@@ -13,7 +13,7 @@ import pytest
 from conftest import Repo
 from dates import DAY, dates_since
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
-from test_yes import say
+from who_says_it import say
 
 
 def find_copies(repo: Repo) -> list[Path]:

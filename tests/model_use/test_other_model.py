@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import SCRIPT, Repo, start_apart
+from conftest import ROOT, SCRIPT, Repo, start_apart
 from programs import find_plain_path
 from stand_in import StandIn
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
-TRY = Path(__file__).parent.parent / "skills" / "home-setup" / "try_model.py"
+TRY = ROOT / "skills/home-setup/try_model.py"
 
 
 class Talk:

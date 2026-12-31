@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import pytest
 from conftest import MODULES, Repo
-from try_outs import (
+from with_try_outs import (
     HOW,
     Tried,
     add_server,

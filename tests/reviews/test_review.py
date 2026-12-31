@@ -17,15 +17,11 @@ from typing import Any
 
 import pytest
 from before_the_split import COPY, install_the_single_file
-from conftest import Repo, read_answer, start_apart
+from conftest import Repo, read_answer, start_apart, why_not, write_code
 from programs import NEEDS_LINKS
 from windows import add_worktree
 
 REVIEWS = ".home-keeper/work/reviews"
-
-
-def write_code(repo: Repo, path: str, lines: int, start: int = 0) -> None:
-    repo.write(path, "".join(f"step_{number} = {number}\n" for number in range(start, start + lines)))
 
 
 def ask_git(repo: Repo, *args: str) -> str:
@@ -70,13 +66,6 @@ def ask(repo: Repo, command: str = "git push -u origin HEAD", **more: object) ->
     """
     told = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": command}, **more}
     return repo.tell("PreToolUse", **told)
-
-
-def why_not(answer: dict[str, Any]) -> str:
-    assert answer, "it was let through without a word"
-    output = answer["hookSpecificOutput"]
-    assert output["permissionDecision"] == "deny"
-    return output["permissionDecisionReason"]
 
 
 def what_it_says(answer: dict[str, Any]) -> str:

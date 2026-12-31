@@ -16,10 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import MODULES, ROOT, SCRIPT, Repo
-from test_hooks import Person, name_hooks
-from test_review import switch_on, write_code
-from test_sending import why_not
+from conftest import MODULES, ROOT, SCRIPT, Repo, why_not, write_code
+from own_settings import Person, name_hooks
 
 # Runs the script with what Python does on Windows and a Mac can copy: its own text files, unless they say otherwise,
 # are in the old Windows encoding, and "\n" is written as "\r\n". It hears that this is Windows only when Python's own
@@ -596,7 +594,7 @@ def test_codex_runs_powershell_on_windows(repo: Repo, names: Path) -> None:
 )
 def test_a_push_from_powershell_waits_for_the_review(repo: Repo, command: str) -> None:
     repo.run("git", "init", "-q", "--bare", str(repo.path.parent / "server.git"))
-    switch_on(repo)
+    repo.configure(mode="warn", review={"before_push": True})
     repo.commit()
     repo.git("remote", "add", "origin", str(repo.path.parent / "server.git"))
     repo.git("push", "-q", "-u", "origin", "main")

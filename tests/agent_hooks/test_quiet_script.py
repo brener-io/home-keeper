@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 from conftest import SCRIPT, Repo
+from own_settings import KEY, Person, name_hooks
 from programs import NEEDS_LINKS, NEEDS_READ_ONLY, WINDOWS
 from talks import Talk
-from test_hooks import KEY, Person, name_hooks
 from windows import SESSION_OF_A_COMMAND, add_worktree
 
 SAVES_IN_SHELL = f"""#!/bin/bash

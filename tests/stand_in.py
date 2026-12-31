@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from programs import LIMIT, add_command, is_running, remove_command
+from programs import LIMIT, add_command, is_running, remove_command, wait_until
 
 PROGRAM = """
 import json, os, subprocess, sys, time
@@ -114,3 +114,7 @@ class StandIn:
     def calls(self) -> list[dict[str, Any]]:
         path = self.folder / "calls.jsonl"
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def wait_for_calls(models: StandIn, number: int) -> None:
+    wait_until(lambda: len(models.calls()) >= number, "the model was never asked")

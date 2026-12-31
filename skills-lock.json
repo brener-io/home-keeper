@@ -8,15 +8,15 @@
       "sourceType": "github"
     },
     "py-setup": {
-      "commit": "89db6bdcda24b34d6d54d179d8f71ad1919098c3",
-      "computedHash": "46023e22e85c0dc3b08655dc8e7b8506dc1ee10071aa6bd31b84b1888ca261bd",
+      "commit": "c497448a21de38863d665eb9ced0234c95e62007",
+      "computedHash": "0b8fe2230802ebed5acea43b1a19612882d01748d4a1f882f088580de2a6f7d4",
       "skillPath": "skills/py-setup/SKILL.md",
       "source": "ashbrener/opinionated-python-lite",
       "sourceType": "github"
     },
     "py-style": {
-      "commit": "1f54c43f6ecb1f25a6f380a8555424cd1dfd1844",
-      "computedHash": "b048830eea1b023aee24a4885b81c25b20fcaa027419f28684611800c3aae8e9",
+      "commit": "c497448a21de38863d665eb9ced0234c95e62007",
+      "computedHash": "ec7ea35d3b342a84b0580f34f7b54f82fa5d70924b275f714353c23a4411d9ef",
       "skillPath": "skills/py-style/SKILL.md",
       "source": "ashbrener/opinionated-python-lite",
       "sourceType": "github"

@@ -10,7 +10,7 @@ from collections.abc import Callable
 import pytest
 from conftest import Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, NEEDS_ONE_SPELLING, NEEDS_READ_ONLY
-from try_outs import HOW, PLAN, Tried, commit, keep_well, merge_here, read, squash_here
+from with_try_outs import HOW, PLAN, Tried, commit, keep_well, merge_here, read, squash_here
 
 CONFIG = ".home-keeper/config.json"
 BACK = ("uninstall", "--apply", "--old-notes")
