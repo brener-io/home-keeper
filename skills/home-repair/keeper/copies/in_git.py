@@ -7,11 +7,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.copy_state import PARTS, PUT_IN
+from keeper.copies.state import PARTS, PUT_IN
+from keeper.copies.version import LIST, find_version, read_list
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder, find_main_on_server, git, has_a_commit, read_blobs
 from keeper.settings import WORK
-from keeper.version import LIST, find_version, read_list
 
 LISTED = f"{PARTS[1]}/{LIST}"
 # What Git keeps while a merge, a rebase or a search is half done.

@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.copy_changes import find_changes_from_before
-from keeper.copy_state import State, look_at_copy
+from keeper.copies.changes import find_changes_from_before
+from keeper.copies.state import State, look_at_copy
 from keeper.files import TEXTS, find_files_of_others
 from keeper.git import has_a_commit
 from keeper.handoffs.kept import find_handoff_files, name_handoff, read_handoff

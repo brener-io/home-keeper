@@ -12,19 +12,20 @@ import shutil
 import sys
 from pathlib import Path
 
-from keeper.about import show_version
 from keeper.agent import TOOLS
 from keeper.agent_hooks.handoff import show_hooks
 from keeper.agent_hooks.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.agent_hooks.write import run_hooks
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
+from keeper.copies.about import show_version
+from keeper.copies.install import install
+from keeper.copies.renew import YES_TO_CHANGED, renew
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
 from keeper.handoffs.old import answer_in_terminal
 from keeper.handoffs.reminder import show_point
 from keeper.handoffs.save_and_give import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.hook import hook
-from keeper.install import install
 from keeper.model_use.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.model_use.yes import use_model_in_terminal
 from keeper.note_files.cleanup import clean_up, undo
@@ -32,7 +33,6 @@ from keeper.note_files.reading_map import show_reading_map
 from keeper.privacy.answers import say_fine_in_terminal
 from keeper.privacy.background import read_for_a_commit
 from keeper.privacy.yes import FILE, FINDING
-from keeper.renew import YES_TO_CHANGED, renew
 from keeper.reviews.before_push import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_outs.compare import compare_try_out

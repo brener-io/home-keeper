@@ -196,7 +196,7 @@ def test_the_command_that_the_agent_gets_does_what_it_says(shop: Repo) -> None:
 
 def test_a_newer_version_that_does_not_work_here_leaves_the_old_one(shop: Repo) -> None:
     start_file = put_skills(shop, 1012)
-    (start_file.parent / "keeper/version.py").write_text("half a mod(", encoding="utf-8")
+    (start_file.parent / "keeper/copies/version.py").write_text("half a mod(", encoding="utf-8")
     told = start(shop)
     (line,) = told["person"].splitlines()
     assert "version 1012 came with the skills, but the copy here stays as it is:" in line
@@ -243,7 +243,7 @@ def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
 
 
 def wait_only(repo: Repo, seconds: int) -> None:
-    module = repo.path / ".home-keeper/keeper/renew_at_start.py"
+    module = repo.path / ".home-keeper/keeper/copies/renew_at_start.py"
     text = module.read_text(encoding="utf-8")
     shorter, times = re.subn(r"^SECONDS = \d+", f"SECONDS = {seconds}", text, flags=re.MULTILINE)
     assert times == 1
@@ -290,7 +290,7 @@ def test_one_that_took_too_long_is_not_waited_for_again(shop: Repo) -> None:
 
 def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo) -> None:
     broken = put_skills(shop, 1014, "../home/.claude/skills")
-    (broken.parent / "keeper/version.py").unlink()
+    (broken.parent / "keeper/copies/version.py").unlink()
     put_skills(shop, 1012)
     assert "is version 1012 now" in start(shop)["person"]
     assert "version 1014 came with the skills, but the copy here stays" in start(shop)["person"]

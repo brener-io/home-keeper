@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
-from keeper.copy_state import find_link
+from keeper.copies.state import find_link
 from keeper.errors import SetupError
 from keeper.git import git, has_a_commit, is_try_out, refuse_when_sent_elsewhere
 from keeper.old_notes import OldNotes, find_old_notes

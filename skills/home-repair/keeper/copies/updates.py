@@ -10,8 +10,8 @@ from contextlib import suppress
 from pathlib import Path
 
 from keeper.agent import name_claude_settings
-from keeper.arrival import SKILL, find_by_hand
-from keeper.own_plugin import PLUGIN, find_in_claude, find_in_codex, read_plugin_file
+from keeper.copies.arrival import SKILL, find_by_hand
+from keeper.copies.own_plugin import PLUGIN, find_in_claude, find_in_codex, read_plugin_file
 from keeper.records import pick
 
 IN_CLAUDE = (

@@ -9,9 +9,9 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import NamedTuple
 
+from keeper.copies.version import LIST, find_own_files, hash_text, read_list, read_own_version, read_version
 from keeper.git import A_LINK, git, split_names
 from keeper.settings import HOME, MODULES, STARTER, WORK
-from keeper.version import LIST, find_own_files, hash_text, read_list, read_own_version, read_version
 
 PUT_IN = "put-in.json"  # in the work folder: the list of files of the last copy that was put in here
 NEXT = "next"  # in the project's folder: where a new copy waits. The start file looks there too

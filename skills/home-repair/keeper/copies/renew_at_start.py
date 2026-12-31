@@ -14,16 +14,16 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import is_typed_by_an_agent
-from keeper.arrival import Arrived, find_arrived
-from keeper.copy_in_git import find_copy_ahead, find_highest_before, is_git_half_done
-from keeper.copy_state import find_link_on_disk, is_unfinished
+from keeper.copies.arrival import Arrived, find_arrived
+from keeper.copies.in_git import find_copy_ahead, find_highest_before, is_git_half_done
+from keeper.copies.state import find_link_on_disk, is_unfinished
+from keeper.copies.version import name_version, read_version
 from keeper.errors import SetupError
 from keeper.event import NOTHING, Told
 from keeper.files import open_work_folder, take_turn, write_whole
 from keeper.git import is_added_worktree
 from keeper.records import make_record
 from keeper.settings import HOME, PYTHON, STARTER, WORK
-from keeper.version import name_version, read_version
 from keeper.wording import count_as, shorten_line
 
 SECONDS = 30  # that a session waits for it. It takes less than one, and both tools would wait ten minutes

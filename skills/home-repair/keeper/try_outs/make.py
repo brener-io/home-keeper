@@ -12,10 +12,10 @@ from collections.abc import Generator
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from pathlib import Path
 
+from keeper.copies.install import find_rules, put_files
 from keeper.errors import SetupError
 from keeper.files import open_work_folder, take_turn
 from keeper.git import QUIETLY, find_changed_files, find_commit, find_shared_git_folder, find_worktrees, git
-from keeper.install import find_rules, put_files
 from keeper.note_files.clean_up_plan import read_plan
 from keeper.note_files.commit_files import CommitFiles
 from keeper.own_project import refuse_in_own_worktree

@@ -7,12 +7,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from keeper.copy_state import Copy, State, look_at_copy
+from keeper.copies.state import Copy, State, look_at_copy
+from keeper.copies.updates import explain_arrival
+from keeper.copies.version import name_version, read_own_version
 from keeper.errors import SetupError
 from keeper.git import find_root
 from keeper.settings import HOME, load_config_or_defaults
-from keeper.updates import explain_arrival
-from keeper.version import name_version, read_own_version
 from keeper.wording import name_files
 
 

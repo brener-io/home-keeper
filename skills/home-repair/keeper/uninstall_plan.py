@@ -11,7 +11,8 @@ from typing import NamedTuple
 
 from keeper.agent_hooks.git_hooks import HOOKS, take_out
 from keeper.agent_hooks.write import HOOK_FILES, open_settings, take_out_hooks, write_settings
-from keeper.copy_state import NEXT, NO_CHANGE
+from keeper.copies.install import KEEP_OUT, take_keep_out
+from keeper.copies.state import NEXT, NO_CHANGE
 from keeper.errors import SetupError
 from keeper.git import (
     find_in_git_folder,
@@ -22,7 +23,6 @@ from keeper.git import (
     read_setting,
     split_names,
 )
-from keeper.install import KEEP_OUT, take_keep_out
 from keeper.marks import SECRET
 from keeper.model_use.yes import YES_TO_A_MODEL
 from keeper.privacy.names import NAMES_SETTING

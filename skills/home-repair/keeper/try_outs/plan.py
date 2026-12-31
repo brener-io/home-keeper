@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from keeper.copies.install import has_room_for_keep_out
 from keeper.git import find_project_folder
-from keeper.install import has_room_for_keep_out
 from keeper.letters import clean, measure, pad, shorten_name
 from keeper.note_files.clean_up_plan import Do, Plan, Step, read_plan
 from keeper.note_files.commit_files import CommitFiles

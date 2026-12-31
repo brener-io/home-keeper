@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.agent import SKILLS_IN_A_PROJECT, find_own_skill_folders
-from keeper.own_plugin import find_in_claude, find_in_codex
+from keeper.copies.own_plugin import find_in_claude, find_in_codex
+from keeper.copies.version import read_version
 from keeper.settings import STARTER
-from keeper.version import read_version
 
 SKILL = f"home-repair/{STARTER.name}"  # in every folder with skills
 

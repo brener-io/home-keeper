@@ -264,7 +264,7 @@ def test_what_somebody_changed_before_there_were_versions_can_come_back(repo: Re
 
 
 @pytest.mark.parametrize("staged", [False, True])
-@pytest.mark.parametrize("name", ["mine.py", "renew.py"])
+@pytest.mark.parametrize("name", ["mine.py", "letters.py"])
 def test_a_file_that_somebody_added_before_there_were_versions_can_come_back(
     repo: Repo, name: str, staged: bool
 ) -> None:

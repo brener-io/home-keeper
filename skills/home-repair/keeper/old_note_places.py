@@ -10,9 +10,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
+from keeper.copies.install import take_keep_out
 from keeper.errors import SetupError
 from keeper.git import find_shared_git_folder, git, read_contents
-from keeper.install import take_keep_out
 from keeper.settings import LOADED_WITHOUT_A_LINK
 
 NOTHING, FILE, LINK, CLOSED = "nothing", "file", "link", "closed"

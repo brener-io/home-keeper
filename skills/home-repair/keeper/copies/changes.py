@@ -6,12 +6,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from keeper.copy_state import NO_CHANGE, PARTS, Copy, State
+from keeper.copies.state import NO_CHANGE, PARTS, Copy, State
+from keeper.copies.version import find_own_files
 from keeper.errors import SetupError
 from keeper.git import find_changed_files, has_a_commit
 from keeper.note_files.cleanup import find_days_kept, is_in_last_commit, keep_copy
 from keeper.settings import HOME, OWN_COMMAND
-from keeper.version import find_own_files
 from keeper.wording import count_as, name_files
 
 # The modules that copies had before there were versions. Most have another place now, and are ours all the same.

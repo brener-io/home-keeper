@@ -10,15 +10,15 @@ from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.about import explain
-from keeper.copy_changes import keep_changes
-from keeper.copy_state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
+from keeper.copies.about import explain
+from keeper.copies.changes import keep_changes
+from keeper.copies.state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
+from keeper.copies.trial import try_copy
+from keeper.copies.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
 from keeper.errors import SetupError
 from keeper.files import insist, open_work_folder, take_turn
 from keeper.git import find_root, git, has_a_commit, split_names
 from keeper.settings import HOME, MODULES, STARTER, WORK
-from keeper.trial import try_copy
-from keeper.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
 from keeper.wording import name_files, put_in_one_line
 
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)

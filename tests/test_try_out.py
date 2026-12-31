@@ -411,7 +411,7 @@ def test_a_commit_that_can_not_be_signed_is_not_blamed_on_a_sandbox(project: Rep
 def test_a_mistake_in_home_keeper_shows_where_it_is_and_leaves_nothing(tmp_path: Path, project: Repo) -> None:
     broken = tmp_path / "broken"
     shutil.copytree(SCRIPT.parent, broken)
-    with (broken / "keeper/install.py").open("a", encoding="utf-8") as file:
+    with (broken / "keeper/copies/install.py").open("a", encoding="utf-8") as file:
         file.write("\n\ndef put_files(root):\n    raise TypeError('a mistake')\n")
     first = look(project)
     done = project.run(sys.executable, "-B", str(broken / "home_keeper.py"), "try-out", "start")
