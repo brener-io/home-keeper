@@ -55,6 +55,13 @@ say:
   branch once more, and I ask you again before that." After the yes, run `--apply`, and go on with step 2. When it was merged as one
   new commit, Git can't join `.home-keeper/config.json`: settle that one yourself, with the text of the try-out plus what the
   person changed in it since.
+- **The Git server has work that their branch doesn't have yet:** this comes before the choice of numbers and before `--apply`,
+  because a pull request would conflict with that work. Ask: "Shall I bring `main` up to date first?" After the yes, run the command
+  that it printed, in the person's own folder, and look again.
+  - **Git refuses, because work that isn't committed is in the way:** nothing was changed. Name those files, and ask: "Shall I commit
+    these first, or do you want to finish them, and I wait?" Then run the same step again.
+  - **Git stops at a conflict:** let them choose for each file, as in "Git can't join a note", and commit it there.
+  - **The pull request of the try-out is open:** the next point says when to do this.
 - **Your branch has newer commits:** run `--apply` once more. Is its pull request open? Then do that only when the person wants
   the newer work in it, and ask for a yes to send the branch again.
 - **The settings don't have the latest corrections:** you committed one after it was ready. Run `--apply` once more before anything

@@ -33,10 +33,9 @@ def tell_ways_in(root: Path, one: TryOut, mine: str) -> None:
 
 def tell_how_to_catch_up(root: Path, mine: str, place: str) -> None:
     """
-    For when it went in on the Git server, and the person's own branch is still as it was.
+    With what the Git server has, and the person's own branch doesn't.
     """
-    print(f"It isn't in {name_branch(mine)} yet.")
-    if not tell_files_in_the_way(root, mine, place):
+    if not tell_files_in_the_way(root, mine, place, place):
         how = SAFELY if is_part_of(root, mine, place) else "--no-edit"
         print(f"To bring {name_branch(mine)} up to date, after the person's yes:")
         print(f"  {MERGE} {how} {place}")
@@ -65,10 +64,10 @@ def find_what_comes_along(root: Path, one: TryOut, place: str) -> list[str]:
     return [said for commit, said in read_commits(root, (), [one.branch_ref, "--not", place]) if commit not in own]
 
 
-def tell_files_in_the_way(root: Path, mine: str, coming: str) -> bool:
+def tell_files_in_the_way(root: Path, mine: str, coming: str, whose: str = "the try-out") -> bool:
     files = find_files_in_the_way(root, mine, coming)
     if files:
-        print("These are only in the person's own folder, and a file of the try-out would take their place:")
+        print(f"These are only in the person's own folder, and a file of {whose} would take their place:")
         print_some(files, "")
         print(f"Ask where each one can go, and move it there. Then look again: {COMMAND} keep")
     return bool(files)

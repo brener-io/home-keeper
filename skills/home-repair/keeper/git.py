@@ -181,6 +181,19 @@ def find_main_on_server(root: Path) -> str | None:
     return None
 
 
+def find_same_on_server(root: Path, branch: str) -> str:
+    """
+    The branch on a Git server that belongs to this one, both by their whole names: the one that it follows, or else one
+    with the same name. As last seen here, and empty when there is none.
+    """
+    name = branch.removeprefix("refs/heads/")
+    follows = git(root, "for-each-ref", "--format=%(upstream)", branch).decode().split()
+    remotes = sorted(git(root, "remote").decode().split(), key=lambda remote: remote != "origin")
+    places = [*follows, *(f"refs/remotes/{remote}/{name}" for remote in remotes)]
+    there = {*git(root, "for-each-ref", "--format=%(refname)", "refs/remotes").decode().splitlines()}
+    return next((place for place in places if place in there), "")
+
+
 def find_commit_on_a_branch(root: Path) -> str | None:
     if not has_a_commit(root) or not git(root, "for-each-ref", "--contains", "HEAD", "refs/heads"):
         return None
