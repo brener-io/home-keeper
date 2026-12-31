@@ -7,7 +7,7 @@ show. So only these change. In a project with a `STATUS.md`, no skill sets and a
 "working_files": ["STATUS.md"]
 "limits": {"STATUS.md": 700, and then the ones that are there}
 "handoff": {"save_by_itself": true, and then what is there}
-"setup": {"done": true, "skill_sets": [], and then what is there}
+"setup": {"done": true, "skill_sets": [], "asked_up_to": the version of the copy, and then what is there}
 ```
 
 What goes in each one:
@@ -23,4 +23,6 @@ What goes in each one:
   for a new `docs/ideas.md`. Put these lines first, because the first pattern that matches counts.
 - `handoff`: what "Switch it on" in [HANDOFF.md](HANDOFF.md) says. After "without the handoff", leave it as it is.
 - `setup`: the list from step 1 of [SKILL.md](SKILL.md) in `skill_sets`, and `"done": true`. If they turned down the row about
-  skills, `"notice_skills": false` too.
+  skills, `"notice_skills": false` too. In `asked_up_to` goes the number after `VERSION =` in
+  `.home-keeper/home_keeper.py`, so that later only what is newer gets offered. A copy below 17 doesn't know this setting:
+  leave it out there.

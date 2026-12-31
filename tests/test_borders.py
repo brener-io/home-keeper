@@ -72,6 +72,7 @@ MAY_ALSO_IMPORT = {
     "older_notes": set(),
     "removal": set(),
     "try_outs": set(),
+    "abilities": set(),
     **READ_COMMANDS,
     "privacy.yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "note_files.rules": set(),
@@ -292,7 +293,10 @@ MAY_ALSO_IMPORT = {
         "agent_hooks.write",
         "handoffs.old",
     },
-    "skills": {"agent_hooks.read", "note_files.open_work"},
+    "said": set(),
+    "skills": {"agent_hooks.read", "note_files.open_work", "said"},
+    "abilities.new_in": set(),
+    "abilities.at_start": {"abilities.new_in", "copies.arrival", "said"},
     "panel": set(),
     "note_files.tree": set(),
     "note_files.clean_up_plan": {"note_files.commit_files", "note_files.rules"},
@@ -336,6 +340,7 @@ MAY_ALSO_IMPORT = {
     },
     # These put the jobs together
     "session_start": {
+        "abilities.at_start",
         "copies.renew_at_start",
         "handoffs.missed",
         "handoffs.save_and_give",
@@ -416,8 +421,8 @@ OF_MODULES = set(
     newest note_changes note_moves note_tree notes old_handoff_hooks old_handoffs old_note_names old_note_places
     old_notes old_notes_back old_notes_record old_notes_view open_work outgoing outside own_file own_plugin
     own_project panel paths person private programs pushes python_script quiet_lines quiet_script read_hooks
-    reading_map records reminder renew renew_at_start review script_work session_record session_start settings shell
-    shell_script skills sweep trial try_out try_out_compare try_out_keep try_out_kept try_out_loss
+    reading_map records reminder renew renew_at_start review said script_work session_record session_start settings
+    shell shell_script skills sweep trial try_out try_out_compare try_out_keep try_out_kept try_out_loss
     try_out_new_commit try_out_newest try_out_numbers try_out_place try_out_plan try_out_record try_out_result
     try_out_send try_out_stage try_out_view try_out_way_in uninstall uninstall_loss uninstall_plan uninstall_steps
     unreviewed updates version whose window wording worn_out write_hooks written yes

@@ -15,12 +15,11 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import (
-    SESSION_OF_A_COMMAND,
     SKILLS_IN_A_PROJECT,
     count_agents,
-    find_nearest_agent,
     find_own_skill_folders,
     find_settings_folders,
+    is_codex_at_work,
     is_run_by_an_agent,
     is_typed_by_an_agent,
     name_command,
@@ -28,13 +27,13 @@ from keeper.agent import (
 from keeper.agent_hooks.read import read_hook_file
 from keeper.errors import SetupError
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Project, Told, find_switched_on
-from keeper.files import open_work_folder, write_whole
 from keeper.git import find_main_folder, git, read_setting, split_names
 from keeper.note_files.code_blocks import without_blocks_of_code
 from keeper.note_files.open_work import TRACKER
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.records import pick
-from keeper.settings import CONFIG, WORK, is_in_use, load_config, load_config_or_defaults
+from keeper.said import keep_said, read_said
+from keeper.settings import CONFIG, is_in_use, load_config, load_config_or_defaults
 from keeper.wording import AROUND_A_YES, show
 
 IN_A_PLACE = (*SKILLS_IN_A_PROJECT, ".codex/skills")
@@ -233,7 +232,7 @@ def show_skills(root: Path, environment: Mapping[str, str]) -> int:
     found = find_notices(root, config, environment)
     numbers: dict[str, int] = {}
     with suppress(OSError):  # without a number, where nothing can be written, nobody can say no to it
-        numbers = keep_said(root, found) if is_installed else {}
+        numbers = keep_said(root, SAID_ABOUT_SKILLS, found) if is_installed else {}
     show(
         "the skill sets here",
         [f"setup.skill_sets {'is right already:' if is_right else 'has to be'} {json.dumps(here)}."],
@@ -253,36 +252,17 @@ def notice_skills(root: Path, config: dict[str, Any], environment: Mapping[str, 
         return NOTHING
     try:
         found = find_notices(root, config, environment)
-        said = read_said(root)
+        said = read_said(root, SAID_ABOUT_SKILLS)
         new = [about for about in found if about not in said][:MOST_WAITING]
         if not new or count_agents() > 1:
             return NOTHING
         told = explain_notices(root, dict(enumerate(map(found.__getitem__, new), len(said) + 1)), environment)
         if len(told.agent.encode()) > room:
             return NOTHING
-        keep_said(root, new)
+        keep_said(root, SAID_ABOUT_SKILLS, new)
     except (SetupError, OSError):
         return NOTHING
     return told
-
-
-def read_said(root: Path) -> dict[str, int]:
-    """
-    What was said about the skills here, in any worktree, and the number that it had.
-    """
-    try:
-        said = pick(json.loads((find_main_folder(root) / WORK / SAID_ABOUT_SKILLS).read_text(encoding="utf-8")), dict)
-    except (OSError, ValueError):  # none yet, or damaged
-        return {}
-    return said if all(type(number) is int for number in said.values()) else {}
-
-
-def keep_said(root: Path, found: Iterable[str]) -> dict[str, int]:
-    said = read_said(root)
-    new = [about for about in found if about not in said]
-    said.update({about: number for number, about in enumerate(new, len(said) + 1)})
-    write_whole(open_work_folder(find_main_folder(root)) / SAID_ABOUT_SKILLS, said)
-    return said
 
 
 def read_skipped(root: Path) -> list[str]:
@@ -325,7 +305,7 @@ def find_waiting(project: Project, environment: Mapping[str, str]) -> dict[int, 
     What was said and is still so, by its number.
     """
     found = find_notices(project.root, project.config, environment)
-    return {number: about for about, number in read_said(project.root).items() if about in found}
+    return {number: about for about, number in read_said(project.root, SAID_ABOUT_SKILLS).items() if about in found}
 
 
 def skip(root: Path, numbers: list[int], waiting: dict[int, str]) -> str:
@@ -349,9 +329,7 @@ def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, s
 
 def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str, str]) -> Told:
     listed = "".join(f"\n- {number}: {line}." for number, line in lines.items())
-    nearest = find_nearest_agent()
-    in_codex = nearest.name == "codex" if nearest else SESSION_OF_A_COMMAND["codex"] in environment
-    setup = name_command(root, in_codex, environment, "home-setup")
+    setup = name_command(root, is_codex_at_work(environment), environment, "home-setup")
     no = f'"skip skills {" and ".join(map(str, lines))}"'
     return Told(
         f"home-keeper: about the skills in this project:{listed}\nAt the end of your next reply, whatever it is about,"

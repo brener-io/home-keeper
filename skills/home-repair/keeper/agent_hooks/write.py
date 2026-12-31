@@ -45,6 +45,7 @@ NEEDS = {
     "rules.on_save": {"PostToolUse": SAVES},
     "rules.names": {"PreToolUse": COMMANDS, "UserPromptSubmit": ""},
     "setup.notice_skills": {"SessionStart": "", "UserPromptSubmit": ""},
+    "setup.notice_new": {"SessionStart": ""},
     "setup.renew_copy": {"SessionStart": ""},
     "sweep.after_reply": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES},
     "sweep.at_commit": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES, "PreToolUse": COMMANDS},
@@ -129,10 +130,11 @@ def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
     if tool == "codex":
         reasons["rules.on_save"] = "rules.on_save does nothing in Codex, which never says that a note was saved"
     if not config["setup"]["done"]:
-        reasons["setup.notice_skills"] = (
-            f"setup.notice_skills waits: setup.done isn't true in {HOME}/config.json yet. Setup sets it, and then this"
-            " has to run again"
-        )
+        for switch in ("setup.notice_skills", "setup.notice_new"):
+            reasons[switch] = (
+                f"{switch} waits: setup.done isn't true in {HOME}/config.json yet. Setup sets it, and then this has"
+                " to run again"
+            )
     return {switch: reason for switch, reason in reasons.items() if is_switched_on(config, switch)}
 
 

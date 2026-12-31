@@ -3,7 +3,7 @@
 [Back to the front page](../../README.md)
 
 You want to change one thing about HomeKeeper, such as how long a note may be. Or you see a command and wonder what it does.
-Nobody remembers all of those, so this page has every one, to look up.
+This page has every one, to look up.
 
 **You don't have to learn any of this.** Setup fills in the settings, and most commands run by themselves. You can also ask your
 AI helper in your own words: "Let `STATUS.md` have 900 words."
@@ -220,7 +220,9 @@ Here [other helpers check finished code](check-after-each-reply.md#before-a-push
 | --- | --- | --- |
 | `setup.done` | Says that setup was done, so that it isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets that it found. Their files are left alone. | none |
-| `setup.notice_skills` | Tells you once when something changed about your skills. Only after setup, and it needs hooks to say so at the start of a conversation. | `true` |
+| `setup.notice_skills` | Tells you once when something changed about your skills. At the start of a conversation, that needs hooks. | `true` |
+| `setup.notice_new` | Tells you once what a newer version can do for this project. It needs a hook. | `true` |
+| `setup.asked_up_to` | The version up to which setup asked you everything | 0 |
 | `setup.kept_lists` | The lists of open work that you want to keep [beside your tickets](set-up-a-project.md#two-lists-of-work). Take one out to be asked about it again. | none |
 | `setup.renew_copy` | Lets a newer version of HomeKeeper take the place of the one here by itself. It needs a hook. | `false` |
 | `try_out.starting_commit` | After a try-out that you kept: the commit that it began from, so that your old notes can come back | none |
@@ -249,11 +251,11 @@ Setup does this for you. To do it by hand:
 stop every command of your AI helper, and says why. Codex needs `py`, a command that comes with Python. On Windows, [nobody tried
 this yet](about.md#where-it-was-tried).
 
-**To switch it off again,** set the switch to `false`. Its hook stays and does nothing. You can delete it yourself.
+**To switch it off again,** set the switch to `false`. Its hook stays and does nothing. You can delete it.
 
 ## When an agent changes these settings
 
-An agent is another word for an AI helper. It could get past a rule by changing the settings, and leave the note as it is. A
+An agent is an AI helper. It could get past a rule by changing the settings, and leave the note as it is. A
 change that lets through what a rule would have reported is called an **exception**. When a commit has one, a line tells you:
 
 ```text
@@ -266,5 +268,5 @@ home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit i
 
 ## Where to go next
 
-- [Set up a project](set-up-a-project.md), so that you don't have to fill this in by hand
-- [See what it costs](what-it-costs.md), before you switch the sweep or the review on
+- [Set up a project](set-up-a-project.md)
+- [See what it costs](what-it-costs.md)

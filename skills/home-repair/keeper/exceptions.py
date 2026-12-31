@@ -54,8 +54,9 @@ def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     if was["at_commit"] and sweep["commit_seconds"] < was["commit_seconds"]:
         waits = count_as(sweep["commit_seconds"], "second")
         found.append(f"a commit waits {waits} for the sweep, was {was['commit_seconds']}")
-    if before["setup"]["notice_skills"] and not now["setup"]["notice_skills"]:
-        found.append("setup.notice_skills is off")
+    for switch in ("notice_skills", "notice_new"):
+        if before["setup"][switch] and not now["setup"][switch]:
+            found.append(f"setup.{switch} is off")
     if is_sweep_on(before):  # nothing else looks at them
         agreed = find_agreed_lists(before)
         kept = [path for path in now["setup"]["kept_lists"] if path not in agreed]
