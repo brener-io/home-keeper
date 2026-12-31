@@ -2,7 +2,7 @@
 
 [Back to the front page](../../README.md)
 
-Your AI helper doesn't know HomeKeeper by itself, so you first add it. This page shows how.
+Your AI helper doesn't know HomeKeeper by itself, so you first add it.
 
 What you add is five **skills**. A skill is a written instruction that teaches your helper one job.
 [What each one does](../../README.md#five-skills). A skill starts when you type its name. Only [the
@@ -23,13 +23,18 @@ doesn't touch your notes. That starts only when you [set up a project](set-up-a-
 | **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project. Such a step is called a **commit**. | `git --version` |
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that HomeKeeper runs with | `python3 --version`, or `py -3 --version` on Windows |
-| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept, so ask them. For that you need an account there, which is free. Git has to know you there too: [how](#the-skills). | [Its page](https://github.com/brener-io/home-keeper) opens |
+| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept, so ask them. You also need a free account there. Git has to [know you there too](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. If you see a name and a number, such as `Python 3.9.6`, you have it. If not,
 its name in the table leads to the download. On Windows, type `py -3` wherever a command here starts with `python3`, or `python`
 if there is no `py`.
 
 Only Python can wait: the setup looks for it, and offers to install it.
+
+### Let Git know you on GitHub
+
+You do this once. Install [GitHub's own free program](https://cli.github.com), `gh`. In a terminal, type `gh auth login`, and
+then `gh auth setup-git`.
 
 ## Pick one way
 
@@ -53,12 +58,12 @@ Here the skills come as a **plugin**, a free add-on.
    /plugin install home-keeper --marketplace brener-io/home-keeper
    ```
 
-2. It asks if it may add the marketplace, the list that HomeKeeper is on. Type `y`. Then it asks where you want it. "Install
-   for you" is chosen already, and means all your projects: press Enter. Or pick only the project that you are in.
-3. Type `/home-keeper:home-setup` to set up the project that is open. Isn't it known? Close Claude Code and
-   open it again.
+2. If it asks whether it may add the marketplace, the list that HomeKeeper is on, type `y`. If it asks where you want it,
+   "Install for you" is chosen already, and means all your projects: press Enter. Or pick only the project you are in.
+3. Type `/home-keeper:home-setup` to set up the project that is open. Doesn't Claude Code know
+   it? Close it, open it again, and type it once more.
 
-In a terminal, this takes the place of steps 1 and 2:
+Or type this in a terminal, instead of steps 1 and 2:
 
 ```sh
 claude plugin install home-keeper --marketplace brener-io/home-keeper
@@ -66,8 +71,7 @@ claude plugin install home-keeper --marketplace brener-io/home-keeper
 
 ### Codex
 
-1. Type these two lines in a terminal, one after the other. They add HomeKeeper as a plugin, a free add-on, for all your
-   projects:
+1. Type these two lines in a terminal. They add HomeKeeper as a plugin, a free add-on, for all your projects:
 
    ```sh
    codex plugin marketplace add brener-io/home-keeper
@@ -88,15 +92,16 @@ tried it with Claude Code and Codex. It needs [Node.js](https://nodejs.org), a f
    npx skills add brener-io/home-keeper
    ```
 
-2. Does it ask if it may install `skills`? Press Enter: that program fetches them. In the list, press the space bar at "Select
-   All". Press Enter, also at each question after that. At the end it can offer `find-skills`, from somebody else: type `n`.
+2. Does it ask if it may install `skills`? Press Enter: that program fetches HomeKeeper's skills. In the list, press the
+   space bar at "Select All". Press Enter, also at each question after that. At the end it can offer `find-skills`, from somebody else:
+   type `n`.
 3. Close your helper and open it again. Type `/home-setup`, or `$home-setup` in Codex.
 
 ### Only home-check, without skills
 
-For somebody who is used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself, here at each
-commit. Nobody asks you anything: you fill in [the settings](settings-and-commands.md#settings) yourself, in a file in your
-project.
+For somebody who is used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself. Here it
+does that at each commit. Nobody asks you anything: you fill in [the settings](settings-and-commands.md#settings) yourself, in a
+file in your project.
 
 ```sh
 git clone https://github.com/brener-io/home-keeper
@@ -131,14 +136,13 @@ flowchart TD
 ### The skills
 
 - **Claude Code** updates them after you turn that on once. Type `/plugin`, choose Marketplaces, then home-keeper, then "Turn on
-  auto-update". Then close Claude Code and open it again. From then on it fetches a new version while you work, and uses it in
+  auto-update". Then close Claude Code and open it again. From then on it fetches a new version while you work, for
   your next conversation.
 - **Codex** does it by itself, when you open it for the first time after you restarted your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder, and press Enter.
 
-If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one. Often Git doesn't know who you
-are on GitHub. With [GitHub's own free program](https://cli.github.com), `gh`, you put that right once: type `gh auth login`,
-and then `gh auth setup-git`.
+If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one. Perhaps [Git
+doesn't know you on GitHub](#let-git-know-you-on-github).
 
 To see which version a project has, and how newer ones get to your computer, type this in the project's folder:
 
