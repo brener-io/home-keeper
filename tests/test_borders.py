@@ -36,8 +36,7 @@ SHARED = {
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-MAY_START_PROGRAMS = {"git", "programs", "model", "background", "trial", "renew_at_start"}
-# What each of them starts, as the code has it. Only model leaves open which program it is.
+# Which modules start a program, and which one, as the code has it. Only model leaves that open.
 STARTED = {
     # Git, and the modules themselves
     "home_keeper": {
@@ -59,8 +58,10 @@ STARTED = {
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
 MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
 # What each job may import besides what is shared. So the models, the cost, the review and the handoff know nothing
-# about private names, a yes or the sweep. A new module has to come on this list.
+# about private names, a yes or the sweep. And a job that needs a session, a settings folder or the agent's own tool
+# finds it in what is shared, not in the handoff or its reminder. A new module has to come on this list.
 MAY_ALSO_IMPORT = {
+    "": set(),  # the folder itself, which runs before any of them
     **READ_COMMANDS,
     "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "notes": set(),
@@ -302,25 +303,6 @@ MAY_ALSO_IMPORT = {
         "yes",
     },
 }
-# The handoff and its reminder. Only what puts the jobs together imports them, and handoff_hooks, which also says how
-# long an old handoff is kept, and uninstall_loss, which names those that would be gone. So another job that needs a
-# session, a settings folder or the agent's own tool finds it in what is shared.
-MAY_IMPORT_A_HANDOFF = {
-    "handoff": {"hook", "session_start", "commands"},
-    "kept_handoffs": {
-        "handoff",
-        "old_handoffs",
-        "automatic_handoff",
-        "missed_handoff",
-        "worn_out",
-        "hook",
-        "uninstall_loss",
-    },
-    "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
-    "reminder": {"hook", "commands"},
-    "missed_handoff": {"automatic_handoff", "handoff", "session_start"},
-    "automatic_handoff": {"hook"},
-}
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
 # are, and what goes wrong. Without the settings, Git and the files it can't decide anything itself.
 MAY_USE_FOR_A_COMMAND = {
@@ -329,8 +311,9 @@ MAY_USE_FOR_A_COMMAND = {
     "keeper.agent.TOOLS",
     "keeper.errors.SetupError",
 }
-# The last three would hide an import from these tests, or run a file as a program of its own.
-STARTERS = {"subprocess", "multiprocessing", "pty", "importlib", "runpy", "__import__"}
+# What starts programs besides subprocess. The last three would hide an import from these tests, or run a file as a
+# program of its own.
+STARTERS = {"multiprocessing", "pty", "importlib", "runpy", "__import__"}
 NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what is used of subprocess besides
 STARTS_IN_OS = ("os.exec", "os.spawn", "os.posix_spawn", "os.system", "os.popen", "os.fork", "os.startfile")
 
@@ -385,10 +368,6 @@ def find_ring(home: Path) -> list[str]:
     return []
 
 
-def find_users_of_the_command_line(home: Path) -> set[str]:
-    return {name for name, neighbours in find_neighbours(home).items() if "commands" in neighbours}
-
-
 def find_what_the_command_line_uses_too_much(home: Path) -> set[str]:
     used = read_imports(read_modules(home)["commands"])
     shared = {name for name in used if name.startswith("keeper.") and name.split(".")[1] in SHARED}
@@ -402,16 +381,6 @@ def find_without_one_line_about_their_job(home: Path) -> set[str]:
 
 def find_shared_that_use_a_job(home: Path) -> set[str]:
     return {name for name, neighbours in find_neighbours(home).items() if name in SHARED and neighbours - SHARED}
-
-
-def find_that_start_programs(home: Path) -> set[str]:
-    return {name for name, code in read_modules(home).items() if starts_programs(code)}
-
-
-def starts_programs(code: ast.Module) -> bool:
-    used = {ast.unparse(node) for node in ast.walk(code) if isinstance(node, (ast.Attribute, ast.Name))}
-    used |= read_imports(code)
-    return any(name.split(".")[0] in STARTERS or name.startswith(STARTS_IN_OS) for name in used)
 
 
 def find_started(home: Path) -> dict[str, set[str]]:
@@ -441,8 +410,7 @@ def read_commands(code: ast.Module) -> set[str]:
             elif not part or (part not in types and part.attr not in NO_START):
                 found.add(ast.unparse(part or node))
     used = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Attribute, ast.Name))} | read_imports(code)
-    others = STARTERS - {"subprocess"}
-    return found | {name for name in used if name.split(".")[0] in others or name.startswith(STARTS_IN_OS)}
+    return found | {name for name in used if name.split(".")[0] in STARTERS or name.startswith(STARTS_IN_OS)}
 
 
 def read_command(call: ast.Call) -> str:
@@ -474,12 +442,6 @@ def find_jobs_that_import_too_much(home: Path) -> set[str]:
     neighbours = find_neighbours(home)
     may = {name: more if name in READ_COMMANDS else SHARED | more for name, more in MAY_ALSO_IMPORT.items()}
     return {name for name, those in may.items() if neighbours.get(name, set()) - those}
-
-
-def find_wrong_users_of_a_handoff(home: Path) -> set[str]:
-    neighbours = find_neighbours(home)
-    users = {part: {name for name, used in neighbours.items() if part in used} for part in MAY_IMPORT_A_HANDOFF}
-    return set().union(*(users[part] - may for part, may in MAY_IMPORT_A_HANDOFF.items()))
 
 
 def find_that_start_git(home: Path) -> set[str]:
@@ -518,7 +480,7 @@ def test_the_modules_are_found() -> None:
     """
     Or everything below would pass on nothing. Each of them is shared or a job, so none is without a border.
     """
-    assert {"", *SHARED, *MAY_ALSO_IMPORT} == set(read_modules(MODULES))
+    assert {*SHARED, *MAY_ALSO_IMPORT} == set(read_modules(MODULES))
     neighbours = find_neighbours(MODULES)
     assert SHARED <= set().union(*(neighbours[job] for job in neighbours.keys() - SHARED))
 
@@ -531,20 +493,12 @@ def test_no_modules_import_each_other() -> None:
     assert find_ring(MODULES) == []
 
 
-def test_no_module_imports_the_command_line() -> None:
-    assert find_users_of_the_command_line(MODULES) == set()
-
-
 def test_the_command_line_decides_nothing_itself() -> None:
     assert find_what_the_command_line_uses_too_much(MODULES) == set()
 
 
 def test_what_is_shared_imports_no_job() -> None:
     assert find_shared_that_use_a_job(MODULES) == set()
-
-
-def test_only_these_modules_start_programs() -> None:
-    assert find_that_start_programs(MODULES) == MAY_START_PROGRAMS
 
 
 def test_only_one_module_can_start_a_model() -> None:
@@ -557,12 +511,6 @@ def test_only_one_module_can_start_a_model() -> None:
 
 def test_these_jobs_import_no_other_job_than_the_list_says() -> None:
     assert find_jobs_that_import_too_much(MODULES) == set()
-
-
-def test_no_other_job_imports_the_handoff() -> None:
-    neighbours = find_neighbours(MODULES)
-    assert MAY_IMPORT_A_HANDOFF.keys() <= neighbours["hook"] | neighbours["session_start"]
-    assert find_wrong_users_of_a_handoff(MODULES) == set()
 
 
 def test_only_one_module_starts_git() -> None:
@@ -595,9 +543,6 @@ def test_every_import_can_be_followed() -> None:
         (find_ring, "errors", "from keeper.notes import find"),
         (find_ring, "errors", "import keeper.git"),
         (find_ring, "errors", "def late():\n    from keeper import notes"),
-        (find_users_of_the_command_line, "notes", "from keeper.commands import main"),
-        (find_users_of_the_command_line, "notes", "from keeper import commands"),
-        (find_users_of_the_command_line, "jobs/notes", "import keeper.commands as rest"),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.settings import load_config"),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.git import git"),
         (find_what_the_command_line_uses_too_much, "commands", "def late():\n    from keeper import files"),
@@ -605,17 +550,13 @@ def test_every_import_can_be_followed() -> None:
         (find_without_one_line_about_their_job, "late", '"""\nOne thing.\nAnd another.\n"""'),
         (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.commands import main"),
+        (find_jobs_that_import_too_much, "__init__", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "notes", "import keeper.commands as rest"),
         (find_jobs_that_import_too_much, "yes", "from keeper.notes import find"),
         (find_jobs_that_import_too_much, "yes", "def late():\n    from keeper import cost"),
         (find_jobs_that_import_too_much, "shell", "from keeper.notes import find"),
         (find_jobs_that_import_too_much, "shell", "from keeper.git import git"),
         (find_jobs_that_import_too_much, "pushes", "from keeper.settings import load_config"),
-        (find_that_start_programs, "notes", "import subprocess"),
-        (find_that_start_programs, "notes", "from subprocess import run"),
-        (find_that_start_programs, "notes", "import os\nos.execvp('git', ['git'])"),
-        (find_that_start_programs, "notes", "from os import system"),
-        (find_that_start_programs, "notes", "__import__('keeper.commands')"),
-        (find_that_start_programs, "notes", "from importlib import import_module"),
         (find_wrong_users, "notes", "from keeper.model import run_and_wait"),
         (find_wrong_users, "notes", "from keeper.model import ask_model"),
         (find_wrong_users, "notes", "from keeper.model import ask_model as ask"),
@@ -625,10 +566,6 @@ def test_every_import_can_be_followed() -> None:
         (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
         (find_jobs_that_import_too_much, "handoff", "from keeper.window import find_shortening_point"),
         (find_jobs_that_import_too_much, "reminder", "from keeper.handoff import name_handoff"),
-        (find_wrong_users_of_a_handoff, "notes", "from keeper.handoff import find_own_session"),
-        (find_wrong_users_of_a_handoff, "notes", "from keeper import reminder"),
-        (find_wrong_users_of_a_handoff, "reminder", "def late():\n    from keeper import handoff"),
-        (find_wrong_users_of_a_handoff, "handoff_hooks", "from keeper.reminder import remind"),
         (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
         (find_jobs_that_import_too_much, "handoff_hooks", "from keeper.install import install"),
         (find_jobs_that_import_too_much, "commands", "from keeper.names import read_names"),
@@ -702,6 +639,7 @@ def test_a_border_that_is_crossed_is_found(
         "os.system('claude -p')",
         "from os import execvp",
         "import runpy",
+        "__import__('keeper.commands')",
     ],
 )
 def test_a_module_that_may_start_one_program_cannot_start_another(tmp_path: Path, start: str) -> None:

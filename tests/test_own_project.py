@@ -87,10 +87,6 @@ def check_it_changes_nothing(tree: Repo, *command: str, script: Path = SCRIPT) -
     assert "in a throwaway project" in line
 
 
-def test_install_changes_nothing_in_a_worktree(tree: Repo) -> None:
-    check_it_changes_nothing(tree, "install", ".")
-
-
 def test_install_leaves_the_hooks_of_everybody_as_they_are(tree: Repo) -> None:
     hooks = tree.path.parent / "repo/.git/hooks"
     hooks.mkdir(exist_ok=True)

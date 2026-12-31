@@ -233,12 +233,15 @@ def empty_a_module(folder: Path) -> None:
     (folder / "commands.py").write_bytes(b"")
 
 
-@pytest.fixture(params=[take_away, cut_a_module, empty_a_module])
+@pytest.fixture
 def broken(repo: Repo, names: Path, request: pytest.FixtureRequest) -> Repo:
+    """
+    The start file treats every way to break them alike, so only the test of a commit tries more than one.
+    """
     repo.configure(rules={"names": True}, review={"before_push": True})
     repo.keeper("install", ".")
     repo.commit()
-    request.param(repo.path / COPIED_MODULES)
+    getattr(request, "param", take_away)(repo.path / COPIED_MODULES)
     return repo
 
 
@@ -249,6 +252,7 @@ def check_it_is_said_once(done: subprocess.CompletedProcess[str], what: str) -> 
     assert "Install home-keeper again, or get that folder back from Git." in line
 
 
+@pytest.mark.parametrize("broken", [take_away, cut_a_module, empty_a_module], indirect=True)
 def test_with_broken_modules_a_commit_goes_through_and_says_so_once(broken: Repo) -> None:
     broken.write("STATUS.md", "word " * 11)
     broken.git("add", "STATUS.md")
