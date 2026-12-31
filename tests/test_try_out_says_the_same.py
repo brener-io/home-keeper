@@ -15,6 +15,7 @@ from conftest import MODULES, Repo
 from try_outs import (
     HOW,
     Tried,
+    add_server,
     commit,
     edit_mine,
     keep,
@@ -243,9 +244,7 @@ def merge_on_the_server(tried: Tried) -> str:
     """
     The person's own branch doesn't have it yet.
     """
-    server = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
-    tried.mine.git("remote", "add", "origin", str(server))
+    add_server(tried)
     tried.mine.git("push", "-q", "origin", f"{tried.branch}:main")
     return "origin/main"
 

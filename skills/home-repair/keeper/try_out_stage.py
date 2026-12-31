@@ -55,7 +55,7 @@ class FoundStage(NamedTuple):
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
-    ahead: str = ""  # the branch on the Git server that has work that the person's own doesn't, by its name
+    newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
     def is_whole(self) -> bool:
@@ -75,11 +75,13 @@ class FoundStage(NamedTuple):
         return f"{now}, but going back isn't ready yet" if self.is_unfinished else now
 
     @property
-    def newer(self) -> str:
+    def newer_work(self) -> str:
         """
         For the person, as a sentence. Empty when the Git server has nothing new, as far as the last fetch shows.
         """
-        return f"{self.ahead} has work that {name_branch(self.mine)} doesn't have yet." if self.ahead else ""
+        return (
+            f"{self.newer_place} has work that {name_branch(self.mine)} doesn't have yet." if self.newer_place else ""
+        )
 
 
 def find_stage(root: Path, one: TryOut) -> FoundStage:
@@ -105,21 +107,26 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.IN_PROJECT_NOT_FINISHED)
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
-    ahead = find_newer_on_server(root, one, mine)
+    newer_place = find_newer_on_server(root, one, mine)
     if not is_made_ready:
         stage = find_stage_before(root, one)
     else:
-        stage = Stage.NEWER_ON_SERVER if ahead else find_stage_once_ready(root, one, mine)
-    return found._replace(stage=stage, can_leave_out=not part_in and not find_last_merge(root, one), ahead=ahead)
+        stage = Stage.NEWER_ON_SERVER if newer_place else find_stage_once_ready(root, one, mine)
+    can_leave_out = not part_in and not find_last_merge(root, one)
+    return found._replace(stage=stage, can_leave_out=can_leave_out, newer_place=newer_place)
 
 
 def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
     """
-    What is in the try-out already doesn't count, because it comes into the person's branch together with that.
+    What is in the try-out already doesn't count, because it comes into the person's branch together with that. Nor does
+    what their branch had before: they rewrote that themselves, and Git remembers it for a while on this computer.
     """
     place = find_same_on_server(root, mine) if is_their_own(one, mine) else ""
-    has_more = place and git(root, "rev-list", "--max-count=1", place, "--not", mine, one.branch_ref)
-    return name_branch(place) if has_more else ""
+    if not place:
+        return ""
+    before = git(root, "log", "--walk-reflogs", "--no-show-signature", "--format=%H", mine, "--").decode().split()
+    asked = "".join(f"{line}\n" for line in (place, *(f"^{known}" for known in (mine, one.branch_ref, *before))))
+    return name_branch(place) if git(root, "rev-list", "--max-count=1", "--stdin", stdin=asked.encode()) else ""
 
 
 def find_stage_before(root: Path, one: TryOut) -> Stage:

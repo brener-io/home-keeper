@@ -89,8 +89,8 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
         first = start_sentence(found.why.replace(" Nothing was changed.", ""))
     if first:
         return f"{where}{put_in_one_line(first)}. After that, look again: {COMMAND}"
-    if found.newer:
-        where += f"{found.newer} Before you keep it, bring {name_branch(found.mine)} up to date. "
+    if found.newer_work:
+        where += f"{found.newer_work} Before you keep it, bring {name_branch(found.mine)} up to date. "
     if found.stage is Stage.MADE:
         return f"{where}To see it and choose: {COMMAND} result"
     if found.stage is Stage.MADE_READY:

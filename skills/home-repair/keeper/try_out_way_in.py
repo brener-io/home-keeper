@@ -21,6 +21,7 @@ from keeper.wording import print_some
 MERGE = "git -c merge.autostash=false merge"
 # Git writes over a file that it ignores without a word. This stops it, but only in a merge that makes no commit.
 SAFELY = "--ff-only --no-overwrite-ignore"
+JOINED = "--ff --no-edit"  # with a commit of its own, also for a person who set that Git never makes one
 
 
 def tell_ways_in(root: Path, one: TryOut, mine: str) -> None:
@@ -31,14 +32,16 @@ def tell_ways_in(root: Path, one: TryOut, mine: str) -> None:
     print(f"  a pull request from the branch {one.branch}, the way this project makes them")
 
 
-def tell_how_to_catch_up(root: Path, mine: str, place: str) -> None:
+def tell_how_to_catch_up(root: Path, mine: str, place: str) -> bool:
     """
-    With what the Git server has, and the person's own branch doesn't.
+    With what the Git server has, and the person's own branch doesn't. False when files have to be moved first.
     """
-    if not tell_files_in_the_way(root, mine, place, place):
-        how = SAFELY if is_part_of(root, mine, place) else "--no-edit"
-        print(f"To bring {name_branch(mine)} up to date, after the person's yes:")
-        print(f"  {MERGE} {how} {place}")
+    if tell_files_in_the_way(root, mine, place, place):
+        return False
+    how = SAFELY if is_part_of(root, mine, place) else JOINED
+    print(f"To bring {name_branch(mine)} up to date, after the person's yes:")
+    print(f"  {MERGE} {how} {place}")
+    return True
 
 
 def tell_what_comes_along(root: Path, one: TryOut, mine: str) -> None:

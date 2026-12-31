@@ -53,14 +53,21 @@ def find_folder(repo: Repo) -> Path:
     return Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
 
 
+def edit(repo: Repo, path: str, old: str, new: str, message: str = "Work that came later") -> None:
+    """
+    A part of one note, and committed there.
+    """
+    text = (repo.path / path).read_text(encoding="utf-8")
+    assert old in text
+    repo.write(path, text.replace(old, new))
+    commit(repo, message)
+
+
 def edit_mine(tried: Tried, path: str, old: str, new: str) -> None:
     """
-    In the person's own folder, and committed there.
+    In the person's own folder.
     """
-    text = (tried.mine.path / path).read_text(encoding="utf-8")
-    assert old in text
-    tried.mine.write(path, text.replace(old, new))
-    commit(tried.mine, "My own work")
+    edit(tried.mine, path, old, new, "My own work")
 
 
 def keep(tried: Tried, *more: str) -> subprocess.CompletedProcess[str]:
@@ -106,9 +113,6 @@ def push_from_elsewhere(tried: Tried, path: str, old: str, new: str) -> None:
     theirs = tried.mine.at(place.with_name("theirs"))
     if not theirs.path.exists():
         tried.mine.git("clone", "-q", str(place), str(theirs.path))
-    text = (theirs.path / path).read_text(encoding="utf-8")
-    assert old in text
-    theirs.write(path, text.replace(old, new))
-    commit(theirs, "Work of somebody else")
+    edit(theirs, path, old, new, "Work of somebody else")
     theirs.git("push", "-q", "origin", "main")
     tried.mine.git("fetch", "-q")

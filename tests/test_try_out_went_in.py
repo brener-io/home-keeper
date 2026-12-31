@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 import pytest
 from conftest import Repo
-from try_outs import HOW, PLAN, Tried, commit, keep, keep_well, list_branches
+from try_outs import HOW, PLAN, Tried, add_server, commit, edit, keep, keep_well, list_branches, read
 
 INDEX = "docs/index.md"  # the clean-up changed its last line
 SAID_THERE = "See how.md, old.md and plan.md."
@@ -19,26 +19,18 @@ def server(tried: Tried) -> Repo:
     """
     Somebody else's folder of the same project, with the branch of the try-out on the Git server.
     """
-    place = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(place))
-    tried.mine.git("remote", "add", "origin", str(place))
+    add_server(tried)
     keep_well(tried, "--apply")
     tried.mine.git("push", "-q", "origin", "main", tried.branch)
-    tried.mine.git("clone", "-q", str(place), str(place.with_name("theirs")))
-    return tried.mine.at(place.with_name("theirs"))
+    theirs = tried.mine.path.with_name("theirs")
+    tried.mine.git("clone", "-q", read(tried.mine, "remote", "get-url", "origin"), str(theirs))
+    return tried.mine.at(theirs)
 
 
 def squash(theirs: Repo, tried: Tried) -> None:
     theirs.git("fetch", "-q")
     theirs.git("merge", "-q", "--squash", f"origin/{tried.branch}")
     commit(theirs, "Set home-keeper up")
-
-
-def edit(theirs: Repo, path: str, old: str, new: str) -> None:
-    text = (theirs.path / path).read_text(encoding="utf-8")
-    assert old in text
-    theirs.write(path, text.replace(old, new))
-    commit(theirs, "Work that came later")
 
 
 def bring_here(theirs: Repo, tried: Tried, *, is_pulled: bool, is_deleted: bool) -> None:
@@ -109,6 +101,38 @@ def test_work_in_the_try_out_after_it_went_in_is_the_only_work_that_would_be_los
     assert "--lose-changes" in said
 
 
+def write_and_take_out_a_thought(there: Repo) -> None:
+    edit(there, INDEX, SAID_THERE, f"{SAID_THERE} A thought.")
+    edit(there, INDEX, " A thought.", "")
+
+
+def make_the_fix_that_main_has(there: Repo) -> None:
+    edit(there, "docs/plan.md", "Step 9 of", "Step nine of")
+
+
+@pytest.mark.parametrize("hide", [write_and_take_out_a_thought, make_the_fix_that_main_has])
+@pytest.mark.parametrize("has_more", [False, True])
+def test_work_that_is_not_in_is_named_also_when_what_came_after_it_is_in(
+    tried: Tried, server: Repo, hide: Callable[[Repo], None], has_more: bool
+) -> None:
+    squash(server, tried)
+    make_the_fix_that_main_has(server)
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    take_a_line_back(tried.there)
+    commit(tried.there, "Put way 19 back after all")
+    hide(tried.there)
+    if has_more:
+        tried.there.write("docs/more.md", "# More\n")
+        commit(tried.there, "One more note")
+    assert "Work of the try-out is in main already." in ask(tried)
+    assert "All that you keep" not in ask(tried, "keep")
+    said = ask(tried, "remove")
+    assert "Put way 19 back after all" in said
+    assert ("One more note" in said) == has_more
+    assert "Move the plan to docs" not in said
+    assert "--lose-changes" in said
+
+
 def one_by_one(theirs: Repo, tried: Tried) -> None:
     """
     Each commit again, after work that isn't in the try-out, as a Git server does with a rebase.
@@ -169,6 +193,72 @@ def test_what_was_taken_out_of_the_branch_again_is_not_said_to_be_in(tried: Trie
     assert "is in main" not in ask(tried)
     assert "is in main" not in ask(tried, "keep")
     assert "Move the plan to docs" in ask(tried, "remove")
+
+
+def undo_the_clean_up(theirs: Repo) -> None:
+    theirs.git("revert", "--no-commit", "HEAD")
+    theirs.git("checkout", "HEAD", "--", ".home-keeper")
+    commit(theirs, "Undo the clean-up")
+
+
+def undo_it_and_edit_the_same_lines(theirs: Repo) -> None:
+    undo_the_clean_up(theirs)
+    edit(theirs, INDEX, "See how.md and old.md.", "Start with how.md.")
+    edit(theirs, "docs/how.md", "Way 19 goes", "Way 19 now goes")
+
+
+def undo_it_and_set_home_keeper_up_again(theirs: Repo) -> None:
+    theirs.git("revert", "--no-edit", "HEAD")
+    theirs.write(".home-keeper/config.json", "{}\n")
+    commit(theirs, "Set home-keeper up by hand")
+
+
+UNDO = pytest.mark.parametrize(
+    "undo", [undo_the_clean_up, undo_it_and_edit_the_same_lines, undo_it_and_set_home_keeper_up_again]
+)
+
+
+@UNDO
+def test_a_clean_up_that_was_undone_is_not_said_to_be_in(
+    tried: Tried, server: Repo, undo: Callable[[Repo], None]
+) -> None:
+    squash(server, tried)
+    undo(server)
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "is in main" not in ask(tried)
+    assert "is in main" not in ask(tried, "keep")
+    said = ask(tried, "remove")
+    assert "Move the plan to docs" in said
+    assert "--lose-changes" in said
+
+
+def test_one_number_that_was_undone_is_not_said_to_be_in(tried: Tried, server: Repo) -> None:
+    squash(server, tried)
+    server.write("docs/old.md", "# Old\n\nThis is finished.\n")
+    commit(server, "Keep the old note")
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "All of it is in" not in ask(tried)
+    assert "Remove what is finished" in ask(tried, "remove")
+
+
+def test_a_note_that_moved_on_later_does_not_hide_that_it_went_in(tried: Tried, server: Repo) -> None:
+    squash(server, tried)
+    server.git("mv", "docs/plan.md", "docs/the-plan.md")
+    commit(server, "Give the plan another name")
+    edit(server, "docs/the-plan.md", "Step 9 of", "Step nine of")
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "All that you keep of the try-out is in main.\n" in ask(tried, "keep")
+    assert "nowhere else" not in ask(tried, "remove")
+
+
+def test_the_same_setup_by_somebody_else_is_no_work_of_the_try_out(tried: Tried) -> None:
+    setup = read(tried.mine, "rev-list", "--reverse", f"{tried.starting_point}..{tried.branch}").split()[0]
+    tried.mine.git("checkout", setup, "--", ".")
+    commit(tried.mine, "Set home-keeper up on my own")
+    assert "is in main" not in ask(tried)
+    done = keep(tried, "--apply", "--except", "4")
+    assert (done.returncode, done.stderr) == (1, "")  # both sides added the settings, so those wait for a choice
+    assert "Taken out: 4.\n" in done.stdout
 
 
 def test_a_part_that_somebody_took_over_does_not_count_as_all_of_it(tried: Tried, server: Repo) -> None:

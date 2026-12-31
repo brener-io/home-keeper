@@ -42,7 +42,8 @@ gone, and your project is as it was. Is there a copy on your Git server? Then it
 
 **Keep all of it.** Your helper asks before each step:
 
-1. May it bring your newest commits into the separate folder? Your own folder doesn't change yet.
+1. May it bring your newest commits into the separate folder? Is there newer work on your Git server? Your
+   own folder gets that first.
 2. May it **merge** it, which puts the result in your own folder? From here on, your notes are the new ones. What you didn't
    commit stays.
 3. May the separate folder go?
