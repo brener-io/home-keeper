@@ -53,14 +53,21 @@ def find_folder(repo: Repo) -> Path:
     return Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
 
 
+def edit(repo: Repo, path: str, old: str, new: str, message: str = "Work that came later") -> None:
+    """
+    A part of one note, and committed there.
+    """
+    text = (repo.path / path).read_text(encoding="utf-8")
+    assert old in text
+    repo.write(path, text.replace(old, new))
+    commit(repo, message)
+
+
 def edit_mine(tried: Tried, path: str, old: str, new: str) -> None:
     """
-    In the person's own folder, and committed there.
+    In the person's own folder.
     """
-    text = (tried.mine.path / path).read_text(encoding="utf-8")
-    assert old in text
-    tried.mine.write(path, text.replace(old, new))
-    commit(tried.mine, "My own work")
+    edit(tried.mine, path, old, new, "My own work")
 
 
 def keep(tried: Tried, *more: str) -> subprocess.CompletedProcess[str]:
@@ -87,3 +94,25 @@ def squash_here(tried: Tried) -> None:
     """
     tried.mine.git("merge", "-q", "--squash", tried.branch)
     tried.mine.git("commit", "-q", "--no-verify", "-m", "Set home-keeper up")
+
+
+def add_server(tried: Tried) -> None:
+    server = tried.mine.path.parent / "server.git"
+    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
+    tried.mine.git("remote", "add", "origin", str(server))
+
+
+def push_from_elsewhere(tried: Tried, path: str, old: str, new: str) -> None:
+    """
+    Somebody else's work goes to the Git server, and the person fetches it without pulling.
+    """
+    place = tried.mine.path.parent / "server.git"
+    if not place.exists():
+        add_server(tried)
+        tried.mine.git("push", "-q", "origin", "main")
+    theirs = tried.mine.at(place.with_name("theirs"))
+    if not theirs.path.exists():
+        tried.mine.git("clone", "-q", str(place), str(theirs.path))
+    edit(theirs, path, old, new, "Work of somebody else")
+    theirs.git("push", "-q", "origin", "main")
+    tried.mine.git("fetch", "-q")

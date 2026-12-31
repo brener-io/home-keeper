@@ -33,7 +33,7 @@ First [install HomeKeeper](install.md). Then:
 4. **Wait a few minutes,** and look at the result. You see your notes before and after. A second helper that didn't do the work
    compares the two, and says what is missing, worse or better.
 
-Stopped halfway, or want to think about it? Type the same again another day. It finds the try-out and tells you how far it is.
+Stopped halfway? Type the same again another day. It finds the try-out and tells you how far it is.
 
 ## Then you choose
 
@@ -42,10 +42,10 @@ gone, and your project is as it was. Is there a copy on your Git server? Then it
 
 **Keep all of it.** Your helper asks before each step:
 
-1. May it bring your newest commits into the separate folder? Your own folder doesn't change yet.
-2. May it **merge** it, which puts the result in your own folder? From here on, your notes are the new ones. What you didn't
-   commit stays.
-3. May the separate folder go?
+1. May it bring your newest commits into the separate folder? Newer work on your Git server goes into
+   your own folder first.
+2. May it **merge** it, which puts the new notes in your own folder? What you didn't commit stays.
+3. May the separate folder go? If you have its branch nowhere else, one command brings it back for a while.
 4. Which checks may run by themselves? These are [the last questions of the setup](set-up-a-project.md#what-setup-asks).
 
 **Keep all except some.** Each step of the clean-up has a number, so you can say "all except 2". Sometimes another number needs

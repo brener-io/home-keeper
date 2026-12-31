@@ -13,7 +13,7 @@ from keeper.errors import SetupError
 from keeper.files import KEPT_PARTS, find_files_of_others
 from keeper.git import find_changed_files, find_commit, find_root, find_shared_git_folder, git, split_names
 from keeper.settings import WORK
-from keeper.try_out_kept import find_where_it_is, is_starting_point_needed
+from keeper.try_out_kept import find_lasting_places, find_part_as_new_commit, find_where_it_is, is_starting_point_needed
 from keeper.try_out_place import TryOut, is_same_folder
 from keeper.wording import count_as
 
@@ -38,7 +38,7 @@ def find_losses(root: Path, one: TryOut) -> list[Loss]:
 def find_lone_commits(root: Path, one: TryOut) -> list[str]:
     """
     Of its branches, its mark and its folder. All but the setup, which home-keeper makes again. A stash doesn't count as
-    another place, because it goes at the next word of the person. What is surely in their own branch isn't lost, also
+    another place, because it goes at the next word of the person. What is surely in another branch isn't lost, also
     when it went in as one new commit.
     """
     listed = os.fsdecode(git(root, "worktree", "list", "--porcelain")).split("\n\n")
@@ -50,10 +50,22 @@ def find_lone_commits(root: Path, one: TryOut) -> list[str]:
         (inside if is_same_folder(folder, one.folder) else elsewhere).extend(heads)
     parts = [commit for ref in (one.branch_ref, one.starting_ref, one.mark) if (commit := find_commit(root, ref))]
     but = ["--not", f"--exclude={one.branch}", f"--exclude={one.starting_point}", "--branches", "--tags", "--remotes"]
-    but += [one.branch_ref] if find_where_it_is(root, one) else []
+    if find_where_it_is(root, one):
+        but += [one.branch_ref]
+    elif one.setup and (part := find_part_as_new_commit(root, one)):
+        but += [part.commit]
     but += [one.starting_ref] if is_starting_point_needed(root, one) else []  # which then stays
     commits = read_commits(root, (), [*parts, *inside, *but, *elsewhere])
     return [said for commit, said in commits if commit != one.setup]
+
+
+def find_last_commit_that_goes(root: Path, one: TryOut) -> str:
+    """
+    That of its branch, also when all that it made is in another one by its text. Empty when Git's history has it there,
+    and when it holds only the setup.
+    """
+    last = find_commit(root, one.branch_ref)
+    return "" if last in ("", one.setup) or find_lasting_places(root, one, last) else last
 
 
 def find_unsaved(root: Path, one: TryOut) -> list[Loss]:
