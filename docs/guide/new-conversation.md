@@ -40,8 +40,8 @@ flowchart TD
 - **A conversation that is past that point as it begins** isn't saved by itself: a new one would be just as full.
 - **Your helper can ask once if the save may run.** You can allow it there. HomeKeeper changes no permission.
 
-**Wasn't it saved in time?** Then you read that after the shortening, and what to type. An older handoff can be out of date, so
-your helper only hears that it is there.
+**Wasn't it saved in time?** Then you read that, and what to type. After `/clear`, your helper gets the last one saved, and
+hears that newer work can be missing. After two shortenings, it only hears of it.
 
 **Full again right after a shortening?** Then you read that this conversation is worn out, once all of it is in the handoff. The
 message waits while something runs in the background. In Claude Code, a program that never stops, such as a web server that your
@@ -62,8 +62,8 @@ sometimes wrote that you had answered a question when you hadn't. How well it do
 It is safe when the handoff is saved, every changed file is in a commit, and nothing that your helper started is still running.
 Otherwise you read "Not safe to clear yet", and why. If you go on with something else first, type `/home-handoff` again.
 
-**Did you type `/clear` too soon?** In Claude Code that deletes nothing. Type `/resume` and choose the old conversation to open
-it again. Claude Code keeps it for a number of days. For Codex, nothing is promised here.
+**Did you type `/clear` too soon?** In Claude Code that deletes nothing. Type `/resume` and choose the old conversation.
+Claude Code keeps it for a number of days. For Codex, nothing is promised here.
 
 ## How the new conversation gets it
 
