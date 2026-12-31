@@ -4,7 +4,7 @@ An AI helper forgets everything between conversations, so it relies on notes. Ho
 
 **One setup, and nothing changes before your yes.**
 
-<img src="docs/guide/before-and-after.svg" width="480" alt="One setup turns long, messy notes into short, true ones.">
+![Example: messy notes get shorter, each in its place. New notes are checked.](docs/guide/where-each-text-goes.svg)
 
 Notes are text files for your AI helper.
 
