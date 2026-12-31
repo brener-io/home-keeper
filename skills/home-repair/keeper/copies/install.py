@@ -111,9 +111,9 @@ def add_git_hook(root: Path, hook: GitHook) -> None:
     print(f"{'Renewed' if now else 'Added'} the {name} check: {path}")
 
 
-def is_left_out_by_git(root: Path, path: str) -> bool:
+def is_any_left_out_by_git(root: Path, paths: list[str]) -> bool:
     try:
-        git(root, "check-ignore", "--quiet", "--", path)
+        git(root, "check-ignore", "--", *paths)
     except SetupError:
         return False
     return True
@@ -122,8 +122,9 @@ def is_left_out_by_git(root: Path, path: str) -> bool:
 def explain_commit(root: Path) -> list[str]:
     starter, modules = f"{HOME}/{STARTER.name}", f"{HOME}/{MODULES.name}"
     said = [f"Commit both, because one doesn't work without the other: {starter} and the folder {modules}"]
-    if is_left_out_by_git(root, f"{modules}/__init__.py") and not is_left_out_by_git(root, starter):
-        said.append(f"Git ignores that folder here. Add it with: git add --force {modules}")
+    files = [path.relative_to(root).as_posix() for path in (root / modules).rglob("*.py")]
+    if is_any_left_out_by_git(root, files) and not is_any_left_out_by_git(root, [starter]):
+        said.append(f"Git ignores that folder here, or a part of it. Add it with: git add --force {modules}")
     return said
 
 

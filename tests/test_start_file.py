@@ -174,7 +174,10 @@ def test_install_names_both_parts_to_commit(bare_repo: Repo) -> None:
     assert "Git ignores" not in done.stdout
 
 
-@pytest.mark.parametrize(("ignored", "is_said"), [("keeper/", True), (".home-keeper/", False)])
+@pytest.mark.parametrize(
+    ("ignored", "is_said"),
+    [("keeper/", True), ("reviews/", True), ("known.py", True), (".home-keeper/", False), ("*.pyc", False)],
+)
 def test_install_says_that_git_leaves_out_only_the_modules(bare_repo: Repo, ignored: str, is_said: bool) -> None:
     bare_repo.write(".gitignore", f"{ignored}\n")
     done = bare_repo.keeper("install", ".")
