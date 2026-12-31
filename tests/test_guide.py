@@ -101,9 +101,17 @@ def read_project(folder: Path) -> dict[str, tuple[bytes, int]]:
     return {str(path.relative_to(folder)): (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
 
 
-def test_the_screen_of_the_first_look_is_as_wide_as_those_of_the_try_out() -> None:
+def test_the_screen_of_the_first_look_is_narrow_and_shows_each_note_on_both_sides() -> None:
     (screen,) = [block for block in read_blocks(FIRST_LOOK, "text") if "FIRST LOOK" in block]
-    assert {line: len(line) for line in screen.splitlines() if len(line) != 72} == {}
+    lines = screen.splitlines()
+    assert {line: len(line) for line in lines if len(line) > 60} == {}
+    middle = next(line.index("AFTER") for line in lines if line.startswith("NOW"))
+    now, after = (
+        {name.lower() for line in lines for name in re.findall(r"[\w-]+\.md|\d other notes", line[part])}
+        for part in (slice(middle), slice(middle, None))
+    )
+    assert len(now) > 5
+    assert now - after == set()
 
 
 @pytest.mark.parametrize("in_git", [True, False], ids=["in Git", "without Git"])
