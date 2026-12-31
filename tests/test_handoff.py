@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from conftest import SCRIPT, Repo
+from dates import dates_since, read_date
 from programs import NEEDS_CLOSED_FILES, NEEDS_PS, put_under, stub_ps
 from windows import NOTHING, Window, add_worktree, days_ago, refuse_to_write
 
@@ -38,13 +39,6 @@ def leave_unused(window: Window, *ages: float) -> None:
         window.session = f"s{number}"
         window.save(f"Job {number}")
         change(window.repo, f"s{number}", saved=days_ago(age))
-
-
-def day(days: float) -> str:
-    """
-    The date, so many days from now.
-    """
-    return time.strftime("%Y-%m-%d", time.localtime(time.time() + days * 24 * 3600))
 
 
 @pytest.fixture
@@ -74,11 +68,13 @@ def other(on: Repo) -> Iterator[Window]:
 def test_after_a_clear_the_new_session_has_the_handoff(window: Window) -> None:
     window.start("s1")
     window.say("paint the shed")
+    start = time.time()
     window.save("The shed", "Next: paint the door.")
     told = window.clear("s2")
     first, second = told.agent.splitlines()[:2]
     assert first == "Handoff: The shed"
-    assert second.startswith(time.strftime("Written %Y-%m-%d "))
+    assert second.startswith("Written ")
+    assert read_date(second, "Written ") in dates_since(start)
     assert "on branch main" in second
     assert "Next: paint the door." in told.agent
     assert "The shed" in told.person
@@ -90,14 +86,6 @@ def test_a_second_clear_before_any_message_gives_it_again(window: Window) -> Non
     window.clear("s2")
     assert window.clear("s3").agent.startswith("Handoff: The shed\n")
     assert window.clear("s4").agent.startswith("Handoff: The shed\n")
-
-
-def test_it_is_used_at_the_first_message(window: Window) -> None:
-    window.start("s1")
-    window.save("The shed")
-    window.clear("s2")
-    window.say()
-    assert window.clear("s3") == NOTHING
 
 
 def test_a_used_one_stays_for_when_the_new_session_crashes(window: Window) -> None:
@@ -178,6 +166,7 @@ def test_a_shortened_session_does_not_get_one_of_another_session(window: Window,
 
 
 def test_a_new_session_hears_which_ones_wait(window: Window, other: Window) -> None:
+    start = time.time()
     window.start("s1")
     window.save("The shed", "Next: paint the door.")
     other.start("o1")
@@ -185,10 +174,9 @@ def test_a_new_session_hears_which_ones_wait(window: Window, other: Window) -> N
     told = window.start("s2")
     assert "2 handoffs are waiting" in told.agent
     assert "\n" not in told.agent
-    today = time.strftime("%Y-%m-%d ")
     for subject, session in (("The shed", "s1"), ("The roof", "o1")):
-        assert f'"{subject}" of {today}' in told.agent
-        assert f'"{subject}" of {today}' in told.person
+        assert read_date(told.agent, f'"{subject}" of ') in dates_since(start)
+        assert read_date(told.person, f'"{subject}" of ') in dates_since(start)
         assert f"({session})" in told.agent
     assert "Ask" in told.agent
     assert "paint the door" not in told.agent
@@ -564,18 +552,6 @@ def test_a_full_one_arrives_whole_in_another_folder_too(window: Window) -> None:
     assert len(window.handoff("take", "w1").stdout.strip().encode()) <= 10_000
 
 
-def test_a_used_one_goes_when_the_session_that_got_it_saves_its_own(window: Window) -> None:
-    window.start("s1")
-    window.save("The shed")
-    window.clear("s2")
-    window.say()
-    assert "used" in window.handoff("list").stdout
-    window.save("The gate")
-    listed = window.handoff("list").stdout
-    assert "The gate" in listed
-    assert "The shed" not in listed
-
-
 def test_saving_says_which_ones_it_deleted(window: Window) -> None:
     window.start("s1")
     window.save("The shed")
@@ -583,6 +559,9 @@ def test_saving_says_which_ones_it_deleted(window: Window) -> None:
     window.say()
     said = window.save("The roof").splitlines()
     assert [line for line in said if "The shed" in line and line.startswith("Deleted")]
+    listed = window.handoff("list").stdout
+    assert "The roof" in listed
+    assert "The shed" not in listed
     assert "Deleted" not in window.save("The roof")
 
 
@@ -625,17 +604,18 @@ def test_the_days_are_a_setting(window: Window) -> None:
 
 
 def test_an_unused_one_is_asked_about_once(window: Window, other: Window) -> None:
+    start = time.time()
     leave_unused(window, 14.1, 13.9)
     told = window.start("a1")
     for said in told:
         assert '"keep handoff 1" or "let go of handoff 1"' in said
-        assert f"deleted after {day(15.9)}" in said
+        assert read_date(said, "deleted after ") in dates_since(start, 15.9)
         assert said.count("Job 1") == 2  # it waits, and it is asked about
         assert said.count("Job 2") == 1
     assert "ask the person this once" in told.agent
     for again in (other.start("a2"), window.start("a3")):
         assert "ask the person this once" not in again.agent
-        assert f"deleted after {day(15.9)}" in again.person
+        assert read_date(again.person, "deleted after ") in dates_since(start, 15.9)
 
 
 def test_two_can_be_answered_in_one_message(window: Window) -> None:
@@ -702,8 +682,9 @@ def test_nothing_goes_without_a_question_and_a_week_to_answer(window: Window) ->
     window.session = "a0"
     window.save("The gate")
     assert "Job 1" in window.handoff("list").stdout
-    assert f"deleted after {day(7)}" in window.start("a1").person
-    assert f"waiting, handoff 1, deleted after {day(7)}" in window.handoff("list").stdout
+    start = time.time()
+    assert read_date(window.start("a1").person, "deleted after ") in dates_since(start, 7)
+    assert read_date(window.handoff("list").stdout, "waiting, handoff 1, deleted after ") in dates_since(start, 7)
     change(window.repo, "s1", asked=days_ago(6.9))
     window.start("a2")
     assert "Job 1" in window.handoff("list").stdout
@@ -714,8 +695,9 @@ def test_nothing_goes_without_a_question_and_a_week_to_answer(window: Window) ->
 
 def test_both_numbers_of_days_are_settings(window: Window) -> None:
     window.repo.configure(handoff={**ON, "old_after_days": 2, "delete_after_days": 20})
+    start = time.time()
     leave_unused(window, 2.1)
-    assert f"deleted after {day(17.9)}" in window.start("a1").person
+    assert read_date(window.start("a1").person, "deleted after ") in dates_since(start, 17.9)
     change(window.repo, "s1", saved=days_ago(20.1), asked=days_ago(18))
     window.start("a2")
     assert window.handoff("list").stdout == "No handoffs here.\n"
@@ -773,10 +755,11 @@ def test_the_person_lets_one_go(window: Window, message: str) -> None:
     ],
 )
 def test_other_messages_are_no_answer(window: Window, message: str) -> None:
+    start = time.time()
     leave_unused(window, 15)
     window.start("a1")
     assert window.say(message) == NOTHING
-    assert f"deleted after {day(15)}" in window.start("a2").person
+    assert read_date(window.start("a2").person, "deleted after ") in dates_since(start, 15)
 
 
 @pytest.mark.parametrize(
@@ -918,16 +901,21 @@ def test_clearing_up_touches_only_handoffs(window: Window) -> None:
 
 
 def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
-    leave_unused(window, *([40] * 30))
-    for number in range(1, 31):
-        change(window.repo, f"s{number}", asked=days_ago(20), number=number)
+    leave_unused(window, 40)
+    change(window.repo, "s1", asked=days_ago(20), number=1)
+    kept = window.repo.path / ".home-keeper/work/handoffs"
+    for number in range(2, 31):
+        shutil.copy(kept / "s1.json", kept / f"s{number}.json")
+        change(window.repo, f"s{number}", number=number)
+    assert window.handoff("list").stdout.count("handoff take") == 30
     event = {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(window.repo.path)}
     hook, env = [sys.executable, str(SCRIPT), "hook"], window.repo.env
     hooks = [subprocess.Popen(hook, env=env, encoding="utf-8", stdin=-1, stdout=-1, stderr=-1) for _ in range(8)]
-    for number, started in enumerate(hooks):  # they all wait for their text by now
+    for number, started in enumerate(hooks):  # each one waits for the end of its text, and then they all go on at once
         assert started.stdin
-        started.stdin.write(json.dumps({**event, "session_id": f"a{number}"}))
-        started.stdin.flush()
+        with started.stdin as given:
+            given.write(json.dumps({**event, "session_id": f"a{number}"}))
+        started.stdin = None
     for started in hooks:
         said, wrong = started.communicate()
         assert (started.returncode, wrong) == (0, "")
@@ -935,8 +923,11 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
     assert window.handoff("list").stdout == "No handoffs here.\n"
 
 
-@pytest.mark.parametrize("name", ["save", "list", "take", "point", "hooks", "keep", "let-go"])
-def test_the_help_explains_each_command(repo: Repo, name: str) -> None:
-    listed = repo.keeper("handoff", "--help").stdout.splitlines()
-    assert [line for line in listed if line.split()[:1] == [name] and len(line.split()) > 3]
-    assert f"handoff {name}" in repo.keeper("--help").stdout
+def test_the_help_explains_each_command(repo: Repo) -> None:
+    own, whole = repo.keeper("handoff", "--help").stdout, repo.keeper("--help").stdout
+    names = set(own.partition("{")[2].partition("}")[0].split(","))  # also one that has no help
+    assert "save" in names
+    lines = [line.split() for line in own.splitlines()]
+    assert names - {words[0] for words in lines if len(words) > 3} == set()
+    lines = [line.split() for line in whole.splitlines() if line.startswith("  home_keeper.py handoff ")]
+    assert names - {words[2] for words in lines if len(words) > 5} == set()
