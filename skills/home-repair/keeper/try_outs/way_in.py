@@ -11,11 +11,11 @@ from pathlib import Path
 from keeper.commit_files import find_starts
 from keeper.errors import SetupError
 from keeper.git import find_main_on_server, git, split_names
-from keeper.try_out_kept import is_part_of, name_branch
-from keeper.try_out_loss import read_commits
-from keeper.try_out_newest import FOLLOWING
 from keeper.try_out_place import TryOut
-from keeper.try_out_view import COMMAND
+from keeper.try_outs.kept import is_part_of, name_branch
+from keeper.try_outs.loss import read_commits
+from keeper.try_outs.newest import FOLLOWING
+from keeper.try_outs.view import COMMAND
 from keeper.wording import print_some
 
 MERGE = "git -c merge.autostash=false merge"

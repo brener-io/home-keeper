@@ -10,8 +10,8 @@ from typing import Any, NamedTuple
 from keeper.errors import SetupError
 from keeper.git import find_commit, find_main_on_server, git, read_blobs
 from keeper.settings import CONFIG, parse_config
-from keeper.try_out_new_commit import is_in_as_new_commit
 from keeper.try_out_place import HEADS, TryOut, find_their_folder
+from keeper.try_outs.new_commit import is_in_as_new_commit
 
 
 def find_own_branch(root: Path) -> str:

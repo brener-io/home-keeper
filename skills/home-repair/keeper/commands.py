@@ -33,13 +33,13 @@ from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
-from keeper.try_out import remove_try_out, start_try_out
-from keeper.try_out_compare import compare_try_out
-from keeper.try_out_keep import keep_try_out
-from keeper.try_out_plan import plan_try_out
-from keeper.try_out_result import show_result
-from keeper.try_out_send import LONGEST, delete_sent_copy, send_starting_point
-from keeper.try_out_view import show_try_out
+from keeper.try_outs.compare import compare_try_out
+from keeper.try_outs.keep import keep_try_out
+from keeper.try_outs.make import remove_try_out, start_try_out
+from keeper.try_outs.plan import plan_try_out
+from keeper.try_outs.result import show_result
+from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
+from keeper.try_outs.view import show_try_out
 from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
 from keeper.yes import FILE, FINDING

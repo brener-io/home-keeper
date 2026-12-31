@@ -12,8 +12,8 @@ from keeper.errors import SetupError
 from keeper.git import QUIETLY, find_commit, git, split_names
 from keeper.note_changes import find_changes
 from keeper.note_moves import find_moves
-from keeper.try_out_kept import name_branch
 from keeper.try_out_place import TryOut
+from keeper.try_outs.kept import name_branch
 
 # Whatever the person set for their own merges: a note that moved is followed, and no answer of an earlier merge is
 # used again without a word.

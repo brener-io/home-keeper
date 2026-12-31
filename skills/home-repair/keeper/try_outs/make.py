@@ -20,8 +20,6 @@ from keeper.git import QUIETLY, find_changed_files, find_commit, find_shared_git
 from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, STARTER, WORK
-from keeper.try_out_kept import is_starting_point_needed
-from keeper.try_out_loss import find_last_commit_that_goes, find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
     find_server_with_copy,
@@ -29,8 +27,10 @@ from keeper.try_out_place import (
     is_same_folder,
     name_try_out,
 )
-from keeper.try_out_stage import find_stage
-from keeper.try_out_view import (
+from keeper.try_outs.kept import is_starting_point_needed
+from keeper.try_outs.loss import find_last_commit_that_goes, find_losses, find_overlooked_files, has_lost_git
+from keeper.try_outs.stage import find_stage
+from keeper.try_outs.view import (
     COMMAND,
     tell_about,
     tell_copy_that_is_left,

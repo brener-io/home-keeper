@@ -22,7 +22,7 @@ from keeper.try_out_place import (
     find_try_out,
     is_same_folder,
 )
-from keeper.try_out_view import COMMAND, tell_copy_that_is_left, tell_there_is_none
+from keeper.try_outs.view import COMMAND, tell_copy_that_is_left, tell_there_is_none
 from keeper.wording import count_as
 
 SEND = f"{COMMAND} send"

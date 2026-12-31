@@ -12,15 +12,16 @@ from keeper.errors import SetupError
 from keeper.git import find_changed_files, find_commit, git, split_names
 from keeper.notes import find_links
 from keeper.settings import OWN_COMMAND
-from keeper.try_out import explain, insist_it_can_go, take_the_only_turn
-from keeper.try_out_kept import (
+from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_outs.kept import (
     find_own_branch,
     is_part_of,
     is_their_own,
     name_branch,
 )
-from keeper.try_out_loss import has_lost_git
-from keeper.try_out_newest import (
+from keeper.try_outs.loss import has_lost_git
+from keeper.try_outs.make import explain, insist_it_can_go, take_the_only_turn
+from keeper.try_outs.newest import (
     FOLLOWING,
     bring_in_newest,
     find_conflicts,
@@ -28,12 +29,11 @@ from keeper.try_out_newest import (
     find_shared_notes,
     is_merging,
 )
-from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, read_numbers
-from keeper.try_out_place import TryOut, find_try_out
-from keeper.try_out_record import record_try_out
-from keeper.try_out_stage import FoundStage, Stage, find_stage
-from keeper.try_out_view import COMMAND, say_how_to_make_it_again, tell_there_is_none
-from keeper.try_out_way_in import (
+from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, read_numbers
+from keeper.try_outs.record import record_try_out
+from keeper.try_outs.stage import FoundStage, Stage, find_stage
+from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none
+from keeper.try_outs.way_in import (
     find_files_a_merge_takes,
     tell_files_in_the_way,
     tell_how_to_catch_up,

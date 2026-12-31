@@ -10,7 +10,8 @@ from typing import NamedTuple
 
 from keeper.errors import SetupError
 from keeper.git import find_same_on_server, git
-from keeper.try_out_kept import (
+from keeper.try_out_place import TryOut, find_gone_branches, find_their_folder
+from keeper.try_outs.kept import (
     find_own_branch,
     find_where_a_part_is,
     find_where_it_is,
@@ -20,10 +21,9 @@ from keeper.try_out_kept import (
     name_branch,
     read_starting_commit,
 )
-from keeper.try_out_newest import find_last_merge, is_merging
-from keeper.try_out_numbers import read_numbers
-from keeper.try_out_place import TryOut, find_gone_branches, find_their_folder
-from keeper.try_out_record import is_up_to_date
+from keeper.try_outs.newest import find_last_merge, is_merging
+from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.record import is_up_to_date
 
 
 class Stage(Enum):

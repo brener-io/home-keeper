@@ -517,7 +517,7 @@ def test_at_every_stage_every_command_says_the_same(tried: Tried) -> None:
     """
     A new stage needs a line in SAID, and a stop on the way. Which ones there are is read from the script.
     """
-    source = (MODULES / "try_out_stage.py").read_text(encoding="utf-8")
+    source = (MODULES / "try_outs/stage.py").read_text(encoding="utf-8")
     assert set(SAID) == set(re.findall(r"^    ([A-Z_]+) = ", source, re.MULTILINE))
     seen = set()
     for stage in go_through_every_stage(tried):

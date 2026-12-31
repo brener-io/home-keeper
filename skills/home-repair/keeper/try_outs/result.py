@@ -14,13 +14,13 @@ from keeper.git import find_changed_files, find_project_folder, find_worktrees
 from keeper.note_changes import Kind, NoteChange
 from keeper.note_tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
-from keeper.try_out import insist_it_can_go
-from keeper.try_out_compare import explain, insist_both_are_there, warn
-from keeper.try_out_keep import insist_it_can_be_kept
-from keeper.try_out_numbers import read_numbers
 from keeper.try_out_place import TryOut, find_try_out
-from keeper.try_out_stage import FoundStage, Stage, find_stage
-from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
+from keeper.try_outs.compare import explain, insist_both_are_there, warn
+from keeper.try_outs.keep import insist_it_can_be_kept
+from keeper.try_outs.make import insist_it_can_go
+from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.stage import FoundStage, Stage, find_stage
+from keeper.try_outs.view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 from keeper.wording import say_words
 
 LABEL = 9  # letters for what happened

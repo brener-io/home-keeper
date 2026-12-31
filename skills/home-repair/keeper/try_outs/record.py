@@ -14,9 +14,9 @@ from keeper.git import QUIETLY, find_commit, git
 from keeper.note_moves import find_moves
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
-from keeper.try_out_kept import find_start, read_what_is_remembered
-from keeper.try_out_numbers import read_edits
 from keeper.try_out_place import TryOut
+from keeper.try_outs.kept import find_start, read_what_is_remembered
+from keeper.try_outs.numbers import read_edits
 
 
 def record_try_out(root: Path, one: TryOut) -> None:

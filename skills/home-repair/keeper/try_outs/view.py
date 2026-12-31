@@ -8,10 +8,10 @@ import shlex
 from pathlib import Path
 
 from keeper.git import find_shared_git_folder, git
-from keeper.try_out_kept import find_own_branch, is_their_own, name_branch
-from keeper.try_out_loss import Loss, find_unsaved, has_lost_git
 from keeper.try_out_place import TryOut, find_gone_branches, find_server_with_copy, find_try_out
-from keeper.try_out_stage import FoundStage, Stage, find_stage
+from keeper.try_outs.kept import find_own_branch, is_their_own, name_branch
+from keeper.try_outs.loss import Loss, find_unsaved, has_lost_git
+from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.wording import count_as, print_some, put_in_one_line, start_sentence
 
 COMMAND = "home_keeper.py try-out"

@@ -15,9 +15,9 @@ from keeper.note_tree import grow_tree, name_folder
 from keeper.own_project import refuse_in_own_worktree
 from keeper.panel import Halves, Line, Row, Section, draw_panel
 from keeper.settings import LOADED_WITHOUT_A_LINK
-from keeper.try_out import insist_it_can_start
 from keeper.try_out_place import find_try_out
-from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_about
+from keeper.try_outs.make import insist_it_can_start
+from keeper.try_outs.view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_about
 from keeper.wording import say_words
 
 NOT_NUMBERED = "   "
