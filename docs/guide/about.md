@@ -12,10 +12,11 @@ This page says where everything about HomeKeeper is written, why it exists, and 
 
 ## Every page
 
-Were you sent here by an old bookmark? Here is where each subject is:
+Here is where each subject is:
 
 | You want to know | Page |
 | --- | --- |
+| What it would change, before you install it | [Take a first look](first-look.md) |
 | How to install it, and how you get newer versions | [Install HomeKeeper](install.md) |
 | What the setup asks and changes, and where ideas and tasks go | [Set up a project](set-up-a-project.md) |
 | How to try it before you decide, go back, and take it out | [Try it first](try-it-first.md) |

@@ -16,7 +16,7 @@ FRONT_PAGE = ROOT / "README.md"
 GUIDE = ROOT / "docs/guide"
 PAGES = [FRONT_PAGE, *sorted(GUIDE.rglob("*.md"))]
 BLOCK = re.compile(r"^ *```.*?^ *```", re.DOTALL | re.MULTILINE)
-# No page has a link in HTML yet, only a picture. It is here because a link that isn't seen is never reported.
+# No page has a link or a picture in HTML now. It is here because one that isn't seen is never reported.
 LINK = re.compile(r"\]\(([^)\s]+)|(?:href|src)=\"([^\"\s]+)")
 
 

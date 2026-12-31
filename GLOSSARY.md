@@ -88,6 +88,11 @@ Every note an agent can reach from the rules for agents, with how much there is 
 read.
 _Avoid_: map, context, link tree
 
+**First look**:
+What an agent shows about a project before home-keeper is installed: its notes counted as they are now, and an estimate of how
+they would be. It only reads.
+_Avoid_: preview, scan, dry run, demo
+
 **Try-out**:
 The whole setup, done on a branch of its own in a separate folder, so that the person can compare it with their project before
 they decide.
