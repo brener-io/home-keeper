@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
 from conftest import Repo
 from dates import dates_since
 
@@ -38,16 +37,13 @@ def test_the_last_change_is_the_newest_one(repo: Repo) -> None:
     assert row(repo.keeper("list").stdout, "README.md")[2] in dates_since(start)
 
 
-def test_the_year_may_end_between_a_commit_and_the_look_at_its_date(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_year_may_end_between_a_commit_and_the_look_at_its_date(repo: Repo) -> None:
     new_year = time.mktime((2027, 1, 1, 0, 0, 0, 0, 0, -1))
     repo.write("README.md", "one")
     repo.env["GIT_COMMITTER_DATE"] = "2026-12-31T23:59:59"
     repo.commit()
     said = row(repo.keeper("list").stdout, "README.md")[2]
-    monkeypatch.setattr(time, "time", lambda: new_year + 1)
-    assert dates_since(new_year - 2) == {said, "2027-01-01"}
+    assert dates_since(new_year - 2, end=new_year + 1) == {said, "2027-01-01"}
 
 
 def test_a_note_git_cannot_bring_back_says_so(repo: Repo) -> None:

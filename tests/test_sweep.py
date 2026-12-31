@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
-from programs import LIMIT, SAYS_IT_WAITS, find_plain_path, wait_for, wait_until
+from hooks_apart import end_event, start_hook
+from programs import LIMIT, find_plain_path, wait_for, wait_until
 from stand_in import StandIn, find
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
@@ -431,13 +432,14 @@ def test_when_all_is_well_nothing_is_said(session: Session) -> None:
 ASKED_OF_THE_AGENT = {
     "know that the person sees nothing of it": "person can't see",
     "give each point a line in the reply": "one line for each",
+    "say in that line which file it is and why": "with the file and what may be",
     "do that after any question": "short answer",
     "doubt the model": "can be wrong",
     "look at the file first": "look at the file",
     "say so when it doesn't agree": "don't agree",
     "say so when the person wanted it that way": "that way",
     "put its own file right": "a file you made",
-    "leave its own file when the person wanted it there": "unless",
+    "leave its own file when the person wanted it there": "to put right, unless",
     "say what it did": "what you did",
     "check that it worked": "really worked",
     "leave any other file to the person": "person to decide",
@@ -774,35 +776,6 @@ def test_the_first_reply_after_a_clean_up_is_not_read(session: Session) -> None:
 
 
 # One at a time, and never another
-
-
-def start_hook(repo: Repo, event: dict[str, str], *flags: str, sign: Path | None = None) -> subprocess.Popen[str]:
-    """
-    With a sign, it makes that file when it is about to wait for its turn.
-    """
-    says_so = ["-c", SAYS_IT_WAITS, str(sign)] if sign else []
-    process = subprocess.Popen(
-        [sys.executable, *says_so, str(SCRIPT), "hook", *flags],
-        cwd=repo.path,
-        env=repo.env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        encoding="utf-8",
-    )
-    assert process.stdin
-    process.stdin.write(json.dumps(event))
-    process.stdin.flush()
-    return process
-
-
-def end_event(hook: subprocess.Popen[str]) -> None:
-    """
-    A hook starts its work once it has the whole event.
-    """
-    assert hook.stdin
-    hook.stdin.close()
-    hook.stdin = None
 
 
 def start_sweep(session: Session, sign: Path | None = None) -> subprocess.Popen[str]:

@@ -249,30 +249,6 @@ def write_order(file: Path, args: tuple[str, ...], env: Mapping[str, str], folde
     file.write_text(f"cd {shlex.quote(str(folder))} && {marks}{shlex.join(args)}\n", encoding="utf-8")
 
 
-# Seeing that a program waits
-
-# Runs the script that comes after the first argument, which is a file that it makes when it is about to wait for its
-# turn.
-SAYS_IT_WAITS = """
-import pathlib, runpy, sys
-try:
-    import fcntl as system
-    name = "flock"
-except ImportError:
-    import msvcrt as system
-    name = "locking"
-sign, turn = pathlib.Path(sys.argv[1]), getattr(system, name)
-sys.argv = sys.argv[2:]
-
-def wait(*given):
-    sign.touch()
-    return turn(*given)
-
-setattr(system, name, wait)
-runpy.run_path(sys.argv[0], run_name="__main__")
-"""
-
-
 # Commands in the PATH
 
 

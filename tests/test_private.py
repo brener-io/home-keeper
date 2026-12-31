@@ -12,9 +12,10 @@ from typing import Any
 
 import pytest
 from conftest import Repo, start_apart
+from hooks_apart import end_event, start_hook
 from programs import LIMIT, find_plain_path, wait_for, wait_until
 from stand_in import StandIn
-from test_sweep import end_event, start_hook, wait_for_calls
+from test_sweep import wait_for_calls
 from test_yes import say
 
 ADDRESS = "Jo Example lives at Canal 1."
@@ -422,12 +423,13 @@ def test_what_a_late_reader_finds_comes_with_the_next_message_too(shop: Repo, mo
     assert "docs/club.md may be a leftover" in told
 
 
-def test_a_late_finding_is_told_when_only_the_commit_still_has_it(shop: Repo, models: StandIn) -> None:
+def test_a_late_finding_is_told_when_only_the_commit_still_has_it(shop: Repo, models: StandIn, tmp_path: Path) -> None:
     switch_on(shop, commit_seconds=1)
     shop.commit()
-    models.behave(find(), after=3)
+    models.behave(find(), until=tmp_path / "answer")
     assert commit_docs(shop)[0] == 0
     shop.write("docs/club.md", "Somebody lives at a canal.\n")
+    (tmp_path / "answer").touch()
     told = tell(shop, "Stop", "--wake")[2]
     assert "finding 1: docs/club.md, line 1, may hold something private" in told
     assert "It is in a commit already." in told
@@ -497,7 +499,8 @@ def test_how_long_a_commit_waited_is_recorded(shop: Repo, models: StandIn) -> No
     commit_docs(shop)
     first, second = shop.read_runs("commit")
     assert first["waited"] >= 1
-    assert second["waited"] < 1
+    assert len(models.calls()) == 1  # the second commit had nobody to wait for
+    assert second["waited"] < first["waited"]
     assert (first["held"], first["unread"]) == (1, "")
 
 
@@ -685,12 +688,13 @@ def test_nothing_else_in_a_sent_text_stops_it(shop: Repo, models: StandIn) -> No
     assert "leftover" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
 
 
-def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn) -> None:
+def test_a_sent_text_waits_no_longer_than_a_commit(shop: Repo, models: StandIn, tmp_path: Path) -> None:
     switch_on(shop, commit_seconds=1)
-    models.behave(find(), after=3)
+    models.behave(find(), until=tmp_path / "answer")
     said = send(shop, f"gh pr comment 3 --body '{ADDRESS}'")
     assert "permissionDecision" not in said["hookSpecificOutput"]
     assert "wasn't checked for private things: the model needs more than 1 second," in said["systemMessage"]
+    (tmp_path / "answer").touch()
     code, _, told = tell(shop, "Stop", "--wake")
     assert code == 2
     assert "It was sent already." in told

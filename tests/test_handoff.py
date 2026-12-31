@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -15,12 +14,20 @@ from pathlib import Path
 
 import pytest
 from conftest import SCRIPT, Repo
-from dates import dates_since, read_date
+from dates import dates_since
+from hooks_apart import end_event, start_hook
 from programs import NEEDS_CLOSED_FILES, NEEDS_PS, put_under, stub_ps
 from windows import NOTHING, Window, add_worktree, days_ago, refuse_to_write
 
 ON = {"pick_up": True}
 PS = shutil.which("ps")  # the real one
+
+
+def read_date(said: str, words: str) -> str:
+    """
+    The date that comes right after these words, or whatever is there.
+    """
+    return said.partition(words)[2][: len("2026-12-31")]
 
 
 def change(repo: Repo, session: str, **fields: object) -> None:
@@ -909,13 +916,9 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
         change(window.repo, f"s{number}", number=number)
     assert window.handoff("list").stdout.count("handoff take") == 30
     event = {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(window.repo.path)}
-    hook, env = [sys.executable, str(SCRIPT), "hook"], window.repo.env
-    hooks = [subprocess.Popen(hook, env=env, encoding="utf-8", stdin=-1, stdout=-1, stderr=-1) for _ in range(8)]
-    for number, started in enumerate(hooks):  # each one waits for the end of its text, and then they all go on at once
-        assert started.stdin
-        with started.stdin as given:
-            given.write(json.dumps({**event, "session_id": f"a{number}"}))
-        started.stdin = None
+    hooks = [start_hook(window.repo, {**event, "session_id": f"a{number}"}) for number in range(8)]
+    for started in hooks:  # each one waited for the end of its event, so now they all go on at once
+        end_event(started)
     for started in hooks:
         said, wrong = started.communicate()
         assert (started.returncode, wrong) == (0, "")

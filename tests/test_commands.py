@@ -105,7 +105,7 @@ def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, settings:
 def test_what_is_wrong_with_the_settings_is_said_in_a_folder_with_a_long_path(tmp_path: Path) -> None:
     """
     A hook has room for one short line, and in a terminal the person also reads which file it is. This is the
-    longest message of WRONG_SETTINGS, so the others fit too.
+    longest message of WRONG_SETTINGS, so the others fit too. If you add a longer one, use that here.
     """
     said = "ask_again_at_percent and keep_cleaned_days"  # the end of it
     deep = tmp_path.resolve() / ("a-folder-with-a-long-name-" * 9) / "repo"

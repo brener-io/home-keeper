@@ -72,7 +72,7 @@ WITHOUT_A_VERSION = b"open(f'{__file__}.ran', 'w').close()\n"  # it leaves a mar
 
 
 @pytest.mark.parametrize("content", [b"\xff\xfe\x00 no text", WITHOUT_A_VERSION, b"VERSION = twelve\n"])
-def test_a_start_file_that_is_no_script_stops_nothing(shop: Repo, content: bytes) -> None:
+def test_a_start_file_that_is_no_script_or_has_no_version_is_never_run(shop: Repo, content: bytes) -> None:
     start_file = put_skills(shop)
     start_file.write_bytes(content)
     promise = shop.path / IN_THE_PROJECT / "home-repair/keeper/copied.json"
