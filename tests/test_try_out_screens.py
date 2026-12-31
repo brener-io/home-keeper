@@ -471,6 +471,8 @@ def test_once_all_of_it_is_in_your_branch_only_the_removal_is_left_to_choose(pro
     there.write("PLAN.md", write_plan(900))
     there.git("commit", "-q", "--no-verify", "-am", "1: Shorten the plan")
     assert "[2] Keep all except..." in draw_result(project)
+    done = project.keeper("try-out", "keep", "--apply")
+    assert (done.returncode, done.stderr) == (0, "")
     project.git("merge", "-q", there.run("git", "branch", "--show-current").stdout.strip())
     drawn = draw_result(project)
     assert "[1] Remove the separate folder " in drawn

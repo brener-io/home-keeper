@@ -41,6 +41,13 @@ class FoundStage(NamedTuple):
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
 
+    @property
+    def lacks_way_back(self) -> bool:
+        """
+        All of it is in a branch, and no settings there remember where it began.
+        """
+        return bool(self.place) and self.stage is not Stage.IN_PROJECT
+
 
 def find_stage(root: Path, one: TryOut, mine: str) -> FoundStage:
     """
