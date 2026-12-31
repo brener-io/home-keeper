@@ -1,5 +1,5 @@
 """
-What can still be done with a try-out: the result screen, keep and remove say the same about it.
+How far a try-out is, and what can still be done with it: try-out, its result screen, keep and remove say the same.
 """
 
 from __future__ import annotations
@@ -13,6 +13,12 @@ from typing import NamedTuple
 import pytest
 from conftest import MODULES, Repo
 from try_outs import HOW, Tried, commit, edit_mine, keep, keep_well, list_branches, merge_here, read, squash_here
+
+
+def look(tried: Tried, where: Repo | None = None) -> str:
+    done = (where or tried.mine).keeper("try-out")
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
 
 
 def draw(tried: Tried, where: Repo | None = None) -> str:
@@ -40,6 +46,131 @@ def read_text(drawn: str) -> str:
     As one line, for a sentence that goes on.
     """
     return " ".join(drawn.replace("║", " ").split())
+
+
+# The first line of try-out
+
+
+def read_first(tried: Tried, where: Repo | None = None) -> str:
+    return look(tried, where).splitlines()[0]
+
+
+def test_when_the_settings_cannot_be_read_it_still_lists_what_is_there(tried: Tried) -> None:
+    before = look(tried).splitlines()
+    break_the_settings(tried)
+    first, *rest = look(tried).splitlines()
+    assert first.startswith("How far it is: can't tell. ")
+    assert "Put that right there and commit it." in first
+    assert set(rest) == {*before[1:], "  - 2: Break the settings"}
+
+
+def test_in_the_project_it_first_has_to_come_into_the_branch_that_they_are_on(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    tried.mine.git("branch", "feature")
+    merge_here(tried)
+    assert read_first(tried) == (
+        "How far it is: in your project. All of it is in main. "
+        "The separate folder can go: home_keeper.py try-out remove"
+    )
+    merge_on_the_server(tried)
+    tried.mine.git("fetch", "-q")
+    tried.mine.git("remote", "set-head", "origin", "main")
+    tried.mine.git("switch", "-q", "feature")
+    assert read_first(tried) == (
+        "How far it is: in your project. All of it is in origin/main. To go on: home_keeper.py try-out keep"
+    )
+
+
+def test_it_says_when_a_branch_has_work_of_it_already(tried: Tried) -> None:
+    merge_by_hand(tried)
+    keep_well(tried, "--apply")
+    assert read_first(tried) == (
+        "How far it is: ready. Work of the try-out is in main already, but going back isn't ready yet. "
+        "To go on: home_keeper.py try-out keep"
+    )
+
+
+def test_what_needs_a_branch_of_their_own_says_so(tried: Tried) -> None:
+    assert keep(tried, "--apply", "--except", "2").returncode == 1
+    tried.mine.git("switch", "-q", "--detach")
+    assert read_first(tried) == (
+        "How far it is: parts taken out, not ready yet. "
+        "To go on, from a branch of your own: home_keeper.py try-out keep"
+    )
+
+
+def make_it_ready(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+
+
+def follow(tried: Tried, first: str, where: Repo | None = None) -> None:
+    """
+    Runs the Git command in the line, as somebody who does what it says.
+    """
+    command = first.rpartition(": git ")[2].partition(". After that")[0]
+    (where or tried.mine).git(*shlex.split(command))
+
+
+def break_the_settings(tried: Tried) -> None:
+    tried.there.write(".home-keeper/config.json", "{")
+    commit(tried.there, "2: Break the settings")
+
+
+@pytest.mark.parametrize("prepare", [make_it_ready, break_the_settings])
+def test_without_its_folder_the_first_line_says_how_to_bring_it_back(
+    tried: Tried, prepare: Callable[[Tried], None]
+) -> None:
+    prepare(tried)
+    before = read_first(tried)
+    lose_the_folder(tried)
+    first = read_first(tried)
+    assert "Its folder is gone. Bring it back first: git worktree add --force " in first
+    assert first.endswith(" After that, look again: home_keeper.py try-out")
+    follow(tried, first)
+    assert read_first(tried) == before
+
+
+def test_when_another_branch_is_open_in_its_folder_the_first_line_says_how_to_go_back(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    before = read_first(tried)
+    go_to_another_branch(tried)
+    first = read_first(tried)
+    assert first.startswith("How far it is: ready. Another branch is open in its folder. Go back to its own there: ")
+    follow(tried, first, tried.there)
+    assert read_first(tried) == before
+
+
+def test_when_its_folder_is_another_project_now_the_first_line_says_so(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    before = read_first(tried)
+    lose_the_folder(tried)
+    tried.there.path.mkdir()
+    tried.there.git("init", "-q")
+    first = read_first(tried)
+    assert "Its folder is another project now. Move that away, and make it again: git worktree add " in first
+    shutil.rmtree(tried.there.path)
+    follow(tried, first)
+    assert read_first(tried) == before
+
+
+def test_when_it_cannot_tell_it_still_says_which_branch_has_it(tried: Tried) -> None:
+    merge_by_hand(tried)
+    break_the_settings(tried)
+    first = read_first(tried)
+    assert first.startswith("How far it is: can't tell. ")
+    assert "Work of the try-out is in main already, but going back isn't ready yet." in first
+    assert "Nothing was changed" not in first
+
+
+def test_from_the_folder_of_the_try_out_the_first_line_is_the_same(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    assert read_first(tried, tried.there) == read_first(tried)
+
+
+def test_somebody_who_starts_one_again_hears_how_far_the_first_one_is(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    done = tried.mine.keeper("try-out", "start")
+    assert done.stdout.splitlines()[1] == read_first(tried)
 
 
 # What can be left out
@@ -279,6 +410,8 @@ def test_without_its_settings_it_cannot_be_kept_or_finished(tried: Tried, is_in:
 
 
 class Said(NamedTuple):
+    name: str  # of the stage, in the first line of try-out
+    goes_on: str  # the command at the end of that line, after "try-out"
     choices: list[str]  # on the screen. Empty when there is no screen
     keep: str  # a part of what it says when it only looks
     warns: bool = False  # remove does
@@ -288,20 +421,29 @@ KEEP_OR_NOT = ["Keep all", "Keep all except...", "Keep nothing"]
 ALL_OR_NOTHING = ["Keep all", "Keep nothing"]
 NOT_NOW = ["Decide later", "Keep nothing"]
 SAID = {
-    "STOPPED": Said([], "a part of the try-out is gone"),
-    "PART_GONE": Said([], "a part of the try-out is gone"),
-    "IN_PROJECT": Said(["Remove the separate folder"], "Its folder and its branch can go"),
-    "CANNOT_TELL": Said(NOT_NOW, "the try-out has no settings any more"),
+    "STOPPED": Said("stopped while it was being made", "remove", [], "a part of the try-out is gone"),
+    "PART_GONE": Said("a part of it is gone", "remove", [], "a part of the try-out is gone"),
+    "IN_PROJECT": Said("in your project", "remove", ["Remove the separate folder"], "Its folder and its branch can go"),
+    "CANNOT_TELL": Said("can't tell", "", NOT_NOW, "the try-out has no settings any more"),
     "IN_PROJECT_NOT_FINISHED": Said(
-        ["Finish it", "Remove the separate folder"], "no settings there remember where it began", warns=True
+        "in your project, not finished",
+        "keep",
+        ["Finish it", "Remove the separate folder"],
+        "no settings there remember where it began",
+        warns=True,
     ),
-    "WAITS_FOR_CHOICE": Said(ALL_OR_NOTHING, "Your newest work isn't in yet"),
-    "MADE": Said(KEEP_OR_NOT, "To leave numbers out, add them"),
-    "PARTS_TAKEN_OUT": Said(KEEP_OR_NOT, "Taken out: 2.\n"),
-    "MADE_READY": Said(NOT_NOW, "you are not on a branch of your own"),
-    "NEWER_WORK": Said(ALL_OR_NOTHING, "main has newer commits"),
-    "CORRECTED": Said(ALL_OR_NOTHING, "the settings don't have the latest corrections"),
-    "READY": Said(ALL_OR_NOTHING, "It is ready to go into main"),
+    "WAITS_FOR_CHOICE": Said("waits for your choice", "keep", ALL_OR_NOTHING, "Your newest work isn't in yet"),
+    "MADE": Said("made, and you can choose", "result", KEEP_OR_NOT, "To leave numbers out, add them"),
+    "PARTS_TAKEN_OUT": Said("parts taken out, not ready yet", "keep", KEEP_OR_NOT, "Taken out: 2.\n"),
+    "MADE_READY": Said("made ready", "keep", NOT_NOW, "you are not on a branch of your own"),
+    "NEWER_WORK": Said("your branch has newer work", "keep", ALL_OR_NOTHING, "main has newer commits"),
+    "CORRECTED": Said(
+        "the latest corrections aren't written down",
+        "keep",
+        ALL_OR_NOTHING,
+        "the settings don't have the latest corrections",
+    ),
+    "READY": Said("ready", "keep", ALL_OR_NOTHING, "It is ready to go into main"),
 }
 
 
@@ -352,16 +494,19 @@ def go_through_every_stage(tried: Tried) -> Generator[str]:
     yield "IN_PROJECT"
 
 
-def test_at_every_stage_the_screen_and_keep_and_remove_say_the_same(tried: Tried) -> None:
+def test_at_every_stage_every_command_says_the_same(tried: Tried) -> None:
     """
-    A new stage needs a line in SAID, and a stop on the way. Its name is read from the script, for it says none.
+    A new stage needs a line in SAID, and a stop on the way. Which ones there are is read from the script.
     """
     source = (MODULES / "try_out_stage.py").read_text(encoding="utf-8")
-    assert set(SAID) == set(re.findall(r"^    ([A-Z_]+) = auto\(\)", source, re.MULTILINE))
+    assert set(SAID) == set(re.findall(r"^    ([A-Z_]+) = ", source, re.MULTILINE))
     seen = set()
     for stage in go_through_every_stage(tried):
         seen.add(stage)
         said = SAID[stage]
+        first = look(tried).splitlines()[0]
+        assert (stage, first.startswith(f"How far it is: {said.name}. ")) == (stage, True), first
+        assert (stage, first.endswith(f": home_keeper.py try-out {said.goes_on}".rstrip())) == (stage, True), first
         shown = tried.mine.keeper("try-out", "result", env={"COLUMNS": "80"})
         assert (stage, list_choices(shown.stdout)) == (stage, said.choices)
         assert (stage, shown.returncode) == (stage, 0 if said.choices else 2)
@@ -370,6 +515,15 @@ def test_at_every_stage_the_screen_and_keep_and_remove_say_the_same(tried: Tried
         # What is offered isn't refused, and what is refused isn't offered
         is_offered = bool({"Keep all", "Finish it", "Remove the separate folder"} & {*said.choices})
         assert (stage, kept.returncode == 0) == (stage, is_offered)
+        # The command that goes on isn't refused either, unless the line says what comes first
+        is_refused = kept.returncode != 0 and said.goes_on == "keep"
+        assert (stage, is_refused) == (stage, "a branch of your own" in first)
         assert (stage, "--except" in kept.stdout) == (stage, "Keep all except..." in said.choices)
         assert (stage, "going back isn't ready yet" in remove(tried)) == (stage, said.warns)
     assert seen == set(SAID)
+
+
+def test_the_page_for_picking_it_up_again_has_every_stage_by_its_name() -> None:
+    page = (MODULES.parent.parent / "home-setup" / "TRY-OUT.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| ([^|]+?) \|", page.partition("\n## Pick it up again\n")[2], re.MULTILINE)
+    assert sorted(rows) == sorted(["How far it is", "---", *(said.name for said in SAID.values())])

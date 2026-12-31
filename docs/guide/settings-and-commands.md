@@ -58,7 +58,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 
 | Command | What it does |
 | --- | --- |
-| `try-out` | Says how far the try-out is, and where it is. `--all` shows the whole of long lists. |
+| `try-out` | Says how far the try-out is, what to run next, and what is in it. `--all` shows all. |
 | `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. `--all` shows every note. |
 | `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder. |
 | `try-out result` | Draws your notes before and after, on one screen. `--all` shows every note. |

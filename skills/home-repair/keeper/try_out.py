@@ -38,7 +38,7 @@ from keeper.try_out_view import (
     tell_parts,
     tell_there_is_none,
 )
-from keeper.wording import count_as, print_some, put_in_one_line
+from keeper.wording import count_as, print_some, put_in_one_line, start_sentence
 
 NOTHING_LEFT = "Nothing of it is left, and your own folder is as it was."
 REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)  # by the rights of a folder, or by a sandbox
@@ -113,10 +113,10 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
 
 
 def warn_when_not_finished(root: Path, one: TryOut, applies: bool) -> None:
-    found = find_stage(root, one, "")  # the person's branch only matters for what isn't in a branch yet
+    found = find_stage(root, one)
     if not found.is_unfinished:
         return
-    print(f"{found.where[0].upper()}{found.where[1:]}: no settings there remember where it began.")
+    print(f"{start_sentence(found.where)}: no settings there remember where it began.")
     if applies:
         return
     print(f"That can't be finished yet: {found.why}" if found.why else f"To finish that first: {COMMAND} keep")
