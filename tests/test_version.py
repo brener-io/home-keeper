@@ -15,6 +15,7 @@ from newer import install_from, install_the_one_before_versions, make_version, r
 from programs import NEEDS_LINKS
 
 A_MODULE = ".home-keeper/keeper/notes.py"
+A_MODULE_IN_A_FOLDER = ".home-keeper/keeper/try_outs/view.py"
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +63,12 @@ def edit(repo: Repo) -> str:
     return A_MODULE
 
 
+def edit_in_a_folder(repo: Repo) -> str:
+    with (repo.path / A_MODULE_IN_A_FOLDER).open("a", encoding="utf-8") as file:
+        file.write("# mine\n")
+    return A_MODULE_IN_A_FOLDER
+
+
 def edit_the_start_file(repo: Repo) -> str:
     with (repo.path / COPY).open("a", encoding="utf-8") as file:
         file.write("# mine\n")
@@ -71,6 +78,11 @@ def edit_the_start_file(repo: Repo) -> str:
 def add(repo: Repo) -> str:
     repo.write(".home-keeper/keeper/mine.py", "x = 1\n")
     return ".home-keeper/keeper/mine.py"
+
+
+def add_in_a_folder(repo: Repo) -> str:
+    repo.write(".home-keeper/keeper/try_outs/mine.py", "x = 1\n")
+    return ".home-keeper/keeper/try_outs/mine.py"
 
 
 def spoil_the_list(repo: Repo) -> str:
@@ -83,7 +95,10 @@ def drop_the_list(repo: Repo) -> str:
     return ".home-keeper/keeper/copied.json"
 
 
-@pytest.mark.parametrize("change", [edit, edit_the_start_file, add, spoil_the_list, drop_the_list])
+@pytest.mark.parametrize(
+    "change",
+    [edit, edit_in_a_folder, edit_the_start_file, add, add_in_a_folder, spoil_the_list, drop_the_list],
+)
 def test_it_names_what_somebody_changed_in_the_copy(bare_repo: Repo, change: Callable[[Repo], str]) -> None:
     bare_repo.keeper("install", ".")
     path = change(bare_repo)
@@ -97,6 +112,7 @@ def test_what_git_and_python_do_to_a_copy_is_no_change(bare_repo: Repo) -> None:
         if file.is_file():
             file.write_bytes(file.read_bytes().replace(b"\n", b"\r\n"))
     bare_repo.write(".home-keeper/keeper/__pycache__/notes.cpython-39.pyc", "x")
+    bare_repo.write(".home-keeper/keeper/try_outs/__pycache__/view.cpython-39.pyc", "x")
     bare_repo.write(".home-keeper/.gitignore", "work\n")
     bare_repo.write(".home-keeper/mine.md", "mine\n")
     assert "has the same version." in ask(bare_repo)

@@ -33,7 +33,9 @@ def list_own_modules() -> list[str]:
     """
     And the list of what came, which each copy has.
     """
-    return sorted(["copied.json", *(path.name for path in MODULES.glob("*.py"))])
+    files = {path.relative_to(MODULES) for path in MODULES.rglob("*.py")}
+    folders = {file.parent for file in files} - {Path()}
+    return sorted(["copied.json", *(path.as_posix() for path in files | folders)])
 
 
 # A project that has the single file

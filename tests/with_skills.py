@@ -51,7 +51,7 @@ def read_version(repo: Repo) -> int:
         line for line in (repo.path / COPY).read_text(encoding="utf-8").splitlines() if "VERSION =" in line
     ]
     version = int(start_file.split()[-1])
-    modules = (repo.path / ".home-keeper/keeper").glob("*.py")
+    modules = (repo.path / ".home-keeper/keeper").rglob("*.py")
     mark = f"# from version {version}\n".encode()
     assert version == read_now() or all(module.read_bytes().endswith(mark) for module in modules)
     return version

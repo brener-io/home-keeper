@@ -1,5 +1,5 @@
 """
-Other versions of the script: newer ones, made from this one, and the last one that had no version.
+Other versions of the script: newer ones, made from this one, and two older ones from the history.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pathlib import Path
 from conftest import ROOT, SCRIPT, Repo
 
 BEFORE_VERSIONS = "7701b69703d0"  # the last commit without one
+BEFORE_FOLDERS = "d4be9695d853"  # the last commit with all modules side by side. It is version 14
 VERSION_LINE = re.compile(r"^VERSION = (\d+)$", re.MULTILINE)
 FAR = 1000  # no real version gets here
 
@@ -42,7 +43,7 @@ def make_version(repo: Repo, version: int = 0) -> Path:
     shutil.copytree(SCRIPT.parent, folder, ignore=shutil.ignore_patterns("__pycache__"))
     start = folder / SCRIPT.name
     start.write_bytes(VERSION_LINE.sub(f"VERSION = {version}", start.read_text(encoding="utf-8")).encode())
-    for module in (folder / "keeper").glob("*.py"):
+    for module in (folder / "keeper").rglob("*.py"):
         with module.open("ab") as file:
             file.write(f"# from version {version}\n".encode())
     return start
@@ -82,6 +83,10 @@ def install_from_history(repo: Repo, commit: str) -> str:
 
 def install_the_one_before_versions(repo: Repo) -> None:
     install_from_history(repo, BEFORE_VERSIONS)
+
+
+def install_the_one_before_folders(repo: Repo) -> None:
+    install_from_history(repo, BEFORE_FOLDERS)
 
 
 def install_from(repo: Repo, start: Path) -> str:

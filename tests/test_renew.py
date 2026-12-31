@@ -18,7 +18,14 @@ from typing import TextIO
 import pytest
 from before_the_split import COPY, install_the_single_file
 from conftest import SCRIPT, Repo
-from newer import install_from, install_the_one_before_versions, make_version, read_now, renew
+from newer import (
+    install_from,
+    install_the_one_before_folders,
+    install_the_one_before_versions,
+    make_version,
+    read_now,
+    renew,
+)
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, wait_for
 
 HOME = ".home-keeper"
@@ -31,7 +38,12 @@ def install_this_one(repo: Repo) -> None:
     install_from(repo, SCRIPT)
 
 
-BEFORE = [install_the_single_file, install_the_one_before_versions, install_this_one]
+OLDER = [install_the_single_file, install_the_one_before_versions, install_the_one_before_folders]
+BEFORE = [*OLDER, install_this_one]
+NAMED: dict[Callable[[Repo], object], str] = {
+    install_the_one_before_folders: "version 14",
+    install_this_one: f"version {read_now()}",
+}
 
 
 def read_copy(repo: Repo) -> dict[str, bytes]:
@@ -55,7 +67,7 @@ def is_from(repo: Repo, version: int) -> bool:
     All of it, and nothing that waits.
     """
     start = f"VERSION = {version}\n".encode() in (repo.path / COPY).read_bytes()
-    modules = (repo.path / HOME / "keeper").glob("*.py")
+    modules = (repo.path / HOME / "keeper").rglob("*.py")
     return start and all(f"# from version {version}\n".encode() in module.read_bytes() for module in modules)
 
 
@@ -75,7 +87,7 @@ def test_an_older_copy_is_replaced_and_one_line_names_both_versions(
     assert (done.returncode, done.stderr) == (0, "")
     (line,) = done.stdout.splitlines()
     assert "is version 1012 now" in line
-    assert (f"version {read_now()}" if install == install_this_one else "from before there were versions") in line
+    assert NAMED.get(install, "from before there were versions") in line
     assert is_from(repo, 1012)
     assert not (repo.path / NEXT).exists()
     assert [(repo.path / path).read_bytes() for path in others] == first
@@ -170,7 +182,9 @@ def test_a_project_without_a_copy_gets_none(repo: Repo) -> None:
     assert not (repo.path / COPY).exists()
 
 
-@pytest.mark.parametrize("gone", ["keeper/notes.py", "keeper", "home_keeper.py"])
+@pytest.mark.parametrize(
+    "gone", ["keeper/notes.py", "keeper/try_outs/view.py", "keeper/try_outs", "keeper", "home_keeper.py"]
+)
 def test_a_copy_that_lost_a_file_is_repaired(repo: Repo, gone: str) -> None:
     install_this_one(repo)
     first = read_copy(repo)
@@ -272,6 +286,55 @@ def test_a_copy_from_before_versions_that_is_in_no_commit_keeps_only_what_is_not
     done = renew(repo, make_version(repo, 1012))
     assert done.returncode == 0, done.stderr
     assert f"no copy of {HOME}/keeper/mine.py as" in done.stdout
+
+
+# A copy that has modules in another place
+
+
+def list_modules(folder: Path) -> set[str]:
+    files = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if "__pycache__" not in path.parts}
+    return files - {"copied.json"}
+
+
+@pytest.mark.parametrize("install", OLDER)
+def test_no_file_from_an_older_copy_is_left(repo: Repo, install: Callable[[Repo], object]) -> None:
+    install(repo)
+    repo.write(f"{HOME}/keeper/__pycache__/try_out.cpython-39.pyc", "x")
+    assert renew(repo, SCRIPT).returncode == 0
+    assert list_modules(repo.path / HOME / "keeper") == list_modules(SCRIPT.parent / "keeper")
+    assert not (repo.path / HOME / "keeper/__pycache__").exists()
+
+
+def test_a_change_in_a_file_that_has_another_place_now_is_named_and_kept(repo: Repo) -> None:
+    install_the_one_before_folders(repo)
+    path = f"{HOME}/keeper/try_out_view.py"
+    repo.write(path, "x = 'mine'\n")
+    first = read_copy(repo)
+    done = renew(repo, SCRIPT)
+    assert done.returncode == 1
+    assert f"Somebody changed it since it was put there: {path}." in done.stdout
+    assert read_copy(repo) == first
+    done = renew(repo, SCRIPT, "--replace-changed")
+    assert done.returncode == 0, done.stderr
+    assert not (repo.path / path).exists()
+    assert path in done.stdout
+    repo.keeper("undo", "1", "--to", "mine.txt")
+    assert (repo.path / "mine.txt").read_text(encoding="utf-8") == "x = 'mine'\n"
+
+
+@pytest.mark.parametrize("install", OLDER)
+def test_an_older_copy_works_when_an_undo_in_git_leaves_the_new_folders_behind(
+    repo: Repo, install: Callable[[Repo], object]
+) -> None:
+    """
+    Python takes a folder before a module of the same name, so no folder may have a name that an older module had.
+    """
+    install(repo)
+    repo.commit()
+    assert renew(repo, SCRIPT).returncode == 0
+    repo.git("stash")
+    assert (repo.path / HOME / "keeper/try_outs").exists()
+    check_it_works(repo)
 
 
 # When it can't be done
@@ -496,7 +559,7 @@ def check_in_the_middle(repo: Repo) -> Generator[Path]:
     install_this_one(repo)
     repo.write("STATUS.md", "word " * 11)
     start, renamed = make_version(repo), set()
-    for module in (start.parent / "keeper").glob("*.py"):
+    for module in (start.parent / "keeper").rglob("*.py"):
         code, times = re.subn(r"\bfind_problems\b", "in_another_way", module.read_text(encoding="utf-8"))
         module.write_text(code, encoding="utf-8")
         renamed |= {module.stem} if times else set()

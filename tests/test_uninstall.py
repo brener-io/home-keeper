@@ -371,12 +371,14 @@ def test_settings_that_no_commit_has_are_named_and_stay_too(project: Repo) -> No
     assert [path.name for path in (project.path / ".home-keeper").iterdir()] == ["config.json"]
 
 
-def test_a_script_that_somebody_changed_stays_until_the_second_yes(project: Repo) -> None:
+@pytest.mark.parametrize("module", ["wording.py", "try_outs/view.py"])
+def test_a_script_that_somebody_changed_stays_until_the_second_yes(project: Repo, module: str) -> None:
     keep(project, "install", ".")
     project.commit()
-    script = project.path / ".home-keeper/keeper/wording.py"
+    script = project.path / ".home-keeper/keeper" / module
     script.write_text(script.read_text() + "# mine\n")
-    assert "  - .home-keeper/keeper/wording.py" in uninstall(project, "--apply")
+    project.write(".home-keeper/keeper/try_outs/__pycache__/view.cpython-39.pyc", "x")
+    assert f"  - .home-keeper/keeper/{module}" in uninstall(project, "--apply")
     assert script.exists()
     uninstall(project, "--apply", "--lose-changes")
     assert not (project.path / ".home-keeper").exists()
