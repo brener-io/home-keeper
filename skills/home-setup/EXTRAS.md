@@ -13,6 +13,9 @@ For each one, in this order:
 3. End your reply with the message from the file, all of its points and its question included, and wait. One message at a time.
    Number them by how many you really offer.
 
+**Did they say already which ones they want?** Offer only those. Still send the message of each and wait, because only that
+message says what it costs.
+
 What their answer does:
 
 - **Yes:** switch it on the way its file says, right away. The same reply ends with the next extra's message.

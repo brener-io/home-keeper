@@ -18,8 +18,9 @@ where.
 **They want home-keeper out of this project?** Follow [TAKE-OUT.md](TAKE-OUT.md) in place of every step below.
 
 **When this conversation gets shortened,** a summary takes its place, and this page can be gone too. Put in that summary, word
-for word: the path of this page, the step and point where you are, and each answer of the person with its question. **After
-it,** open this page again by that path, and then [HALF-WAY.md](HALF-WAY.md): it says how to find your step.
+for word: the path of this page, the step and point where you are, the plan that you showed, with each line for `AGENTS.md`, and
+each answer of the person with its question. **After it,** open this page again by that path, and then
+[HALF-WAY.md](HALF-WAY.md): it says how to find your step.
 
 ## 1. Look
 

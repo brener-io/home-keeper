@@ -15,6 +15,8 @@ The summary has the step and what the person answered. Check it against the proj
 - **Open again** each page that your step names. What you read of it before is gone.
 - **Look up again** what you don't know any more from step 1. That only reads.
 - **An answer that the summary doesn't have word for word** is no yes: ask that question again.
+- **The plan isn't in the summary:** then their yes doesn't say what it was for. Work out again what is still to do, show only
+  that, and do it after a new yes. What is there already stays.
 
 ## A new conversation finds settings that aren't finished
 

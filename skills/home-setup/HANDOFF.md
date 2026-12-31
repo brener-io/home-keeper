@@ -32,9 +32,9 @@ applies:
   `/home-handoff` goes.
 - **There are old handoff hooks:** add **"You already have hooks for this:"** and every `Old hook` line, each as one plain
   sentence with its number: its file, when it runs, what it does, what else it does, and how to switch it off. Where nobody can
-  tell what it does, say just that, and ask them what it is for. Say that with this on, one session can get two handoffs.
-  Where the line says that its script can stay quiet, say that you ask about that one after the setup, and in Codex once the
-  hooks are trusted. The others they switch off themselves.
+  tell what they do, put those of one file together in one sentence, with their numbers, and ask what they are for. Say that
+  with this on, one session can get two handoffs. Where the line says that its script can stay quiet, say that you ask about
+  that one after the setup, and in Codex once the hooks are trusted. The others they switch off themselves.
 - **The script was refused, or couldn't look in a file:** ask "Do you have a hook of your own that keeps or gives a summary of
   a session?"
 - **Matt Pocock's `handoff` isn't there:** add a question after the other two: **"Shall I also install Matt Pocock's `handoff`,
@@ -66,6 +66,8 @@ there, or the person knows what is missing.
 ## Old scripts, one at a time
 
 For each `Old hook` line that says its script can stay quiet. Step 5 of [SKILL.md](SKILL.md) sends you here.
+
+**Did they say already that every old hook stays as it is?** Then ask about none of them, and go on with what comes next.
 
 **First make sure that HomeKeeper can save here.** The old script goes quiet by the project's switch alone, so without one of
 these nothing saves a handoff any more:
