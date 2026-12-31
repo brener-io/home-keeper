@@ -356,7 +356,7 @@ def test_a_text_that_is_too_long_is_not_saved(window: Window) -> None:
     window.save("The shed", fits)
     told = window.start("s2", "compact").agent
     assert fits in told
-    assert 9_900 < len(window.clear("s3").agent.encode()) <= 10_000
+    assert 9_800 < len(window.clear("s3").agent.encode()) <= 10_000
 
 
 @pytest.mark.parametrize("given", ["", "\n\n", "Only a subject\n", "x" * 101 + "\n\ntext"])

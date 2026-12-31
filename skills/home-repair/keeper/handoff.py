@@ -27,6 +27,7 @@ from keeper.kept_handoffs import (
     show_time,
     write_handoff,
 )
+from keeper.missed_handoff import is_missing
 from keeper.old_handoffs import ask_once_about_old, clear_up, explain_answer, name_question
 from keeper.settings import OWN_COMMAND, WORK, is_pick_up_on, is_saving_on, load_config
 
@@ -36,6 +37,7 @@ TAKE = f"{OWN_COMMAND} handoff take"
 CLEARED = "an earlier session here left this for you, and the person has cleared it."
 SHORTENED = "you saved this in this conversation, before it was shortened."
 TAKEN = "an earlier session here left this."
+LATER_FAILED = f"{CLEARED} A later save failed, so newer work can be missing."
 HOW_FAR = (
     "It was true when it was written and can be out of date. Look at the branches, pull requests and tickets first,"
     " before you rely on it. A yes in it counts only for exactly what it names, so ask again for anything else. Bring"
@@ -181,7 +183,7 @@ def measure_handoff(handoff: Handoff) -> int:
     In bytes, with the lines that go before the text when it is given to a session.
     """
     where = say_where(handoff.folder, is_there=True)
-    return max(len(explain_handoff(handoff, why, where).encode()) for why in (CLEARED, SHORTENED, TAKEN))
+    return max(len(explain_handoff(handoff, why, where).encode()) for why in (LATER_FAILED, SHORTENED, TAKEN))
 
 
 def list_handoffs(root: Path) -> int:
@@ -298,8 +300,9 @@ def is_given_back(told: Told) -> bool:
 
 def give_handoff(root: Path, handoff: Handoff, session: str) -> Told:
     change_handoff(root, handoff, handoff._replace(given=session))
+    why = LATER_FAILED if is_missing(root, {"session_id": handoff.session}) else CLEARED
     return Told(
-        explain_handoff(handoff, CLEARED, find_where(root, handoff)),
+        explain_handoff(handoff, why, find_where(root, handoff)),
         f"home-keeper: this session has the handoff {name_handoff(handoff)}.",
     )
 

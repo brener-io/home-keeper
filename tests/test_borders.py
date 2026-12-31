@@ -119,7 +119,7 @@ MAY_ALSO_IMPORT = {
     "old_handoffs": {"kept_handoffs"},
     "session_record": {"window"},
     "earlier_shortening": {"session_record"},
-    "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "old_handoffs"},
+    "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "missed_handoff", "old_handoffs"},
     "fullness": {"session_record", "window"},
     "reminder": {"fullness"},
     "missed_handoff": {"fullness", "kept_handoffs"},
@@ -318,7 +318,7 @@ MAY_IMPORT_A_HANDOFF = {
     },
     "old_handoffs": {"handoff", "hook", "handoff_hooks", "commands"},
     "reminder": {"hook", "commands"},
-    "missed_handoff": {"automatic_handoff", "session_start"},
+    "missed_handoff": {"automatic_handoff", "handoff", "session_start"},
     "automatic_handoff": {"hook"},
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
