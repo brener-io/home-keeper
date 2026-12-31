@@ -31,7 +31,7 @@ Then tell me what to type next. Don't start it yet.
 
 Nothing changes before your yes.
 
-[Try it first](docs/guide/try-it-first.md) on a copy, or [install it yourself](docs/guide/install.md#pick-one-way).
+Or [install it yourself](docs/guide/install.md#pick-one-way), then [try it on a copy](docs/guide/try-it-first.md) first.
 
 ## Five skills
 
