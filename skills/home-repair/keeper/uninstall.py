@@ -12,9 +12,9 @@ from pathlib import Path
 from keeper.copies.state import find_link
 from keeper.errors import SetupError
 from keeper.git import git, has_a_commit, is_try_out, refuse_when_sent_elsewhere
-from keeper.old_notes import OldNotes, find_old_notes
-from keeper.old_notes_back import bring_back
-from keeper.old_notes_view import tell_choices, tell_old_notes, tell_that_they_can_still_come
+from keeper.older_notes.back import bring_back
+from keeper.older_notes.choose import OldNotes, find_old_notes
+from keeper.older_notes.view import tell_choices, tell_old_notes, tell_that_they_can_still_come
 from keeper.own_project import is_own_project
 from keeper.settings import HOME, STARTER, WORK
 from keeper.uninstall_loss import Kept

@@ -10,8 +10,8 @@ from pathlib import Path
 from keeper.errors import SetupError
 from keeper.files import insist
 from keeper.git import A_LINK, read_setting
-from keeper.old_note_places import NOTHING, Found, has_new_words, has_this_name, stands_in_its_place
-from keeper.old_notes import OldNote
+from keeper.older_notes.choose import OldNote
+from keeper.older_notes.places import NOTHING, Found, has_new_words, has_this_name, stands_in_its_place
 
 A_PROGRAM = "100755"  # how Git marks a file that can be started
 

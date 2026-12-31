@@ -12,8 +12,8 @@ from keeper.errors import SetupError
 from keeper.git import A_LINK, Notes, git
 from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.rules import find_links, notes_on_disk, without_ignored
-from keeper.old_note_names import find_lines_that_name
-from keeper.old_note_places import (
+from keeper.older_notes.names import find_lines_that_name
+from keeper.older_notes.places import (
     CLOSED,
     NOTHING,
     Found,
@@ -26,7 +26,7 @@ from keeper.old_note_places import (
     look_at,
     stands_in_its_place,
 )
-from keeper.old_notes_record import Record, read_record
+from keeper.older_notes.record import Record, read_record
 from keeper.settings import DEFAULTS
 from keeper.wording import name_files, put_in_one_line
 

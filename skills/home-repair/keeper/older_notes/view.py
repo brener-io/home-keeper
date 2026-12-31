@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import shlex
 
-from keeper.old_note_places import NOTHING
-from keeper.old_notes import OldNote, OldNotes
+from keeper.older_notes.choose import OldNote, OldNotes
+from keeper.older_notes.places import NOTHING
 from keeper.wording import name_files, print_some
 
 
