@@ -21,7 +21,7 @@ from sweeps import Session, switch_on
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
 
-# For what the script does the same for both. Where it does differ, tests/test_whose.py tries each.
+# For what the script does the same for both. Where it does differ, tests/privacy/test_whose.py tries each.
 ONE_AGENT = pytest.mark.parametrize("session", ["claude"], indirect=True)
 
 
