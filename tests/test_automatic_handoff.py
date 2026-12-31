@@ -25,6 +25,7 @@ WORN_OUT_BUT = (
     "home-keeper: This conversation is worn out. Your handoff is saved. Type /clear once all your files are committed"
     " and nothing runs in the background."
 )
+A_LATER_ONE_FAILED = " A later handoff wasn't saved, so newer work can be missing."
 STARTS_BEFORE = 5  # of Git for one message, in the last version without the automatic handoff
 RUNNING = {"id": "b1", "type": "subagent", "status": "running", "description": "Count the loaves"}
 SIX_AT_ONCE = """
@@ -740,6 +741,97 @@ def test_the_new_session_gets_what_was_saved(talk: Talk) -> None:
     handoff, offer = talk.window.clear("s2").agent.rsplit("\n\n", 1)
     assert handoff.endswith("Next: paint the door.")
     assert ASKS_LATER in offer
+
+
+def test_after_a_clear_the_new_session_hears_that_a_later_save_failed(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.answer(76_000)
+    assert step(talk)
+    save_when_asked(talk)
+    talk.make_older()
+    talk.shorten(hours=0)
+    talk.answer(76_000)
+    assert step(talk)
+    assert "There is only an older one" in talk.hear_of_shortening(hours=1).agent
+    before, text = talk.window.clear("s2").agent.split("\n\nNext: paint the door.")
+    assert before.startswith("Handoff: The shed\n")
+    assert f"the person has cleared it.{A_LATER_ONE_FAILED} It was true" in before
+    assert A_LATER_ONE_FAILED not in text
+
+
+def test_a_second_clear_before_any_message_says_that_again(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(76_000)
+    assert step(talk)
+    for session in ("s2", "s3"):
+        assert A_LATER_ONE_FAILED in talk.window.clear(session).agent
+
+
+def test_after_a_later_save_that_worked_a_clear_says_nothing_of_the_one_that_failed(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(76_000)
+    assert step(talk)
+    assert say_at_the_end(talk) == say_not_saved(talk)
+    talk.answer(91_000)
+    assert step(talk)
+    save_when_asked(talk, "Next: oil the hinges.")
+    told = talk.window.clear("s2").agent
+    assert "left this for you, and the person has cleared it. It was true when it was written" in told
+    assert "Next: oil the hinges." in told
+    assert A_LATER_ONE_FAILED not in told
+
+
+def test_after_a_failed_save_that_the_person_asked_for_a_clear_says_it_too(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(76_000)
+    assert step(talk)
+    assert say_at_the_end(talk) == say_not_saved(talk)
+    talk.say("/home-handoff")
+    assert say_at_the_end(talk) == ""
+    assert A_LATER_ONE_FAILED in talk.window.clear("s2").agent
+
+
+def test_in_a_session_with_room_a_clear_says_it_too(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.answer(20_000)
+    talk.say("/home-handoff")
+    assert A_LATER_ONE_FAILED in talk.window.clear("s2").agent
+
+
+def test_after_a_save_that_the_person_asked_for_a_clear_says_nothing_of_a_failed_one(talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.window.save("The shed")
+    talk.make_older()
+    talk.say("/home-handoff")
+    talk.window.save("The shed", "Next: oil the hinges.")
+    told = talk.window.clear("s2").agent
+    assert "Next: oil the hinges." in told
+    assert A_LATER_ONE_FAILED not in told
+
+
+def test_a_full_one_arrives_whole_with_that_sentence_too(on: Repo, talk: Talk) -> None:
+    talk.window.start("s1")
+    talk.answer(76_000)
+    assert step(talk)
+    refused = talk.window.handoff("save", stdin="The shed\n\n" + "x" * 10_000)
+    full = "x" * (10_000 - int(refused.stderr.split("at least ")[1].split()[0]))
+    save_when_asked(talk, full)
+    talk.make_older()
+    talk.answer(91_000)
+    assert step(talk)
+    talk.window.place = add_worktree(on)
+    told = talk.window.clear("s2").agent
+    assert f"{A_LATER_ONE_FAILED} It was saved in the main folder" in told
+    assert full in told
+    assert len(told.encode()) <= 10_000
 
 
 def test_a_shortened_session_gets_back_what_it_saved(talk: Talk) -> None:
