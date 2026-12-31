@@ -7,14 +7,14 @@ from __future__ import annotations
 import json
 import shlex
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from conftest import Repo, start_apart
-from programs import find_plain_path
+from programs import LIMIT, find_plain_path, wait_until
 from stand_in import StandIn
+from test_sweep import start_hook, wait_for_calls
 from test_yes import say
 
 ADDRESS = "Jo Example lives at Canal 1."
@@ -224,10 +224,13 @@ def tell(repo: Repo, event: str, *flags: str, tool: str = "claude", **more: obje
     """
     What a hook answers: how it ends, what it says, and what it says as an error.
     """
-    turn = "prompt_id" if tool == "claude" else "turn_id"
-    told = {"hook_event_name": event, "session_id": "s1", "cwd": str(repo.path), turn: "t1", **more}
-    done = repo.keeper("hook", *flags, stdin=json.dumps(told))
+    done = repo.keeper("hook", *flags, stdin=json.dumps(describe(repo, event, tool, **more)))
     return done.returncode, done.stdout, done.stderr
+
+
+def describe(repo: Repo, event: str, tool: str = "claude", **more: object) -> dict[str, Any]:
+    turn = "prompt_id" if tool == "claude" else "turn_id"
+    return {"hook_event_name": event, "session_id": "s1", "cwd": str(repo.path), turn: "t1", **more}
 
 
 def write_in_a_reply(repo: Repo, text: str, path: str = "docs/club.md") -> None:
@@ -372,38 +375,49 @@ def commit_docs(repo: Repo, text: str = f"{ADDRESS}\n") -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-def wait_for_run(repo: Repo, step: str) -> dict[str, Any]:
-    limit = time.monotonic() + 15
-    while not repo.read_runs(step):
-        assert time.monotonic() < limit, "the model never answered"
-        time.sleep(0.05)
-    return repo.read_runs(step)[0]
+def wait_for_finding(repo: Repo, folder: str) -> None:
+    """
+    Until it is kept: what may be private in the folder "private", and anything else in "waiting".
+    """
+    kept = repo.path / ".home-keeper/work" / folder
+    wait_until(lambda: list(kept.glob("*.json")), "the late reader never kept what it found")
 
 
-def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(shop: Repo, models: StandIn) -> None:
+def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(
+    shop: Repo, models: StandIn, tmp_path: Path
+) -> None:
     switch_on(shop, commit_seconds=1)
     shop.commit()
-    models.behave(find(), after=3)
+    answer, waits = tmp_path / "answer", tmp_path / "waits"
+    models.behave(find(), until=answer)
     code, said = commit_docs(shop)
     assert code == 0
     assert said.count("\n") == 1
     assert "wasn't checked for private things: the model needs more than 1 second, and goes on in the backgr" in said
     (waited,) = shop.read_runs("commit")
-    assert 1 <= waited["waited"] < 3
-    code, _, told = tell(shop, "Stop", "--wake")  # it waits for the reader
-    assert code == 2
+    assert waited["waited"] >= 1
+    wait_for_calls(models, 1)
+    assert shop.read_runs("read for a commit") == []  # the reader is still busy
+    reply = start_hook(shop, describe(shop, "Stop"), "--wake", sign=waits)
+    assert reply.stdin and reply.stderr
+    reply.stdin.close()  # now it has the whole event
+    wait_until(waits.exists, "the end of the reply never waited for the reader")
+    answer.touch()
+    told = reply.stderr.read()
+    assert reply.wait(LIMIT) == 2
     assert "finding 1: docs/club.md, line 1, may hold something private" in told
     assert "It is in a commit already." in told
     assert "push nothing with it" in told
 
 
-def test_what_a_late_reader_finds_comes_with_the_next_message_too(shop: Repo, models: StandIn) -> None:
+def test_what_a_late_reader_finds_comes_with_the_next_message_too(shop: Repo, models: StandIn, tmp_path: Path) -> None:
     switch_on(shop, commit_seconds=1)
     shop.commit()
-    models.behave(find(), find(kind="not-needed"), after=3)
+    models.behave(find(), find(kind="not-needed"), until=tmp_path / "answer")
     assert commit_docs(shop)[0] == 0
-    wait_for_run(shop, "read for a commit")
-    time.sleep(0.5)
+    (tmp_path / "answer").touch()
+    wait_for_finding(shop, "private")
+    wait_for_finding(shop, "waiting")
     told = tell(shop, "UserPromptSubmit", prompt="Go on")[1]
     assert "finding 1: docs/club.md" in told
     assert "docs/club.md may be a leftover" in told
@@ -420,29 +434,29 @@ def test_a_late_finding_is_told_when_only_the_commit_still_has_it(shop: Repo, mo
     assert "It is in a commit already." in told
 
 
-def test_a_finding_is_told_in_the_worktree_where_it_was_written(shop: Repo, models: StandIn) -> None:
+def test_a_finding_is_told_in_the_worktree_where_it_was_written(shop: Repo, models: StandIn, tmp_path: Path) -> None:
     switch_on(shop, after_reply=True, commit_seconds=1)
     shop.commit()
     beside, main = shop.path.parent / "beside", shop.path
     shop.git("worktree", "add", "-q", str(beside))
-    models.behave(find(), after=3)
+    models.behave(find(), until=tmp_path / "answer")
     shop.path = beside
     assert commit_docs(shop)[0] == 0
     shop.path = main
-    wait_for_run(shop, "read for a commit")
-    time.sleep(0.5)
-    assert "finding 1" not in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
+    (tmp_path / "answer").touch()
+    wait_for_finding(shop, "private")
+    assert tell(shop, "UserPromptSubmit", prompt="Go on") == (0, "", "")
     shop.path = beside
     assert "finding 1: docs/club.md" in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
 
 
-def test_a_late_reader_that_fails_is_told(shop: Repo, models: StandIn) -> None:
+def test_a_late_reader_that_fails_is_told(shop: Repo, models: StandIn, tmp_path: Path) -> None:
     switch_on(shop, commit_seconds=1)
     shop.commit()
-    models.behave(does="fail", after=3)
+    models.behave(does="fail", until=tmp_path / "answer")
     assert commit_docs(shop)[0] == 0
-    wait_for_run(shop, "read for a commit")
-    time.sleep(0.5)
+    (tmp_path / "answer").touch()
+    wait_for_finding(shop, "waiting")
     assert "No model read what is new in docs/club.md" in tell(shop, "UserPromptSubmit", prompt="Go on")[1]
 
 

@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
 
@@ -233,6 +233,37 @@ def write_order(file: Path, args: tuple[str, ...], env: Mapping[str, str], folde
         return
     marks = "".join(f"{name}={shlex.quote(value)} " for name, value in env.items())
     file.write_text(f"cd {shlex.quote(str(folder))} && {marks}{shlex.join(args)}\n", encoding="utf-8")
+
+
+# Waiting for a sign
+
+# Runs the script that comes after the first argument, which is a file that it makes when it is about to wait for its
+# turn.
+SAYS_IT_WAITS = """
+import pathlib, runpy, sys
+try:
+    import fcntl as system
+    name = "flock"
+except ImportError:
+    import msvcrt as system
+    name = "locking"
+sign, turn = pathlib.Path(sys.argv[1]), getattr(system, name)
+sys.argv = sys.argv[2:]
+
+def wait(*given):
+    sign.touch()
+    return turn(*given)
+
+setattr(system, name, wait)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def wait_until(is_so: Callable[[], object], otherwise: str) -> None:
+    limit = time.monotonic() + LIMIT
+    while not is_so():
+        assert time.monotonic() < limit, otherwise
+        time.sleep(0.02)
 
 
 # Commands in the PATH
