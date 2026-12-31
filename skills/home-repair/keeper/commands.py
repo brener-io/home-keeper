@@ -33,6 +33,7 @@ from keeper.note_files.reading_map import show_reading_map
 from keeper.privacy.answers import say_fine_in_terminal
 from keeper.privacy.background import read_for_a_commit
 from keeper.privacy.yes import FILE, FINDING
+from keeper.removal.take_out import uninstall
 from keeper.reviews.before_push import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_outs.compare import compare_try_out
@@ -42,7 +43,6 @@ from keeper.try_outs.plan import plan_try_out
 from keeper.try_outs.result import show_result
 from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_outs.view import show_try_out
-from keeper.uninstall import uninstall
 
 HELP = """
 home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits

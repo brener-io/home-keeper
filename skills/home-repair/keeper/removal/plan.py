@@ -26,11 +26,11 @@ from keeper.git import (
 from keeper.marks import SECRET
 from keeper.model_use.yes import YES_TO_A_MODEL
 from keeper.privacy.names import NAMES_SETTING
+from keeper.removal.loss import Kept, find_kept, find_uncommitted
+from keeper.removal.steps import clear, forget_setting, read, remove_file, rewrite
 from keeper.settings import CONFIG, HOME, LOADED_WITHOUT_A_LINK, MODULES, STARTER, WORK
 from keeper.skills import IN_A_PLACE, SKIPPED
 from keeper.try_out_place import find_try_out
-from keeper.uninstall_loss import Kept, find_kept, find_uncommitted
-from keeper.uninstall_steps import clear, forget_setting, read, remove_file, rewrite
 from keeper.wording import count_as, name_files
 
 OWN_PARTS = (STARTER.name, MODULES.name, Path(CONFIG).name, Path(WORK).name, NEXT, *NO_CHANGE)

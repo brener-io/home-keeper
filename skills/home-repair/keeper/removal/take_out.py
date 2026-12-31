@@ -16,9 +16,9 @@ from keeper.older_notes.back import bring_back
 from keeper.older_notes.choose import OldNotes, find_old_notes
 from keeper.older_notes.view import tell_choices, tell_old_notes, tell_that_they_can_still_come
 from keeper.own_project import is_own_project
+from keeper.removal.loss import Kept
+from keeper.removal.plan import Plan, Step, make_plan
 from keeper.settings import HOME, STARTER, WORK
-from keeper.uninstall_loss import Kept
-from keeper.uninstall_plan import Plan, Step, make_plan
 from keeper.wording import count_as, name_files, print_some, put_in_one_line
 
 COMMAND = "home_keeper.py uninstall"
