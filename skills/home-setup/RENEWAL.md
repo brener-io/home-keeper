@@ -13,12 +13,14 @@ say how newer versions get to this computer:
 | It says | The last point of the message |
 | --- | --- |
 | "reach Claude Code by themselves" or "reach Codex by themselves" | "Newer versions already reach [that tool] by themselves." |
-| "don't reach Claude Code by themselves yet" | "**Newer versions don't arrive by themselves yet.** For that, you type `/plugin`," and the rest of what the line says. Only the person can do this. |
-| "can't reach Claude Code by themselves, because" | "**Newer versions can't arrive by themselves here,** because" and the rest of what the line says, with its commands. |
+| "don't reach Claude Code by themselves yet" | "**Newer versions don't arrive by themselves yet.** For that, you type `/plugin`," and the rest of what the line says. |
+| "can't reach Claude Code by themselves, because" | "**Newer versions can't arrive by themselves here,** because" and the rest of what the line says, with its commands or steps. |
+| "can't find out whether Claude Code's own updates are on" | "**I can't tell whether newer versions arrive by themselves here,** because" and the rest of what the line says. |
 | "get newer only by hand" | "**Newer versions can't arrive by themselves here.** You bring them in with `npx skills update`, and after that the copy follows." |
 | Nothing about it | "**Newer versions can't arrive by themselves here,** because I don't find home-keeper among the skills on this computer." |
 
-With more than one of these, give the point for each. For Claude Code, add that nothing is shown when fetching fails. If
+With more than one of these, give the point for each. The person takes the steps in Claude Code's screens and settings: leave
+those settings as they are. For Claude Code, add that nothing is shown when fetching fails. If
 `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/brener-io/home-keeper` fails, add that this computer has to remember a
 sign-in for it: `gh auth login`, then `gh auth setup-git`.
 

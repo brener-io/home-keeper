@@ -8,6 +8,7 @@ import json
 from collections.abc import Mapping
 from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 from keeper.agent import name_claude_settings
 from keeper.copies.arrival import SKILL, find_by_hand
@@ -17,14 +18,24 @@ from keeper.records import pick
 IN_CLAUDE = (
     "Newer versions reach Claude Code by themselves, some minutes after a session starts. The next one has them."
 )
-NOT_IN_CLAUDE = (
-    "Newer versions don't reach Claude Code by themselves yet. To switch that on: type /plugin, choose Marketplaces,"
-    ' then {market}, then "Turn on auto-update", and start Claude Code again.'
-)
+SWITCH_ON = 'type /plugin, choose Marketplaces, then {market}, then "Turn on auto-update", and start Claude Code again.'
+NOT_IN_CLAUDE = f"Newer versions don't reach Claude Code by themselves yet. To switch that on: {SWITCH_ON}"
 STOPPED_IN_CLAUDE = (
     "Newer versions can't reach Claude Code by themselves, because {name} is set on this computer. By hand:"
     " claude plugin marketplace update {market} && claude plugin update {plugin}@{market}"
 )
+OFF_IN_CLAUDE = (
+    "Newer versions can't reach Claude Code by themselves, because its own updates are turned off. To turn them on:"
+    ' type /config, choose Auto-update channel, then "Enable with latest channel", and start Claude Code again. Or let'
+    ' only plugins get newer, and Claude Code stay as it is: put "FORCE_AUTOUPDATE_PLUGINS": "1" under "env" in'
+    " {settings}, and start it again."
+)
+UNKNOWN_IN_CLAUDE = (
+    "home-keeper can't find out whether Claude Code's own updates are on, because it can't read {file}. When they are"
+    " off, nothing newer arrives by itself. To see it: type `claude doctor` in a terminal, and look for"
+    ' "Auto-updates".'
+)
+THEN_SWITCH_ON = f" After that, this has to be switched on too: {SWITCH_ON}"
 IN_CODEX = (
     "Newer versions reach Codex by themselves, when it starts for the first time after a restart of the computer."
 )
@@ -50,15 +61,49 @@ def explain_arrival(root: Path, environment: Mapping[str, str]) -> list[str]:
 
 
 def explain_in_claude(root: Path, environment: Mapping[str, str], market: str) -> str:
-    def is_set(name: str) -> bool:
-        return environment.get(name, "").lower() in YES
+    variables = read_variables(root, environment)
 
-    if not is_updated(root, environment, market):
-        return NOT_IN_CLAUDE.format(market=market)
+    def is_set(name: str) -> bool:
+        return str(variables.get(name, "")).lower() in YES
+
+    is_on = is_updated(root, environment, market)
+    is_forced = is_set(STILL_UPDATES)
     stop = next(filter(is_set, STOPS), "")
-    if stop and not is_set(STILL_UPDATES):
+    if is_on and stop and not is_forced:
         return STOPPED_IN_CLAUDE.format(name=stop, market=market, plugin=PLUGIN)
-    return IN_CLAUDE
+    if not stop and not is_forced and (said := explain_own_updates(root, environment)):
+        return said if is_on else said + THEN_SWITCH_ON.format(market=market)
+    return IN_CLAUDE if is_on else NOT_IN_CLAUDE.format(market=market)
+
+
+def read_variables(root: Path, environment: Mapping[str, str]) -> dict[str, Any]:
+    """
+    The environment as Claude Code has it: what its settings say about a variable goes before the terminal.
+    """
+    variables: dict[str, Any] = dict(environment)
+    for file in reversed(name_claude_settings(root, environment)):
+        with suppress(OSError, ValueError):  # not there, or it sets none
+            variables.update(pick(json.loads(file.read_text(encoding="utf-8")), dict, "env"))
+    return variables
+
+
+def explain_own_updates(root: Path, environment: Mapping[str, str]) -> str:
+    """
+    What to say when Claude Code's own updates are off, because then no plugin gets newer. Empty when they are on.
+
+    This reads the file that Claude Code writes for itself. `claude doctor` knows it for sure, but takes seven seconds.
+    The manual names the file and not this setting, so what counts here was tried with version 2.1.358: only a plain
+    false, and not when Claude Code came from its own installer and marked that false as one to ignore.
+    """
+    file = Path(environment.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
+    try:
+        stored = pick(json.loads(file.read_text(encoding="utf-8")), dict)
+    except (OSError, ValueError):  # Claude Code always writes it, so without it nobody knows
+        return UNKNOWN_IN_CLAUDE.format(file=file)
+    is_ignored = stored.get("installMethod") == "native" and stored.get("autoUpdatesProtectedForNative") is True
+    if stored.get("autoUpdates") is not False or is_ignored:
+        return ""
+    return OFF_IN_CLAUDE.format(settings=name_claude_settings(root, environment)[-1])
 
 
 def is_updated(root: Path, environment: Mapping[str, str], market: str) -> bool:
