@@ -152,6 +152,16 @@ def run_apart(
         return subprocess.CompletedProcess(args, read_code(Path(kept) / "code"), said, wrong)
 
 
+def wait_for(sign: Path) -> None:
+    """
+    Until another program has made this file. The limit is only there for one that never does.
+    """
+    limit = time.monotonic() + LIMIT
+    while not sign.exists():
+        assert time.monotonic() < limit, f"{sign.name} never came"
+        time.sleep(0.01)
+
+
 # The shell
 
 
