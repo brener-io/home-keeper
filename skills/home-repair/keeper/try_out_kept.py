@@ -5,11 +5,12 @@ Whether what a try-out made is in a branch of the person.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
-from keeper.git import find_commit, find_main_on_server, git, read_blobs, read_setting
+from keeper.git import find_commit, find_main_on_server, git, read_blobs
 from keeper.settings import CONFIG, parse_config
+from keeper.try_out_new_commit import is_in_as_new_commit
 from keeper.try_out_place import HEADS, TryOut, find_their_folder
 
 
@@ -51,7 +52,7 @@ def find_where_it_is(root: Path, one: TryOut) -> str:
         (
             name_branch(place)
             for place in places
-            if is_their_own(one, place) and has_all_up_to(root, one.branch_ref, place)
+            if is_their_own(one, place) and has_all_up_to(root, one, one.branch_ref, place)
         ),
         "",
     )
@@ -64,45 +65,52 @@ def find_first_places(root: Path, one: TryOut) -> list[str]:
     return [place or "" for place in (find_own_branch(find_their_folder(root, one)), find_main_on_server(root))]
 
 
+class Part(NamedTuple):
+    """
+    What the try-out made up to one of its commits, in a branch that has that.
+    """
+
+    commit: str
+    place: str  # by its name
+
+
 def find_where_a_part_is(root: Path, one: TryOut) -> str:
     """
-    A branch that has what the try-out made up to one of its commits, by its name. So it is still found when more was
-    committed in the try-out since, and in a branch that nobody is on.
+    A branch that has a part, by its name. So it is still found when more was committed in the try-out since, and in a
+    branch that nobody is on.
     """
     first = find_first_places(root, one)
-    others = sorted(find_others(root, one), key=lambda ref: (ref not in first, ref))
     merged = {*find_others(root, one, f"--contains={one.setup}")}
-    if merged or not find_commit(root, one.branch_ref):
-        return next((name_branch(ref) for ref in others if ref in merged), "")
-    # Went in as one new commit. Such a branch has settings too, and most have none, so the rest isn't asked for those.
+    if merged:
+        return name_branch(min(merged, key=lambda ref: (ref not in first, ref)))
+    part = find_part_as_new_commit(root, one)
+    return part.place if part else ""
+
+
+def find_part_as_new_commit(root: Path, one: TryOut) -> Part | None:
+    """
+    One that went in without the commits of the try-out itself, and the largest in the first branch that has any.
+    """
+    if not find_commit(root, one.branch_ref):
+        return None
+    first = find_first_places(root, one)
+    others = sorted(find_others(root, one), key=lambda ref: (ref not in first, ref))
+    # Where it went in there are settings too. Most branches have none, so only those that do are looked at.
     settings = read_blobs(root, [f"{ref}:{CONFIG}" for ref in others], "")
-    commits = git(root, "rev-list", "--first-parent", f"{one.setup}^..{one.branch_ref}").decode().split()
-    return next(
-        (
-            name_branch(ref)
-            for ref in others
-            if f"{ref}:{CONFIG}" in settings and any(has_all_up_to(root, commit, ref) for commit in commits)
-        ),
-        "",
+    places = [ref for ref in others if f"{ref}:{CONFIG}" in settings]
+    # The setup alone is no part, because somebody else can have made the same.
+    commits = git(root, "rev-list", "--first-parent", f"{one.setup}..{one.branch_ref}").decode().split()
+    parts = (
+        Part(commit, name_branch(ref)) for ref in places for commit in commits if has_all_up_to(root, one, commit, ref)
     )
+    return next(parts, None)
 
 
-def has_all_up_to(root: Path, commit: str, place: str) -> bool:
-    """
-    Also when it went in as one new commit. Then merging it once more would change nothing. An older Git than 2.38 can't
-    say so, and a way of merging that the person made up could leave work out without a word.
-    """
-    if not find_commit(root, commit) or not find_commit(root, place):
+def has_all_up_to(root: Path, one: TryOut, commit: str, place: str) -> bool:
+    commit, place = find_commit(root, commit), find_commit(root, place)
+    if not commit or not place:
         return False
-    if is_part_of(root, commit, place):
-        return True
-    if read_setting(root, "--get-regexp", r"^merge\..*\.driver$"):
-        return False
-    try:
-        merged = git(root, "-c", "merge.renames=true", "merge-tree", "--write-tree", place, commit)
-    except SetupError:
-        return False
-    return merged.split()[:1] == git(root, "rev-parse", f"{place}^{{tree}}").split()
+    return is_part_of(root, commit, place) or is_in_as_new_commit(root, one, commit, place)
 
 
 def find_start(root: Path, one: TryOut) -> str:
@@ -160,3 +168,12 @@ def find_others(root: Path, one: TryOut, *which: str) -> list[str]:
     shown = ("for-each-ref", "--format=%(refname)", *which, "refs/heads", "refs/remotes")
     refs = git(root, *shown).decode(errors="replace").splitlines()
     return [ref for ref in refs if not ref.endswith((f"/{one.branch}", f"/{one.starting_point}"))]
+
+
+def find_lasting_places(root: Path, one: TryOut, commit: str) -> list[str]:
+    """
+    Every branch with that commit that the person has here, and the main one of the Git server. Another one there can be
+    gone by now, because Git keeps what it saw.
+    """
+    main = f"refs/remotes/{find_main_on_server(root)}"
+    return [ref for ref in find_others(root, one, f"--contains={commit}") if ref.startswith(HEADS) or ref == main]

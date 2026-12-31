@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
+from keeper.git import find_same_on_server, git
 from keeper.try_out_kept import (
     find_own_branch,
     find_where_a_part_is,
@@ -16,6 +17,7 @@ from keeper.try_out_kept import (
     is_part_of,
     is_remembered,
     is_their_own,
+    name_branch,
     read_starting_commit,
 )
 from keeper.try_out_newest import find_last_merge, is_merging
@@ -39,6 +41,7 @@ class Stage(Enum):
     MADE = "made, and you can choose"
     PARTS_TAKEN_OUT = "parts taken out, not ready yet"
     MADE_READY = "made ready"  # more than this only shows from a branch of the person's own
+    NEWER_ON_SERVER = "the Git server has newer work"  # than the person's own branch, as far as the last fetch shows
     NEWER_WORK = "your branch has newer work"
     CORRECTED = "the latest corrections aren't written down"  # it was made ready before those
     READY = "ready"
@@ -52,6 +55,7 @@ class FoundStage(NamedTuple):
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
+    newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
     def is_whole(self) -> bool:
@@ -69,6 +73,15 @@ class FoundStage(NamedTuple):
             return ""
         now = f"all of it is in {self.place}" if self.place else f"work of the try-out is in {self.part_in} already"
         return f"{now}, but going back isn't ready yet" if self.is_unfinished else now
+
+    @property
+    def newer_work(self) -> str:
+        """
+        For the person, as a sentence. Empty when the Git server has nothing new, as far as the last fetch shows.
+        """
+        return (
+            f"{self.newer_place} has work that {name_branch(self.mine)} doesn't have yet." if self.newer_place else ""
+        )
 
 
 def find_stage(root: Path, one: TryOut) -> FoundStage:
@@ -94,8 +107,26 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.IN_PROJECT_NOT_FINISHED)
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
-    stage = find_stage_once_ready(root, one, mine) if is_made_ready else find_stage_before(root, one)
-    return found._replace(stage=stage, can_leave_out=not part_in and not find_last_merge(root, one))
+    newer_place = find_newer_on_server(root, one, mine)
+    if not is_made_ready:
+        stage = find_stage_before(root, one)
+    else:
+        stage = Stage.NEWER_ON_SERVER if newer_place else find_stage_once_ready(root, one, mine)
+    can_leave_out = not part_in and not find_last_merge(root, one)
+    return found._replace(stage=stage, can_leave_out=can_leave_out, newer_place=newer_place)
+
+
+def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
+    """
+    What is in the try-out already doesn't count, because it comes into the person's branch together with that. Nor does
+    a commit that was made here on their branch: they rewrote that, and Git remembers it for a while on this computer.
+    """
+    place = find_same_on_server(root, mine) if is_their_own(one, mine) else ""
+    if not place:
+        return ""
+    made_here = ("log", "--walk-reflogs", "--grep-reflog=^commit", "--no-show-signature", "--format=%H", mine, "--")
+    newer = {*git(root, "rev-list", place, "--not", mine, one.branch_ref).split()}
+    return name_branch(place) if newer - {*git(root, *made_here).split()} else ""
 
 
 def find_stage_before(root: Path, one: TryOut) -> Stage:

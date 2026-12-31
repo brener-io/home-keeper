@@ -176,6 +176,7 @@ are the folder, the plan and the commits so far.
 | made, and you can choose | "Is all of it done?" below |
 | parts taken out, not ready yet | Step 1 of [KEEP.md](KEEP.md) |
 | made ready | Ask the person to go to their own branch, and run this again there: the rest only shows from that one. |
+| the Git server has newer work | "The Git server has work" in step 1 of [KEEP.md](KEEP.md) |
 | your branch has newer work | "Your branch has newer commits" in step 1 of [KEEP.md](KEEP.md) |
 | waits for your choice | "Git can't join a note" in step 1 of [KEEP.md](KEEP.md) |
 | the latest corrections aren't written down | "The settings don't have the latest corrections" in step 1 of [KEEP.md](KEEP.md) |

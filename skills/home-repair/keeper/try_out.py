@@ -21,7 +21,7 @@ from keeper.install import find_rules, put_files
 from keeper.own_project import refuse_in_own_worktree
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, STARTER, WORK
 from keeper.try_out_kept import is_starting_point_needed
-from keeper.try_out_loss import find_losses, find_overlooked_files, has_lost_git
+from keeper.try_out_loss import find_last_commit_that_goes, find_losses, find_overlooked_files, has_lost_git
 from keeper.try_out_place import (
     TryOut,
     find_server_with_copy,
@@ -87,6 +87,12 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         if losses:
             print("With it goes this, which is nowhere else:")
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
+        if last := find_last_commit_that_goes(root, one):
+            print(
+                "No branch of your own has the last commit of the try-out itself. Whether its work is in one was "
+                "judged by the files. To bring it back, for as long as Git still has it: "
+                f"git branch {one.branch} {last[:12]}"
+            )
         sent_to = find_server_with_copy(root, one)
         if sent_to and not applies and not stays:
             print(

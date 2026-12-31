@@ -205,6 +205,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
             )
             return 0
         if found.place != name_branch(mine):
+            print(f"It isn't in {name_branch(mine)} yet.")
             tell_how_to_catch_up(root, mine, found.place)
         print(f"Its folder and its branch can go: {COMMAND} remove")
         return 0
@@ -227,7 +228,8 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         tell_numbers(root, numbers)
         print(f"To leave numbers out after all: {KEEP} --apply --except 2 4")
     if found.stage is Stage.PARTS_TAKEN_OUT:
-        print(f"Then go on: {KEEP} --apply")
+        if not tell_newer_on_server(root, found):
+            print(f"Then go on: {KEEP} --apply")
         return int(applies)
     if found.stage is Stage.MADE:
         tell_numbers(root, numbers)
@@ -235,6 +237,8 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         tell_what_comes_along(root, one, mine)
         tell_uncommitted(root)
         tell_files_in_the_way(root, mine, one.branch_ref)
+        if tell_newer_on_server(root, found):
+            return 0
         less = " To leave numbers out, add them, such as --except 2 4" if found.can_leave_out and numbers.kept else ""
         print(f"After the person's yes: {KEEP} --apply.{less}")
         return 0
@@ -247,6 +251,8 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     if git(root, "for-each-ref", f"refs/remotes/*/{one.branch}"):
         print(f"{one.branch} is on a Git server already, so a pull request can be open or merged there.")
         print("Look at that before anything else: git fetch, and then this again.")
+    if tell_newer_on_server(root, found):
+        return int(applies)
     if found.stage is Stage.NEWER_WORK:
         print(f"{name_branch(mine)} has newer commits that the try-out doesn't have. To bring them in: {KEEP} --apply")
         return int(applies)
@@ -259,6 +265,18 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     print(f"  {OWN_COMMAND} check")
     tell_ways_in(root, one, mine)
     return 0
+
+
+def tell_newer_on_server(root: Path, found: FoundStage) -> bool:
+    """
+    Comes before each next step. False when there is nothing newer, and then that step is what to say.
+    """
+    if not found.newer_work:
+        return False
+    print(found.newer_work)
+    if tell_how_to_catch_up(root, found.mine, found.newer_place):
+        print(f"After that: {KEEP}")
+    return True
 
 
 def tell_numbers(root: Path, numbers: Numbers) -> None:

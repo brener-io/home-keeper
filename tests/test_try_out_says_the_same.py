@@ -12,7 +12,20 @@ from typing import NamedTuple
 
 import pytest
 from conftest import MODULES, Repo
-from try_outs import HOW, Tried, commit, edit_mine, keep, keep_well, list_branches, merge_here, read, squash_here
+from try_outs import (
+    HOW,
+    Tried,
+    add_server,
+    commit,
+    edit_mine,
+    keep,
+    keep_well,
+    list_branches,
+    merge_here,
+    push_from_elsewhere,
+    read,
+    squash_here,
+)
 
 
 def look(tried: Tried, where: Repo | None = None) -> str:
@@ -231,9 +244,7 @@ def merge_on_the_server(tried: Tried) -> str:
     """
     The person's own branch doesn't have it yet.
     """
-    server = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
-    tried.mine.git("remote", "add", "origin", str(server))
+    add_server(tried)
     tried.mine.git("push", "-q", "origin", f"{tried.branch}:main")
     return "origin/main"
 
@@ -436,6 +447,12 @@ SAID = {
     "MADE": Said("made, and you can choose", "result", KEEP_OR_NOT, "To leave numbers out, add them"),
     "PARTS_TAKEN_OUT": Said("parts taken out, not ready yet", "keep", KEEP_OR_NOT, "Taken out: 2.\n"),
     "MADE_READY": Said("made ready", "keep", NOT_NOW, "you are not on a branch of your own"),
+    "NEWER_ON_SERVER": Said(
+        "the Git server has newer work",
+        "keep",
+        ALL_OR_NOTHING,
+        "origin/main has work that main doesn't have yet",
+    ),
     "NEWER_WORK": Said("your branch has newer work", "keep", ALL_OR_NOTHING, "main has newer commits"),
     "CORRECTED": Said(
         "the latest corrections aren't written down",
@@ -483,7 +500,9 @@ def go_through_every_stage(tried: Tried) -> Generator[str]:
     mine.git("switch", "-q", "--detach")
     yield "MADE_READY"
     mine.git("switch", "-q", "main")
-    edit_mine(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")
+    push_from_elsewhere(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")
+    yield "NEWER_ON_SERVER"
+    mine.git("merge", "-q", "--ff-only", "origin/main")
     yield "NEWER_WORK"
     keep_well(tried, "--apply")
     there.write("docs/index.md", "# Index\n\nSee how.md and PLAN.md.\n")

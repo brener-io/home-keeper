@@ -15,12 +15,15 @@ from try_outs import (
     HOW,
     PLAN,
     Tried,
+    add_server,
     commit,
+    edit,
     edit_mine,
     keep,
     keep_well,
     list_branches,
     merge_here,
+    push_from_elsewhere,
     read,
     squash_here,
 )
@@ -286,6 +289,172 @@ def test_making_it_ready_leaves_their_branch_alone_and_runs_no_hook(tried: Tried
     assert read(tried.mine, "rev-parse", "main") == head
 
 
+# Newer work on the Git server
+
+
+def read_catch_up(said: str) -> list[str]:
+    """
+    The command that brings the person's own branch up to date.
+    """
+    return re.findall(r"^  git (.+ origin/main)$", said, re.MULTILINE)[0].split()
+
+
+def test_newer_work_on_the_server_comes_before_ready(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    done = keep(tried, "--apply")
+    assert (done.returncode, done.stderr) == (1, "")
+    assert "origin/main has work that main doesn't have yet.\n" in done.stdout
+    assert "It is ready to go into" not in done.stdout
+    assert "merge it here" not in done.stdout
+    tried.mine.git(*read_catch_up(done.stdout))
+    assert "main has newer commits" in keep_well(tried)
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    assert "Way 2 now goes" in (tried.there.path / "docs/how.md").read_text(encoding="utf-8")
+
+
+def look(tried: Tried) -> str:
+    done = tried.mine.keeper("try-out")
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout.splitlines()[0]
+
+
+def test_newer_work_on_the_server_is_named_before_the_choice_too(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    ahead = "origin/main has work that main doesn't have yet"
+    assert look(tried) == (
+        f"How far it is: made, and you can choose. {ahead}. Before you keep it, bring main up to date. "
+        "To see it and choose: home_keeper.py try-out result"
+    )
+    said = keep_well(tried)
+    assert f"{ahead}.\n" in said
+    assert "  2: Move the plan to docs. Put back the third step\n" in said
+    assert "keep --apply" not in said
+    tried.mine.git(*read_catch_up(said))
+    assert ahead not in look(tried)
+    assert "keep --apply" in keep_well(tried)
+
+
+def test_newer_work_on_the_server_is_named_after_a_part_was_taken_out(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    said = leave_out(tried, "2")
+    assert "docs/index.md names docs/plan.md" in said
+    assert "origin/main has work that main doesn't have yet.\n" in said
+    assert "Before you keep it, bring main up to date. To go on: home_keeper.py try-out keep" in look(tried)
+    tried.mine.git(*read_catch_up(said))
+    assert "origin/main" not in keep_well(tried)
+
+
+def test_with_nothing_newer_on_the_server_it_is_ready_as_ever(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.mine.git("merge", "-q", "--ff-only", "origin/main")
+    edit_mine(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")  # so the server is behind
+    said = keep_well(tried, "--apply")
+    assert "It is ready to go into main" in said
+    assert "doesn't have yet" not in said + look(tried)
+
+
+@pytest.mark.parametrize("follows", [False, True])
+def test_another_branch_only_counts_on_the_server_when_theirs_follows_it(tried: Tried, follows: bool) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.mine.git("switch", "-q", "-c", "feature")
+    if follows:
+        tried.mine.git("branch", "-q", "--set-upstream-to=origin/main")
+    said = keep(tried, "--apply").stdout
+    assert ("origin/main has work that feature doesn't have yet.\n" in said) == follows
+    assert ("It is ready to go into feature" in said) == (not follows)
+
+
+def test_work_of_both_sides_comes_in_and_a_file_that_git_ignores_is_named_first(tried: Tried) -> None:
+    edit_mine(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")
+    tried.mine.write(".git/info/exclude", "docs/new.md\n")
+    tried.mine.write("docs/new.md", "my own list, only here\n")
+    push_from_elsewhere(tried, "docs/how.md", "Way 12 goes", "Way 12 now goes")
+    theirs = tried.mine.at(tried.mine.path.with_name("theirs"))
+    theirs.write("docs/new.md", "# New\n")
+    commit(theirs, "A new note")
+    theirs.git("push", "-q", "origin", "HEAD:main")
+    tried.mine.git("fetch", "-q")
+    said = keep(tried, "--apply").stdout
+    assert "a file of origin/main would take their place:\n  - docs/new.md\n" in said
+    assert " merge " not in said
+    assert said.count("home_keeper.py try-out keep\n") == 1
+    (tried.mine.path / "docs/new.md").unlink()
+    tried.mine.git(*read_catch_up(keep_well(tried)))
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    how = (tried.there.path / "docs/how.md").read_text(encoding="utf-8")
+    assert "Way 4 now goes" in how
+    assert "Way 12 now goes" in how
+
+
+@pytest.mark.parametrize("allowed", ["only", "false"])
+def test_every_merge_works_whatever_they_set_for_their_own(tried: Tried, allowed: str) -> None:
+    tried.mine.git("config", "merge.ff", allowed)
+    edit_mine(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    edit_mine(tried, "PLAN.md", "Step 30 of the plan", "Step 30, which is new,")
+    tried.mine.git(*read_catch_up(keep_well(tried)))
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+    merge_here(tried)
+    assert "All that you keep of the try-out is in main." in keep_well(tried)
+
+
+def push_and_rewrite(tried: Tried) -> None:
+    tried.mine.git("switch", "-q", "-c", "feature")
+    tried.mine.write("app.py", "x = 1\n")
+    commit(tried.mine, "Mine")
+    tried.mine.git("push", "-q", "-u", "origin", "feature")
+    tried.mine.write("app.py", "x = 2\n")
+    tried.mine.git("commit", "-q", "-a", "--amend", "--no-verify", "-m", "Mine, better")
+
+
+def test_what_they_rewrote_themselves_is_no_newer_work_on_the_server(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    push_and_rewrite(tried)
+    assert "doesn't have yet" not in look(tried)
+    said = keep_well(tried, "--apply")
+    assert "It is ready to go into feature" in said
+    assert "origin/feature" not in said
+
+
+def test_work_of_somebody_else_on_top_of_what_they_rewrote_is_newer(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    push_and_rewrite(tried)
+    theirs = tried.mine.at(tried.mine.path.with_name("theirs"))
+    theirs.git("fetch", "-q")
+    theirs.git("switch", "-q", "feature")
+    edit(theirs, "docs/how.md", "Way 4 goes", "Way 4 now goes")
+    theirs.git("push", "-q", "origin", "feature")
+    tried.mine.git("fetch", "-q")
+    assert "origin/feature has work that feature doesn't have yet." in look(tried)
+
+
+def test_work_of_somebody_else_that_they_had_and_went_back_from_is_newer(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.mine.git("merge", "-q", "--ff-only", "origin/main")
+    tried.mine.write("app.py", "x = 1\n")
+    commit(tried.mine, "Mine, on top of that")
+    tried.mine.git("reset", "-q", "--hard", "HEAD~2")
+    ahead = "origin/main has work that main doesn't have yet."
+    assert ahead in look(tried)
+    done = keep(tried, "--apply")
+    assert ahead in done.stdout
+    assert "ready to go into" not in done.stdout
+
+
+def test_uncommitted_work_that_stops_the_merge_stays_as_it_is(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    asked = read_catch_up(keep_well(tried))
+    mine = HOW.replace("Way 8 goes", "Way 8 now go")
+    tried.mine.write("docs/how.md", mine)
+    done = tried.mine.run("git", *asked)
+    assert done.returncode != 0
+    assert "docs/how.md" in done.stderr
+    assert (tried.mine.path / "docs/how.md").read_text(encoding="utf-8") == mine
+    commit(tried.mine, "Save what I had")
+    tried.mine.git(*read_catch_up(keep_well(tried)))
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+
+
 # What it says no to, and where it sends a later session
 
 
@@ -476,12 +645,6 @@ def test_it_is_named_in_the_first_look_too_also_when_it_has_the_name_of_a_folder
     said = keep_well(tried)
     assert "  - ideas\n" in said
     assert "  - later.md/mine.txt\n" in said
-
-
-def add_server(tried: Tried) -> None:
-    server = tried.mine.path.parent / "server.git"
-    tried.mine.git("init", "-q", "--bare", "-b", "main", str(server))
-    tried.mine.git("remote", "add", "origin", str(server))
 
 
 @pytest.mark.parametrize("has_own_work", [False, True])
@@ -726,6 +889,7 @@ def test_a_way_of_merging_that_the_person_made_up_makes_it_unsure(tried: Tried) 
     squash_here(tried)
     assert "--lose-changes" not in look_at_remove(tried)
     tried.mine.git("config", "merge.mine.driver", "true")
+    tried.mine.git("config", "merge.default", "mine")
     assert "--lose-changes" in look_at_remove(tried)
 
 

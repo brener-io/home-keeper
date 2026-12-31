@@ -9,9 +9,9 @@ git fetch
 python3 <the script> try-out keep
 ```
 
-It only looks. `<the script>`, `<folder>` and the rule about permission in Codex are those of [TRY-OUT.md](TRY-OUT.md). Four
-things need a yes of their own, each after you said what it does: making it ready, the merge or the pull request, the
-removal, and the other questions of setup. Work that isn't the try-out's own needs one more.
+It only looks. `<the script>`, `<folder>` and the rule about permission in Codex are those of [TRY-OUT.md](TRY-OUT.md). Five
+things need a yes of their own, each after you said what it does: bringing their branch up to date, making it ready, the
+merge or the pull request, the removal, and the other questions of setup. Work that isn't the try-out's own needs one more.
 
 ## 1. Make it ready
 
@@ -55,6 +55,17 @@ say:
   branch once more, and I ask you again before that." After the yes, run `--apply`, and go on with step 2. When it was merged as one
   new commit, Git can't join `.home-keeper/config.json`: settle that one yourself, with the text of the try-out plus what the
   person changed in it since.
+- **The Git server has work that their branch doesn't have yet:** this comes before the choice of numbers and before `--apply`,
+  because a pull request could conflict with that work. Ask: "Shall I bring `main` up to date first?" After the yes, run the command
+  that it printed, in the person's own folder, and look again.
+  - **Git refuses, because work that isn't committed is in the way:** nothing was changed. Name those files, and ask: "Shall I commit
+    these first, or do you want to finish them, and I wait?" Then run the same step again.
+  - **Git stops at a conflict:** let them choose for each file, as in "Git can't join a note", and commit it there.
+  - **The pull request of the try-out is open:** the next point says when to do this.
+  - **They say no:** then the try-out waits, or it goes into a new branch: after a yes, `git switch -c <name>` in their folder,
+    and look again. Is it only an older version of what they rewrote themselves? See that in
+    `git log <their branch>..<the branch on the server>`. Then ask if theirs may take its place there, which deletes the older
+    one for everybody: `git push --force-with-lease <server> <their branch>`.
 - **Your branch has newer commits:** run `--apply` once more. Is its pull request open? Then do that only when the person wants
   the newer work in it, and ask for a yes to send the branch again.
 - **The settings don't have the latest corrections:** you committed one after it was ready. Run `--apply` once more before anything
@@ -76,8 +87,13 @@ requests. Say which way that is, and ask for exactly that one:
   starting setup again goes on from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
 
 **Is it in?** Look again. When it isn't in the person's own branch yet, ask to bring that one up to date. Right after the yes, look
-once more, and run the command that it prints then. **Done when** it says "All that you keep of the try-out is in" with the person's
-own branch.
+once more, and run the command that it prints then. **Done when** it says "All that you keep of the try-out is in" with the
+person's own branch.
+
+Was it merged, and does the script say that it isn't in? It says so whenever it isn't sure: after a conflict that was settled on
+the server, when Git cut a line again that the try-out had put back, or when `.gitattributes` or a setting of Git joins notes in
+another way than Git's own. Show the person what differs, with `git diff <their branch> <the branch of the try-out>`, before you
+offer to merge again or to remove it. It doesn't notice what somebody took out of their branch again later.
 
 Run both merge commands exactly as they are printed: they keep Git from writing over a file that it ignores.
 
@@ -92,7 +108,9 @@ point stays.
 - **It starts with "going back isn't ready yet":** offer first to finish it, by step 1. A yes to removing it all the same is enough:
   each old note can still be put back by hand from the starting point.
 
-Give the person the lines under "How to go back" as they are printed. Delete your temporary files.
+Give the person the lines under "How to go back" as they are printed. Was there a line that starts with "No branch of
+your own has the last commit"? Give them that one too, and say that its command works for a while only: Git deletes such a
+commit some day. Delete your temporary files.
 
 ## 4. The other questions, and the hooks last
 
