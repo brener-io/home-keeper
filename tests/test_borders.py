@@ -5,7 +5,7 @@ The borders between the modules, which no command can show. They are read from t
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
@@ -331,6 +331,17 @@ def read_modules(home: Path) -> dict[str, ast.Module]:
     return found
 
 
+def find_folders(home: Path) -> set[str]:
+    """
+    Each one with a module in it, by its name after "keeper.". The one that holds them all has an empty name.
+    """
+    return {".".join(file.relative_to(home).parent.parts) for file in home.rglob("*.py")}
+
+
+def find_folder_of(name: str, folders: set[str]) -> str:
+    return name if name in folders else name.rpartition(".")[0]
+
+
 def read_imports(code: ast.Module) -> set[str]:
     """
     Everything that it imports, in full. One inside a function, an if or a try counts too.
@@ -344,39 +355,68 @@ def read_imports(code: ast.Module) -> set[str]:
     return found
 
 
+def find_module(imported: str, modules: Container[str]) -> str | None:
+    """
+    The longest name that is one: keeper.notes.find is in keeper.notes. None is something from outside.
+    """
+    first, *rest = imported.split(".")
+    if first != "keeper":
+        return None
+    while rest and ".".join(rest) not in modules:
+        rest.pop()
+    return ".".join(rest)
+
+
 def find_neighbours(home: Path) -> dict[str, set[str]]:
     """
-    Which modules each module imports, by the longest name that is one: keeper.notes.find is in keeper.notes.
+    Which modules each module imports.
     """
     modules = read_modules(home)
-    found: dict[str, set[str]] = {name: set() for name in modules}
-    for name, code in modules.items():
-        for imported in read_imports(code):
-            first, *rest = imported.split(".")
-            if first != "keeper":
-                continue
-            while rest and ".".join(rest) not in modules:
-                rest.pop()
-            found[name].add(".".join(rest))
-    return found
+    found = {name: {find_module(one, modules) for one in read_imports(code)} for name, code in modules.items()}
+    return {name: {one for one in those if one is not None} for name, those in found.items()}
 
 
 def find_ring(home: Path) -> list[str]:
+    return find_ring_in(find_neighbours(home))
+
+
+def find_ring_of_folders(home: Path) -> list[str]:
+    """
+    Without the modules at the top: every folder may use those, and some of them put the folders together.
+    """
+    folders = find_folders(home)
+    needs: dict[str, set[str]] = {folder: set() for folder in folders if folder}
+    for name, neighbours in find_neighbours(home).items():
+        folder = find_folder_of(name, folders)
+        if folder:
+            needs[folder] |= {find_folder_of(one, folders) for one in neighbours} - {folder, ""}
+    return find_ring_in(needs)
+
+
+def find_ring_in(needs: dict[str, set[str]]) -> list[str]:
     try:
-        TopologicalSorter(find_neighbours(home)).prepare()
+        TopologicalSorter(needs).prepare()
     except CycleError as ring:
         return ring.args[1]
     return []
 
 
+def find_folders_too_deep(home: Path) -> set[str]:
+    return {folder for folder in find_folders(home) if "." in folder}
+
+
 def find_what_the_command_line_uses_too_much(home: Path) -> set[str]:
-    used = read_imports(read_modules(home)["commands"])
-    shared = {name for name in used if name.startswith("keeper.") and name.split(".")[1] in SHARED}
+    modules = read_modules(home)
+    shared = {name for name in read_imports(modules["commands"]) if find_module(name, modules) in SHARED}
     return shared - MAY_USE_FOR_A_COMMAND
 
 
 def find_without_one_line_about_their_job(home: Path) -> set[str]:
-    said = {name: (ast.get_docstring(code) or "").strip() for name, code in read_modules(home).items()}
+    """
+    A folder says it in its __init__.py, so one without that file says nothing.
+    """
+    said = dict.fromkeys(find_folders(home), "")
+    said |= {name: (ast.get_docstring(code) or "").strip() for name, code in read_modules(home).items()}
     return {name for name, about in said.items() if not about or "\n" in about}
 
 
@@ -459,10 +499,11 @@ def find_that_start_git(home: Path) -> set[str]:
 
 def find_that_cannot_be_followed(home: Path) -> set[str]:
     """
-    A relative import, or one of the folder as a whole, hides which module is meant.
+    A relative import, or one of a folder as a whole, hides which module is meant.
     """
     relative = {name for name, code in read_modules(home).items() if any(one[0] == "." for one in read_imports(code))}
-    return relative | {name for name, neighbours in find_neighbours(home).items() if "" in neighbours}
+    folders = find_folders(home)
+    return relative | {name for name, neighbours in find_neighbours(home).items() if neighbours & folders}
 
 
 def find_that_print(home: Path) -> set[str]:
@@ -486,12 +527,20 @@ def test_the_modules_are_found() -> None:
     assert SHARED <= set().union(*(neighbours[job] for job in neighbours.keys() - SHARED))
 
 
-def test_each_module_says_its_job_in_one_line() -> None:
+def test_each_module_and_each_folder_says_its_job_in_one_line() -> None:
     assert find_without_one_line_about_their_job(MODULES) == set()
 
 
 def test_no_modules_import_each_other() -> None:
     assert find_ring(MODULES) == []
+
+
+def test_no_folders_need_each_other() -> None:
+    assert find_ring_of_folders(MODULES) == []
+
+
+def test_no_folder_is_in_another_one() -> None:
+    assert find_folders_too_deep(MODULES) == set()
 
 
 def test_the_command_line_decides_nothing_itself() -> None:
@@ -544,11 +593,16 @@ def test_every_import_can_be_followed() -> None:
         (find_ring, "errors", "from keeper.notes import find"),
         (find_ring, "errors", "import keeper.git"),
         (find_ring, "errors", "def late():\n    from keeper import notes"),
+        (find_ring_of_folders, "jobs/notes", "from keeper.talks.two import say"),
+        (find_ring_of_folders, "jobs/notes", "def late():\n    from keeper.talks import two"),
+        (find_folders_too_deep, "jobs/more/one", ""),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.settings import load_config"),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.git import git"),
         (find_what_the_command_line_uses_too_much, "commands", "def late():\n    from keeper import files"),
         (find_without_one_line_about_their_job, "late", "from keeper.git import git"),
         (find_without_one_line_about_their_job, "late", '"""\nOne thing.\nAnd another.\n"""'),
+        (find_without_one_line_about_their_job, "jobs/__init__", ""),
+        (find_without_one_line_about_their_job, "more/one", ""),  # in a folder without that file
         (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.commands import main"),
         (find_jobs_that_import_too_much, "__init__", "from keeper.notes import find"),
@@ -577,6 +631,7 @@ def test_every_import_can_be_followed() -> None:
         (find_that_cannot_be_followed, "notes", "from . import git"),
         (find_that_cannot_be_followed, "notes", "from .git import git"),
         (find_that_cannot_be_followed, "notes", "import keeper"),
+        (find_that_cannot_be_followed, "notes", "from keeper import jobs"),
     ],
 )
 def test_a_border_that_is_crossed_is_found(
@@ -588,6 +643,7 @@ def test_a_border_that_is_crossed_is_found(
     right = {
         "__init__": "",
         "errors": "import json",
+        "files": "",
         "git": "from keeper.errors import SetupError",
         "cost": "",
         "window": "",
@@ -610,15 +666,22 @@ def test_a_border_that_is_crossed_is_found(
         "late": "",
         "jobs/__init__": "",
         "jobs/notes": "from keeper.notes import find",
+        "talks/__init__": "",
+        "talks/one": "from keeper.jobs.notes import find",
+        "talks/two": "",
     }
-    (tmp_path / "jobs").mkdir()
     about = '"""\nIts job.\n"""\n'
     for name, text in right.items():
-        (tmp_path / f"{name}.py").write_text(about + text, encoding="utf-8")
+        write_module(tmp_path / f"{name}.py", about + text)
     assert not find(tmp_path)
-    about = "" if module == "late" else about
-    (tmp_path / f"{module}.py").write_text(f"{about}{right[module]}\n{code}\n", encoding="utf-8")
+    about = "" if module in {"late", "jobs/__init__"} else about
+    write_module(tmp_path / f"{module}.py", f"{about}{right.get(module, '')}\n{code}\n")
     assert find(tmp_path)
+
+
+def write_module(file: Path, code: str) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(code, encoding="utf-8")
 
 
 @pytest.mark.parametrize(
