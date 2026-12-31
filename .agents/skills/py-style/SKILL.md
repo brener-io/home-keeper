@@ -12,6 +12,10 @@ why it complains.
 
 - **One concern per module, named after it.** `parity_check.py` says what is inside; `utils.py` and `helpers.py` do not.
 - **Split on a second concern, not on length.** A long file about one thing is fine.
+- **Group modules in folders by subject** once one folder holds more than about fifteen. A prefix that names share is a
+  folder already: `invoice_send.py` and `invoice_print.py` become `invoice/send.py` and `invoice/print.py`. One level is
+  usually enough. What every subject uses stays at the top, and `tests/` gets the same folders.
+  Test files keep names that differ, because pytest stumbles over two called `test_send.py`.
 - **Extract a helper at the third use.** One use: keep it beside its caller. Two: repeat it. Three: give it a module
   named after what it does.
 - If two modules import each other, the split is wrong. Move what they share into a third.

@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from private_finds import ADDRESS, shop, tell  # noqa: F401
 from programs import NEEDS_CLOSED_FILES
-from test_private import ADDRESS, shop, tell  # noqa: F401
-from test_yes import say
+from who_says_it import say
 
 
 def read_line(told: tuple[int, str, str]) -> str:

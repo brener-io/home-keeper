@@ -112,11 +112,11 @@ flowchart TD
 | Folder or file | What is in it |
 | --- | --- |
 | `skills/home-setup/`, `skills/home-architecture/`, `skills/home-best/`, `skills/home-handoff/` | Four of the five skills |
-| `skills/home-repair/` | The fifth skill. Also the script: `home_keeper.py`, with its modules in `keeper/`. The script is in this folder because `npx skills` copies only the folder of a skill, and drops links. |
+| `skills/home-repair/` | The fifth skill. Also the script: `home_keeper.py`, with its modules by subject in `keeper/`. It is here because `npx skills` copies only the folder of a skill, and drops links. |
 | `home_keeper.py` | A link to that script, for short commands |
 | `.home-keeper/` | The settings for this project itself, and links to the script |
 | `.claude-plugin/` | Lets Claude Code and Codex install the skills |
-| `tests/` | They run the real script on real, throwaway Git projects |
+| `tests/` | Tests by subject: they run the real script on throwaway Git projects |
 | `trials/` | Measures how good an AI model is at the [sweep](check-after-each-reply.md) |
 | `docs/guide/` | These pages |
 | `docs/agents/` | Tells AI helpers how work is done here, such as where tickets are |

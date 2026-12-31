@@ -11,15 +11,15 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_own_tool
-from keeper.answers import hold_unsaid
-from keeper.cleanup import remove_old_copies
-from keeper.cost import record_held
+from keeper.agent_hooks.write import explain_missing_hooks
+from keeper.copies.in_git import explain_half_copy
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
 from keeper.files import find_place
 from keeper.git import find_root
-from keeper.names import check_message, check_names, hide, read_private_or_say
-from keeper.notes import (
+from keeper.model_use.cost import record_held
+from keeper.note_files.cleanup import remove_old_copies
+from keeper.note_files.rules import (
     explain_working_files,
     find_links,
     find_problems,
@@ -32,13 +32,14 @@ from keeper.notes import (
     split_new_from_old,
     without_ignored,
 )
-from keeper.outgoing import hold_private
 from keeper.paths import is_note
-from keeper.review import say_at_commit
+from keeper.privacy.answers import hold_unsaid
+from keeper.privacy.names import check_message, check_names, hide, read_private_or_say
+from keeper.privacy.outgoing import hold_private
+from keeper.reviews.before_push import say_at_commit
 from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
 from keeper.wording import count_as, count_note, shorten_line, show
-from keeper.write_hooks import explain_missing_hooks
 
 
 def check(root: Path, staged: bool) -> int:
@@ -61,6 +62,8 @@ def check(root: Path, staged: bool) -> int:
         print(f"{told}\n{once}\n" if told else "", end="")
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if is_held else 0
+    if staged and (half := explain_half_copy(root)):
+        print(f"home-keeper: {half}")
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))

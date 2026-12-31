@@ -10,23 +10,23 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
-from keeper.answers import take_yes
-from keeper.automatic_handoff import ask_to_save, begin_reply
 from keeper.check import check_saved_note
 from keeper.event import Verdict
-from keeper.handoff import use_handoff
-from keeper.kept_handoffs import bring_home
-from keeper.model import IN_A_SWEEP
-from keeper.model_yes import take_model
-from keeper.old_handoffs import take_answer
-from keeper.outgoing import look_before_sending, read_ahead
-from keeper.reminder import remind
-from keeper.review import look_before_push, see_other_review
+from keeper.handoffs.automatic import ask_to_save, begin_reply
+from keeper.handoffs.kept import bring_home
+from keeper.handoffs.old import take_answer
+from keeper.handoffs.reminder import remind
+from keeper.handoffs.save_and_give import use_handoff
+from keeper.model_use.ask import IN_A_SWEEP
+from keeper.model_use.yes import take_model
+from keeper.privacy.answers import take_yes
+from keeper.privacy.outgoing import look_before_sending, read_ahead
+from keeper.privacy.sweep import pass_findings_on, sweep
+from keeper.privacy.written import keep_what_was_written
+from keeper.reviews.before_push import look_before_push, see_other_review
 from keeper.session_start import answer_start
 from keeper.skills import take_skip
-from keeper.sweep import pass_findings_on, sweep
 from keeper.wording import shorten_line
-from keeper.written import keep_what_was_written
 
 
 def answer_before_command(event: dict[str, Any], environment: Mapping[str, str]) -> int:

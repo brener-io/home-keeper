@@ -17,7 +17,7 @@ CODE = [SCRIPT, *sorted(MODULES.rglob("*.py"))]
 
 
 def list_tests(*args: str) -> list[str]:
-    command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "tests/test_list.py", *args]
+    command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "tests/note_files/test_list.py", *args]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", check=True)
     return [line for line in done.stdout.splitlines() if "::" in line]
 

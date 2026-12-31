@@ -12,37 +12,37 @@ import shutil
 import sys
 from pathlib import Path
 
-from keeper.about import show_version
 from keeper.agent import TOOLS
-from keeper.answers import say_fine_in_terminal
-from keeper.background import read_for_a_commit
+from keeper.agent_hooks.handoff import show_hooks
+from keeper.agent_hooks.quiet_script import make_quiet, show_quiet, undo_quiet
+from keeper.agent_hooks.write import run_hooks
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
-from keeper.cleanup import clean_up, undo
-from keeper.cost import DAYS_OF_COST, read_days, show_cost
+from keeper.copies.about import show_version
+from keeper.copies.install import install
+from keeper.copies.renew import YES_TO_CHANGED, renew
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
-from keeper.handoff import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
-from keeper.handoff_hooks import show_hooks
+from keeper.handoffs.old import answer_in_terminal
+from keeper.handoffs.reminder import show_point
+from keeper.handoffs.save_and_give import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
 from keeper.hook import hook
-from keeper.install import install
-from keeper.model_yes import use_model_in_terminal
-from keeper.old_handoffs import answer_in_terminal
-from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
-from keeper.reading_map import show_reading_map
-from keeper.reminder import show_point
-from keeper.renew import YES_TO_CHANGED, renew
-from keeper.review import look_at_push_by_hand, run_review
+from keeper.model_use.cost import DAYS_OF_COST, read_days, show_cost
+from keeper.model_use.yes import use_model_in_terminal
+from keeper.note_files.cleanup import clean_up, undo
+from keeper.note_files.reading_map import show_reading_map
+from keeper.privacy.answers import say_fine_in_terminal
+from keeper.privacy.background import read_for_a_commit
+from keeper.privacy.yes import FILE, FINDING
+from keeper.removal.take_out import uninstall
+from keeper.reviews.before_push import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
-from keeper.try_out import remove_try_out, start_try_out
-from keeper.try_out_compare import compare_try_out
-from keeper.try_out_keep import keep_try_out
-from keeper.try_out_plan import plan_try_out
-from keeper.try_out_result import show_result
-from keeper.try_out_send import LONGEST, delete_sent_copy, send_starting_point
-from keeper.try_out_view import show_try_out
-from keeper.uninstall import uninstall
-from keeper.write_hooks import run_hooks
-from keeper.yes import FILE, FINDING
+from keeper.try_outs.compare import compare_try_out
+from keeper.try_outs.keep import keep_try_out
+from keeper.try_outs.make import remove_try_out, start_try_out
+from keeper.try_outs.plan import plan_try_out
+from keeper.try_outs.result import show_result
+from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
+from keeper.try_outs.view import show_try_out
 
 HELP = """
 home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits

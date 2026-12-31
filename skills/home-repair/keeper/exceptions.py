@@ -9,9 +9,10 @@ from typing import Any
 
 from keeper.errors import SetupError
 from keeper.git import read_blobs
-from keeper.names import PrivateName, hide
-from keeper.notes import find_limit
-from keeper.open_work import find_agreed_lists
+from keeper.note_files.open_work import find_agreed_lists
+from keeper.note_files.rules import find_limit
+from keeper.privacy.names import PrivateName, hide
+from keeper.privacy.yes import find_unsaid
 from keeper.settings import (
     CONFIG,
     MODES,
@@ -24,7 +25,6 @@ from keeper.settings import (
     read_committed_config,
 )
 from keeper.wording import count_as
-from keeper.yes import find_unsaid
 
 
 def find_exceptions(before: dict[str, Any], now: dict[str, Any]) -> list[str]:

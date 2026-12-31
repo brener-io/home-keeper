@@ -55,14 +55,14 @@ def work(bare_repo: Repo) -> Repo:
     A branch of a project like this one, that left the main branch at version 4.
     """
     bare_repo.write(PARTS[0], '"""Starts."""\nVERSION = 4\n')
-    bare_repo.write(f"{PARTS[1]}/notes.py", "x = 1\n")
+    bare_repo.write(f"{PARTS[1]}/check.py", "x = 1\n")
     bare_repo.commit()
     bare_repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     bare_repo.git("switch", "-q", "-c", "work")
     return bare_repo
 
 
-@pytest.mark.parametrize("path", [f"{PARTS[1]}/notes.py", f"{PARTS[1]}/jobs/later.py"])
+@pytest.mark.parametrize("path", [f"{PARTS[1]}/check.py", f"{PARTS[1]}/jobs/later.py"])
 def test_a_changed_script_with_the_same_number_is_found(work: Repo, path: str) -> None:
     work.write("README.md", "Another text.\n")
     assert not find_forgotten_number(work.path)
@@ -94,6 +94,26 @@ def test_without_the_main_branch_it_fails(work: Repo) -> None:
 def test_the_number_is_in_one_place() -> None:
     lines = SCRIPT.read_text(encoding="utf-8").splitlines()
     assert lines.count(f"VERSION = {read_now()}") == 1
-    plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
-    assert "version" not in plugin
     assert '\nversion = "0" ' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")  # which uv can't do without
+
+
+def read_plugin_file(name: str) -> dict:
+    return json.loads((ROOT / ".claude-plugin" / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ["plugin.json", "marketplace.json"])
+def test_a_plugin_file_has_no_number_because_one_would_stop_updates(name: str) -> None:
+    about = read_plugin_file(name)
+    for part in (about, *about.get("plugins", [])):
+        assert "version" not in part
+
+
+def test_the_list_hides_nothing_that_the_plugin_says_about_itself() -> None:
+    """
+    What the list says wins over the plugin's own file, so an old text there would be the one that people see.
+    """
+    plugin = read_plugin_file("plugin.json")
+    [entry] = read_plugin_file("marketplace.json")["plugins"]
+    assert entry.keys() & plugin.keys() == {"name"}
+    assert entry["name"] == plugin["name"] == "home-keeper"  # which people type
+    assert entry["tags"] == plugin["keywords"]

@@ -14,7 +14,7 @@ Take the first one that fits.
 | Shape | When | Layout |
 |---|---|---|
 | **Script** | One job, one file, and other places copy or run that file | `name.py` in the root |
-| **Package** | More than one concern, or people install it | `src/<package>/`, one module per concern |
+| **Package** | More than one concern, or people install it | `src/<package>/`, one module per concern, in folders by subject once there are many |
 
 A script grows into a package when it gains a second concern, not when it gets long.
 

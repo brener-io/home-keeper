@@ -5,7 +5,7 @@ The borders between the modules, which no command can show. They are read from t
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
@@ -27,16 +27,16 @@ SHARED = {
     "agent",
     "event",
     "paths",
-    "version",
-    "copy_state",
-    "code_blocks",
+    "copies.version",
+    "copies.state",
+    "note_files.code_blocks",
     "named_file",
     "letters",
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
-READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-# Which modules start a program, and which one, as the code has it. Only model leaves that open.
+READ_COMMANDS = {"shell": {"paths"}, "reviews.pushes": {"shell", "paths", "git"}}
+# Which modules start a program, and which one, as the code has it. Only model_use.ask leaves that open.
 STARTED = {
     # Git, and the modules themselves
     "home_keeper": {
@@ -47,261 +47,347 @@ STARTED = {
     },
     "keeper.git": {"['git', '-C', str(root), *args]"},
     "keeper.programs": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
-    "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
-    "keeper.background": {
-        "[sys.executable, str(STARTER), 'read']"
-    },  # home-keeper itself, which then asks through sweep
-    "keeper.trial": {"[sys.executable, '-B', str(starter), command]"},  # a new copy of it
+    "keeper.model_use.ask": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
+    # home-keeper itself, which then asks through privacy.sweep
+    "keeper.privacy.background": {"[sys.executable, str(STARTER), 'read']"},
+    "keeper.copies.trial": {"[sys.executable, '-B', str(starter), command]"},  # a new copy of it
     # The newer one that came with the skills
-    "keeper.renew_at_start": {"[sys.executable, '-B', str(newer.start_file), 'renew', str(root)]"},
+    "keeper.copies.renew_at_start": {"[sys.executable, '-B', str(newer.start_file), 'renew', str(root)]"},
 }
 # Who else may use what starts a model: the one way to ask, and what is for model alone.
-MAY_USE = {"ask_model": {"sweep"}, "run_and_wait": set(), "stop_with_children": set()}
+MAY_USE = {"ask_model": {"privacy.sweep"}, "run_and_wait": set(), "stop_with_children": set()}
 # What each job may import besides what is shared. So the models, the cost, the review and the handoff know nothing
 # about private names, a yes or the sweep. And a job that needs a session, a settings folder or the agent's own tool
 # finds it in what is shared, not in the handoff or its reminder. A new module has to come on this list.
 MAY_ALSO_IMPORT = {
-    "": set(),  # the folder itself, which runs before any of them
+    # A folder itself, which runs before any module in it
+    "": set(),
+    "note_files": set(),
+    "model_use": set(),
+    "handoffs": set(),
+    "privacy": set(),
+    "reviews": set(),
+    "agent_hooks": set(),
+    "copies": set(),
+    "older_notes": set(),
+    "removal": set(),
+    "try_outs": set(),
     **READ_COMMANDS,
-    "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
-    "notes": set(),
-    "reading_map": {"notes"},
-    "commit_files": {"notes", "reading_map"},
-    "note_moves": {"commit_files"},
-    "note_changes": {"commit_files"},
-    "compare": {"commit_files", "note_changes", "note_moves", "notes", "reading_map"},
-    "cleanup": set(),
-    "model": set(),
-    "model_yes": {"model"},
+    "privacy.yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
+    "note_files.rules": set(),
+    "note_files.reading_map": {"note_files.rules"},
+    "note_files.commit_files": {"note_files.reading_map", "note_files.rules"},
+    "note_files.moves": {"note_files.commit_files"},
+    "note_files.changes": {"note_files.commit_files"},
+    "note_files.compare": {
+        "note_files.changes",
+        "note_files.commit_files",
+        "note_files.moves",
+        "note_files.reading_map",
+        "note_files.rules",
+    },
+    "note_files.cleanup": set(),
+    "model_use.ask": set(),
+    "model_use.yes": {"model_use.ask"},
     "window": set(),
-    "cost": {"model", "window"},
-    "names": {"yes"},
-    "commit_names": {"names"},
-    "clues": set(),
-    "findings": {"model"},
-    "whose": {"findings"},
-    "open_work": set(),
-    "written": {"notes", "yes", "findings", "whose"},
-    "outside": {"names", "whose"},
-    "private": {"yes", "names", "clues", "model", "findings", "whose"},
-    "sweep": {
-        "model",
-        "model_yes",
-        "cost",
-        "notes",
-        "cleanup",
-        "yes",
-        "names",
-        "clues",
-        "findings",
-        "whose",
-        "open_work",
-        "written",
-        "outside",
-        "private",
+    "model_use.cost": {"model_use.ask", "window"},
+    "privacy.names": {"privacy.yes"},
+    "privacy.commit_names": {"privacy.names"},
+    "privacy.clues": set(),
+    "privacy.findings": {"model_use.ask"},
+    "privacy.whose": {"privacy.findings"},
+    "note_files.open_work": set(),
+    "privacy.written": {"note_files.rules", "privacy.yes", "privacy.findings", "privacy.whose"},
+    "privacy.outside": {"privacy.names", "privacy.whose"},
+    "privacy.undecided": {
+        "privacy.yes",
+        "privacy.names",
+        "privacy.clues",
+        "model_use.ask",
+        "privacy.findings",
+        "privacy.whose",
     },
-    "background": {"model", "findings", "sweep", "written"},
-    "outgoing": {
-        "background",
+    "privacy.sweep": {
+        "model_use.ask",
+        "model_use.yes",
+        "model_use.cost",
+        "note_files.rules",
+        "note_files.cleanup",
+        "privacy.yes",
+        "privacy.names",
+        "privacy.clues",
+        "privacy.findings",
+        "privacy.whose",
+        "note_files.open_work",
+        "privacy.written",
+        "privacy.outside",
+        "privacy.undecided",
+    },
+    "privacy.background": {"model_use.ask", "privacy.findings", "privacy.sweep", "privacy.written"},
+    "privacy.outgoing": {
+        "privacy.background",
         "shell",
-        "cost",
-        "yes",
-        "names",
-        "findings",
-        "open_work",
-        "private",
+        "model_use.cost",
+        "privacy.yes",
+        "privacy.names",
+        "privacy.findings",
+        "note_files.open_work",
+        "privacy.undecided",
     },
-    "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
-    "known_reviews": set(),
-    "unreviewed": {"known_reviews", "shell"},
-    "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
-    "handoff_place": set(),
-    "kept_handoffs": set(),
-    "old_handoffs": {"kept_handoffs"},
-    "session_record": {"window"},
-    "earlier_shortening": {"session_record"},
-    "handoff": {"earlier_shortening", "handoff_place", "kept_handoffs", "missed_handoff", "old_handoffs"},
-    "fullness": {"session_record", "window"},
-    "reminder": {"fullness"},
-    "missed_handoff": {"fullness", "kept_handoffs"},
-    "worn_out": {"fullness", "kept_handoffs"},
-    "automatic_handoff": {"fullness", "kept_handoffs", "missed_handoff", "worn_out"},
-    "trial": set(),
-    "own_plugin": {"read_hooks"},
-    "arrival": {"own_plugin"},
-    "updates": {"arrival", "own_plugin"},
-    "about": {"updates"},
-    "copy_in_git": set(),
-    "renew_at_start": {"arrival", "copy_in_git"},
-    "copy_changes": {"cleanup"},
-    "renew": {"about", "copy_changes", "trial"},
-    "git_hooks": set(),
+    # Carries out a yes, so it is above undecided and never below
+    "privacy.answers": {"privacy.names", "privacy.undecided", "privacy.yes"},
+    "reviews.known": set(),
+    "reviews.unreviewed": {"reviews.known", "shell"},
+    "reviews.before_push": {"shell", "reviews.pushes", "model_use.cost", "reviews.known", "reviews.unreviewed"},
+    "handoffs.place": set(),
+    "handoffs.kept": set(),
+    "handoffs.old": {"handoffs.kept"},
+    "handoffs.session_record": {"window"},
+    "handoffs.earlier_shortening": {"handoffs.session_record"},
+    "handoffs.save_and_give": {
+        "handoffs.earlier_shortening",
+        "handoffs.kept",
+        "handoffs.missed",
+        "handoffs.old",
+        "handoffs.place",
+    },
+    "handoffs.fullness": {"handoffs.session_record", "window"},
+    "handoffs.reminder": {"handoffs.fullness"},
+    "handoffs.missed": {"handoffs.fullness", "handoffs.kept"},
+    "handoffs.worn_out": {"handoffs.fullness", "handoffs.kept"},
+    "handoffs.automatic": {"handoffs.fullness", "handoffs.kept", "handoffs.missed", "handoffs.worn_out"},
+    "copies.trial": set(),
+    "copies.own_plugin": {"agent_hooks.read"},
+    "copies.arrival": {"copies.own_plugin"},
+    "copies.updates": {"copies.arrival", "copies.own_plugin"},
+    "copies.about": {"copies.updates"},
+    "copies.in_git": set(),
+    "copies.renew_at_start": {"copies.arrival", "copies.in_git"},
+    "copies.changes": {"note_files.cleanup"},
+    "copies.renew": {"copies.about", "copies.changes", "copies.in_git", "copies.trial"},
+    "agent_hooks.git_hooks": set(),
     "own_project": set(),
-    "install": {"git_hooks", "own_project", "renew", "try_out_place"},
+    "copies.install": {"agent_hooks.git_hooks", "copies.in_git", "copies.renew", "own_project", "try_out_place"},
     "try_out_place": set(),
-    "try_out_loss": {"try_out_kept", "try_out_place"},
-    "try_out_view": {"try_out_kept", "try_out_loss", "try_out_place", "try_out_stage"},
-    "try_out_numbers": {"notes", "try_out_place"},
-    "try_out_kept": {"try_out_new_commit", "try_out_place"},
-    "try_out_new_commit": {"try_out_place"},
-    "try_out_record": {"commit_files", "note_moves", "try_out_kept", "try_out_numbers", "try_out_place"},
-    "try_out_newest": {"commit_files", "note_changes", "note_moves", "try_out_kept", "try_out_place"},
-    "try_out_stage": {"try_out_kept", "try_out_newest", "try_out_numbers", "try_out_place", "try_out_record"},
-    "try_out_keep": {
-        "commit_files",
-        "notes",
-        "try_out",
-        "try_out_kept",
-        "try_out_loss",
-        "try_out_newest",
-        "try_out_numbers",
+    "try_outs.loss": {"try_out_place", "try_outs.kept"},
+    "try_outs.view": {"try_out_place", "try_outs.kept", "try_outs.loss", "try_outs.stage"},
+    "try_outs.numbers": {"note_files.rules", "try_out_place"},
+    "try_outs.kept": {"try_out_place", "try_outs.new_commit"},
+    "try_outs.new_commit": {"try_out_place"},
+    "try_outs.record": {
+        "note_files.commit_files",
+        "note_files.moves",
         "try_out_place",
-        "try_out_record",
-        "try_out_stage",
-        "try_out_view",
-        "try_out_way_in",
+        "try_outs.kept",
+        "try_outs.numbers",
     },
-    "try_out_way_in": {
-        "commit_files",
-        "try_out_kept",
-        "try_out_loss",
-        "try_out_newest",
+    "try_outs.newest": {
+        "note_files.changes",
+        "note_files.commit_files",
+        "note_files.moves",
         "try_out_place",
-        "try_out_view",
+        "try_outs.kept",
     },
-    "try_out_compare": {"compare", "note_changes", "reading_map", "try_out_place", "try_out_view"},
-    "try_out_send": {"commit_names", "names", "try_out_place", "try_out_view"},
-    "try_out": {
-        "clean_up_plan",
-        "commit_files",
-        "install",
+    "try_outs.stage": {"try_out_place", "try_outs.kept", "try_outs.newest", "try_outs.numbers", "try_outs.record"},
+    "try_outs.keep": {
+        "note_files.commit_files",
+        "note_files.rules",
+        "try_out_place",
+        "try_outs.kept",
+        "try_outs.loss",
+        "try_outs.make",
+        "try_outs.newest",
+        "try_outs.numbers",
+        "try_outs.record",
+        "try_outs.stage",
+        "try_outs.view",
+        "try_outs.way_in",
+    },
+    "try_outs.way_in": {
+        "note_files.commit_files",
+        "try_out_place",
+        "try_outs.kept",
+        "try_outs.loss",
+        "try_outs.newest",
+        "try_outs.view",
+    },
+    "try_outs.compare": {
+        "note_files.changes",
+        "note_files.compare",
+        "note_files.reading_map",
+        "try_out_place",
+        "try_outs.view",
+    },
+    "try_outs.send": {"privacy.commit_names", "privacy.names", "try_out_place", "try_outs.view"},
+    "try_outs.make": {
+        "copies.install",
+        "note_files.clean_up_plan",
+        "note_files.commit_files",
         "own_project",
-        "try_out_kept",
-        "try_out_loss",
         "try_out_place",
-        "try_out_stage",
-        "try_out_view",
+        "try_outs.kept",
+        "try_outs.loss",
+        "try_outs.stage",
+        "try_outs.view",
     },
-    "uninstall_loss": {"cleanup", "copy_changes", "kept_handoffs"},
-    "uninstall_plan": {
-        "git_hooks",
-        "install",
-        "model_yes",
-        "names",
+    "removal.loss": {"copies.changes", "handoffs.kept", "note_files.cleanup"},
+    "removal.plan": {
+        "agent_hooks.git_hooks",
+        "agent_hooks.write",
+        "copies.install",
+        "model_use.yes",
+        "privacy.names",
+        "removal.loss",
+        "removal.steps",
         "skills",
         "try_out_place",
-        "uninstall_loss",
-        "uninstall_steps",
-        "write_hooks",
     },
-    "uninstall_steps": set(),
-    "uninstall": {"old_notes", "old_notes_back", "old_notes_view", "own_project", "uninstall_loss", "uninstall_plan"},
-    "old_notes_record": set(),
-    "old_note_places": {"install"},
-    "old_note_names": set(),
-    "old_notes": {"commit_files", "notes", "old_note_names", "old_note_places", "old_notes_record"},
-    "old_notes_back": {"old_note_places", "old_notes"},
-    "old_notes_view": {"old_note_places", "old_notes"},
-    "read_hooks": set(),
-    "write_hooks": {"git_hooks", "own_project", "read_hooks", "try_out_place"},
-    "script_work": {"shell"},
-    "shell_script": {"script_work", "shell"},
-    "python_script": {"script_work"},
-    "quiet_lines": {"python_script"},
-    "own_file": set(),
-    "hook_work": {"python_script", "quiet_lines", "script_work", "shell", "shell_script"},
-    "old_handoff_hooks": {"hook_work", "read_hooks", "script_work"},
-    "quiet_script": {"fullness", "hook_work", "old_handoff_hooks", "own_file", "quiet_lines"},
-    "handoff_hooks": {"old_handoff_hooks", "old_handoffs", "quiet_script", "read_hooks", "write_hooks"},
-    "skills": {"open_work", "read_hooks"},
+    "removal.steps": set(),
+    "removal.take_out": {
+        "older_notes.back",
+        "older_notes.choose",
+        "older_notes.view",
+        "own_project",
+        "removal.loss",
+        "removal.plan",
+    },
+    "older_notes.record": set(),
+    "older_notes.places": {"copies.install"},
+    "older_notes.names": set(),
+    "older_notes.choose": {
+        "note_files.commit_files",
+        "note_files.rules",
+        "older_notes.names",
+        "older_notes.places",
+        "older_notes.record",
+    },
+    "older_notes.back": {"older_notes.choose", "older_notes.places"},
+    "older_notes.view": {"older_notes.choose", "older_notes.places"},
+    "agent_hooks.read": set(),
+    "agent_hooks.write": {"agent_hooks.git_hooks", "agent_hooks.read", "own_project", "try_out_place"},
+    "agent_hooks.script_work": {"shell"},
+    "agent_hooks.shell_script": {"agent_hooks.script_work", "shell"},
+    "agent_hooks.python_script": {"agent_hooks.script_work"},
+    "agent_hooks.quiet_lines": {"agent_hooks.python_script"},
+    "agent_hooks.own_file": set(),
+    "agent_hooks.work": {
+        "agent_hooks.python_script",
+        "agent_hooks.quiet_lines",
+        "agent_hooks.script_work",
+        "agent_hooks.shell_script",
+        "shell",
+    },
+    "agent_hooks.old_handoff": {"agent_hooks.read", "agent_hooks.script_work", "agent_hooks.work"},
+    "agent_hooks.quiet_script": {
+        "agent_hooks.old_handoff",
+        "agent_hooks.own_file",
+        "agent_hooks.quiet_lines",
+        "agent_hooks.work",
+        "handoffs.fullness",
+    },
+    "agent_hooks.handoff": {
+        "agent_hooks.old_handoff",
+        "agent_hooks.quiet_script",
+        "agent_hooks.read",
+        "agent_hooks.write",
+        "handoffs.old",
+    },
+    "skills": {"agent_hooks.read", "note_files.open_work"},
     "panel": set(),
-    "note_tree": set(),
-    "clean_up_plan": {"commit_files", "notes"},
-    "try_out_plan": {
-        "clean_up_plan",
-        "commit_files",
-        "install",
-        "note_tree",
+    "note_files.tree": set(),
+    "note_files.clean_up_plan": {"note_files.commit_files", "note_files.rules"},
+    "try_outs.plan": {
+        "copies.install",
+        "note_files.clean_up_plan",
+        "note_files.commit_files",
+        "note_files.tree",
         "own_project",
         "panel",
-        "try_out",
         "try_out_place",
-        "try_out_view",
+        "try_outs.make",
+        "try_outs.view",
     },
-    "try_out_result": {
-        "compare",
-        "note_changes",
-        "note_tree",
+    "try_outs.result": {
+        "note_files.changes",
+        "note_files.compare",
+        "note_files.tree",
         "panel",
-        "try_out",
-        "try_out_compare",
-        "try_out_keep",
-        "try_out_numbers",
         "try_out_place",
-        "try_out_stage",
-        "try_out_view",
+        "try_outs.compare",
+        "try_outs.keep",
+        "try_outs.make",
+        "try_outs.numbers",
+        "try_outs.stage",
+        "try_outs.view",
     },
-    "exceptions": {"names", "notes", "open_work", "yes"},
+    "exceptions": {"note_files.open_work", "note_files.rules", "privacy.names", "privacy.yes"},
     "check": {
-        "answers",
-        "cleanup",
-        "cost",
+        "agent_hooks.write",
+        "copies.in_git",
         "exceptions",
-        "names",
-        "notes",
-        "outgoing",
-        "review",
+        "model_use.cost",
+        "note_files.cleanup",
+        "note_files.rules",
+        "privacy.answers",
+        "privacy.names",
+        "privacy.outgoing",
+        "reviews.before_push",
         "skills",
-        "write_hooks",
     },
     # These put the jobs together
-    "session_start": {"handoff", "missed_handoff", "renew_at_start", "review", "skills"},
+    "session_start": {
+        "copies.renew_at_start",
+        "handoffs.missed",
+        "handoffs.save_and_give",
+        "reviews.before_push",
+        "skills",
+    },
     "hook": {
-        "answers",
-        "automatic_handoff",
         "check",
-        "handoff",
-        "kept_handoffs",
-        "model",
-        "model_yes",
-        "old_handoffs",
-        "outgoing",
-        "reminder",
-        "review",
+        "handoffs.automatic",
+        "handoffs.kept",
+        "handoffs.old",
+        "handoffs.reminder",
+        "handoffs.save_and_give",
+        "model_use.ask",
+        "model_use.yes",
+        "privacy.answers",
+        "privacy.outgoing",
+        "privacy.sweep",
+        "privacy.written",
+        "reviews.before_push",
         "session_start",
         "skills",
-        "sweep",
-        "written",
     },
     "commands": {
-        "about",
-        "answers",
-        "background",
+        "agent_hooks.handoff",
+        "agent_hooks.quiet_script",
+        "agent_hooks.write",
         "check",
-        "cleanup",
-        "cost",
-        "handoff",
-        "handoff_hooks",
+        "copies.about",
+        "copies.install",
+        "copies.renew",
+        "handoffs.old",
+        "handoffs.reminder",
+        "handoffs.save_and_give",
         "hook",
-        "install",
-        "model_yes",
-        "old_handoffs",
-        "quiet_script",
-        "reading_map",
-        "reminder",
-        "renew",
-        "review",
+        "model_use.cost",
+        "model_use.yes",
+        "note_files.cleanup",
+        "note_files.reading_map",
+        "privacy.answers",
+        "privacy.background",
+        "privacy.yes",
+        "removal.take_out",
+        "reviews.before_push",
         "skills",
-        "try_out",
-        "try_out_compare",
-        "try_out_keep",
-        "try_out_plan",
-        "try_out_result",
-        "try_out_send",
-        "try_out_view",
-        "uninstall",
-        "write_hooks",
-        "yes",
+        "try_outs.compare",
+        "try_outs.keep",
+        "try_outs.make",
+        "try_outs.plan",
+        "try_outs.result",
+        "try_outs.send",
+        "try_outs.view",
     },
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
@@ -319,6 +405,26 @@ NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what i
 STARTS_IN_OS = ("os.exec", "os.spawn", "os.posix_spawn", "os.system", "os.popen", "os.fork", "os.startfile")
 
 
+# Every name that a module right in keeper/ has or ever had. Python takes a folder before a module of the same name, so
+# with such a folder left behind an older copy can't start. A new one comes on this list, and none ever goes off it.
+OF_MODULES = set(
+    """
+    about agent answers arrival automatic_handoff background check clean_up_plan cleanup clues code_blocks commands
+    commit_files commit_names compare copy_changes copy_in_git copy_state cost earlier_shortening errors event
+    everything exceptions files findings fullness git git_hooks handoff handoff_hooks handoff_place hook hook_work
+    hooks install kept_handoffs kinds known_reviews letters marks missed_handoff model model_yes named_file names
+    newest note_changes note_moves note_tree notes old_handoff_hooks old_handoffs old_note_names old_note_places
+    old_notes old_notes_back old_notes_record old_notes_view open_work outgoing outside own_file own_plugin
+    own_project panel paths person private programs pushes python_script quiet_lines quiet_script read_hooks
+    reading_map records reminder renew renew_at_start review script_work session_record session_start settings shell
+    shell_script skills sweep trial try_out try_out_compare try_out_keep try_out_kept try_out_loss
+    try_out_new_commit try_out_newest try_out_numbers try_out_place try_out_plan try_out_record try_out_result
+    try_out_send try_out_stage try_out_view try_out_way_in uninstall uninstall_loss uninstall_plan uninstall_steps
+    unreviewed updates version whose window wording worn_out write_hooks written yes
+    """.split()
+)
+
+
 def read_modules(home: Path) -> dict[str, ast.Module]:
     """
     The code of each module, by its name after "keeper.". The folder itself has an empty name.
@@ -329,6 +435,17 @@ def read_modules(home: Path) -> dict[str, ast.Module]:
         name = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
         found[name] = ast.parse(file.read_text(encoding="utf-8"), str(file))
     return found
+
+
+def find_folders(home: Path) -> set[str]:
+    """
+    Each one with a module in it, by its name after "keeper.". The one that holds them all has an empty name.
+    """
+    return {".".join(file.relative_to(home).parent.parts) for file in home.rglob("*.py")}
+
+
+def find_folder_of(name: str, folders: set[str]) -> str:
+    return name if name in folders else name.rpartition(".")[0]
 
 
 def read_imports(code: ast.Module) -> set[str]:
@@ -344,39 +461,76 @@ def read_imports(code: ast.Module) -> set[str]:
     return found
 
 
+def find_module(imported: str, modules: Container[str]) -> str | None:
+    """
+    The longest name that is one: keeper.git.git is in keeper.git. None is something from outside.
+    """
+    first, *rest = imported.split(".")
+    if first != "keeper":
+        return None
+    while rest and ".".join(rest) not in modules:
+        rest.pop()
+    return ".".join(rest)
+
+
 def find_neighbours(home: Path) -> dict[str, set[str]]:
     """
-    Which modules each module imports, by the longest name that is one: keeper.notes.find is in keeper.notes.
+    Which modules each module imports.
     """
     modules = read_modules(home)
-    found: dict[str, set[str]] = {name: set() for name in modules}
-    for name, code in modules.items():
-        for imported in read_imports(code):
-            first, *rest = imported.split(".")
-            if first != "keeper":
-                continue
-            while rest and ".".join(rest) not in modules:
-                rest.pop()
-            found[name].add(".".join(rest))
-    return found
+    found = {name: {find_module(one, modules) for one in read_imports(code)} for name, code in modules.items()}
+    return {name: {one for one in those if one is not None} for name, those in found.items()}
 
 
 def find_ring(home: Path) -> list[str]:
+    return find_ring_in(find_neighbours(home))
+
+
+def find_ring_of_folders(home: Path) -> list[str]:
+    """
+    Without the modules at the top: every folder may use those, and some of them put the folders together.
+    """
+    folders = find_folders(home)
+    needs: dict[str, set[str]] = {folder: set() for folder in folders if folder}
+    for name, neighbours in find_neighbours(home).items():
+        folder = find_folder_of(name, folders)
+        if folder:
+            needs[folder] |= {find_folder_of(one, folders) for one in neighbours} - {folder, ""}
+    return find_ring_in(needs)
+
+
+def find_ring_in(needs: dict[str, set[str]]) -> list[str]:
     try:
-        TopologicalSorter(find_neighbours(home)).prepare()
+        TopologicalSorter(needs).prepare()
     except CycleError as ring:
         return ring.args[1]
     return []
 
 
+def find_folders_too_deep(home: Path) -> set[str]:
+    return {folder for folder in find_folders(home) if "." in folder}
+
+
+def find_missing_names(home: Path) -> set[str]:
+    return {name for name in read_modules(home).keys() - find_folders(home) if "." not in name} - OF_MODULES
+
+
+def find_folders_named_as_a_module(home: Path) -> set[str]:
+    return find_folders(home) & OF_MODULES
+
+
 def find_what_the_command_line_uses_too_much(home: Path) -> set[str]:
-    used = read_imports(read_modules(home)["commands"])
-    shared = {name for name in used if name.startswith("keeper.") and name.split(".")[1] in SHARED}
+    modules = read_modules(home)
+    shared = {name for name in read_imports(modules["commands"]) if find_module(name, modules) in SHARED}
     return shared - MAY_USE_FOR_A_COMMAND
 
 
 def find_without_one_line_about_their_job(home: Path) -> set[str]:
-    said = {name: (ast.get_docstring(code) or "").strip() for name, code in read_modules(home).items()}
+    """
+    A folder says it in its __init__.py, so one without that file says nothing.
+    """
+    said = dict.fromkeys(find_folders(home), "")
+    said |= {name: (ast.get_docstring(code) or "").strip() for name, code in read_modules(home).items()}
     return {name for name, about in said.items() if not about or "\n" in about}
 
 
@@ -459,10 +613,11 @@ def find_that_start_git(home: Path) -> set[str]:
 
 def find_that_cannot_be_followed(home: Path) -> set[str]:
     """
-    A relative import, or one of the folder as a whole, hides which module is meant.
+    A relative import, or one of a folder as a whole, hides which module is meant.
     """
     relative = {name for name, code in read_modules(home).items() if any(one[0] == "." for one in read_imports(code))}
-    return relative | {name for name, neighbours in find_neighbours(home).items() if "" in neighbours}
+    folders = find_folders(home)
+    return relative | {name for name, neighbours in find_neighbours(home).items() if neighbours & folders}
 
 
 def find_that_print(home: Path) -> set[str]:
@@ -486,12 +641,25 @@ def test_the_modules_are_found() -> None:
     assert SHARED <= set().union(*(neighbours[job] for job in neighbours.keys() - SHARED))
 
 
-def test_each_module_says_its_job_in_one_line() -> None:
+def test_each_module_and_each_folder_says_its_job_in_one_line() -> None:
     assert find_without_one_line_about_their_job(MODULES) == set()
 
 
 def test_no_modules_import_each_other() -> None:
     assert find_ring(MODULES) == []
+
+
+def test_no_folders_need_each_other() -> None:
+    assert find_ring_of_folders(MODULES) == []
+
+
+def test_no_folder_is_in_another_one() -> None:
+    assert find_folders_too_deep(MODULES) == set()
+
+
+def test_no_folder_has_a_name_that_a_module_ever_had() -> None:
+    assert find_missing_names(MODULES) == set()
+    assert find_folders_named_as_a_module(MODULES) == set()
 
 
 def test_the_command_line_decides_nothing_itself() -> None:
@@ -526,8 +694,8 @@ def test_the_rules_about_notes_print_nothing() -> None:
     """
     They give back what is wrong, and whoever asked says it.
     """
-    assert "notes" in read_modules(MODULES)
-    assert "notes" not in find_that_print(MODULES)
+    assert "note_files.rules" in read_modules(MODULES)
+    assert "note_files.rules" not in find_that_print(MODULES)
 
 
 def test_every_import_can_be_followed() -> None:
@@ -540,85 +708,109 @@ def test_every_import_can_be_followed() -> None:
 @pytest.mark.parametrize(
     ("find", "module", "code"),
     [
-        (find_ring, "git", "from keeper.notes import find"),
-        (find_ring, "errors", "from keeper.notes import find"),
+        (find_ring, "git", "from keeper.note_files.rules import find"),
+        (find_ring, "errors", "from keeper.note_files.rules import find"),
         (find_ring, "errors", "import keeper.git"),
-        (find_ring, "errors", "def late():\n    from keeper import notes"),
+        (find_ring, "errors", "def late():\n    from keeper.note_files import rules"),
+        (find_ring_of_folders, "jobs/notes", "from keeper.talks.two import say"),
+        (find_ring_of_folders, "jobs/notes", "def late():\n    from keeper.talks import two"),
+        (find_folders_too_deep, "jobs/more/one", ""),
+        (find_folders_named_as_a_module, "hooks/one", ""),  # a module that is gone since long
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.settings import load_config"),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.git import git"),
         (find_what_the_command_line_uses_too_much, "commands", "def late():\n    from keeper import files"),
         (find_without_one_line_about_their_job, "late", "from keeper.git import git"),
         (find_without_one_line_about_their_job, "late", '"""\nOne thing.\nAnd another.\n"""'),
-        (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
+        (find_without_one_line_about_their_job, "jobs/__init__", ""),
+        (find_without_one_line_about_their_job, "more/one", ""),  # in a folder without that file
+        (find_shared_that_use_a_job, "errors", "from keeper.model_use.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.commands import main"),
-        (find_jobs_that_import_too_much, "__init__", "from keeper.notes import find"),
-        (find_jobs_that_import_too_much, "notes", "import keeper.commands as rest"),
-        (find_jobs_that_import_too_much, "yes", "from keeper.notes import find"),
-        (find_jobs_that_import_too_much, "yes", "def late():\n    from keeper import cost"),
-        (find_jobs_that_import_too_much, "shell", "from keeper.notes import find"),
+        (find_jobs_that_import_too_much, "__init__", "from keeper.note_files.rules import find"),
+        (find_jobs_that_import_too_much, "note_files/rules", "import keeper.commands as rest"),
+        (find_jobs_that_import_too_much, "privacy/yes", "from keeper.note_files.rules import find"),
+        (find_jobs_that_import_too_much, "privacy/yes", "def late():\n    from keeper.model_use import cost"),
+        (find_jobs_that_import_too_much, "shell", "from keeper.note_files.rules import find"),
         (find_jobs_that_import_too_much, "shell", "from keeper.git import git"),
-        (find_jobs_that_import_too_much, "pushes", "from keeper.settings import load_config"),
-        (find_wrong_users, "notes", "from keeper.model import run_and_wait"),
-        (find_wrong_users, "notes", "from keeper.model import ask_model"),
-        (find_wrong_users, "notes", "from keeper.model import ask_model as ask"),
-        (find_wrong_users, "notes", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
-        (find_wrong_users, "commands", "from keeper.model import run_and_wait"),
-        (find_jobs_that_import_too_much, "cost", "from keeper.notes import find"),
-        (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
-        (find_jobs_that_import_too_much, "handoff", "from keeper.window import find_shortening_point"),
-        (find_jobs_that_import_too_much, "reminder", "from keeper.handoff import name_handoff"),
-        (find_jobs_that_import_too_much, "review", "from keeper.yes import explain_yes"),
-        (find_jobs_that_import_too_much, "handoff_hooks", "from keeper.install import install"),
-        (find_jobs_that_import_too_much, "commands", "from keeper.names import read_names"),
-        (find_that_start_git, "notes", "run(['git', 'status'])"),
-        (find_that_print, "notes", "print('too long')"),
-        (find_that_print, "notes", "import sys\nsys.stderr.write('too long')"),
-        (find_that_print, "notes", "from sys import stdout"),
-        (find_that_cannot_be_followed, "notes", "from . import git"),
-        (find_that_cannot_be_followed, "notes", "from .git import git"),
-        (find_that_cannot_be_followed, "notes", "import keeper"),
+        (find_jobs_that_import_too_much, "reviews/pushes", "from keeper.settings import load_config"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import run_and_wait"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model as ask"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use import ask\nask.ask_model('claude', '', 1)"),
+        (find_wrong_users, "commands", "from keeper.model_use.ask import run_and_wait"),
+        (find_jobs_that_import_too_much, "model_use/cost", "from keeper.note_files.rules import find"),
+        (find_jobs_that_import_too_much, "privacy/undecided", "from keeper.privacy.sweep import sweep"),
+        (find_jobs_that_import_too_much, "handoffs/save_and_give", "from keeper.window import find_shortening_point"),
+        (find_jobs_that_import_too_much, "handoffs/reminder", "from keeper.handoffs.save_and_give import name_handoff"),
+        (find_jobs_that_import_too_much, "reviews/before_push", "from keeper.privacy.yes import explain_yes"),
+        (find_jobs_that_import_too_much, "agent_hooks/handoff", "from keeper.copies.install import install"),
+        (find_jobs_that_import_too_much, "commands", "from keeper.privacy.names import read_names"),
+        (find_that_start_git, "note_files/rules", "run(['git', 'status'])"),
+        (find_that_print, "note_files/rules", "print('too long')"),
+        (find_that_print, "note_files/rules", "import sys\nsys.stderr.write('too long')"),
+        (find_that_print, "note_files/rules", "from sys import stdout"),
+        (find_that_cannot_be_followed, "note_files/rules", "from . import git"),
+        (find_that_cannot_be_followed, "note_files/rules", "from .git import git"),
+        (find_that_cannot_be_followed, "note_files/rules", "import keeper"),
+        (find_that_cannot_be_followed, "note_files/rules", "from keeper import jobs"),
     ],
 )
 def test_a_border_that_is_crossed_is_found(
     tmp_path: Path, find: Callable[[Path], object], module: str, code: str
 ) -> None:
     """
-    In a chain without a ring: check uses notes, which uses git, which uses errors.
+    In a chain without a ring: check uses note_files.rules, which uses git, which uses errors.
     """
     right = {
         "__init__": "",
         "errors": "import json",
+        "files": "",
         "git": "from keeper.errors import SetupError",
-        "cost": "",
+        "model_use/cost": "",
         "window": "",
-        "handoff": "from keeper.git import git",
-        "fullness": "from keeper.window import find_shortening_point",
-        "reminder": "from keeper.fullness import find_full_session",
-        "yes": "from keeper.git import git",
+        "handoffs/save_and_give": "from keeper.git import git",
+        "handoffs/fullness": "from keeper.window import find_shortening_point",
+        "handoffs/reminder": "from keeper.handoffs.fullness import find_full_session",
+        "privacy/yes": "from keeper.git import git",
         "settings": "",
-        "private": "",
-        "sweep": "from keeper.private import find_unread",
+        "privacy/undecided": "",
+        "privacy/sweep": "from keeper.privacy.undecided import find_unread",
         "paths": "",
         "shell": "from keeper.paths import join_path",
-        "pushes": "from keeper.shell import Shell",
-        "review": "from keeper.pushes import find_pushes",
-        "notes": "from keeper.git import git",
-        "check": "from keeper.notes import find",
-        "handoff_hooks": "from keeper.old_handoffs import explain_clearing_up",
-        "old_handoffs": "",
+        "reviews/pushes": "from keeper.shell import Shell",
+        "reviews/before_push": "from keeper.reviews.pushes import find_pushes",
+        "note_files/rules": "from keeper.git import git",
+        "check": "from keeper.note_files.rules import find",
+        "agent_hooks/handoff": "from keeper.handoffs.old import explain_clearing_up",
+        "handoffs/old": "",
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
+        "note_files/__init__": "",
+        "model_use/__init__": "",
+        "handoffs/__init__": "",
+        "privacy/__init__": "",
+        "reviews/__init__": "",
+        "agent_hooks/__init__": "",
+        "copies/__init__": "",
+        "older_notes/__init__": "",
+        "removal/__init__": "",
         "jobs/__init__": "",
-        "jobs/notes": "from keeper.notes import find",
+        "jobs/notes": "from keeper.note_files.rules import find",
+        "talks/__init__": "",
+        "talks/one": "from keeper.jobs.notes import find",
+        "talks/two": "",
     }
-    (tmp_path / "jobs").mkdir()
     about = '"""\nIts job.\n"""\n'
     for name, text in right.items():
-        (tmp_path / f"{name}.py").write_text(about + text, encoding="utf-8")
+        write_module(tmp_path / f"{name}.py", about + text)
     assert not find(tmp_path)
-    about = "" if module == "late" else about
-    (tmp_path / f"{module}.py").write_text(f"{about}{right[module]}\n{code}\n", encoding="utf-8")
+    about = "" if module in {"late", "jobs/__init__"} else about
+    write_module(tmp_path / f"{module}.py", f"{about}{right.get(module, '')}\n{code}\n")
     assert find(tmp_path)
+
+
+def write_module(file: Path, code: str) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(code, encoding="utf-8")
 
 
 @pytest.mark.parametrize(

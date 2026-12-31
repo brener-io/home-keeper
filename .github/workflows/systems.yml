@@ -26,7 +26,7 @@ jobs:
           - system: windows-latest
             python: "3.9"
             part: 1/1
-            only: tests/test_run.py tests/test_list.py tests/test_commands.py tests/test_yes.py
+            only: tests/test_run.py tests/note_files/test_list.py tests/test_commands.py tests/privacy/test_yes.py
     steps:
       - name: Leave links as text files, as on most Windows computers
         if: matrix.python == '3.9'
