@@ -23,7 +23,7 @@ doesn't touch your notes. That starts only when you [set up a project](set-up-a-
 | **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project. Such a step is called a **commit**. | `git --version` |
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that HomeKeeper runs with | `python3 --version`, or `py -3 --version` on Windows |
-| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept, so ask them. You also need a free account there. Git has to [know you there too](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
+| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept. You also need a free account there. Git has to [know you there too](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. If you see a name and a number, such as `Python 3.9.6`, you have it. If not,
 its name in the table leads to the download. On Windows, type `py -3` wherever a command here starts with `python3`, or `python`
@@ -63,7 +63,7 @@ Here the skills come as a **plugin**, a free add-on.
 3. Type `/home-keeper:home-setup` to set up the project that is open. Doesn't Claude Code know
    it? Close it, open it again, and type it once more.
 
-Or type this in a terminal, instead of steps 1 and 2:
+Or in a terminal, instead of steps 1 and 2:
 
 ```sh
 claude plugin install home-keeper --marketplace brener-io/home-keeper
@@ -71,7 +71,7 @@ claude plugin install home-keeper --marketplace brener-io/home-keeper
 
 ### Codex
 
-1. Type these two lines in a terminal. They add HomeKeeper as a plugin, a free add-on, for all your projects:
+1. Type these two lines in a terminal. They add HomeKeeper as a plugin for all your projects:
 
    ```sh
    codex plugin marketplace add brener-io/home-keeper
@@ -83,8 +83,8 @@ claude plugin install home-keeper --marketplace brener-io/home-keeper
 
 ### Another helper, or the files in your project
 
-This puts the skills in the folder of one project, so you do it again for the next one. It works with many helpers, but we only
-tried it with Claude Code and Codex. It needs [Node.js](https://nodejs.org), a free program that brings the command `npx`.
+This puts the skills in the folder of one project, so you do it again for the next one. It needs
+[Node.js](https://nodejs.org), a free program that brings the command `npx`.
 
 1. In a terminal, type `cd`, a space, and the place of your project's folder, such as `cd ~/my-shop`. Then type:
 
@@ -100,8 +100,7 @@ tried it with Claude Code and Codex. It needs [Node.js](https://nodejs.org), a f
 ### Only home-check, without skills
 
 For somebody who is used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself. Here it
-does that at each commit. Nobody asks you anything: you fill in [the settings](settings-and-commands.md#settings) yourself, in a
-file in your project.
+does that at each commit. You fill in [the settings](settings-and-commands.md#settings) in a file in your project.
 
 ```sh
 git clone https://github.com/brener-io/home-keeper
@@ -119,8 +118,6 @@ the skills:
 | As a plugin | `/home-keeper:home-setup` | `$home-keeper:home-setup` |
 | With `npx` | `/home-setup` | `$home-setup` |
 
-You can also pick it from the list that you see while you type.
-
 ## How updates reach you
 
 HomeKeeper is in two places: the skills on your computer, and a small **copy** of its program in
@@ -136,8 +133,12 @@ flowchart TD
 ### The skills
 
 - **Claude Code** updates them after you turn that on once. Type `/plugin`, choose Marketplaces, then home-keeper, then "Turn on
-  auto-update". Then close Claude Code and open it again. From then on it fetches a new version while you work, for
-  your next conversation.
+  auto-update", and start Claude Code again. From then on it gets a new version while you work, for the next
+  conversation.
+
+  **Isn't "Turn on auto-update" there?** Then Claude Code's own updates are off. Type `/config`, choose "Auto-update
+  channel", then "Enable with latest channel", and start it again. Should Claude Code itself stay as it is? Put
+  `"FORCE_AUTOUPDATE_PLUGINS": "1"` under `"env"` in `~/.claude/settings.json` instead: only plugins get newer.
 - **Codex** does it by itself, when you open it for the first time after you restarted your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder, and press Enter.
 
