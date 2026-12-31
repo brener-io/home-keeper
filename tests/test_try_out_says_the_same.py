@@ -57,8 +57,7 @@ def read_first(tried: Tried, where: Repo | None = None) -> str:
 
 def test_when_the_settings_cannot_be_read_it_still_lists_what_is_there(tried: Tried) -> None:
     before = look(tried).splitlines()
-    tried.there.write(".home-keeper/config.json", "{")
-    commit(tried.there, "2: Break the settings")
+    break_the_settings(tried)
     first, *rest = look(tried).splitlines()
     assert first.startswith("How far it is: can't tell. ")
     assert "Put that right there and commit it." in first
@@ -100,14 +99,67 @@ def test_what_needs_a_branch_of_their_own_says_so(tried: Tried) -> None:
     )
 
 
-def test_without_its_folder_the_first_line_names_the_command_that_says_how_to_bring_it_back(tried: Tried) -> None:
+def make_it_ready(tried: Tried) -> None:
     keep_well(tried, "--apply")
+
+
+def follow(tried: Tried, first: str, where: Repo | None = None) -> None:
+    """
+    Runs the Git command in the line, as somebody who does what it says.
+    """
+    command = first.rpartition(": git ")[2].partition(". After that")[0]
+    (where or tried.mine).git(*shlex.split(command))
+
+
+def break_the_settings(tried: Tried) -> None:
+    tried.there.write(".home-keeper/config.json", "{")
+    commit(tried.there, "2: Break the settings")
+
+
+@pytest.mark.parametrize("prepare", [make_it_ready, break_the_settings])
+def test_without_its_folder_the_first_line_says_how_to_bring_it_back(
+    tried: Tried, prepare: Callable[[Tried], None]
+) -> None:
+    prepare(tried)
+    before = read_first(tried)
     lose_the_folder(tried)
     first = read_first(tried)
-    assert first == ("How far it is: ready. Its folder is gone. How to bring it back: home_keeper.py try-out result")
-    assert "Bring it back first: git worktree add" in read_text(draw(tried))
+    assert "Its folder is gone. Bring it back first: git worktree add --force " in first
+    assert first.endswith(" After that, look again: home_keeper.py try-out")
+    follow(tried, first)
+    assert read_first(tried) == before
+
+
+def test_when_another_branch_is_open_in_its_folder_the_first_line_says_how_to_go_back(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    before = read_first(tried)
+    go_to_another_branch(tried)
+    first = read_first(tried)
+    assert first.startswith("How far it is: ready. Another branch is open in its folder. Go back to its own there: ")
+    follow(tried, first, tried.there)
+    assert read_first(tried) == before
+
+
+def test_when_its_folder_is_another_project_now_the_first_line_says_so(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    before = read_first(tried)
+    lose_the_folder(tried)
+    tried.there.path.mkdir()
+    tried.there.git("init", "-q")
+    first = read_first(tried)
+    assert "Its folder is another project now. Move that away, and make it again: git worktree add " in first
+    shutil.rmtree(tried.there.path)
+    follow(tried, first)
+    assert read_first(tried) == before
+
+
+def test_when_it_cannot_tell_it_still_says_which_branch_has_it(tried: Tried) -> None:
     merge_by_hand(tried)
-    assert read_first(tried).endswith("The separate folder can go: home_keeper.py try-out remove")
+    break_the_settings(tried)
+    first = read_first(tried)
+    assert first.startswith("How far it is: can't tell. ")
+    assert "Work of the try-out is in main already, but going back isn't ready yet." in first
+    assert "Nothing was changed" not in first
 
 
 def test_from_the_folder_of_the_try_out_the_first_line_is_the_same(tried: Tried) -> None:

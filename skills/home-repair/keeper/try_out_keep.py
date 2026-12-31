@@ -4,7 +4,6 @@ Keeps a try-out, all of it or without some numbers of its clean-up, up to where 
 
 from __future__ import annotations
 
-import shlex
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -33,7 +32,7 @@ from keeper.try_out_numbers import Commit, Numbers, find_builders, find_placed, 
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_record import record_try_out
 from keeper.try_out_stage import FoundStage, Stage, find_stage
-from keeper.try_out_view import COMMAND, tell_there_is_none
+from keeper.try_out_view import COMMAND, say_how_to_make_it_again, tell_there_is_none
 from keeper.try_out_way_in import (
     find_files_a_merge_takes,
     tell_files_in_the_way,
@@ -41,7 +40,7 @@ from keeper.try_out_way_in import (
     tell_ways_in,
     tell_what_comes_along,
 )
-from keeper.wording import count_as, join_words, name_files, print_some
+from keeper.wording import count_as, join_words, name_files, print_some, start_sentence
 
 KEEP = f"{COMMAND} keep"
 
@@ -140,7 +139,7 @@ def insist_it_can_change(one: TryOut, mine: str, going: list[Commit]) -> None:
     """
     Its folder is there, and nothing in it would be lost.
     """
-    back = f"git worktree add --force {shlex.quote(str(one.folder))} {one.branch}. Nothing was changed."
+    back = f"{say_how_to_make_it_again(one)}. Nothing was changed."
     if not one.folder.exists():
         raise SetupError(f"the folder {one.folder} is gone, and this needs it. Bring it back first: {back}")
     if has_lost_git(one.folder):
@@ -210,7 +209,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         print(f"Its folder and its branch can go: {COMMAND} remove")
         return 0
     if found.where:
-        print(f"{found.where[0].upper()}{found.where[1:]}.")
+        print(f"{start_sentence(found.where)}.")
     if numbers.out:
         print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
     if found.stage is Stage.WAITS_FOR_CHOICE:

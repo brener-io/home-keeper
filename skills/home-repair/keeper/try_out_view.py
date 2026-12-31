@@ -7,12 +7,12 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-from keeper.git import git
-from keeper.try_out_kept import is_their_own, name_branch
-from keeper.try_out_loss import Loss, find_unsaved
+from keeper.git import find_shared_git_folder, git
+from keeper.try_out_kept import find_own_branch, is_their_own, name_branch
+from keeper.try_out_loss import Loss, find_unsaved, has_lost_git
 from keeper.try_out_place import TryOut, find_gone_branches, find_server_with_copy, find_try_out
 from keeper.try_out_stage import FoundStage, Stage, find_stage
-from keeper.wording import count_as, print_some, put_in_one_line
+from keeper.wording import count_as, print_some, put_in_one_line, start_sentence
 
 COMMAND = "home_keeper.py try-out"
 MOST_ON_A_SCREEN = 10  # notes
@@ -50,7 +50,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     Gives back how far it is, for who has more to say about it.
     """
     found = find_stage(root, one)
-    print(f"How far it is: {found.stage.value}. {say_how_to_go_on(one, found)}")
+    print(f"How far it is: {found.stage.value}. {say_how_to_go_on(root, one, found)}")
     tell_parts(root, one)
     if found.stage is Stage.STOPPED:
         return found
@@ -70,22 +70,25 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     return found
 
 
-def say_how_to_go_on(one: TryOut, found: FoundStage) -> str:
+def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
     """
     Ends with one command. That one only looks, and says itself what needs a yes.
     """
     if found.stage is Stage.STOPPED:
         return f"Remove it, and start again: {COMMAND} remove"
     if found.stage is Stage.PART_GONE:
-        return f"It can't be kept any more. To take away what is left: {COMMAND} remove"
-    if found.stage is Stage.CANNOT_TELL:
-        why = put_in_one_line(found.why)
-        return f"{why[0].upper()}{why[1:]}. After that, look again: {COMMAND}"
-    where = f"{found.where[0].upper()}{found.where[1:]}. " if found.where else ""
-    if found.stage is Stage.IN_PROJECT and found.place == name_branch(found.mine):
-        return f"{where}The separate folder can go: {COMMAND} remove"
-    if found.stage is not Stage.IN_PROJECT and not one.folder.exists():
-        return f"{where}Its folder is gone. How to bring it back: {COMMAND} result"
+        return f"To take away what is left: {COMMAND} remove"
+    where = f"{start_sentence(found.where)}. " if found.where else ""
+    if found.stage is Stage.IN_PROJECT:
+        is_in_theirs = found.place == name_branch(found.mine)
+        return where + (
+            f"The separate folder can go: {COMMAND} remove" if is_in_theirs else f"To go on: {COMMAND} keep"
+        )
+    first = say_what_its_folder_needs(root, one)
+    if not first and found.stage is Stage.CANNOT_TELL:
+        first = start_sentence(found.why.replace(" Nothing was changed.", ""))
+    if first:
+        return f"{where}{put_in_one_line(first)}. After that, look again: {COMMAND}"
     if found.stage is Stage.MADE:
         return f"{where}To see it and choose: {COMMAND} result"
     if found.stage is Stage.MADE_READY:
@@ -94,6 +97,26 @@ def say_how_to_go_on(one: TryOut, found: FoundStage) -> str:
         where += "Bringing in your newest work is half done. "
     needs = "" if is_their_own(one, found.mine) else ", from a branch of your own"
     return f"{where}To go on{needs}: {COMMAND} keep"
+
+
+def say_what_its_folder_needs(root: Path, one: TryOut) -> str:
+    """
+    Nothing when its own branch is open in it. Until then the other commands only refuse.
+    """
+    again = say_how_to_make_it_again(one)
+    if not one.folder.exists():
+        return f"Its folder is gone. Bring it back first: {again}"
+    if has_lost_git(one.folder):
+        return f"Git doesn't know its folder any more. Move it away, and make it again: {again}"
+    if find_shared_git_folder(one.folder) != find_shared_git_folder(root):
+        return f"Its folder is another project now. Move that away, and make it again: {again}"
+    if find_own_branch(one.folder) != one.branch_ref:
+        return f"Another branch is open in its folder. Go back to its own there: git switch {one.branch}"
+    return ""
+
+
+def say_how_to_make_it_again(one: TryOut) -> str:
+    return f"git worktree add --force {shlex.quote(str(one.folder))} {one.branch}"
 
 
 def tell_parts(root: Path, one: TryOut, but_start: bool = False) -> None:

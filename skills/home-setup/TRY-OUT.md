@@ -184,8 +184,8 @@ are the folder, the plan and the commits so far.
 | in your project | Step 3 of [KEEP.md](KEEP.md). When the line names `try-out keep`, "Is it in?" in step 2 comes first. |
 | can't tell | Say why, as the line has it. Offer to put that right in `<folder>`, and run this again. |
 
-Two things that the line can add come first. **The folder is gone:** `try-out result` says how to bring it back, so offer that. **Work of
-the try-out is in a branch already:** do "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md).
+Two things that the line can add come first. **Something about the folder:** the line says how to put that right, so offer that, and run
+this again. **Work of the try-out is in a branch already:** do "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md).
 
 **Is all of it done?** Compare the numbers of the commits with those of the plan. Without a plan nobody can go on with it, so offer
 the same as for one that was stopped. Otherwise say in two or three lines what it is, from which day, what is done and what isn't, and

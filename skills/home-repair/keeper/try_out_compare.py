@@ -13,7 +13,7 @@ from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
 from keeper.try_out_place import TryOut, find_gone_branches, find_try_out
 from keeper.try_out_view import COMMAND, tell_there_is_none
-from keeper.wording import count_as, print_some, say_words
+from keeper.wording import count_as, print_some, say_words, start_sentence
 
 # So that all of it fits on one screen, a long line included
 MOST_ROWS = 5
@@ -114,7 +114,7 @@ def say_how_much(before: Side, after: Side, is_little: bool) -> str:
         said = f"agents are sent to read {sizes}"
         if is_little:
             said += " No more notes follow the rules than before."
-    return f"Little changed: {said}" if is_little else f"{said[0].upper()}{said[1:]}"
+    return f"Little changed: {said}" if is_little else start_sentence(said)
 
 
 def describe(notes: list[Note], one: str, more: str) -> tuple[str, str, str]:

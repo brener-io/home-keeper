@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from keeper.errors import SetupError
 from keeper.settings import OWN_COMMAND
+from keeper.wording import start_sentence
 
 
 def explain_typing(typed: str, command: str, project: str = "") -> str:
@@ -26,4 +27,4 @@ def refuse_an_agent(how: str) -> SetupError:
     """
     What an agent gets that answers for the person, with how the person can do it.
     """
-    return SetupError(f"Only the person can say this. {how[0].upper()}{how[1:]}")
+    return SetupError(f"Only the person can say this. {start_sentence(how)}")
