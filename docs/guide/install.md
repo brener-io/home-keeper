@@ -38,8 +38,8 @@ Not sure? Take the first one. Use only one way for each helper, because with two
 
 ### Let your helper do it
 
-Copy the text from [the front page](../../README.md#start-in-three-steps) and paste it into your helper. It picks the way that
-fits, and tells you what to type next. It may first ask if it can run a command, or give you the command to run yourself.
+Copy the text from [the front page](../../README.md#set-it-up) and paste it into your helper. It picks the way that fits, and
+tells you what to type next. It may first ask if it can run a command, or give you the command to run yourself.
 
 ### Claude Code
 

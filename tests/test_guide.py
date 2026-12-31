@@ -93,6 +93,10 @@ def read_blocks(page: Path, kind: str) -> list[str]:
     return re.findall(rf"^```{kind}\n(.*?)^```", page.read_text(encoding="utf-8"), re.DOTALL | re.MULTILINE)
 
 
+def test_the_first_text_to_paste_on_the_front_page_is_the_one_of_the_first_look() -> None:
+    assert read_blocks(FRONT_PAGE, "text")[0] == read_blocks(FIRST_LOOK, "text")[0]
+
+
 def read_project(folder: Path) -> dict[str, tuple[bytes, int]]:
     """
     Each file with what is in it and when it was written, those of Git too.

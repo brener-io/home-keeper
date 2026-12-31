@@ -1,90 +1,49 @@
 # HomeKeeper
 
-An AI helper forgets everything between conversations, so it relies on notes. HomeKeeper keeps those notes short and true.
+Your AI helper forgets everything between conversations, so it relies on notes in text files. Those get long, old and messy.
 
-**One setup, and nothing changes before your yes.**
+**HomeKeeper cleans them up once, then keeps them short, clean and in order.** It checks new notes by itself, and tells your helper when one is too long, misplaced or hard to find.
 
 ![Example: messy notes get shorter, each in its place. New notes are checked.](docs/guide/where-each-text-goes.svg)
 
-Notes are text files for your AI helper.
+## Take a first look
 
-## Start in three steps
-
-First check [what you need](docs/guide/install.md#what-you-need).
-
-**1. Open your project in your AI helper,** such as Claude Code or Codex. Paste this:
+**Nothing is installed or changed.** Open your project in Claude Code or Codex, and paste:
 
 ```text
-Install HomeKeeper for me from
-github.com/brener-io/home-keeper
-in the way its README gives
-for this tool. Then tell me what
-to type next. Don't start it yet.
+Take a first look at my notes, the way this page says:
+https://github.com/brener-io/home-keeper/blob/main/docs/guide/first-look.md
+Only count and read. Install nothing and change nothing.
+Show me the screen, and let me choose.
 ```
 
-**2. Type what it tells you to.** That starts the setup.
+If you're an AI helper with only this link, please answer any question first, then offer [the first look](docs/guide/first-look.md).
 
-**3. Say yes or no to its plan.** After your yes, it shortens long notes. Later, it warns about long or misplaced notes.
+## Set it up
 
-**Not sure? [Take a first look](docs/guide/first-look.md)**: it changes nothing. Or [try it first](docs/guide/try-it-first.md).
-
-Or install it yourself. A terminal is a window for typed commands.
-
-<details>
-<summary><b>Claude Code</b></summary>
+Check [what you need](docs/guide/install.md#what-you-need), and paste:
 
 ```text
-/plugin install home-keeper --marketplace brener-io/home-keeper
+Install HomeKeeper for me, the way this page says:
+https://github.com/brener-io/home-keeper/blob/main/docs/guide/install.md
+Then tell me what to type next. Don't start it yet.
 ```
 
-Press Enter for all your projects. Or in a terminal:
+Nothing changes before your yes.
 
-```sh
-claude plugin install home-keeper --marketplace brener-io/home-keeper
-```
-
-Then type `/home-keeper:home-setup`. Unknown? Reopen Claude Code.
-
-</details>
-
-<details>
-<summary><b>Codex</b></summary>
-
-In a terminal:
-
-```sh
-codex plugin marketplace add brener-io/home-keeper
-codex plugin add home-keeper@home-keeper
-```
-
-Reopen Codex and type `$home-keeper:home-setup`.
-
-</details>
-
-<details>
-<summary><b>Another AI helper</b> (only tried with Codex)</summary>
-
-In a terminal, in your project's folder, with [Node.js](https://nodejs.org) (free):
-
-```sh
-npx skills add brener-io/home-keeper
-```
-
-Pick all five, keep pressing Enter, but refuse `find-skills`. Reopen your helper and type `/home-setup` (`$home-setup` in Codex).
-
-</details>
+[Try it first](docs/guide/try-it-first.md) on a copy, or [install it yourself](docs/guide/install.md#pick-one-way).
 
 ## Five skills
 
-Type a name to start one, often with `home-keeper:` in front.
+[Type a name](docs/guide/install.md#type-the-name-of-a-skill) to start one.
 
-Skill | What it does
---- | ---
-[`home-setup`](docs/guide/set-up-a-project.md) | Start here, once per project.
-[`home-repair`](docs/guide/clean-up-notes.md) | Cleans up all your notes.
-[`home-architecture`](docs/guide/architecture.md) | Describes how your project fits together.
-[`home-best`](docs/guide/let-the-agent-decide.md) | Makes a choice you can't judge.
-[`home-handoff`](docs/guide/new-conversation.md) | Lets a new conversation continue the last one.
+Skill | What it does for you | For example
+---|---|---
+[`home-setup`](docs/guide/set-up-a-project.md) | Start here. It tidies your notes and keeps them tidy. | Your rules file of 2,000 words becomes 600. The details get their own note.
+[`home-repair`](docs/guide/clean-up-notes.md) | Goes through every note, and moves, joins, shortens or removes some. | Three notes about opening hours become one.
+[`home-architecture`](docs/guide/architecture.md) | Draws and explains how your project fits together. | You see that the shop page gets its prices from the price list.
+[`home-best`](docs/guide/let-the-agent-decide.md) | Decides for you when you can't judge, and says why. | "Which database should I use?"
+[`home-handoff`](docs/guide/new-conversation.md) | Writes down where you stopped, so a new conversation can go on from there. | Tomorrow you start fresh, and it knows what was next.
 
 ## Questions
 
