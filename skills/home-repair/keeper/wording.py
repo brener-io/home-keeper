@@ -65,6 +65,10 @@ def name_files(paths: Iterable[str]) -> str:
     return ", ".join(paths)
 
 
+def start_sentence(text: str) -> str:
+    return f"{text[:1].upper()}{text[1:]}"
+
+
 def put_in_one_line(text: str) -> str:
     """
     Without its own full stop, because most of what it goes in has one.
