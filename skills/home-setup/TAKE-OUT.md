@@ -1,7 +1,7 @@
 # Take home-keeper out
 
 For a person who wants home-keeper out of this project. The script does the work and knows every part that was put in. You show
-its plan, ask, and pass on what it says. There are up to three questions, and each needs a yes of its own:
+its plan and ask. There are up to three questions, and each needs a yes of its own:
 
 1. **Take it out?** That goes for what Git can bring back, or what home-keeper can write again.
 2. **Lose what is nowhere else?** Handoffs that no session used, for example. Nothing can bring those back.
@@ -23,8 +23,9 @@ python3 <the script> uninstall --all
 - **"There is nothing of home-keeper to take out":** say so, with what it says stays. Stop there, unless it lists old notes: then
   go on with question 3 alone.
 
-**Old notes that changed since the clean-up:** the script gives a `then` and a `now` for each. Read both, so that you can say in a
-line how they differ.
+**Old notes that changed during the try-out, or since:** the script gives a `then` and a `now` for each, and between them what
+the project made of it during the try-out. Read them all, so that you can say in a line how they differ. When the note is gone
+now, look which other note has its text, and whether that one goes back too.
 
 **Done when** you have its whole list: what goes, what stays, what is nowhere else, and each old note.
 
@@ -35,7 +36,7 @@ One message, in plain words, with everything that the script named:
 - **What goes,** each part with its file. What is nowhere else belongs only in question 2.
 - **What stays,** with the reason. Say it clearly when something there can stop a commit or an agent once home-keeper is gone.
 - **What it means for others** on the project, if the script says something about that.
-- **Old notes that can't come back,** with the reason that the script gives.
+- **Old notes that can't come back,** and changes during the try-out that can't all be told, with the reason that the script gives.
 - That nothing is committed: they can look at the change first.
 
 End with the questions, numbered as they are there. The second one is only there when the script lists something under "This is nowhere else", and
@@ -49,6 +50,8 @@ the third one only when it lists old notes that can come back or that changed. N
    - [`PLAN.md` comes back, and `docs/plan.md` goes]
    - [`docs/oven.md` changed since. Then: one hour to get warm. Now: two on Mondays. It stays as it is now, unless you want the
      old one. Which one?]
+   - [Somebody changed `docs/prices.md` during the try-out. Then: a cake costs 10. They made it 12. Now: the note is gone. It
+     stays gone, unless you want the old one, with 10.]
 ```
 
 Then wait. What they asked for before they saw this list, such as "take it out completely", answers none of the questions.
