@@ -35,7 +35,7 @@ SHARED = {
 }
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
-READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
+READ_COMMANDS = {"shell": {"paths"}, "reviews.pushes": {"shell", "paths", "git"}}
 # Which modules start a program, and which one, as the code has it. Only model_use.ask leaves that open.
 STARTED = {
     # Git, and the modules themselves
@@ -66,6 +66,7 @@ MAY_ALSO_IMPORT = {
     "model_use": set(),
     "handoffs": set(),
     "privacy": set(),
+    "reviews": set(),
     "try_outs": set(),
     **READ_COMMANDS,
     "privacy.yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
@@ -131,9 +132,9 @@ MAY_ALSO_IMPORT = {
     },
     # Carries out a yes, so it is above undecided and never below
     "privacy.answers": {"privacy.names", "privacy.undecided", "privacy.yes"},
-    "known_reviews": set(),
-    "unreviewed": {"known_reviews", "shell"},
-    "review": {"shell", "pushes", "model_use.cost", "known_reviews", "unreviewed"},
+    "reviews.known": set(),
+    "reviews.unreviewed": {"reviews.known", "shell"},
+    "reviews.before_push": {"shell", "reviews.pushes", "model_use.cost", "reviews.known", "reviews.unreviewed"},
     "handoffs.place": set(),
     "handoffs.kept": set(),
     "handoffs.old": {"handoffs.kept"},
@@ -299,12 +300,12 @@ MAY_ALSO_IMPORT = {
         "privacy.answers",
         "privacy.names",
         "privacy.outgoing",
-        "review",
+        "reviews.before_push",
         "skills",
         "write_hooks",
     },
     # These put the jobs together
-    "session_start": {"handoffs.missed", "handoffs.save_and_give", "renew_at_start", "review", "skills"},
+    "session_start": {"handoffs.missed", "handoffs.save_and_give", "renew_at_start", "reviews.before_push", "skills"},
     "hook": {
         "check",
         "handoffs.automatic",
@@ -318,7 +319,7 @@ MAY_ALSO_IMPORT = {
         "privacy.outgoing",
         "privacy.sweep",
         "privacy.written",
-        "review",
+        "reviews.before_push",
         "session_start",
         "skills",
     },
@@ -340,7 +341,7 @@ MAY_ALSO_IMPORT = {
         "privacy.yes",
         "quiet_script",
         "renew",
-        "review",
+        "reviews.before_push",
         "skills",
         "try_outs.compare",
         "try_outs.keep",
@@ -694,7 +695,7 @@ def test_every_import_can_be_followed() -> None:
         (find_jobs_that_import_too_much, "privacy/yes", "def late():\n    from keeper.model_use import cost"),
         (find_jobs_that_import_too_much, "shell", "from keeper.note_files.rules import find"),
         (find_jobs_that_import_too_much, "shell", "from keeper.git import git"),
-        (find_jobs_that_import_too_much, "pushes", "from keeper.settings import load_config"),
+        (find_jobs_that_import_too_much, "reviews/pushes", "from keeper.settings import load_config"),
         (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import run_and_wait"),
         (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model"),
         (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model as ask"),
@@ -704,7 +705,7 @@ def test_every_import_can_be_followed() -> None:
         (find_jobs_that_import_too_much, "privacy/undecided", "from keeper.privacy.sweep import sweep"),
         (find_jobs_that_import_too_much, "handoffs/save_and_give", "from keeper.window import find_shortening_point"),
         (find_jobs_that_import_too_much, "handoffs/reminder", "from keeper.handoffs.save_and_give import name_handoff"),
-        (find_jobs_that_import_too_much, "review", "from keeper.privacy.yes import explain_yes"),
+        (find_jobs_that_import_too_much, "reviews/before_push", "from keeper.privacy.yes import explain_yes"),
         (find_jobs_that_import_too_much, "handoff_hooks", "from keeper.install import install"),
         (find_jobs_that_import_too_much, "commands", "from keeper.privacy.names import read_names"),
         (find_that_start_git, "note_files/rules", "run(['git', 'status'])"),
@@ -739,8 +740,8 @@ def test_a_border_that_is_crossed_is_found(
         "privacy/sweep": "from keeper.privacy.undecided import find_unread",
         "paths": "",
         "shell": "from keeper.paths import join_path",
-        "pushes": "from keeper.shell import Shell",
-        "review": "from keeper.pushes import find_pushes",
+        "reviews/pushes": "from keeper.shell import Shell",
+        "reviews/before_push": "from keeper.reviews.pushes import find_pushes",
         "note_files/rules": "from keeper.git import git",
         "check": "from keeper.note_files.rules import find",
         "handoff_hooks": "from keeper.handoffs.old import explain_clearing_up",
@@ -751,6 +752,7 @@ def test_a_border_that_is_crossed_is_found(
         "model_use/__init__": "",
         "handoffs/__init__": "",
         "privacy/__init__": "",
+        "reviews/__init__": "",
         "jobs/__init__": "",
         "jobs/notes": "from keeper.note_files.rules import find",
         "talks/__init__": "",

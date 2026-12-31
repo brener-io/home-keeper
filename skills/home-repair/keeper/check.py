@@ -34,7 +34,7 @@ from keeper.paths import is_note
 from keeper.privacy.answers import hold_unsaid
 from keeper.privacy.names import check_message, check_names, hide, read_private_or_say
 from keeper.privacy.outgoing import hold_private
-from keeper.review import say_at_commit
+from keeper.reviews.before_push import say_at_commit
 from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
 from keeper.wording import count_as, count_note, shorten_line, show

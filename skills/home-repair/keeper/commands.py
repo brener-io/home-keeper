@@ -32,7 +32,7 @@ from keeper.privacy.background import read_for_a_commit
 from keeper.privacy.yes import FILE, FINDING
 from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.renew import YES_TO_CHANGED, renew
-from keeper.review import look_at_push_by_hand, run_review
+from keeper.reviews.before_push import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
 from keeper.try_outs.compare import compare_try_out
 from keeper.try_outs.keep import keep_try_out

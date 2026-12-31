@@ -23,7 +23,7 @@ from keeper.privacy.answers import take_yes
 from keeper.privacy.outgoing import look_before_sending, read_ahead
 from keeper.privacy.sweep import pass_findings_on, sweep
 from keeper.privacy.written import keep_what_was_written
-from keeper.review import look_before_push, see_other_review
+from keeper.reviews.before_push import look_before_push, see_other_review
 from keeper.session_start import answer_start
 from keeper.skills import take_skip
 from keeper.wording import shorten_line

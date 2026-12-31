@@ -14,7 +14,7 @@ from keeper.event import MOST_BYTES, NOTHING, Told, find_switched_on, print_at_s
 from keeper.handoffs.missed import say_not_saved
 from keeper.handoffs.save_and_give import ASK_LATER, NO_SKILL, OFFER, is_given_back, pick_up
 from keeper.renew_at_start import renew_by_itself
-from keeper.review import say_what_waits
+from keeper.reviews.before_push import say_what_waits
 from keeper.settings import is_in_use, is_pick_up_on, is_reminder_on, is_saving_on
 from keeper.skills import notice_skills
 from keeper.wording import shorten_line

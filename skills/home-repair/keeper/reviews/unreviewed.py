@@ -17,9 +17,9 @@ from keeper.errors import SetupError
 from keeper.files import is_no_text
 from keeper.git import find_commit, find_empty_tree, find_main_on_server, git, has_a_commit, read_blobs, split_names
 from keeper.kinds import SETTINGS, is_swept
-from keeper.known_reviews import BEGUN, SAID, SETTLED, SHOWN, Review, keep_review, read_reviews
 from keeper.marks import add_key
 from keeper.paths import is_note
+from keeper.reviews.known import BEGUN, SAID, SETTLED, SHOWN, Review, keep_review, read_reviews
 from keeper.shell import LONGEST_FILE
 
 # What changed isn't code when only these did. The settings can leave out more, with ignore.
