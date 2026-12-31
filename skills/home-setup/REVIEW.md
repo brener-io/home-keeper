@@ -21,8 +21,9 @@ send this, with that filled in:
 **Do you want this review?**
 ```
 
-Without a review skill, the second point is: "This project has no review skill, so a fresh agent only looks for a clearly better
-way."
+- **Without a review skill,** the first point says "a fresh agent reads the code each time", the second is "This project has no
+  review skill, so that agent only looks for a clearly better way", and the third goes.
+- **Without a Git server,** add to the fourth: "This project has none to push to yet, so for now that is when it happens."
 
 ## Switch it on
 

@@ -28,7 +28,8 @@ comment that you are about to send, in Claude Code and Codex.
   is now, or for the names again.
 - **There:** say that this project will use it too, and that the first commit that adds one of them asks whether it is fine here.
 
-Once they say that there are no names to keep out, `rules.names` stays `false`.
+Once they say that there are no names to keep out, `rules.names` stays `false`. With a list that is there already, "none" only
+means that they add no name: the row says "Yes", so `rules.names` goes on, unless they turn that row down.
 
 ## Set it up
 
