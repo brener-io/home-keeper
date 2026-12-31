@@ -93,10 +93,10 @@ The first line is the total. On Windows, use Git Bash, which comes with Git.
 
 - **What you load yourself at every start,** such as `CLAUDE.md` in Claude Code or `AGENTS.md` in Codex, with what
   it pulls in with `@`. The person's own files outside the project stay closed.
-- **The longest other notes,** five at most. Of a very long one, the first part is enough.
+- **Five other notes at most:** loose ones in the main folder first, then the longest. The first part is enough.
 
 For the others, name, place and number of words will do. Search for each name to see if another note leads to it. The
-person waits about a minute, so stop there.
+person waits about a minute.
 
 ### 3. Estimate
 
