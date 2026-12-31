@@ -14,7 +14,7 @@ import pytest
 from conftest import Repo, start_apart
 from programs import LIMIT, find_plain_path, wait_for, wait_until
 from stand_in import StandIn
-from test_sweep import start_hook, wait_for_calls
+from test_sweep import end_event, start_hook, wait_for_calls
 from test_yes import say
 
 ADDRESS = "Jo Example lives at Canal 1."
@@ -399,12 +399,11 @@ def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(
     wait_for_calls(models, 1)
     assert shop.read_runs("read for a commit") == []  # the reader is still busy
     reply = start_hook(shop, describe(shop, "Stop"), "--wake", sign=waits)
-    assert reply.stdin and reply.stderr
-    reply.stdin.close()  # now it has the whole event
+    end_event(reply)
     wait_for(waits)
     answer.touch()
-    told = reply.stderr.read()
-    assert reply.wait(LIMIT) == 2
+    _, told = reply.communicate(timeout=LIMIT)
+    assert reply.returncode == 2
     assert "finding 1: docs/club.md, line 1, may hold something private" in told
     assert "It is in a commit already." in told
     assert "push nothing with it" in told
