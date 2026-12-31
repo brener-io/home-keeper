@@ -79,6 +79,14 @@ def find_try_out(root: Path) -> TryOut | None:
     return one._replace(setup=find_commit(root, one.mark)) if is_set_up else one
 
 
+def find_gone_branches(root: Path, one: TryOut) -> list[str]:
+    """
+    Of the two sides of it that can be compared: its starting point and its own branch.
+    """
+    both = ((one.starting_point, one.starting_ref), (one.branch, one.branch_ref))
+    return [branch for branch, ref in both if not find_commit(root, ref)]
+
+
 def refuse_in_try_out(root: Path) -> None:
     """
     Comes before the first change to a hook. Git's hooks are in one folder for all worktrees, so one that is added from

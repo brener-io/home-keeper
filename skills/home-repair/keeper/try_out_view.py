@@ -1,5 +1,5 @@
 """
-Says how far a try-out is and what is in it.
+Says what is in a try-out, and which commands go on from there.
 """
 
 from __future__ import annotations
@@ -7,9 +7,10 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-from keeper.git import find_commit, git
+from keeper.git import git
 from keeper.try_out_loss import Loss, find_unsaved
-from keeper.try_out_place import TryOut, find_server_with_copy, find_try_out
+from keeper.try_out_newest import is_merging
+from keeper.try_out_place import TryOut, find_gone_branches, find_server_with_copy, find_try_out
 from keeper.wording import count_as, print_some
 
 COMMAND = "home_keeper.py try-out"
@@ -31,7 +32,7 @@ def show_try_out(root: Path, shows_all: bool) -> int:
 
 
 def can_be_compared(root: Path, one: TryOut) -> bool:
-    return bool(one.setup and find_commit(root, one.branch_ref) and find_commit(root, one.starting_ref))
+    return bool(one.setup) and not find_gone_branches(root, one)
 
 
 def tell_there_is_none() -> None:
@@ -61,7 +62,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
         said = git(root, "log", "--first-parent", "--reverse", "--format=%s", between).decode(errors="replace")
         print("Its commits so far:")
         print_some(said.splitlines(), how)
-    if one.folder.is_dir() and find_commit(one.folder, "MERGE_HEAD"):
+    if is_merging(one):
         print(f"Bringing in your newest work is half done. What it waits for: {COMMAND} keep")
     unsaved = find_unsaved(root, one)
     if unsaved:
@@ -70,11 +71,11 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> None:
 
 
 def tell_parts(root: Path, one: TryOut, but_start: bool = False) -> None:
-    gone = " (this branch is gone)"
+    gone = dict.fromkeys(find_gone_branches(root, one), " (this branch is gone)")
     print(f"  folder: {one.folder}{'' if one.folder.exists() else ' (this folder is gone)'}")
-    print(f"  branch: {one.branch}{'' if find_commit(root, one.branch_ref) else gone}")
+    print(f"  branch: {one.branch}{gone.get(one.branch, '')}")
     if not but_start:
-        print(f"  starting point: {one.starting_point}{'' if find_commit(root, one.starting_ref) else gone}")
+        print(f"  starting point: {one.starting_point}{gone.get(one.starting_point, '')}")
     if one.plan.is_file():
         print(f"  its plan: {one.plan}")
 

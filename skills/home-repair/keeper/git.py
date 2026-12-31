@@ -24,6 +24,14 @@ Notes = dict[str, str]  # path -> text
 A_LINK = "120000"  # how Git marks a symbolic link, of which it holds only the path in it
 # With one of these, Git works on the folder that it names, whichever folder it is asked about.
 SENT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+# For each command that changes something for a try-out: no hook of the project runs, no clean-up of its history starts,
+# and Git doesn't write in the project's settings that its folders are linked in another way.
+QUIETLY = (
+    *("-c", "core.hooksPath=/dev/null"),
+    *("-c", "gc.auto=0"),
+    *("-c", "maintenance.auto=false"),
+    *("-c", "worktree.useRelativePaths=false"),
+)
 
 
 def git(root: Path | str, *args: str, stdin: bytes | None = None) -> bytes:

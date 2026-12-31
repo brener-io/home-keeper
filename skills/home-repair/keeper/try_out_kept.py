@@ -23,6 +23,13 @@ def find_own_branch(root: Path) -> str:
         return ""
 
 
+def is_their_own(one: TryOut, ref: str) -> bool:
+    """
+    A branch at all, and none of the try-out itself.
+    """
+    return ref not in ("", one.branch_ref, one.starting_ref)
+
+
 def name_branch(ref: str) -> str:
     return ref.removeprefix(HEADS).removeprefix("refs/remotes/")
 
@@ -39,9 +46,10 @@ def find_where_it_is(root: Path, one: TryOut) -> str:
     """
     The branch that has all the work of the try-out, by its name. Empty when that isn't sure.
     """
-    own = (one.branch_ref, one.starting_ref)
-    places = [place for place in (find_own_branch(root), find_main_on_server(root)) if place and place not in own]
-    return next((name_branch(place) for place in places if has_all_of_it(root, one, place)), "")
+    places = [place or "" for place in (find_own_branch(root), find_main_on_server(root))]
+    return next(
+        (name_branch(place) for place in places if is_their_own(one, place) and has_all_of_it(root, one, place)), ""
+    )
 
 
 def has_all_of_it(root: Path, one: TryOut, place: str) -> bool:

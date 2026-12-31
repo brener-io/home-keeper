@@ -9,10 +9,9 @@ from pathlib import Path
 
 from keeper.compare import Comparison, Side, compare
 from keeper.errors import SetupError
-from keeper.git import find_commit
 from keeper.note_changes import Kind, NoteChange
 from keeper.reading_map import Note, count
-from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_place import TryOut, find_gone_branches, find_try_out
 from keeper.try_out_view import COMMAND, tell_there_is_none
 from keeper.wording import count_as, print_some, say_words
 
@@ -49,9 +48,9 @@ def insist_both_are_there(root: Path, one: TryOut) -> None:
             "the try-out was stopped while it was being made, so there is nothing to compare. Remove it, and start "
             f"again: {COMMAND} remove"
         )
-    for branch, ref in ((one.starting_point, one.starting_ref), (one.branch, one.branch_ref)):
-        if not find_commit(root, ref):
-            raise SetupError(f"the branch {branch} is gone, so there is nothing to compare. What is left: {COMMAND}")
+    gone = find_gone_branches(root, one)
+    if gone:
+        raise SetupError(f"the branch {gone[0]} is gone, so there is nothing to compare. What is left: {COMMAND}")
 
 
 def say_first(comparison: Comparison) -> list[str]:

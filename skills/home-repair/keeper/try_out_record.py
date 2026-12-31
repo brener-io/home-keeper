@@ -10,11 +10,10 @@ from typing import Any
 
 from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.git import find_commit, git
+from keeper.git import QUIETLY, find_commit, git
 from keeper.note_moves import find_moves
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
-from keeper.try_out import QUIETLY
 from keeper.try_out_kept import find_start, read_what_is_remembered
 from keeper.try_out_numbers import read_edits
 from keeper.try_out_place import TryOut

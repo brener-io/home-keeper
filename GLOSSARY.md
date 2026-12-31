@@ -96,3 +96,7 @@ _Avoid_: trial, dry run, demo
 **Starting point**:
 The copy of the branch that the person was on, made before a **try-out**, so that they can always go back.
 _Avoid_: backup, snapshot, kept copy
+
+**Stage**:
+How far a **try-out** is, read from Git each time.
+_Avoid_: status, state, phase
