@@ -24,9 +24,9 @@ to type next. Don't start it yet.
 
 **2. Type what it tells you to.** That starts the setup.
 
-**3. Say yes or no to its plan.** After your yes, it shortens notes that are too long. Later, it warns about long or misplaced notes.
+**3. Say yes or no to its plan.** After your yes, it shortens long notes. Later, it warns about long or misplaced notes.
 
-**Not sure? [Try it first](docs/guide/try-it-first.md)**, and go back later.
+**Not sure? [Take a first look](docs/guide/first-look.md)**: it changes nothing. Or [try it first](docs/guide/try-it-first.md).
 
 Or install it yourself. A terminal is a window for typed commands.
 

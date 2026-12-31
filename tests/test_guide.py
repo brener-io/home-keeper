@@ -10,10 +10,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, Repo
 
 FRONT_PAGE = ROOT / "README.md"
 GUIDE = ROOT / "docs/guide"
+FIRST_LOOK = GUIDE / "first-look.md"
 PAGES = [FRONT_PAGE, *sorted(GUIDE.rglob("*.md"))]
 BLOCK = re.compile(r"^ *```.*?^ *```", re.DOTALL | re.MULTILINE)
 # No page has a link in HTML yet, only a picture. It is here because a link that isn't seen is never reported.
@@ -83,3 +84,50 @@ def test_each_of_three_headings_with_the_same_words_has_a_link_of_its_own(tmp_pa
 def test_every_page_of_the_guide_can_be_reached_from_the_front_page() -> None:
     assert GUIDE.is_dir()
     assert sorted(set(PAGES) - set(walk_from(FRONT_PAGE))) == []
+
+
+def read_blocks(page: Path, kind: str) -> list[str]:
+    """
+    The blocks of code of one kind, such as sh, without the lines around them.
+    """
+    return re.findall(rf"^```{kind}\n(.*?)^```", page.read_text(encoding="utf-8"), re.DOTALL | re.MULTILINE)
+
+
+def read_project(folder: Path) -> dict[str, tuple[bytes, int]]:
+    """
+    Each file with what is in it and when it was written, those of Git too.
+    """
+    files = [path for path in folder.rglob("*") if path.is_file()]
+    return {str(path.relative_to(folder)): (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
+
+
+def test_the_screen_of_the_first_look_is_as_wide_as_those_of_the_try_out() -> None:
+    (screen,) = [block for block in read_blocks(FIRST_LOOK, "text") if "FIRST LOOK" in block]
+    assert {line: len(line) for line in screen.splitlines() if len(line) != 72} == {}
+
+
+@pytest.mark.parametrize("in_git", [True, False], ids=["in Git", "without Git"])
+def test_the_commands_of_the_first_look_show_the_longest_note_first_and_change_nothing(
+    bare_repo: Repo, tmp_path: Path, in_git: bool
+) -> None:
+    project = bare_repo if in_git else bare_repo.at(tmp_path / "loose")
+    project.write("AGENTS.md", "rule " * 30)
+    project.write("docs/opening hours.md", "open " * 200)
+    if in_git:
+        project.commit()
+    project.write("not saved yet.md", "idea " * 400)
+    project.write("bakery.py", "loaf " * 900)
+    before = read_project(project.path)
+    commands = [line for line in read_blocks(FIRST_LOOK, "sh") if in_git or not line.startswith("git ")]
+    assert commands
+    for command in commands:
+        done = project.run_line(command)
+        assert done.returncode == 0, done.stderr
+        total, *notes = [line.split(maxsplit=1) for line in done.stdout.splitlines()]
+        assert total == ["630", "total"]
+        assert [(words, Path(name).name) for words, name in notes] == [
+            ("400", "not saved yet.md"),
+            ("200", "opening hours.md"),
+            ("30", "AGENTS.md"),
+        ]
+    assert read_project(project.path) == before
