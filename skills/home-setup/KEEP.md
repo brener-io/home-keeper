@@ -49,7 +49,8 @@ say:
   others would take their place. Ask where each one can go, move it there, and do the same step again.
 - **Their work was merged into it by hand, and nobody can tell any more how the clean-up left a note:** say so, and ask before you
   take that merge out, the way it says. Settle the same lines again while you put the later commits back.
-- **All of it is in a branch, but no settings there remember where it began** ("Finish it" on the screen): say that their old
+- **All of it is in a branch, or a part** ("Finish it" on the screen). Does the look say that it is ready to go in? Then only
+  step 2 is left. Otherwise no settings there remember where it began: say that their old
   notes can't be put back in one go until this is done, and ask: "Shall I write that in the try-out? Then it has to go into your
   branch once more, and I ask you again before that." After the yes, run `--apply`, and go on with step 2. When it was merged as one
   new commit, Git can't join `.home-keeper/config.json`: settle that one yourself, with the text of the try-out plus what the

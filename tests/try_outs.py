@@ -53,6 +53,16 @@ def find_folder(repo: Repo) -> Path:
     return Path(re.findall(r"^worktree (.+)$", listed, re.MULTILINE)[-1])
 
 
+def edit_mine(tried: Tried, path: str, old: str, new: str) -> None:
+    """
+    In the person's own folder, and committed there.
+    """
+    text = (tried.mine.path / path).read_text(encoding="utf-8")
+    assert old in text
+    tried.mine.write(path, text.replace(old, new))
+    commit(tried.mine, "My own work")
+
+
 def keep(tried: Tried, *more: str) -> subprocess.CompletedProcess[str]:
     return tried.mine.keeper("try-out", "keep", *more)
 

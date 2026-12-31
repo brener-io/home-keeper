@@ -233,6 +233,7 @@ MAY_ALSO_IMPORT = {
         "panel",
         "try_out",
         "try_out_compare",
+        "try_out_keep",
         "try_out_kept",
         "try_out_numbers",
         "try_out_place",

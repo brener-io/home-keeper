@@ -119,7 +119,7 @@ One message:
 3. Only when the screen has "Keep all except...": the numbers of the clean-up, as `python3 <the script> try-out keep` prints
    them, with which one builds on which.
 4. One question with exactly the choices of the screen, such as "Do you want to keep all of it, all except some numbers, or
-   nothing? You can also decide later." When one is missing, the line above the choices says why.
+   nothing? You can also decide later." When something stands in the way of one, a line above the choices says what.
 
 Then wait. What the answer does:
 
@@ -128,9 +128,9 @@ Then wait. What the answer does:
   the try-out's own; say it separately when anything is there that you didn't make. Ask once: "Shall I remove all of this?" After a
   yes, run `python3 <the script> try-out remove --apply --lose-changes`, and delete your temporary files.
 - **Decide later,** or no clear answer: leave everything. Say where the folder is, and that starting setup again finds it.
-- **Finish it:** it was merged by hand, and the settings don't remember where it began. Do "All of it is in a branch" in step 1 of
-  [KEEP.md](KEEP.md). Choosing this isn't the yes for that step yet.
-- **Remove the separate folder:** all of it is in a branch already. Go on in [KEEP.md](KEEP.md), at step 3.
+- **Finish it:** a branch has work of it already. Do "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md).
+  Choosing this isn't the yes for that step yet.
+- **Remove the separate folder:** a branch has work of it already, and keeps that. Go on in [KEEP.md](KEEP.md), at step 3.
 - **The screen starts with "Decide later":** it can't be kept or finished now, and the screen says what has to be done first. Offer
   to do that, and show the screen again when it is done.
 - **A question:** answer it from the notes themselves, and ask again.

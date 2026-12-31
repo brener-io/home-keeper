@@ -114,12 +114,12 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
 
 def warn_when_not_finished(root: Path, one: TryOut, applies: bool) -> None:
     found = find_stage(root, one, "")  # the person's branch only matters for what isn't in a branch yet
-    if not found.lacks_way_back:
+    if not found.is_unfinished:
         return
-    why = "no settings there remember where it began"
-    print(f"All of it is in {found.place}, but going back isn't ready yet: {why}.")
-    if not applies:
-        print(f"To finish that first: {COMMAND} keep")
+    print(f"{found.where[0].upper()}{found.where[1:]}: no settings there remember where it began.")
+    if applies:
+        return
+    print(f"That can't be finished yet: {found.why}" if found.why else f"To finish that first: {COMMAND} keep")
 
 
 def tell_way_back(one: TryOut, sent_to: str) -> None:

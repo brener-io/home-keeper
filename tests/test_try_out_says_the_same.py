@@ -5,16 +5,18 @@ What can still be done with a try-out: the result screen, keep and remove say th
 from __future__ import annotations
 
 import re
+import shlex
+import shutil
 from collections.abc import Callable, Generator
 from typing import NamedTuple
 
 import pytest
-from conftest import MODULES
-from try_outs import HOW, Tried, commit, keep, keep_well, list_branches, merge_here, read, squash_here
+from conftest import MODULES, Repo
+from try_outs import HOW, Tried, commit, edit_mine, keep, keep_well, list_branches, merge_here, read, squash_here
 
 
-def draw(tried: Tried) -> str:
-    done = tried.mine.keeper("try-out", "result", env={"COLUMNS": "80"})
+def draw(tried: Tried, where: Repo | None = None) -> str:
+    done = (where or tried.mine).keeper("try-out", "result", env={"COLUMNS": "80"})
     assert (done.returncode, done.stderr) == (0, "")
     return done.stdout
 
@@ -40,18 +42,11 @@ def read_text(drawn: str) -> str:
     return " ".join(drawn.replace("║", " ").split())
 
 
-def change_mine(tried: Tried, old: str, new: str) -> None:
-    text = (tried.mine.path / "docs/how.md").read_text(encoding="utf-8")
-    assert old in text
-    tried.mine.write("docs/how.md", text.replace(old, new))
-    commit(tried.mine, "My own work")
-
-
 # What can be left out
 
 
 def test_once_their_newest_work_is_in_no_part_can_be_left_out_and_the_screen_says_why(tried: Tried) -> None:
-    change_mine(tried, "Way 2 goes", "Way 2 now goes")
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
     assert list_choices(draw(tried)) == ["Keep all", "Keep all except...", "Keep nothing"]
     keep_well(tried, "--apply")
     drawn = draw(tried)
@@ -62,7 +57,7 @@ def test_once_their_newest_work_is_in_no_part_can_be_left_out_and_the_screen_say
 def test_while_their_newest_work_is_half_in_the_screen_says_that_it_waits_for_a_choice(tried: Tried) -> None:
     tried.there.write("docs/how.md", HOW.replace("Way 2 goes like this.", "Way 2 is short."))
     commit(tried.there, "1: Shorten it more")
-    change_mine(tried, "Way 2 goes like this.", "Way 2 goes like that.")
+    edit_mine(tried, "docs/how.md", "Way 2 goes like this.", "Way 2 goes like that.")
     assert keep(tried, "--apply").returncode == 1
     drawn = draw(tried)
     assert list_choices(drawn) == ["Keep all", "Keep nothing"]
@@ -70,12 +65,22 @@ def test_while_their_newest_work_is_half_in_the_screen_says_that_it_waits_for_a_
 
 
 def test_ready_without_newer_work_a_part_can_still_be_left_out(tried: Tried) -> None:
-    keep_well(tried, "--apply")
+    said = keep_well(tried, "--apply")
+    assert "  2: Move the plan to docs. Put back the third step\n" in said
+    assert "To leave numbers out after all: home_keeper.py try-out keep --apply --except 2 4\n" in said
     drawn = draw(tried)
     assert list_choices(drawn) == ["Keep all", "Keep all except...", "Keep nothing"]
     assert "newest work" not in read_text(drawn)
     assert "Taken out: 4.\n" in keep_well(tried, "--apply", "--except", "4")
     assert (tried.there.path / "docs/old.md").exists()
+
+
+def test_merged_into_it_by_hand_their_work_leaves_no_number_to_leave_out(tried: Tried) -> None:
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.there.git("merge", "-q", "--no-edit", "main")
+    assert list_choices(draw(tried)) == ["Keep all", "Keep nothing"]
+    assert "--except" not in keep_well(tried)
+    assert "can't be taken out any more" in keep(tried, "--apply", "--except", "2").stderr
 
 
 # Merged by hand, so that no settings remember where it began
@@ -149,6 +154,58 @@ def test_remove_warns_that_going_back_is_not_ready_and_still_removes(
     assert read(tried.mine, "rev-parse", tried.starting_point) == start
 
 
+@BY_HAND
+def test_halfway_through_finishing_it_the_screen_and_remove_still_know_where_it_is(
+    tried: Tried, go_in: Callable[[Tried], str]
+) -> None:
+    """
+    What was written in the try-out has to go into the branch once more, and isn't there yet.
+    """
+    place = go_in(tried)
+    keep(tried, "--apply")
+    drawn = draw(tried)
+    assert list_choices(drawn) == ["Finish it", "Remove the separate folder"]
+    has_some = f"ork of the try-out is in {place} already, but going back isn't ready yet"
+    assert has_some in read_text(drawn)
+    assert remove(tried).startswith(f"W{has_some}: no settings there remember where it began.\n")
+    remove(tried, "--apply", "--lose-changes")
+    assert list_branches(tried.mine) == [tried.starting_point, "main"]
+
+
+def test_in_another_branch_than_the_one_that_they_are_on_it_is_found_too(tried: Tried) -> None:
+    tried.mine.git("branch", "feature")
+    merge_by_hand(tried)
+    tried.mine.git("switch", "-q", "feature")
+    drawn = draw(tried)
+    assert list_choices(drawn) == ["Finish it", "Remove the separate folder"]
+    assert "work of the try-out is in main already" in read_text(drawn)
+    assert remove(tried).startswith("Work of the try-out is in main already")
+    keep_well(tried, "--apply")
+    merge_here(tried)
+    assert list_choices(draw(tried)) == ["Remove the separate folder"]
+
+
+def test_a_branch_that_was_made_from_the_try_out_has_its_work_too(tried: Tried) -> None:
+    """
+    Removing the try-out leaves that branch, so "Keep nothing" wouldn't be true.
+    """
+    tried.there.git("branch", "elsewhere")
+    drawn = draw(tried)
+    assert list_choices(drawn) == ["Finish it", "Remove the separate folder"]
+    assert "work of the try-out is in elsewhere already" in read_text(drawn)
+    remove(tried, "--apply", "--lose-changes")
+    assert list_branches(tried.mine) == [tried.starting_point, "elsewhere", "main"]
+
+
+@pytest.mark.parametrize("is_in", [False, True])
+def test_from_the_folder_of_the_try_out_the_answers_are_the_same(tried: Tried, is_in: bool) -> None:
+    if is_in:
+        merge_by_hand(tried)
+    assert draw(tried, tried.there) == draw(tried)
+    looked = tried.there.keeper("try-out", "remove")
+    assert (looked.returncode, looked.stdout) == (0, remove(tried))
+
+
 def test_remove_has_no_warning_once_it_is_finished_or_not_in_a_branch_yet(tried: Tried) -> None:
     assert remove(tried).startswith("This goes when the try-out is removed:")
     keep_well(tried, "--apply")
@@ -163,11 +220,43 @@ def test_what_cannot_be_kept_now_is_not_offered_and_the_screen_says_why(tried: T
     tried.mine.git("switch", "-q", "--detach")
     drawn = draw(tried)
     assert list_choices(drawn) == ["Decide later", "Keep nothing"]
-    assert "You are not on a branch of your own" in read_text(drawn)
-    merge_by_hand(tried)
-    tried.mine.git("branch", "-f", "main")
-    tried.mine.git("switch", "-q", "main")
-    assert list_choices(draw(tried)) == ["Finish it", "Remove the separate folder"]
+    assert "you are not on a branch of your own" in read_text(drawn)
+
+
+def leave_work_open(tried: Tried) -> str:
+    tried.there.write("docs/how.md", HOW.replace("Way 3 goes", "Way 3 now goes"))
+    return "that isn't committed: docs/how.md"
+
+
+def go_to_another_branch(tried: Tried) -> str:
+    tried.there.git("switch", "-q", "-c", "elsewhere", "main")
+    return "isn't on the branch of the try-out"
+
+
+def lose_the_folder(tried: Tried) -> str:
+    shutil.rmtree(tried.there.path)
+    return "is gone, and this needs it"
+
+
+@pytest.mark.parametrize("spoil", [leave_work_open, go_to_another_branch, lose_the_folder])
+@pytest.mark.parametrize("is_in", [False, True])
+def test_what_keep_would_refuse_is_not_offered(tried: Tried, spoil: Callable[[Tried], str], is_in: bool) -> None:
+    if is_in:
+        merge_by_hand(tried)
+    reason = spoil(tried)
+    drawn = draw(tried)
+    assert list_choices(drawn) == ["Decide later", "Remove the separate folder" if is_in else "Keep nothing"]
+    assert reason in read_text(drawn)
+    refused = keep(tried, "--apply")
+    assert refused.returncode == 2
+    assert reason in refused.stderr
+
+
+def test_the_folder_comes_back_with_the_command_that_the_refusal_names(tried: Tried) -> None:
+    lose_the_folder(tried)
+    asked = re.findall(r"Bring it back first: git (.+)\. Nothing", keep(tried, "--apply").stderr)[0]
+    tried.mine.git(*shlex.split(asked))
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
 
 
 @pytest.mark.parametrize("is_in", [False, True])
@@ -180,7 +269,10 @@ def test_without_its_settings_it_cannot_be_kept_or_finished(tried: Tried, is_in:
     assert list_choices(drawn) == ["Decide later", "Remove the separate folder" if is_in else "Keep nothing"]
     assert "the try-out has no settings any more" in read_text(drawn)
     assert "the try-out has no settings any more" in keep(tried, "--apply").stderr
-    assert ("going back isn't ready yet" in remove(tried)) == is_in
+    removed = remove(tried)
+    assert ("going back isn't ready yet" in removed) == is_in
+    assert ("That can't be finished yet: the try-out has no settings any more" in removed) == is_in
+    assert "To finish that first" not in removed
 
 
 # At every stage
@@ -240,7 +332,7 @@ def go_through_every_stage(tried: Tried) -> Generator[str]:
     yield "PARTS_TAKEN_OUT"
     there.write("docs/index.md", "# Index\n\nSee how.md, old.md and PLAN.md.\n")
     commit(there, "Name the plan where it is")
-    change_mine(tried, "Way 19 goes", "Way 19 now goes")
+    edit_mine(tried, "docs/how.md", "Way 19 goes", "Way 19 now goes")
     assert keep(tried, "--apply").returncode == 1
     yield "WAITS_FOR_CHOICE"
     there.git("add", "--all")
@@ -249,7 +341,7 @@ def go_through_every_stage(tried: Tried) -> Generator[str]:
     mine.git("switch", "-q", "--detach")
     yield "MADE_READY"
     mine.git("switch", "-q", "main")
-    change_mine(tried, "Way 4 goes", "Way 4 now goes")
+    edit_mine(tried, "docs/how.md", "Way 4 goes", "Way 4 now goes")
     yield "NEWER_WORK"
     keep_well(tried, "--apply")
     there.write("docs/index.md", "# Index\n\nSee how.md and PLAN.md.\n")
@@ -278,5 +370,6 @@ def test_at_every_stage_the_screen_and_keep_and_remove_say_the_same(tried: Tried
         # What is offered isn't refused, and what is refused isn't offered
         is_offered = bool({"Keep all", "Finish it", "Remove the separate folder"} & {*said.choices})
         assert (stage, kept.returncode == 0) == (stage, is_offered)
+        assert (stage, "--except" in kept.stdout) == (stage, "Keep all except..." in said.choices)
         assert (stage, "going back isn't ready yet" in remove(tried)) == (stage, said.warns)
     assert seen == set(SAID)

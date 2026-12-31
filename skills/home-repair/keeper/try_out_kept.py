@@ -10,7 +10,7 @@ from typing import Any
 from keeper.errors import SetupError
 from keeper.git import find_commit, find_main_on_server, git, read_blobs, read_setting
 from keeper.settings import CONFIG, parse_config
-from keeper.try_out_place import HEADS, TryOut
+from keeper.try_out_place import HEADS, TryOut, find_their_folder
 
 
 def find_own_branch(root: Path) -> str:
@@ -46,25 +46,60 @@ def find_where_it_is(root: Path, one: TryOut) -> str:
     """
     The branch that has all the work of the try-out, by its name. Empty when that isn't sure.
     """
-    places = [place or "" for place in (find_own_branch(root), find_main_on_server(root))]
+    places = find_first_places(root, one)
     return next(
-        (name_branch(place) for place in places if is_their_own(one, place) and has_all_of_it(root, one, place)), ""
+        (
+            name_branch(place)
+            for place in places
+            if is_their_own(one, place) and has_all_up_to(root, one.branch_ref, place)
+        ),
+        "",
     )
 
 
-def has_all_of_it(root: Path, one: TryOut, place: str) -> bool:
+def find_first_places(root: Path, one: TryOut) -> list[str]:
+    """
+    Where it goes: the branch that the person is on, and the main one of the Git server.
+    """
+    return [place or "" for place in (find_own_branch(find_their_folder(root, one)), find_main_on_server(root))]
+
+
+def find_where_a_part_is(root: Path, one: TryOut) -> str:
+    """
+    A branch that has what the try-out made up to one of its commits, by its name. So it is still found when more was
+    committed in the try-out since, and in a branch that nobody is on.
+    """
+    first = find_first_places(root, one)
+    others = sorted(find_others(root, one), key=lambda ref: (ref not in first, ref))
+    merged = {*find_others(root, one, f"--contains={one.setup}")}
+    if merged or not find_commit(root, one.branch_ref):
+        return next((name_branch(ref) for ref in others if ref in merged), "")
+    # Went in as one new commit. Such a branch has settings too, and most have none, so the rest isn't asked for those.
+    settings = read_blobs(root, [f"{ref}:{CONFIG}" for ref in others], "")
+    commits = git(root, "rev-list", "--first-parent", f"{one.setup}^..{one.branch_ref}").decode().split()
+    return next(
+        (
+            name_branch(ref)
+            for ref in others
+            if f"{ref}:{CONFIG}" in settings and any(has_all_up_to(root, commit, ref) for commit in commits)
+        ),
+        "",
+    )
+
+
+def has_all_up_to(root: Path, commit: str, place: str) -> bool:
     """
     Also when it went in as one new commit. Then merging it once more would change nothing. An older Git than 2.38 can't
     say so, and a way of merging that the person made up could leave work out without a word.
     """
-    if not find_commit(root, one.branch_ref) or not find_commit(root, place):
+    if not find_commit(root, commit) or not find_commit(root, place):
         return False
-    if is_part_of(root, one.branch_ref, place):
+    if is_part_of(root, commit, place):
         return True
     if read_setting(root, "--get-regexp", r"^merge\..*\.driver$"):
         return False
     try:
-        merged = git(root, "-c", "merge.renames=true", "merge-tree", "--write-tree", place, one.branch_ref)
+        merged = git(root, "-c", "merge.renames=true", "merge-tree", "--write-tree", place, commit)
     except SetupError:
         return False
     return merged.split()[:1] == git(root, "rev-parse", f"{place}^{{tree}}").split()
@@ -111,15 +146,11 @@ def is_remembered(root: Path, one: TryOut) -> bool:
 
 def is_starting_point_needed(root: Path, one: TryOut) -> bool:
     """
-    A branch besides its own has what it made, however that came there.
+    A branch besides its own has what it made, or a part of that, however it came there.
     """
     if not one.setup or not find_start(root, one):
         return False
-    if find_others(root, one, f"--contains={one.setup}") or is_remembered(root, one):
-        return True
-    # Went in as one new commit, without a word in the settings. Such a branch still has the settings themselves.
-    names = {f"{ref}:{CONFIG}": ref for ref in find_others(root, one)}
-    return any(has_all_of_it(root, one, names[name]) for name in read_blobs(root, [*names], ""))
+    return bool(find_where_a_part_is(root, one)) or is_remembered(root, one)
 
 
 def find_others(root: Path, one: TryOut, *which: str) -> list[str]:

@@ -4,6 +4,7 @@ Keeps a try-out, all of it or without some numbers of its clean-up, up to where 
 
 from __future__ import annotations
 
+import shlex
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -56,10 +57,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         found = find_stage(root, one, mine)
         if found.stage in (Stage.STOPPED, Stage.PART_GONE):
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
-        if not is_their_own(one, mine):
-            raise SetupError(
-                "you are not on a branch of your own, so there is nothing for it to go into. Go to one first."
-            )
+        insist_it_can_go_in(one, mine)
         numbers = read_numbers(root, one)
         unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
         if unknown:
@@ -78,6 +76,22 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
 
 
 # What it does, in this order
+
+
+def insist_it_can_be_kept(one: TryOut, mine: str, found: FoundStage) -> None:
+    """
+    All that --apply can refuse before it is asked for numbers. The result screen asks this too, so that it offers
+    nothing that is refused then.
+    """
+    insist_it_can_go_in(one, mine)
+    insist_it_can_be_read(one, found)
+    if found.stage is not Stage.WAITS_FOR_CHOICE:
+        insist_it_can_change(one, mine, [])
+
+
+def insist_it_can_go_in(one: TryOut, mine: str) -> None:
+    if not is_their_own(one, mine):
+        raise SetupError("you are not on a branch of your own, so there is nothing for it to go into. Go to one first.")
 
 
 def insist_it_can_be_read(one: TryOut, found: FoundStage) -> None:
@@ -101,10 +115,10 @@ def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> 
             f"--except only counts together with --apply, after the person's yes: {KEEP} --apply --except "
             f"{' '.join(f'{number}' for number in numbers)}. Nothing was changed."
         )
-    if found.place:
-        raise SetupError(
-            f"{named} can't be taken out any more, because all of it is in {found.place}. Nothing was changed."
-        )
+    place = found.place or found.part_in
+    if place:
+        what = "all of it is" if found.place else "work of the try-out is already"
+        raise SetupError(f"{named} can't be taken out any more, because {what} in {place}. Nothing was changed.")
     if not found.can_leave_out:
         raise SetupError(
             f"{named} can't be taken out any more, because your newest work is in the try-out already, or on its way "
@@ -113,13 +127,7 @@ def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> 
 
 
 def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
-    changed = sorted(find_changed_files(one.folder))
-    if changed:
-        raise SetupError(
-            f"there is work in {one.folder} that isn't committed: {name_files(changed)}. Look at that first. "
-            "Nothing was changed."
-        )
-    insist_nothing_is_overwritten(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
+    insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
@@ -127,6 +135,24 @@ def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], number
     record_try_out(root, one)
     if not is_part_of(root, mine, one.branch_ref):
         bring_in_newest(one, mine)
+
+
+def insist_it_can_change(one: TryOut, mine: str, going: list[Commit]) -> None:
+    """
+    Its folder is there, and nothing in it would be lost.
+    """
+    back = f"git worktree add --force {shlex.quote(str(one.folder))} {one.branch}. Nothing was changed."
+    if not one.folder.exists():
+        raise SetupError(f"the folder {one.folder} is gone, and this needs it. Bring it back first: {back}")
+    if has_lost_git(one.folder):
+        raise SetupError(f"Git doesn't know the folder {one.folder} any more. Move it away, and make it again: {back}")
+    changed = sorted(find_changed_files(one.folder))
+    if changed:
+        raise SetupError(
+            f"there is work in {one.folder} that isn't committed: {name_files(changed)}. Look at that first. "
+            "Nothing was changed."
+        )
+    insist_nothing_is_overwritten(one, mine, going)
 
 
 def insist_nothing_is_overwritten(one: TryOut, mine: str, going: list[Commit]) -> None:
@@ -183,6 +209,8 @@ def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: Foun
             tell_how_to_catch_up(root, mine, found.place)
         print(f"Its folder and its branch can go: {COMMAND} remove")
         return 0
+    if found.where:
+        print(f"{found.where[0].upper()}{found.where[1:]}.")
     if numbers.out:
         print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
     if found.stage is Stage.WAITS_FOR_CHOICE:
@@ -196,6 +224,9 @@ def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: Foun
         print_some(broken, "")
     if found.stage is Stage.CANNOT_TELL:  # since their newest work came in
         raise SetupError(found.why)
+    if found.stage is not Stage.MADE and found.can_leave_out and numbers.kept:
+        tell_numbers(root, numbers)
+        print(f"To leave numbers out after all: {KEEP} --apply --except 2 4")
     if found.stage is Stage.PARTS_TAKEN_OUT:
         print(f"Then go on: {KEEP} --apply")
         return int(applies)
@@ -205,7 +236,8 @@ def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: Foun
         tell_what_comes_along(root, one, mine)
         tell_uncommitted(root)
         tell_files_in_the_way(root, mine, one.branch_ref)
-        print(f"After the person's yes: {KEEP} --apply. To leave numbers out, add them, such as --except 2 4")
+        less = " To leave numbers out, add them, such as --except 2 4" if found.can_leave_out and numbers.kept else ""
+        print(f"After the person's yes: {KEEP} --apply.{less}")
         return 0
     merge = find_last_merge(root, one)
     if merge:
