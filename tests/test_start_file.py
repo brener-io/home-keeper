@@ -124,14 +124,14 @@ def show_status(repo: Repo) -> str:
 
 
 def test_a_module_that_a_newer_version_does_not_have_goes(bare_repo: Repo) -> None:
-    older = make_version(bare_repo, 12)
+    older = make_version(bare_repo, 1012)
     for more in ("old_job.py", "jobs/older.py"):
         (older.parent / "keeper" / more).parent.mkdir(exist_ok=True)
         (older.parent / "keeper" / more).write_text("x = 1\n", encoding="utf-8")
     install_from(bare_repo, older)
     bare_repo.write(f"{COPIED_MODULES}/__pycache__/old_job.cpython-39.pyc", "x")
     assert "jobs/older.py" in list_modules(bare_repo)
-    install_from(bare_repo, make_version(bare_repo, 13))
+    install_from(bare_repo, make_version(bare_repo, 1013))
     assert list_modules(bare_repo) == list_own_modules()
 
 

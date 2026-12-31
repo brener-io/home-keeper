@@ -72,17 +72,17 @@ def test_an_older_copy_is_replaced_and_one_line_names_both_versions(
     repo.write(".claude/settings.json", "{}\n")
     others = [f"{HOME}/config.json", "AGENTS.md", ".claude/settings.json", ".git/hooks/pre-commit"]
     first = [(repo.path / path).read_bytes() for path in others]
-    done = renew(repo, make_version(repo, 12))
+    done = renew(repo, make_version(repo, 1012))
     assert (done.returncode, done.stderr) == (0, "")
     (line,) = done.stdout.splitlines()
-    assert "is version 12 now" in line
+    assert "is version 1012 now" in line
     assert (f"version {read_now()}" if install == install_this_one else "from before there were versions") in line
-    assert is_from(repo, 12)
+    assert is_from(repo, 1012)
     assert not (repo.path / NEXT).exists()
     assert [(repo.path / path).read_bytes() for path in others] == first
     check_it_works(repo)
-    assert renew(repo, make_version(repo, 13)).returncode == 0  # and that one can be renewed again
-    assert is_from(repo, 13)
+    assert renew(repo, make_version(repo, 1013)).returncode == 0  # and that one can be renewed again
+    assert is_from(repo, 1013)
 
 
 def test_the_same_version_changes_nothing(repo: Repo) -> None:
@@ -96,12 +96,12 @@ def test_the_same_version_changes_nothing(repo: Repo) -> None:
 
 @pytest.mark.parametrize("command", [["renew", "."], ["renew", ".", "--replace-changed"], ["install", "."]])
 def test_a_newer_copy_is_never_replaced(repo: Repo, command: list[str]) -> None:
-    install_from(repo, make_version(repo, 12))
+    install_from(repo, make_version(repo, 1012))
     repo.write(MODULE, "x = 1\n")
     first = read_copy(repo)
     done = repo.keeper(*command)
     assert done.returncode == 0
-    assert "is newer: version 12" in done.stdout
+    assert "is newer: version 1012" in done.stdout
     assert read_copy(repo) == first
 
 
@@ -205,9 +205,9 @@ def test_a_yes_to_exactly_that_replaces_it_and_what_git_does_not_have_can_come_b
     repo.write(MODULE, "x = 'in Git'\n")
     repo.commit()
     repo.write(f"{HOME}/keeper/mine.py", "x = 'only here'\n")
-    done = renew(repo, make_version(repo, 12), "--replace-changed")
+    done = renew(repo, make_version(repo, 1012), "--replace-changed")
     assert done.returncode == 0, done.stderr
-    assert is_from(repo, 12)
+    assert is_from(repo, 1012)
     assert f"{HOME}/keeper/mine.py" in done.stdout
     assert MODULE not in done.stdout
     (number,) = (line.split(":")[0].strip() for line in repo.keeper("undo").stdout.splitlines() if "mine.py" in line)
@@ -219,11 +219,11 @@ def test_the_yes_that_it_asks_for_also_works_in_a_folder_with_a_space(repo: Repo
     install_this_one(repo)
     repo.write(MODULE, "x = 1\n")
     repo.path = repo.path.rename(repo.path.parent / "My Shop")
-    start = make_version(repo, 12)
+    start = make_version(repo, 1012)
     asked = renew(repo, start).stdout.rpartition(": renew ")[2]
     done = repo.run_line(f"'{sys.executable}' '{start}' renew {asked}")
     assert done.returncode == 0, done.stderr
-    assert is_from(repo, 12)
+    assert is_from(repo, 1012)
 
 
 def test_nothing_is_replaced_when_no_copy_may_be_kept(repo: Repo) -> None:
@@ -261,7 +261,7 @@ def test_a_file_that_somebody_added_before_there_were_versions_can_come_back(
     repo.write(path, "x = 1\n")
     if staged:
         repo.git("add", path)
-    done = renew(repo, make_version(repo, 12))
+    done = renew(repo, make_version(repo, 1012))
     assert done.returncode == 0, done.stderr
     assert path in done.stdout
     assert path in repo.run(sys.executable, COPY, "undo").stdout
@@ -270,7 +270,7 @@ def test_a_file_that_somebody_added_before_there_were_versions_can_come_back(
 def test_a_copy_from_before_versions_that_is_in_no_commit_keeps_only_what_is_not_ours(repo: Repo) -> None:
     install_the_one_before_versions(repo)
     repo.write(f"{HOME}/keeper/mine.py", "x = 1\n")
-    done = renew(repo, make_version(repo, 12))
+    done = renew(repo, make_version(repo, 1012))
     assert done.returncode == 0, done.stderr
     assert f"no copy of {HOME}/keeper/mine.py as" in done.stdout
 
@@ -402,12 +402,12 @@ def test_killed_at_any_step_the_copy_works_and_the_next_time_finishes_it(
 ) -> None:
     install(repo)
     repo.commit()
-    renew_and_stop(repo, make_version(repo, 12), step, "killed")
+    renew_and_stop(repo, make_version(repo, 1012), step, "killed")
     check_it_works(repo)
     done = repo.run("git", "commit", "-q", "--allow-empty", "-m", "x")
     assert "wasn't checked" not in done.stdout + done.stderr
     assert "next/" not in repo.run("git", "status", "--porcelain", "--untracked-files=all").stdout
-    for version in (12, 13):  # the same one, and one that came meanwhile
+    for version in (1012, 1013):  # the same one, and one that came meanwhile
         done = renew(repo, make_version(repo, version))
         assert done.returncode == 0, done.stderr
         assert "Somebody changed" not in done.stdout
@@ -420,18 +420,18 @@ def test_killed_at_any_step_a_later_version_finishes_it(
     repo: Repo, install: Callable[[Repo], object], step: int
 ) -> None:
     install(repo)
-    renew_and_stop(repo, make_version(repo, 12), step, "killed")
-    done = renew(repo, make_version(repo, 13))
+    renew_and_stop(repo, make_version(repo, 1012), step, "killed")
+    done = renew(repo, make_version(repo, 1013))
     assert done.returncode == 0, done.stderr
-    assert is_from(repo, 13)
+    assert is_from(repo, 1013)
 
 
 def test_one_that_was_stopped_late_is_told_as_the_renewal_that_it_was(repo: Repo) -> None:
     install_this_one(repo)
-    start = make_version(repo, 12)
+    start = make_version(repo, 1012)
     renew_and_stop(repo, start, 3, "killed")
     line = renew(repo, start).stdout
-    assert f"is version 12 now. It was version {read_now()}." in line
+    assert f"is version 1012 now. It was version {read_now()}." in line
     assert "stopped halfway" in line
     assert "there to commit" in line
     assert "has the same version" in renew(repo, start).stdout
@@ -443,9 +443,9 @@ def test_until_it_is_finished_the_copy_says_the_version_that_runs(repo: Repo, st
     So that whoever compares it with the skills sees that there is still something to do.
     """
     install_this_one(repo)
-    renew_and_stop(repo, make_version(repo, 12), step, "killed")
+    renew_and_stop(repo, make_version(repo, 1012), step, "killed")
     told = repo.run(sys.executable, COPY, "version").stdout
-    assert told.startswith(f"home-keeper, version {12 if step == 3 else read_now()}\n")
+    assert told.startswith(f"home-keeper, version {1012 if step == 3 else read_now()}\n")
 
 
 @pytest.mark.parametrize("step", [1, 2])
@@ -531,13 +531,13 @@ def test_a_check_that_is_starting_between_the_old_and_the_new_modules_finishes(r
 
 def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
     install_this_one(repo)
-    start = str(make_version(repo, 12))
+    start = str(make_version(repo, 1012))
     both = [start_beside(repo, start, "renew", ".") for _ in range(2)]
     told = sorted((one.communicate(timeout=60)[0] for one in both), key=lambda text: "now" in text)
     assert [one.returncode for one in both] == [0, 0]
     assert "has the same version" in told[0]
-    assert "is version 12 now" in told[1]
-    assert is_from(repo, 12)
+    assert "is version 1012 now" in told[1]
+    assert is_from(repo, 1012)
 
 
 # Says when it is about to wait for its turn.
@@ -566,7 +566,7 @@ def renew_that_waits(repo: Repo) -> Generator[tuple[subprocess.Popen[str], TextI
     With the file of the turn that it waits for. It gets that when the file is closed.
     """
     install_this_one(repo)
-    start, here = str(make_version(repo, 12)), repo.path.parent / "here"
+    start, here = str(make_version(repo, 1012)), repo.path.parent / "here"
     with (repo.path / TURN).open("a") as turn:
         hold(turn)
         with start_beside(repo, "-c", WAITING, str(here), start, "renew", ".") as waiting:
@@ -606,7 +606,7 @@ def test_one_that_waited_waits_again_when_the_copy_was_installed_again_meanwhile
             with pytest.raises(subprocess.TimeoutExpired):
                 waiting.wait(timeout=2)
         assert waiting.wait(timeout=60) == 0
-    assert is_from(repo, 12)
+    assert is_from(repo, 1012)
 
 
 # What comes with it
@@ -627,8 +627,8 @@ def test_the_copy_is_renewed_in_the_worktree_that_was_named(repo: Repo) -> None:
     install_this_one(repo)
     repo.commit()
     repo.git("worktree", "add", "-q", "../tree", "-b", "side")
-    done = repo.run(sys.executable, str(make_version(repo, 12)), "renew", os.path.join("..", "tree"))
+    done = repo.run(sys.executable, str(make_version(repo, 1012)), "renew", os.path.join("..", "tree"))
     assert done.returncode == 0, done.stderr
     tree = Repo(repo.path.parent / "tree")
-    assert is_from(tree, 12)
-    assert not is_from(repo, 12)
+    assert is_from(tree, 1012)
+    assert not is_from(repo, 1012)

@@ -31,12 +31,12 @@ from with_skills import (
 
 
 def test_a_newer_version_among_the_skills_renews_the_copy_and_one_line_says_so(shop: Repo) -> None:
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     before = shop.run("git", "log", "--oneline").stdout
     told = start(shop)
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
     (line,) = told["person"].splitlines()
-    assert "is version 12 now" in line
+    assert "is version 1012 now" in line
     assert f"It was version {read_now()}." in line
     assert "The change is there to commit." in line
     assert line.removeprefix("home-keeper: ") in told["agent"]
@@ -64,8 +64,8 @@ def test_without_skills_or_a_newer_version_it_says_nothing(shop: Repo) -> None:
     check_nothing_happens(shop)
     put_skills(shop, read_now())
     check_nothing_happens(shop)
-    install_from(shop, make_version(shop, 13))
-    put_skills(shop, 12)
+    install_from(shop, make_version(shop, 1013))
+    put_skills(shop, 1012)
     check_nothing_happens(shop)
 
 
@@ -92,7 +92,7 @@ def test_a_session_that_goes_on_renews_nothing(shop: Repo, source: str) -> None:
 def test_a_session_after_clear_is_a_new_one(shop: Repo) -> None:
     put_skills(shop)
     start(shop, "clear")
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
 
 
 def test_a_helper_or_an_agent_that_an_agent_started_renews_nothing(shop: Repo) -> None:
@@ -142,7 +142,7 @@ def test_while_a_merge_or_the_like_is_half_done_it_waits(shop: Repo, step: str) 
     check_nothing_happens(shop)
     shop.git(step, "--abort")
     start(shop)
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
 
 
 # When it may not, or can't
@@ -154,13 +154,13 @@ def change(repo: Repo, module: str) -> None:
 
 
 def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: Repo) -> None:
-    newer = put_skills(shop, 12)
+    newer = put_skills(shop, 1012)
     change(shop, "notes.py")
     told = start(shop)
     assert read_version(shop) == read_now()
     assert "# mine" in (shop.path / ".home-keeper/keeper/notes.py").read_text(encoding="utf-8")
     (line,) = told["person"].splitlines()
-    assert "version 12 came with the skills. May it take the place of the copy here?" in line
+    assert "version 1012 came with the skills. May it take the place of the copy here?" in line
     assert ".home-keeper/keeper/notes.py" in line
     assert str(newer) in told["agent"]
     assert f"renew {shop.path} --replace-changed" in told["agent"]
@@ -168,42 +168,42 @@ def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: R
 
 
 def test_it_asks_again_about_another_change_or_a_newer_version(shop: Repo) -> None:
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     change(shop, "notes.py")
     start(shop)
     change(shop, "paths.py")
     assert "paths.py" in start(shop)["person"]
     assert start(shop) == SILENT
-    put_skills(shop, 13)
-    assert "version 13" in start(shop)["person"]
+    put_skills(shop, 1013)
+    assert "version 1013" in start(shop)["person"]
 
 
 def test_the_command_that_the_agent_gets_does_what_it_says(shop: Repo) -> None:
-    newer = put_skills(shop, 12)
+    newer = put_skills(shop, 1012)
     change(shop, "notes.py")
     start(shop)
     done = shop.run(sys.executable, str(newer), "renew", str(shop.path), "--replace-changed")
     assert done.returncode == 0, done.stderr
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
 
 
 def test_a_newer_version_that_does_not_work_here_leaves_the_old_one(shop: Repo) -> None:
-    start_file = put_skills(shop, 12)
+    start_file = put_skills(shop, 1012)
     (start_file.parent / "keeper/version.py").write_text("half a mod(", encoding="utf-8")
     told = start(shop)
     (line,) = told["person"].splitlines()
-    assert "version 12 came with the skills, but the copy here stays as it is:" in line
+    assert "version 1012 came with the skills, but the copy here stays as it is:" in line
     assert read_version(shop) == read_now()
     assert start(shop) == SILENT
-    put_skills(shop, 12)
-    assert "is version 12 now" in start(shop)["person"]
+    put_skills(shop, 1012)
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def answer_with(repo: Repo, code: str) -> None:
     """
     A newer version that does only this when it is asked to renew the copy.
     """
-    put_skills(repo, 12).write_text(f"VERSION = 12\n{code}\n", encoding="utf-8")
+    put_skills(repo, 1012).write_text(f"VERSION = 1012\n{code}\n", encoding="utf-8")
 
 
 def test_a_newer_version_that_breaks_is_no_question(shop: Repo) -> None:
@@ -223,7 +223,7 @@ def test_a_copy_that_only_the_newer_version_sees_as_a_link_is_left_in_silence(sh
 
 @NEEDS_READ_ONLY
 def test_a_folder_that_cannot_be_written_leaves_the_old_one(shop: Repo) -> None:
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     start(shop, "resume")  # so that its work folder is there
     home = shop.path / ".home-keeper"
     home.chmod(0o555)
@@ -244,9 +244,9 @@ def wait_only(repo: Repo, seconds: int) -> None:
 
 
 def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
-    start_file = put_skills(shop, 12)
+    start_file = put_skills(shop, 1012)
     start_file.write_text(
-        "VERSION = 12\nimport pathlib, sys, time\n"
+        "VERSION = 1012\nimport pathlib, sys, time\n"
         "time.sleep(4)\npathlib.Path(sys.argv[2], 'done').touch()\nprint('x')\n",
         encoding="utf-8",
     )
@@ -267,31 +267,31 @@ def test_one_that_took_too_long_is_not_waited_for_again(shop: Repo) -> None:
     began = time.monotonic()
     assert start(shop) == SILENT
     assert time.monotonic() - began < 3
-    put_skills(shop, 13)
-    assert "13" in start(shop)["person"]
+    put_skills(shop, 1013)
+    assert "1013" in start(shop)["person"]
 
 
 def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo) -> None:
-    broken = put_skills(shop, 14, "../home/.claude/skills")
+    broken = put_skills(shop, 1014, "../home/.claude/skills")
     (broken.parent / "keeper/version.py").unlink()
-    put_skills(shop, 12)
-    assert "is version 12 now" in start(shop)["person"]
-    assert "version 14 came with the skills, but the copy here stays" in start(shop)["person"]
+    put_skills(shop, 1012)
+    assert "is version 1012 now" in start(shop)["person"]
+    assert "version 1014 came with the skills, but the copy here stays" in start(shop)["person"]
     assert start(shop) == SILENT
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
 
 
 def test_a_question_about_the_highest_version_is_not_answered_with_a_lower_one(shop: Repo) -> None:
-    put_skills(shop, 14, "../home/.claude/skills")
-    put_skills(shop, 12)
+    put_skills(shop, 1014, "../home/.claude/skills")
+    put_skills(shop, 1012)
     change(shop, "notes.py")
-    assert "version 14 came with the skills. May it" in start(shop)["person"]
+    assert "version 1014 came with the skills. May it" in start(shop)["person"]
     assert start(shop) == SILENT
 
 
 @NEEDS_READ_ONLY
 def test_a_failure_before_it_starts_is_said_once(shop: Repo) -> None:
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     start(shop, "resume")
     turn = shop.path / ".home-keeper/work/renewing-by-itself"
     turn.touch(0o444)
@@ -308,19 +308,19 @@ def test_one_that_is_killed_is_told_as_that(shop: Repo) -> None:
 
 @pytest.mark.parametrize("text", ["", "[]", '"an older shape"', '{"said": 3, "slow": []}'])
 def test_a_memory_that_is_damaged_stops_nothing(shop: Repo, text: str) -> None:
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     shop.write(".home-keeper/work/renewal.json", text)
-    assert "is version 12 now" in start(shop)["person"]
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def test_one_that_was_stopped_right_between_two_steps_is_finished(shop: Repo) -> None:
-    newer = put_skills(shop, 12)
+    newer = put_skills(shop, 1012)
     assert shop.run(sys.executable, str(newer), "renew", ".").returncode == 0
     waiting = shop.path / ".home-keeper/next"
     waiting.mkdir()
     (shop.path / ".home-keeper/keeper").rename(waiting / "keeper")
     assert "stays as it is" not in start(shop)["person"]
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
     assert not waiting.exists()
 
 
@@ -328,7 +328,7 @@ def test_two_sessions_at_once_renew_it_once(shop: Repo) -> None:
     put_skills(shop)
     with ThreadPoolExecutor() as pool:
         both = list(pool.map(lambda _: start(shop), range(2)))
-    assert read_version(shop) == 12
+    assert read_version(shop) == 1012
     assert sorted(bool(told["person"]) for told in both) == [False, True]
 
 
@@ -336,55 +336,55 @@ def test_two_sessions_at_once_renew_it_once(shop: Repo) -> None:
 
 
 def test_claude_codes_list_decides_and_not_what_is_left_in_its_folder(shop: Repo) -> None:
-    install_in_claude(shop, 12, 14, listed=12)
-    assert "is version 12 now" in start(shop)["person"]
+    install_in_claude(shop, 1012, 1014, listed=1012)
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def test_a_plugin_that_was_removed_from_claude_code_is_left_alone(shop: Repo) -> None:
-    install_in_claude(shop, 12)
+    install_in_claude(shop, 1012)
     check_nothing_happens(shop)
 
 
 def test_a_plugin_that_is_switched_off_for_this_project_is_left_alone(shop: Repo) -> None:
-    install_in_claude(shop, 12, listed=12)
+    install_in_claude(shop, 1012, listed=1012)
     person = {"enabledPlugins": {"home-keeper@home-keeper": True}}
     (shop.path / "../home/.claude/settings.json").write_text(json.dumps(person), encoding="utf-8")
     off = {"enabledPlugins": {"home-keeper@home-keeper": False}}
     shop.write(".claude/settings.local.json", json.dumps(off))
     check_nothing_happens(shop)
     shop.write(".claude/settings.local.json", "{}")
-    assert "is version 12 now" in start(shop)["person"]
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def test_a_plugin_that_was_installed_for_another_project_is_left_alone(shop: Repo) -> None:
-    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path / "../another"))
+    install_in_claude(shop, 1012, listed=1012, scope="local", projectPath=str(shop.path / "../another"))
     check_nothing_happens(shop)
-    install_in_claude(shop, 12, listed=12, scope="local", projectPath=str(shop.path))
-    assert "is version 12 now" in start(shop)["person"]
+    install_in_claude(shop, 1012, listed=1012, scope="local", projectPath=str(shop.path))
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def test_of_two_versions_in_codex_the_one_that_it_uses_counts(shop: Repo) -> None:
     cache = "../home/.codex/plugins/cache/home-keeper/home-keeper"
-    put_skills(shop, 14, f"{cache}/1.9.0/skills")
-    put_skills(shop, 12, f"{cache}/1.10.0/skills")
-    assert "is version 12 now" in start(shop)["person"]
-    put_skills(shop, 13, f"{cache}/local/skills")
-    assert "is version 13 now" in start(shop)["person"]
+    put_skills(shop, 1014, f"{cache}/1.9.0/skills")
+    put_skills(shop, 1012, f"{cache}/1.10.0/skills")
+    assert "is version 1012 now" in start(shop)["person"]
+    put_skills(shop, 1013, f"{cache}/local/skills")
+    assert "is version 1013 now" in start(shop)["person"]
 
 
 def test_a_plugin_that_is_switched_off_in_codex_is_left_alone(shop: Repo) -> None:
-    put_skills(shop, 12, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")
+    put_skills(shop, 1012, "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills")
     (shop.path / "../home/.codex/config.toml").write_text('[plugins."home-keeper@home-keeper"]\nenabled = false\n')
     check_nothing_happens(shop)
 
 
 @pytest.mark.parametrize("text", ["", "{", "[]", '{"plugins": 3}', '{"plugins": {"home-keeper@x": [{}]}}'])
 def test_a_list_that_cannot_be_read_stops_nothing(shop: Repo, text: str) -> None:
-    install_in_claude(shop, 14, listed=14)
+    install_in_claude(shop, 1014, listed=1014)
     (shop.path / "../home/.claude/plugins/installed_plugins.json").write_text(text, encoding="utf-8")
     check_nothing_happens(shop)
-    put_skills(shop, 12)
-    assert "is version 12 now" in start(shop)["person"]
+    put_skills(shop, 1012)
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 @pytest.mark.parametrize(
@@ -398,30 +398,30 @@ def test_a_list_that_cannot_be_read_stops_nothing(shop: Repo, text: str) -> None
     ],
 )
 def test_every_other_place_with_skills_is_looked_in(shop: Repo, folder: str) -> None:
-    put_skills(shop, 12, folder)
-    assert "is version 12 now" in start(shop)["person"]
+    put_skills(shop, 1012, folder)
+    assert "is version 1012 now" in start(shop)["person"]
 
 
 def test_folders_that_were_moved_are_followed(shop: Repo) -> None:
     shop.env.update(CLAUDE_CONFIG_DIR=str(shop.path / "../moved"), CODEX_HOME=str(shop.path / "../codex"))
-    install_in_claude(shop, 12, listed=12, folder="../moved")
-    assert "is version 12 now" in start(shop)["person"]
-    put_skills(shop, 13, "../codex/skills")
-    assert "is version 13 now" in start(shop)["person"]
-    install_in_claude(shop, 14, listed=14, folder="../third/x")
+    install_in_claude(shop, 1012, listed=1012, folder="../moved")
+    assert "is version 1012 now" in start(shop)["person"]
+    put_skills(shop, 1013, "../codex/skills")
+    assert "is version 1013 now" in start(shop)["person"]
+    install_in_claude(shop, 1014, listed=1014, folder="../third/x")
     shop.env["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = str(shop.path / "../third/x/plugins")
-    assert "is version 14 now" in start(shop)["person"]
+    assert "is version 1014 now" in start(shop)["person"]
 
 
 def test_the_newest_of_all_of_them_counts(shop: Repo) -> None:
-    put_skills(shop, 12)
-    install_in_claude(shop, 14, listed=14)
-    put_skills(shop, 13, "../home/.codex/skills")
-    assert "is version 14 now" in start(shop)["person"]
+    put_skills(shop, 1012)
+    install_in_claude(shop, 1014, listed=1014)
+    put_skills(shop, 1013, "../home/.codex/skills")
+    assert "is version 1014 now" in start(shop)["person"]
 
 
 def test_a_copy_that_is_deleted_meanwhile_stays_away_and_nothing_is_said(shop: Repo) -> None:
-    start_file = put_skills(shop, 12)
+    start_file = put_skills(shop, 1012)
     text = start_file.read_text(encoding="utf-8")
     delete = "import shutil, sys\nshutil.rmtree(sys.argv[2] + '/.home-keeper')\n"
     start_file.write_text(text.replace("HERE =", f"{delete}HERE =", 1), encoding="utf-8")
@@ -446,9 +446,9 @@ def test_a_handoff_is_still_picked_up_at_the_same_start(window: Window) -> None:
     put_skills(window.repo)
     told = window.clear("s2")
     assert "Bake the bread." in told.agent
-    assert "is version 12 now" in told.agent
+    assert "is version 1012 now" in told.agent
     first, second = told.person.splitlines()
-    assert "is version 12 now" in first
+    assert "is version 1012 now" in first
     assert "Bread" in second
 
 
@@ -459,7 +459,7 @@ def test_a_handoff_that_fills_the_room_arrives_whole(window: Window) -> None:
     told = window.clear("s2")
     assert "the end" in told.agent
     assert len(told.agent.encode()) <= 10_000
-    assert "is version 12 now" in told.person
+    assert "is version 1012 now" in told.person
 
 
 @NEEDS_READ_ONLY
@@ -474,6 +474,6 @@ def test_a_pick_up_that_fails_takes_nothing_from_that_line(window: Window) -> No
     finally:
         folder.chmod(0o755)
     first, second = told.person.splitlines()
-    assert "is version 12 now" in first
+    assert "is version 1012 now" in first
     assert "no handoff could be picked up" in second
-    assert "is version 12 now" in told.agent
+    assert "is version 1012 now" in told.agent
