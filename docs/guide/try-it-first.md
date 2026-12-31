@@ -49,7 +49,7 @@ gone, and your project is as it was. Is there a copy on your Git server? Then it
 4. Which checks may run by themselves? These are [the last questions of the setup](set-up-a-project.md#what-setup-asks).
 
 **Keep all except some.** Each step of the clean-up has a number, so you can say "all except 2". Sometimes another number needs
-that one. Your helper then says so, and lets you choose. You can still change your mind before the merge.
+that one. Your helper then says so, and lets you choose. You can change your mind until your newest commits come in.
 
 ## Go back later
 

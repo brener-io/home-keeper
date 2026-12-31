@@ -49,8 +49,12 @@ say:
   others would take their place. Ask where each one can go, move it there, and do the same step again.
 - **Their work was merged into it by hand, and nobody can tell any more how the clean-up left a note:** say so, and ask before you
   take that merge out, the way it says. Settle the same lines again while you put the later commits back.
-- **All of it is in a branch, but no settings there remember where it began:** ask for a yes to write that in the try-out. Then
-  it goes in once more, by step 2.
+- **All of it is in a branch, or a part** ("Finish it" on the screen). Does the look say that it is ready to go in? Then only
+  step 2 is left. Otherwise no settings there remember where it began: say that their old
+  notes can't be put back in one go until this is done, and ask: "Shall I write that in the try-out? Then it has to go into your
+  branch once more, and I ask you again before that." After the yes, run `--apply`, and go on with step 2. When it was merged as one
+  new commit, Git can't join `.home-keeper/config.json`: settle that one yourself, with the text of the try-out plus what the
+  person changed in it since.
 - **Your branch has newer commits:** run `--apply` once more. Is its pull request open? Then do that only when the person wants
   the newer work in it, and ask for a yes to send the branch again.
 - **The settings don't have the latest corrections:** you committed one after it was ready. Run `--apply` once more before anything
@@ -85,6 +89,8 @@ point stays.
 
 - **The list has no work that is nowhere else:** after the yes, run it with `--apply`.
 - **It has:** say what that is, and ask about that by itself. Only a yes to that adds `--lose-changes`.
+- **It starts with "going back isn't ready yet":** offer first to finish it, by step 1. A yes to removing it all the same is enough:
+  each old note can still be put back by hand from the starting point.
 
 Give the person the lines under "How to go back" as they are printed. Delete your temporary files.
 

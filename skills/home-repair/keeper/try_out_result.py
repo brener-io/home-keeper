@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from itertools import zip_longest
 from pathlib import Path
+from typing import NamedTuple
 
 from keeper.compare import Comparison, Side, compare
 from keeper.errors import SetupError
@@ -15,14 +16,21 @@ from keeper.note_tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
-from keeper.try_out_kept import find_where_it_is
+from keeper.try_out_keep import insist_it_can_be_kept
+from keeper.try_out_kept import find_own_branch
 from keeper.try_out_numbers import read_numbers
-from keeper.try_out_place import TryOut, find_try_out
+from keeper.try_out_place import TryOut, find_their_folder, find_try_out
+from keeper.try_out_stage import FoundStage, Stage, find_stage
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 from keeper.wording import say_words
 
 LABEL = 9  # letters for what happened
 INDENT = "  "
+
+
+class Choices(NamedTuple):
+    offered: list[str]
+    why: str = ""  # one that somebody could expect isn't there
 
 
 def show_result(root: Path, shows_all: bool, columns: int) -> int:
@@ -41,29 +49,58 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
-    place = find_where_it_is(root, one)
-    choices = ["Decide later"] if reason else list_choices(root, one, place)
+    mine = find_own_branch(find_their_folder(root, one))
+    found = find_stage(root, one, mine)
+    choices = Choices(["Decide later"])
+    if not reason:
+        choices = find_choices(found, bool(read_numbers(root, one).kept), say_why_not_kept(one, mine, found))
+    offered = [*choices.offered]
     if len(shown) < len(ranked):
         changes = sum(bool(change.kinds) for change in ranked[len(shown) :])
         parts.append(Section("", [Line(text=say_not_shown(changes, len(ranked) - len(shown) - changes))]))
-        choices.append(SHOW_ALL)
+        offered.append(SHOW_ALL)
     more = explain(comparison)
     if has_uncommitted(one):
         more.append("There is work in the try-out that isn't committed. It isn't counted here.")
     parts.append(Section("WHAT THE AI HAS TO READ", [*draw_bars(comparison), *map(add_space, more)]))
-    parts.append(Section("YOUR WAY BACK", draw_way_back(reason, place)))
-    print(draw_panel("2 of 2 · THE RESULT", parts, choices, columns))
+    parts.append(Section("YOUR WAY BACK", draw_way_back(reason, found)))
+    if choices.why:
+        parts.append(Section("", [Line(text=choices.why)]))
+    print(draw_panel("2 of 2 · THE RESULT", parts, offered, columns))
     return 0
 
 
-def list_choices(root: Path, one: TryOut, place: str) -> list[str]:
+def find_choices(found: FoundStage, has_numbers: bool, refusal: str) -> Choices:
     """
-    With all of it in a branch of the person's, nothing can be left out or taken back this way any more.
+    Only what the other commands then do.
     """
-    if place:
-        return ["Remove the separate folder"]
-    some = ["Keep all except..."] if read_numbers(root, one).kept else []
-    return ["Keep all", *some, "Keep nothing"]
+    is_in = bool(found.place or found.part_in)
+    last = "Remove the separate folder" if is_in else "Keep nothing"
+    if found.stage is Stage.IN_PROJECT:
+        return Choices([last])
+    if refusal:
+        return Choices(["Decide later", last], f"It can't be kept like this: {refusal}")
+    waits = "Your newest work is only half in, and waits for your choice."
+    why = waits if found.stage is Stage.WAITS_FOR_CHOICE else ""
+    if is_in or not has_numbers:
+        return Choices(["Finish it" if is_in else "Keep all", last], why)
+    if found.can_leave_out:
+        return Choices(["Keep all", "Keep all except...", last])
+    why = f"{why} So" if why else "Your newest work is in the try-out already, so"
+    return Choices(["Keep all", last], f"{why} no number can be left out any more.")
+
+
+def say_why_not_kept(one: TryOut, mine: str, found: FoundStage) -> str:
+    """
+    Nothing, when it can be kept or finished now, or is in the project already.
+    """
+    if found.stage is Stage.IN_PROJECT:
+        return ""
+    try:
+        insist_it_can_be_kept(one, mine, found)
+    except SetupError as reason:
+        return f"{reason}"
+    return ""
 
 
 def rank_changes(comparison: Comparison) -> list[NoteChange]:
@@ -137,11 +174,13 @@ def has_uncommitted(one: TryOut) -> bool:
         return False  # its folder is gone, or no longer one of Git
 
 
-def draw_way_back(reason: str, place: str) -> list[Line]:
-    is_in = f"all of it is in {place}, so the separate folder can go"
-    now = reason or (is_in if place else "remove the try-out, and nothing has changed")
+def draw_way_back(reason: str, found: FoundStage) -> list[Line]:
+    now = "remove the try-out, and nothing has changed"
+    if found.where:
+        then = "so the separate folder can go" if found.place else "and that stays there"
+        now = found.where if found.is_unfinished else f"{found.where}, {then}"
     start = f"{INDENT}later    "
     return [
-        Line(f"{INDENT}now      ", now, under=" " * len(start)),
+        Line(f"{INDENT}now      ", reason or now, under=" " * len(start)),
         Line(start, "go back to [S], your notes as they were", under=" " * len(start)),
     ]

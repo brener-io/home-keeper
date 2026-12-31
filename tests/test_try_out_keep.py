@@ -11,7 +11,19 @@ from typing import Any
 
 import pytest
 from conftest import Repo
-from try_outs import HOW, PLAN, Tried, commit, keep, keep_well, list_branches, merge_here, read, squash_here
+from try_outs import (
+    HOW,
+    PLAN,
+    Tried,
+    commit,
+    edit_mine,
+    keep,
+    keep_well,
+    list_branches,
+    merge_here,
+    read,
+    squash_here,
+)
 
 
 def leave_out(tried: Tried, *numbers: str) -> str:
@@ -170,13 +182,6 @@ def test_the_settings_remember_the_starting_point_and_how_the_clean_up_left_each
 
 
 # The person's newest work
-
-
-def edit_mine(tried: Tried, path: str, old: str, new: str) -> None:
-    text = (tried.mine.path / path).read_text(encoding="utf-8")
-    assert old in text
-    tried.mine.write(path, text.replace(old, new))
-    commit(tried.mine, "My own work")
 
 
 def test_their_newest_work_comes_in_and_is_named_where_both_changed_a_note(tried: Tried) -> None:

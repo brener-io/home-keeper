@@ -18,7 +18,7 @@ def team(shop: Repo) -> Repo:
     shop.git("init", "-q", "--bare", "-b", "main", "../server")
     shop.git("remote", "add", "origin", "../server")
     shop.git("push", "-q", "-u", "origin", "main")
-    put_skills(shop, 12, "../home/.agents/skills")
+    put_skills(shop, 1012, "../home/.agents/skills")
     return shop
 
 
@@ -40,7 +40,7 @@ def is_clean(repo: Repo) -> bool:
 # When somebody else was first
 
 
-@pytest.mark.parametrize("version", [11, 12, 13], ids=["on the way there", "the same", "newer"])
+@pytest.mark.parametrize("version", [1011, 1012, 1013], ids=["on the way there", "the same", "newer"])
 def test_a_copy_that_somebody_pushed_is_pulled_and_not_made_here_again(team: Repo, version: int) -> None:
     push_as_somebody_else(team, version)
     line = start(team)["person"]
@@ -54,17 +54,17 @@ def test_a_copy_that_somebody_pushed_is_pulled_and_not_made_here_again(team: Rep
 
 def test_on_another_branch_it_says_to_merge_the_main_branch(team: Repo) -> None:
     team.git("switch", "-q", "-c", "bread")
-    push_as_somebody_else(team, 12)
+    push_as_somebody_else(team, 1012)
     assert "git merge origin/main" in start(team)["person"]
     assert (read_version(team), is_clean(team)) == (read_now(), True)
     team.git("merge", "-q", "origin/main")
-    assert read_version(team) == 12
+    assert read_version(team) == 1012
 
 
 def test_after_a_merge_of_that_branch_a_newer_version_is_put_in_here(team: Repo) -> None:
-    push_as_somebody_else(team, 11)
+    push_as_somebody_else(team, 1011)
     team.git("pull", "-q")
-    assert "is version 12 now" in start(team)["person"]
+    assert "is version 1012 now" in start(team)["person"]
 
 
 def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo) -> None:
@@ -72,23 +72,23 @@ def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo) -> Non
     Also when the new version has a module more, which a checkout leaves behind.
     """
     module = team.path / "../home/.agents/skills/home-repair/keeper/oven.py"
-    module.write_text("# from version 12\n", encoding="utf-8")
+    module.write_text("# from version 1012\n", encoding="utf-8")
     line = start(team)["person"]
-    push_as_somebody_else(team, 12)
+    push_as_somebody_else(team, 1012)
     assert team.run("git", "pull").returncode != 0
     done = team.run_line(line.partition("puts the old one back: ")[2])
     assert (done.returncode, done.stderr) == (0, "")
     assert (read_version(team), is_clean(team)) == (read_now(), True)
     team.git("pull", "-q")
-    assert read_version(team) == 12
+    assert read_version(team) == 1012
 
 
 def test_a_copy_that_was_never_committed_gets_no_such_line(shop: Repo) -> None:
     shop.git("rm", "-q", "-r", "--cached", ".home-keeper")
     shop.git("commit", "-q", "-m", "x")
-    put_skills(shop, 12)
+    put_skills(shop, 1012)
     line = start(shop)["person"]
-    assert "is version 12 now" in line
+    assert "is version 1012 now" in line
     assert "git checkout" not in line
 
 
@@ -101,7 +101,7 @@ def test_an_added_worktree_stays_clean_and_gets_its_copy_through_git(team: Repo)
     tree.env = team.env
     check_nothing_happens(tree)
     assert is_clean(tree)
-    assert "is version 12 now" in start(team)["person"]
+    assert "is version 1012 now" in start(team)["person"]
     team.git("worktree", "remove", "../tree")
 
 
@@ -110,7 +110,7 @@ def test_an_added_worktree_can_still_be_renewed_by_hand(team: Repo) -> None:
     tree = Repo(team.path.parent / "tree")
     tree.env = team.env
     done = renew(tree, team.path / "../home/.agents/skills/home-repair" / SCRIPT.name)
-    assert (done.returncode, read_version(tree), read_version(team)) == (0, 12, read_now())
+    assert (done.returncode, read_version(tree), read_version(team)) == (0, 1012, read_now())
 
 
 # When somebody undid it
@@ -118,11 +118,11 @@ def test_an_added_worktree_can_still_be_renewed_by_hand(team: Repo) -> None:
 
 def check_it_stays_undone(repo: Repo) -> None:
     line = start(repo)["person"]
-    assert f"version {read_now()} again after version 12" in line
+    assert f"version {read_now()} again after version 1012" in line
     assert f"renew {repo.path}" in line
     check_nothing_happens(repo)
-    put_skills(repo, 13, "../home/.agents/skills")
-    assert "is version 13 now" in start(repo)["person"]
+    put_skills(repo, 1013, "../home/.agents/skills")
+    assert "is version 1013 now" in start(repo)["person"]
 
 
 def test_a_renewal_that_was_undone_before_a_commit_stays_undone(team: Repo) -> None:
@@ -132,7 +132,7 @@ def test_a_renewal_that_was_undone_before_a_commit_stays_undone(team: Repo) -> N
 
 
 def test_a_renewal_that_somebody_else_reverted_stays_undone(team: Repo) -> None:
-    push_as_somebody_else(team, 12)
+    push_as_somebody_else(team, 1012)
     team.git("pull", "-q")
     team.git("revert", "--no-edit", "HEAD")
     team.git("push", "-q")
@@ -143,7 +143,7 @@ def test_a_renewal_that_somebody_else_reverted_stays_undone(team: Repo) -> None:
 
 
 def test_a_renewal_that_is_on_another_branch_stands_in_the_way_of_nothing(shop: Repo) -> None:
-    put_skills(shop, 12, "../home/.agents/skills")
+    put_skills(shop, 1012, "../home/.agents/skills")
     shop.git("switch", "-q", "-c", "bread")
     start(shop)
     shop.commit()
@@ -155,9 +155,9 @@ def test_a_renewal_that_is_on_another_branch_stands_in_the_way_of_nothing(shop: 
 
 def test_what_an_undo_leaves_behind_is_nobodys_change(team: Repo) -> None:
     skills = team.path / "../home/.agents/skills/home-repair"
-    (skills / "keeper/oven.py").write_text("# from version 12\n", encoding="utf-8")
+    (skills / "keeper/oven.py").write_text("# from version 1012\n", encoding="utf-8")
     start(team)
     team.git("checkout", "--", ".home-keeper")
     assert (team.path / ".home-keeper/keeper/oven.py").exists()
-    put_skills(team, 13, "../home/.agents/skills")
-    assert "is version 13 now" in start(team)["person"]
+    put_skills(team, 1013, "../home/.agents/skills")
+    assert "is version 1013 now" in start(team)["person"]

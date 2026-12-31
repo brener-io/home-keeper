@@ -21,7 +21,7 @@ def switch(repo: Repo, *, on: bool) -> None:
     repo.configure(setup={"done": True, "renew_copy": on})
 
 
-def put_skills(repo: Repo, version: int = 12, folder: str | Path = IN_THE_PROJECT) -> Path:
+def put_skills(repo: Repo, version: int = 1012, folder: str | Path = IN_THE_PROJECT) -> Path:
     """
     The skill that has the script, as another version of the skills would bring it.
     """

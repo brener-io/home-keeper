@@ -29,6 +29,7 @@ from keeper.try_out_place import (
     is_same_folder,
     name_try_out,
 )
+from keeper.try_out_stage import find_stage
 from keeper.try_out_view import (
     COMMAND,
     tell_about,
@@ -78,6 +79,7 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
         if applies:
             insist_it_can_go(root, one)
         losses, stays = find_losses(root, one), is_starting_point_needed(root, one)
+        warn_when_not_finished(root, one, applies)
         print("This goes when the try-out is removed:")
         tell_parts(root, one, but_start=stays)
         if stays:
@@ -108,6 +110,16 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
     elif sent_to:
         tell_copy_that_is_left(sent_to, one.starting_point)
     return 0
+
+
+def warn_when_not_finished(root: Path, one: TryOut, applies: bool) -> None:
+    found = find_stage(root, one, "")  # the person's branch only matters for what isn't in a branch yet
+    if not found.is_unfinished:
+        return
+    print(f"{found.where[0].upper()}{found.where[1:]}: no settings there remember where it began.")
+    if applies:
+        return
+    print(f"That can't be finished yet: {found.why}" if found.why else f"To finish that first: {COMMAND} keep")
 
 
 def tell_way_back(one: TryOut, sent_to: str) -> None:

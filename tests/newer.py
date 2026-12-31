@@ -17,6 +17,7 @@ from conftest import ROOT, SCRIPT, Repo
 
 BEFORE_VERSIONS = "7701b69703d0"  # the last commit without one
 VERSION_LINE = re.compile(r"^VERSION = (\d+)$", re.MULTILINE)
+FAR = 1000  # no real version gets here
 
 
 @cache
@@ -31,8 +32,10 @@ def read_now() -> int:
 def make_version(repo: Repo, version: int = 0) -> Path:
     """
     The skill's folder of another version, which a test can change. Each of its modules says which one it is from.
-    Without a number it is the next one.
+    Without a number it is the next one. A number that a test writes down is a far one: a near one works until
+    the script itself gets it.
     """
+    assert version in (0, read_now()) or version > FAR, f"{version} is too near. Take one above {FAR}"
     version = version or read_now() + 1
     folder = repo.path.parent / f"version-{version}"
     shutil.rmtree(folder, ignore_errors=True)

@@ -132,6 +132,13 @@ def find_copies_left(root: Path) -> list[tuple[str, str]]:
     return left
 
 
+def find_their_folder(root: Path, one: TryOut) -> Path:
+    """
+    Where the person works: here, or in the project's own folder when this is the one of the try-out.
+    """
+    return find_worktrees(root)[0] if is_same_folder(root, one.folder) else root
+
+
 def is_same_folder(one: Path, other: Path) -> bool:
     """
     Also when an accent in it is written in two ways, which a Mac takes for the same and Git changes.

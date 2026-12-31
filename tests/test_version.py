@@ -37,8 +37,8 @@ def test_a_command_shows_the_version_also_outside_a_project(bare_repo: Repo) -> 
 
 def test_it_says_that_the_copy_is_older_with_both_versions(bare_repo: Repo) -> None:
     bare_repo.keeper("install", ".")
-    told = ask(bare_repo, make_version(bare_repo, 12))
-    assert told.startswith("home-keeper, version 12\n")
+    told = ask(bare_repo, make_version(bare_repo, 1012))
+    assert told.startswith("home-keeper, version 1012\n")
     assert f"The copy in {bare_repo.path / '.home-keeper'} is older: version {read_now()}." in told
 
 
@@ -51,8 +51,8 @@ def test_a_copy_from_before_versions_is_older(bare_repo: Repo, install: Callable
 def test_a_copy_can_be_the_same_or_newer(bare_repo: Repo) -> None:
     bare_repo.keeper("install", ".")
     assert "has the same version." in ask(bare_repo)
-    install_from(bare_repo, make_version(bare_repo, 12))
-    assert "is newer: version 12." in ask(bare_repo)
+    install_from(bare_repo, make_version(bare_repo, 1012))
+    assert "is newer: version 1012." in ask(bare_repo)
     assert "is the one that was started." in ask(bare_repo, COPY)
 
 
