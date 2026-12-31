@@ -53,11 +53,10 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
             tell_there_is_none()
             return 0
         insist_it_can_go(root, one)
-        mine = find_own_branch(root)
-        found = find_stage(root, one, mine)
+        found = find_stage(root, one)
         if found.stage in (Stage.STOPPED, Stage.PART_GONE):
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
-        insist_it_can_go_in(one, mine)
+        insist_it_can_go_in(one, found)
         numbers = read_numbers(root, one)
         unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
         if unknown:
@@ -70,27 +69,27 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
             insist_they_can_go(found, still_in, applies)
         # Asked by itself, because a merge can also be half done when all of it is in their branch already
         if applies and not is_merging(one) and not is_done:
-            make_ready(root, one, mine, still_in, numbers)
-            numbers, found = read_numbers(root, one), find_stage(root, one, mine)
-    return tell_stage(root, one, mine, numbers, found, applies)
+            make_ready(root, one, found.mine, still_in, numbers)
+            numbers, found = read_numbers(root, one), find_stage(root, one)
+    return tell_stage(root, one, numbers, found, applies)
 
 
 # What it does, in this order
 
 
-def insist_it_can_be_kept(one: TryOut, mine: str, found: FoundStage) -> None:
+def insist_it_can_be_kept(one: TryOut, found: FoundStage) -> None:
     """
     All that --apply can refuse before it is asked for numbers. The result screen asks this too, so that it offers
     nothing that is refused then.
     """
-    insist_it_can_go_in(one, mine)
+    insist_it_can_go_in(one, found)
     insist_it_can_be_read(one, found)
     if found.stage is not Stage.WAITS_FOR_CHOICE:
-        insist_it_can_change(one, mine, [])
+        insist_it_can_change(one, found.mine, [])
 
 
-def insist_it_can_go_in(one: TryOut, mine: str) -> None:
-    if not is_their_own(one, mine):
+def insist_it_can_go_in(one: TryOut, found: FoundStage) -> None:
+    if not is_their_own(one, found.mine):
         raise SetupError("you are not on a branch of your own, so there is nothing for it to go into. Go to one first.")
 
 
@@ -196,7 +195,8 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
 # What it says
 
 
-def tell_stage(root: Path, one: TryOut, mine: str, numbers: Numbers, found: FoundStage, applies: bool) -> int:
+def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, applies: bool) -> int:
+    mine = found.mine
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
         if found.stage is not Stage.IN_PROJECT:

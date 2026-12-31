@@ -113,7 +113,7 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
 
 
 def warn_when_not_finished(root: Path, one: TryOut, applies: bool) -> None:
-    found = find_stage(root, one, "")  # the person's branch only matters for what isn't in a branch yet
+    found = find_stage(root, one)
     if not found.is_unfinished:
         return
     print(f"{found.where[0].upper()}{found.where[1:]}: no settings there remember where it began.")

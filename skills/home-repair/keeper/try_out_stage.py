@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from keeper.errors import SetupError
 from keeper.try_out_kept import (
+    find_own_branch,
     find_where_a_part_is,
     find_where_it_is,
     is_part_of,
@@ -19,7 +20,7 @@ from keeper.try_out_kept import (
 )
 from keeper.try_out_newest import find_last_merge, is_merging
 from keeper.try_out_numbers import read_numbers
-from keeper.try_out_place import TryOut, find_gone_branches
+from keeper.try_out_place import TryOut, find_gone_branches, find_their_folder
 from keeper.try_out_record import is_up_to_date
 
 
@@ -44,6 +45,7 @@ class Stage(Enum):
 
 class FoundStage(NamedTuple):
     stage: Stage
+    mine: str  # the branch that the person is on, as a whole name. It can be empty, or one of the try-out itself
     place: str = ""  # the branch that has all of it, by its name
     part_in: str = ""  # when none has: a branch that has work of it, by its name
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
@@ -61,19 +63,19 @@ class FoundStage(NamedTuple):
         return f"{now}, but going back isn't ready yet" if self.is_unfinished else now
 
 
-def find_stage(root: Path, one: TryOut, mine: str) -> FoundStage:
+def find_stage(root: Path, one: TryOut) -> FoundStage:
     """
-    From Git each time, so that a later session and another command hear the same. The last one is the branch that the
-    person is on, as a whole name. It can be empty, or one of the try-out itself.
+    From Git each time, so that a later session and another command hear the same.
     """
+    mine = find_own_branch(find_their_folder(root, one))
     if not one.setup:
-        return FoundStage(Stage.STOPPED)
+        return FoundStage(Stage.STOPPED, mine)
     if find_gone_branches(root, one):
-        return FoundStage(Stage.PART_GONE)
+        return FoundStage(Stage.PART_GONE, mine)
     place = find_where_it_is(root, one)
     part_in = "" if place else find_where_a_part_is(root, one)
     is_unfinished = bool(place or part_in) and not is_remembered(root, one)
-    found = FoundStage(Stage.IN_PROJECT, place, part_in, is_unfinished)
+    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished)
     if place and not is_unfinished:
         return found
     try:

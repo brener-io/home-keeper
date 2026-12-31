@@ -17,9 +17,8 @@ from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out import insist_it_can_go
 from keeper.try_out_compare import explain, insist_both_are_there, warn
 from keeper.try_out_keep import insist_it_can_be_kept
-from keeper.try_out_kept import find_own_branch
 from keeper.try_out_numbers import read_numbers
-from keeper.try_out_place import TryOut, find_their_folder, find_try_out
+from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_out_stage import FoundStage, Stage, find_stage
 from keeper.try_out_view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 from keeper.wording import say_words
@@ -49,11 +48,10 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
-    mine = find_own_branch(find_their_folder(root, one))
-    found = find_stage(root, one, mine)
+    found = find_stage(root, one)
     choices = Choices(["Decide later"])
     if not reason:
-        choices = find_choices(found, bool(read_numbers(root, one).kept), say_why_not_kept(one, mine, found))
+        choices = find_choices(found, bool(read_numbers(root, one).kept), say_why_not_kept(one, found))
     offered = [*choices.offered]
     if len(shown) < len(ranked):
         changes = sum(bool(change.kinds) for change in ranked[len(shown) :])
@@ -90,14 +88,14 @@ def find_choices(found: FoundStage, has_numbers: bool, refusal: str) -> Choices:
     return Choices(["Keep all", last], f"{why} no number can be left out any more.")
 
 
-def say_why_not_kept(one: TryOut, mine: str, found: FoundStage) -> str:
+def say_why_not_kept(one: TryOut, found: FoundStage) -> str:
     """
     Nothing, when it can be kept or finished now, or is in the project already.
     """
     if found.stage is Stage.IN_PROJECT:
         return ""
     try:
-        insist_it_can_be_kept(one, mine, found)
+        insist_it_can_be_kept(one, found)
     except SetupError as reason:
         return f"{reason}"
     return ""
