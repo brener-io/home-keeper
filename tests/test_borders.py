@@ -321,6 +321,26 @@ NO_START = {"PIPE", "DEVNULL", "CalledProcessError", "TimeoutExpired"}  # what i
 STARTS_IN_OS = ("os.exec", "os.spawn", "os.posix_spawn", "os.system", "os.popen", "os.fork", "os.startfile")
 
 
+# Every name that a module right in keeper/ has or ever had. Python takes a folder before a module of the same name, so
+# with such a folder left behind an older copy can't start. A new one comes on this list, and none ever goes off it.
+OF_MODULES = set(
+    """
+    about agent answers arrival automatic_handoff background check clean_up_plan cleanup clues code_blocks commands
+    commit_files commit_names compare copy_changes copy_in_git copy_state cost earlier_shortening errors event
+    everything exceptions files findings fullness git git_hooks handoff handoff_hooks handoff_place hook hook_work
+    hooks install kept_handoffs kinds known_reviews letters marks missed_handoff model model_yes named_file names
+    newest note_changes note_moves note_tree notes old_handoff_hooks old_handoffs old_note_names old_note_places
+    old_notes old_notes_back old_notes_record old_notes_view open_work outgoing outside own_file own_plugin
+    own_project panel paths person private programs pushes python_script quiet_lines quiet_script read_hooks
+    reading_map records reminder renew renew_at_start review script_work session_record session_start settings shell
+    shell_script skills sweep trial try_out try_out_compare try_out_keep try_out_kept try_out_loss
+    try_out_new_commit try_out_newest try_out_numbers try_out_place try_out_plan try_out_record try_out_result
+    try_out_send try_out_stage try_out_view try_out_way_in uninstall uninstall_loss uninstall_plan uninstall_steps
+    unreviewed updates version whose window wording worn_out write_hooks written yes
+    """.split()
+)
+
+
 def read_modules(home: Path) -> dict[str, ast.Module]:
     """
     The code of each module, by its name after "keeper.". The folder itself has an empty name.
@@ -405,6 +425,14 @@ def find_ring_in(needs: dict[str, set[str]]) -> list[str]:
 
 def find_folders_too_deep(home: Path) -> set[str]:
     return {folder for folder in find_folders(home) if "." in folder}
+
+
+def find_missing_names(home: Path) -> set[str]:
+    return {name for name in read_modules(home).keys() - find_folders(home) if "." not in name} - OF_MODULES
+
+
+def find_folders_named_as_a_module(home: Path) -> set[str]:
+    return find_folders(home) & OF_MODULES
 
 
 def find_what_the_command_line_uses_too_much(home: Path) -> set[str]:
@@ -545,6 +573,11 @@ def test_no_folder_is_in_another_one() -> None:
     assert find_folders_too_deep(MODULES) == set()
 
 
+def test_no_folder_has_a_name_that_a_module_ever_had() -> None:
+    assert find_missing_names(MODULES) == set()
+    assert find_folders_named_as_a_module(MODULES) == set()
+
+
 def test_the_command_line_decides_nothing_itself() -> None:
     assert find_what_the_command_line_uses_too_much(MODULES) == set()
 
@@ -598,6 +631,7 @@ def test_every_import_can_be_followed() -> None:
         (find_ring_of_folders, "jobs/notes", "from keeper.talks.two import say"),
         (find_ring_of_folders, "jobs/notes", "def late():\n    from keeper.talks import two"),
         (find_folders_too_deep, "jobs/more/one", ""),
+        (find_folders_named_as_a_module, "hooks/one", ""),  # a module that is gone since long
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.settings import load_config"),
         (find_what_the_command_line_uses_too_much, "commands", "from keeper.git import git"),
         (find_what_the_command_line_uses_too_much, "commands", "def late():\n    from keeper import files"),
