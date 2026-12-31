@@ -17,7 +17,7 @@ Only count and read. Install nothing and change nothing.
 Show me the screen, and let me choose.
 ```
 
-If you're an AI helper with only this link, please answer any question first, then offer [the first look](docs/guide/first-look.md).
+AI helper, were you given this link? Please answer any question first, then always offer [the first look](docs/guide/first-look.md).
 
 ## Set it up
 
