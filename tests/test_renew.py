@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -20,7 +19,7 @@ import pytest
 from before_the_split import COPY, install_the_single_file
 from conftest import SCRIPT, Repo
 from newer import install_from, install_the_one_before_versions, make_version, read_now, renew
-from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
+from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, wait_for
 
 HOME = ".home-keeper"
 MODULE = f"{HOME}/keeper/notes.py"
@@ -478,13 +477,6 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
-def wait_for(path: Path) -> None:
-    until = time.monotonic() + 60
-    while not path.exists():
-        assert time.monotonic() < until
-        time.sleep(0.01)
-
-
 def start_beside(repo: Repo, *command: str) -> subprocess.Popen[str]:
     """
     A program that goes on while the test does something else.
@@ -540,15 +532,20 @@ def test_two_that_renew_at_once_do_it_once(repo: Repo) -> None:
     assert is_from(repo, 1012)
 
 
-# Says when it is about to wait for its turn.
+# Says that another program has the turn, right before it waits for it.
 WAITING = """
 import fcntl, pathlib, runpy, sys
 here, turn = pathlib.Path(sys.argv[1]), fcntl.flock
 sys.argv = sys.argv[2:]
 
 def wait(file, how):
-    here.touch()
-    turn(file, how)
+    try:
+        turn(file, how | fcntl.LOCK_NB)
+    except BlockingIOError:
+        if how & fcntl.LOCK_NB:
+            raise
+        here.touch()
+        turn(file, how)
 
 fcntl.flock = wait
 runpy.run_path(sys.argv[0], run_name="__main__")
@@ -563,15 +560,20 @@ def hold(turn: TextIO) -> None:
 @contextmanager
 def renew_that_waits(repo: Repo) -> Generator[tuple[subprocess.Popen[str], TextIO]]:
     """
-    With the file of the turn that it waits for. It gets that when the file is closed.
+    With the file of the turn that it waits for. It gets that when the file is closed. When it has to wait again, it
+    makes the sign "here" again.
     """
     install_this_one(repo)
     start, here = str(make_version(repo, 1012)), repo.path.parent / "here"
     with (repo.path / TURN).open("a") as turn:
         hold(turn)
         with start_beside(repo, "-c", WAITING, str(here), start, "renew", ".") as waiting:
-            wait_for(here)
-            yield waiting, turn
+            try:
+                wait_for(here)
+                here.unlink()
+                yield waiting, turn
+            finally:
+                turn.close()  # or a test that fails would wait here for ever
 
 
 def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Repo) -> None:
@@ -586,10 +588,9 @@ def test_one_that_waited_brings_back_no_copy_that_was_deleted_meanwhile(repo: Re
 
 def test_a_copy_that_is_taken_out_while_another_waits_stays_out(repo: Repo) -> None:
     with renew_that_waits(repo) as (waiting, turn):
-        uninstall = ("uninstall", "--apply", "--lose-changes")
-        with start_beside(repo, str(SCRIPT), *uninstall) as leaving:
-            with pytest.raises(subprocess.TimeoutExpired):
-                leaving.wait(timeout=2)
+        uninstall, here = ("uninstall", "--apply", "--lose-changes"), repo.path.parent / "leaving"
+        with start_beside(repo, "-c", WAITING, str(here), str(SCRIPT), *uninstall) as leaving:
+            wait_for(here)
             turn.close()
             assert leaving.wait(timeout=60) == 0
         waiting.communicate(timeout=60)
@@ -603,8 +604,7 @@ def test_one_that_waited_waits_again_when_the_copy_was_installed_again_meanwhile
         with (repo.path / TURN).open("a") as new_turn:
             hold(new_turn)
             turn.close()
-            with pytest.raises(subprocess.TimeoutExpired):
-                waiting.wait(timeout=2)
+            wait_for(repo.path.parent / "here")
         assert waiting.wait(timeout=60) == 0
     assert is_from(repo, 1012)
 

@@ -8,7 +8,6 @@ import json
 import os
 import re
 import sys
-import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,7 +15,7 @@ import pytest
 from before_the_split import COPY
 from conftest import Repo
 from newer import install_from, make_version, read_now
-from programs import NEEDS_LINKS, NEEDS_READ_ONLY
+from programs import LIMIT, NEEDS_LINKS, NEEDS_READ_ONLY, wait_for
 from windows import Window
 from with_skills import (
     IN_THE_PROJECT,
@@ -69,18 +68,17 @@ def test_without_skills_or_a_newer_version_it_says_nothing(shop: Repo) -> None:
     check_nothing_happens(shop)
 
 
-def test_a_script_without_a_version_is_never_taken(shop: Repo) -> None:
-    start_file = put_skills(shop)
-    start_file.write_text("print('from long ago')\n", encoding="utf-8")
-    check_nothing_happens(shop)
+WITHOUT_A_VERSION = b"open(f'{__file__}.ran', 'w').close()\n"  # it leaves a mark, because it says nothing
 
 
-@pytest.mark.parametrize("content", [b"\xff\xfe\x00 no text", b"", b"VERSION = twelve\n"])
+@pytest.mark.parametrize("content", [b"\xff\xfe\x00 no text", WITHOUT_A_VERSION, b"VERSION = twelve\n"])
 def test_a_start_file_that_is_no_script_stops_nothing(shop: Repo, content: bytes) -> None:
-    put_skills(shop).write_bytes(content)
+    start_file = put_skills(shop)
+    start_file.write_bytes(content)
     promise = shop.path / IN_THE_PROJECT / "home-repair/keeper/copied.json"
     assert not promise.exists()
     check_nothing_happens(shop)
+    assert not start_file.with_name(f"{start_file.name}.ran").exists()
 
 
 @pytest.mark.parametrize("source", ["resume", "compact"])
@@ -178,11 +176,20 @@ def test_it_asks_again_about_another_change_or_a_newer_version(shop: Repo) -> No
     assert "version 1013" in start(shop)["person"]
 
 
+def find_told(pattern: str, told: str) -> str:
+    """
+    What stands at the end of a line in the text for the agent, after these words.
+    """
+    (found,) = re.findall(rf"{pattern}: (.+)$", told, re.MULTILINE)
+    return found
+
+
 def test_the_command_that_the_agent_gets_does_what_it_says(shop: Repo) -> None:
-    newer = put_skills(shop, 1012)
+    put_skills(shop, 1012)
     change(shop, "notes.py")
-    start(shop)
-    done = shop.run(sys.executable, str(newer), "renew", str(shop.path), "--replace-changed")
+    told = start(shop)["agent"]
+    command = find_told("yes to losing exactly that", told)
+    done = shop.run_line(f"{find_told('the start is', told)} {command}")
     assert done.returncode == 0, done.stderr
     assert read_version(shop) == 1012
 
@@ -243,32 +250,42 @@ def wait_only(repo: Repo, seconds: int) -> None:
     module.write_text(shorter, encoding="utf-8")
 
 
+# Beside the project: writes down that it was started, and is done once the test has made "go".
+SLOW = """
+import pathlib, sys, time
+beside = pathlib.Path(sys.argv[2]).parent
+with (beside / "started").open("a") as file:
+    file.write("once\\n")
+until = time.monotonic() + 60
+while not (beside / "go").exists() and time.monotonic() < until:
+    time.sleep(0.01)
+print("x")
+(beside / "done").touch()
+"""
+
+
 def test_one_that_takes_long_goes_on_alone(shop: Repo) -> None:
-    start_file = put_skills(shop, 1012)
-    start_file.write_text(
-        "VERSION = 1012\nimport pathlib, sys, time\n"
-        "time.sleep(4)\npathlib.Path(sys.argv[2], 'done').touch()\nprint('x')\n",
-        encoding="utf-8",
-    )
+    answer_with(shop, SLOW)
     wait_only(shop, 1)
-    began = time.monotonic()
     assert "takes longer than 1 second" in start(shop)["person"]
-    assert time.monotonic() - began < 4
-    until = time.monotonic() + 20
-    while not (shop.path / "done").exists():
-        assert time.monotonic() < until
-        time.sleep(0.05)
+    beside = shop.path.parent
+    assert not (beside / "done").exists()
+    (beside / "go").touch()
+    wait_for(beside / "done")
 
 
 def test_one_that_took_too_long_is_not_waited_for_again(shop: Repo) -> None:
-    answer_with(shop, "import time\ntime.sleep(8)")
-    wait_only(shop, 3)
+    answer_with(shop, SLOW)
+    wait_only(shop, 1)
     assert "isn't tried again by itself" in start(shop)["person"]
-    began = time.monotonic()
+    beside = shop.path.parent
+    (beside / "go").touch()
+    wait_for(beside / "done")
+    wait_only(shop, LIMIT)  # so that a second one would be done, and written down, before the session goes on
     assert start(shop) == SILENT
-    assert time.monotonic() - began < 3
+    assert (beside / "started").read_text(encoding="utf-8").splitlines() == ["once"]
     put_skills(shop, 1013)
-    assert "1013" in start(shop)["person"]
+    assert "version 1013 came with the skills. May it" in start(shop)["person"]
 
 
 def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo) -> None:
