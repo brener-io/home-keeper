@@ -428,6 +428,19 @@ def test_work_of_somebody_else_on_top_of_what_they_rewrote_is_newer(tried: Tried
     assert "origin/feature has work that feature doesn't have yet." in look(tried)
 
 
+def test_work_of_somebody_else_that_they_had_and_went_back_from_is_newer(tried: Tried) -> None:
+    push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.mine.git("merge", "-q", "--ff-only", "origin/main")
+    tried.mine.write("app.py", "x = 1\n")
+    commit(tried.mine, "Mine, on top of that")
+    tried.mine.git("reset", "-q", "--hard", "HEAD~2")
+    ahead = "origin/main has work that main doesn't have yet."
+    assert ahead in look(tried)
+    done = keep(tried, "--apply")
+    assert ahead in done.stdout
+    assert "ready to go into" not in done.stdout
+
+
 def test_uncommitted_work_that_stops_the_merge_stays_as_it_is(tried: Tried) -> None:
     push_from_elsewhere(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
     asked = read_catch_up(keep_well(tried))
@@ -876,6 +889,7 @@ def test_a_way_of_merging_that_the_person_made_up_makes_it_unsure(tried: Tried) 
     squash_here(tried)
     assert "--lose-changes" not in look_at_remove(tried)
     tried.mine.git("config", "merge.mine.driver", "true")
+    tried.mine.git("config", "merge.default", "mine")
     assert "--lose-changes" in look_at_remove(tried)
 
 

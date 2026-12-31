@@ -1,102 +1,121 @@
 """
-Whether work of a try-out that went into a branch as one new commit, or as a copy of each, is still in there.
+Whether work of a try-out that went into a branch as one new commit, or as a copy of each, is in there.
 """
 
 from __future__ import annotations
 
+import os
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.git import find_commit, git, read_blobs, read_setting, split_names
+from keeper.git import git, read_blobs, read_setting, split_names
 from keeper.settings import CONFIG
 from keeper.try_out_place import TryOut
 
 LITERALLY = "--literal-pathspecs"  # a name with a star in it is that one file
-WE_HAVE_WHAT_THEY_DELETED = {"1", "2"}  # how Git numbers the sides of such a conflict
+WAYS_OF_GIT = {"unspecified", "set", "text"}  # what it calls its own way of joining lines, by .gitattributes
 
 
 class Merged(NamedTuple):
     is_clean: bool
     tree: str  # Git's id of all files after it
-    conflicts: dict[str, set[str]]  # for each path the sides that have it. A folder can conflict without a path here
+    conflicts: set[str]  # the paths. A folder can conflict without one
 
 
+@cache  # one command asks this many times, and in a long history each answer can take seconds
 def is_in_as_new_commit(root: Path, one: TryOut, commit: str, place: str) -> bool:
     """
     All that the try-out made up to this commit, also when somebody edited the same lines since. Such a branch had a
-    moment when merging that commit once more would have changed nothing, and nobody undid a part of it after that.
+    moment when merging that commit once more would have changed nothing. Both are Git's own ids.
 
-    What isn't sure counts as not in. That is always so with a Git older than 2.40, after a later edit with one older
-    than 2.43, and with a way of merging that the person made up, which could leave work out without a word.
+    What isn't simple to show counts as not in. That is always so with a Git older than 2.40. A part that was put back
+    later isn't noticed, so who removes a try-out because of this has to say how to bring it back.
     """
-    if read_setting(root, "--get-regexp", r"^merge\..*\.driver$"):
+    paths = find_touched(root, one, commit)
+    if not paths or not is_joined_as_git_does(root, paths):
         return False
     if f"{place}:{CONFIG}" not in read_blobs(root, [f"{place}:{CONFIG}"], ""):
         return False  # never in, or home-keeper was taken out again
-    paths = find_touched(root, one, commit)
-    if not paths:
+    stretches = find_stretches(root, one, commit)
+    if has_work_that_git_left_out(root, stretches):
         return False
     since = ("rev-list", "--full-history", place, "--not", commit, "--", *paths)
-    moments = list(dict.fromkeys([find_commit(root, place), *git(root, LITERALLY, *since).decode().split()]))
+    moments = list(dict.fromkeys([place, *git(root, LITERALLY, *since).decode().split()]))
     changes_nothing = find_same(root, moments, [f"{moment} {commit}" for moment in moments])
-    return any(
-        has_each_step(root, one, commit, moment) and is_never_undone(root, one, commit, paths, moment, place)
-        for moment, is_same in zip(moments, changes_nothing)
-        if is_same
-    )
+    return any(is_same and has_each_step(root, stretches[-1], at) for at, is_same in zip(moments, changes_nothing))
 
 
 def find_touched(root: Path, one: TryOut, commit: str) -> list[str]:
     """
-    Every file that the try-out changed up to here, also when it is as it was before by now.
+    Every file that the try-out changed up to here, also when it is as it was before by now. Its setup doesn't count,
+    because somebody else can have made the same.
     """
     shown = ("log", "--no-show-signature", "--first-parent", "--no-merges", "--format=", "--name-only", "--no-renames")
-    return sorted({*split_names(git(root, *shown, "-z", f"{one.setup}^..{commit}", "--", ":/"))})
+    return sorted({*split_names(git(root, *shown, "-z", f"{one.setup}..{commit}", "--", ":/"))})
 
 
-def has_each_step(root: Path, one: TryOut, commit: str, moment: str) -> bool:
+def is_joined_as_git_does(root: Path, paths: list[str]) -> bool:
+    """
+    Another way of joining lines, such as union, can leave work out or put it back without calling that a conflict.
+    """
+    asked = os.fsencode("".join(f"{path}\0" for path in paths))
+    ways = split_names(git(root, "check-attr", "-z", "--stdin", "merge", stdin=asked))[2::3]
+    return {*ways} <= WAYS_OF_GIT and not read_setting(root, "merge.default")
+
+
+def find_stretches(root: Path, one: TryOut, commit: str) -> list[list[str]]:
+    """
+    Every step of the try-out up to here, in order. A new stretch starts where newer work of the person came in.
+    """
+    stretches = [[f"{one.setup}^"]]
+    shown = ("log", "--no-show-signature", "--first-parent", "--reverse", "--format=%H %P", f"{one.setup}^..{commit}")
+    for line in git(root, *shown, "--").decode().splitlines():
+        step, *parents = line.split()
+        if len(parents) > 1:
+            stretches.append([])
+        stretches[-1].append(step)
+    return stretches
+
+
+def has_work_that_git_left_out(root: Path, stretches: list[list[str]]) -> bool:
+    """
+    A line that the try-out put back, and that the person's branch had cut too: Git cuts it again when that comes in,
+    without a word. Where it calls something a conflict, the person chose.
+    """
+    joined = [(step, after[0], before[-1]) for before, after in zip(stretches, stretches[1:]) for step in before]
+    merges = merge_each(root, [f"{step} -- {merge} {last}" for step, merge, last in joined])
+    trees = read_trees(root, [merge for _, merge, _ in joined])
+    return any(
+        tree != merged.tree and find_differences(root, tree, merged.tree) - merged.conflicts
+        for tree, merged in zip(trees, merges)
+    )
+
+
+def has_each_step(root: Path, steps: list[str], moment: str) -> bool:
     """
     Seen from the start alone, a commit that only takes something back looks as if nothing is left to bring in. So this
-    looks from every earlier commit of the try-out too.
+    looks from every step before the last one too.
     """
-    steps = git(root, "rev-list", "--first-parent", f"{one.setup}^..{commit}^").decode().split()
-    asked = [f"{step} -- {moment} {commit}" for step in (*steps, f"{one.setup}^")]
+    asked = [f"{step} -- {moment} {steps[-1]}" for step in steps]
     return all(find_same(root, [moment] * len(asked), asked))
-
-
-def is_never_undone(root: Path, one: TryOut, commit: str, paths: list[str], moment: str, place: str) -> bool:
-    """
-    At no later commit would the clean-up come in again without a conflict: that means that a part of it was put back as
-    it was. A line that both sides changed is a later edit.
-    """
-    last = find_commit(root, place)
-    if moment == last:
-        return True
-    since = ("rev-list", "--full-history", "--ancestry-path", f"{moment}..{last}", "--", *paths)
-    later = list(dict.fromkeys([last, *git(root, LITERALLY, *since).decode().split()]))
-    merges = merge_each(root, [f"{one.setup} -- {each} {commit}" for each in later], "-Xours")
-    return bool(merges) and not any(
-        WE_HAVE_WHAT_THEY_DELETED in merged.conflicts.values()
-        or find_differences(root, tree, merged.tree) - merged.conflicts.keys()
-        for tree, merged in zip(read_trees(root, later), merges)
-    )
 
 
 def find_same(root: Path, commits: list[str], asked: list[str]) -> list[bool]:
     """
     For each merge whether that commit is what comes out of it, to the letter.
     """
-    merges = merge_each(root, asked) or [Merged(False, "", {})] * len(asked)
+    merges = merge_each(root, asked) or [Merged(False, "", set())] * len(asked)
     return [merged.is_clean and merged.tree == tree for tree, merged in zip(read_trees(root, commits), merges)]
 
 
-def merge_each(root: Path, asked: list[str], *how: str) -> list[Merged]:
+def merge_each(root: Path, asked: list[str]) -> list[Merged]:
     """
     Without a folder, and all in one go. Each line has the two sides, and can have where to start from before them.
     Nothing when this Git can't do that.
     """
-    options = ("-c", "merge.renames=true", "merge-tree", "--write-tree", "--no-messages", "--stdin", *how)
+    options = ("-c", "merge.renames=true", "merge-tree", "--write-tree", "--no-messages", "--stdin")
     try:
         said = split_names(git(root, *options, stdin="".join(f"{line}\n" for line in asked).encode()))
     except SetupError:
@@ -104,10 +123,9 @@ def merge_each(root: Path, asked: list[str], *how: str) -> list[Merged]:
     merges: list[Merged] = []
     parts = iter(said)
     for is_clean in parts:
-        merged = Merged(is_clean == "1", next(parts), {})
+        merged = Merged(is_clean == "1", next(parts), set())
         for entry in iter(lambda: next(parts), ""):  # an empty one ends each merge
-            about, path = entry.split("\t", 1)
-            merged.conflicts.setdefault(path, set()).add(about.split()[-1])
+            merged.conflicts.add(entry.split("\t", 1)[1])
         merges.append(merged)
     return merges
 

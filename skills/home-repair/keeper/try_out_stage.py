@@ -119,14 +119,14 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
 def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
     """
     What is in the try-out already doesn't count, because it comes into the person's branch together with that. Nor does
-    what their branch had before: they rewrote that themselves, and Git remembers it for a while on this computer.
+    a commit that was made here on their branch: they rewrote that, and Git remembers it for a while on this computer.
     """
     place = find_same_on_server(root, mine) if is_their_own(one, mine) else ""
     if not place:
         return ""
-    before = git(root, "log", "--walk-reflogs", "--no-show-signature", "--format=%H", mine, "--").decode().split()
-    asked = "".join(f"{line}\n" for line in (place, *(f"^{known}" for known in (mine, one.branch_ref, *before))))
-    return name_branch(place) if git(root, "rev-list", "--max-count=1", "--stdin", stdin=asked.encode()) else ""
+    made_here = ("log", "--walk-reflogs", "--grep-reflog=^commit", "--no-show-signature", "--format=%H", mine, "--")
+    newer = {*git(root, "rev-list", place, "--not", mine, one.branch_ref).split()}
+    return name_branch(place) if newer - {*git(root, *made_here).split()} else ""
 
 
 def find_stage_before(root: Path, one: TryOut) -> Stage:

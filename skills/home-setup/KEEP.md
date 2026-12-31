@@ -91,8 +91,9 @@ once more, and run the command that it prints then. **Done when** it says "All t
 person's own branch.
 
 Was it merged, and does the script say that it isn't in? It says so whenever it isn't sure: after a conflict that was settled on
-the server, or when a part was put back as it was. Show the person what differs, with
-`git diff <their branch> <the branch of the try-out>`, before you offer to merge again or to remove it.
+the server, when Git cut a line again that the try-out had put back, or when `.gitattributes` or a setting of Git joins notes in
+another way than Git's own. Show the person what differs, with `git diff <their branch> <the branch of the try-out>`, before you
+offer to merge again or to remove it. It doesn't notice what somebody took out of their branch again later.
 
 Run both merge commands exactly as they are printed: they keep Git from writing over a file that it ignores.
 
@@ -107,7 +108,9 @@ point stays.
 - **It starts with "going back isn't ready yet":** offer first to finish it, by step 1. A yes to removing it all the same is enough:
   each old note can still be put back by hand from the starting point.
 
-Give the person the lines under "How to go back" as they are printed. Delete your temporary files.
+Give the person the lines under "How to go back" as they are printed. Was there a line that starts with "No other branch
+has the last commit"? Give them that one too, and say that its command works for a while only: Git deletes such a commit some
+day. Delete your temporary files.
 
 ## 4. The other questions, and the hooks last
 

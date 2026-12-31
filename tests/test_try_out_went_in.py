@@ -4,11 +4,12 @@ A try-out that went in as one new commit on the Git server, where work goes on a
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 import pytest
 from conftest import Repo
-from try_outs import HOW, PLAN, Tried, add_server, commit, edit, keep, keep_well, list_branches, read
+from try_outs import HOW, PLAN, Tried, add_server, commit, edit, find_folder, keep, keep_well, list_branches, read
 
 INDEX = "docs/index.md"  # the clean-up changed its last line
 SAID_THERE = "See how.md, old.md and plan.md."
@@ -40,6 +41,16 @@ def bring_here(theirs: Repo, tried: Tried, *, is_pulled: bool, is_deleted: bool)
         tried.mine.git("merge", "-q", "--ff-only", "origin/main")
 
 
+def bring_in_newest(tried: Tried) -> None:
+    """
+    Into the try-out, where both sides added the settings by now, so those are settled by hand.
+    """
+    assert keep(tried, "--apply").returncode == 1
+    tried.there.git("checkout", "--ours", "--", ".home-keeper/config.json")
+    commit(tried.there, "Bring in the newest work")
+    tried.mine.git("push", "-q", "origin", tried.branch)
+
+
 def ask(tried: Tried, *more: str) -> str:
     done = tried.mine.keeper("try-out", *more)
     assert (done.returncode, done.stderr) == (0, "")
@@ -60,10 +71,27 @@ def test_a_later_edit_of_the_same_line_does_not_hide_that_it_went_in(
     assert f"All that you keep of the try-out is in {place}.\n" in kept
     assert "ready to go into" not in kept
     assert tried.branch not in kept  # so nothing offers to merge it
-    said = ask(tried, "remove")
-    assert "nowhere else" not in said
-    ask(tried, "remove", "--apply")
+    assert "nowhere else" not in ask(tried, "remove")
+    remove_and_bring_back(tried)
+
+
+def remove_and_bring_back(tried: Tried) -> None:
+    """
+    With the command that it gives, because by the files alone it can be wrong about what is in.
+    """
+    last = read(tried.mine, "rev-parse", tried.branch)
+    asked = r"^No other branch has the last commit of the try-out itself\. .+: git (branch .+)$"
+    assert re.search(asked, ask(tried, "remove"), re.MULTILINE)
+    said = re.findall(asked, ask(tried, "remove", "--apply"), re.MULTILINE)
     assert list_branches(tried.mine) == [tried.starting_point, "main"]
+    tried.mine.git(*said[0].split())
+    assert read(tried.mine, "rev-parse", tried.branch) == last
+
+
+def test_what_went_in_with_its_own_commits_needs_no_way_back_to_them(tried: Tried, server: Repo) -> None:
+    server.git("merge", "-q", "--no-ff", "--no-edit", f"origin/{tried.branch}")
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "No other branch has" not in ask(tried, "remove", "--apply")
 
 
 def add_a_line(there: Repo) -> None:
@@ -173,13 +201,8 @@ def test_what_went_in_again_after_a_correction_is_recognised_too(tried: Tried, s
     bring_here(server, tried, is_pulled=True, is_deleted=False)
     tried.there.write("docs/plan.md", PLAN.replace("Step 9 of", "Step nine of"))
     commit(tried.there, "One more thing")
-    assert keep(tried, "--apply").returncode == 1  # both sides added the settings
-    tried.there.git("checkout", "--ours", "--", ".home-keeper/config.json")
-    commit(tried.there, "Bring in the newest work")
-    tried.mine.git("push", "-q", "origin", tried.branch)
-    server.git("fetch", "-q")
-    server.git("merge", "-q", "--squash", f"origin/{tried.branch}")
-    commit(server, "Correct the clean-up")
+    bring_in_newest(tried)
+    squash(server, tried)
     edit(server, "docs/plan.md", "Step nine of", "The ninth step of")
     bring_here(server, tried, is_pulled=True, is_deleted=True)
     assert "All that you keep of the try-out is in main.\n" in ask(tried, "keep")
@@ -213,32 +236,142 @@ def undo_it_and_set_home_keeper_up_again(theirs: Repo) -> None:
     commit(theirs, "Set home-keeper up by hand")
 
 
-UNDO = pytest.mark.parametrize(
-    "undo", [undo_the_clean_up, undo_it_and_edit_the_same_lines, undo_it_and_set_home_keeper_up_again]
+def undo_a_line_beside_an_edit(theirs: Repo) -> None:
+    theirs.write("docs/how.md", HOW.replace("Way 18 goes", "Way 18 now goes"))
+    commit(theirs, "Way 19 is still needed")
+
+
+def undo_one_number(theirs: Repo) -> None:
+    theirs.write("docs/old.md", "# Old\n\nThis is finished.\n")
+    commit(theirs, "Keep the old note")
+
+
+@pytest.mark.parametrize(
+    "undo",
+    [
+        undo_the_clean_up,
+        undo_it_and_edit_the_same_lines,
+        undo_it_and_set_home_keeper_up_again,
+        undo_a_line_beside_an_edit,
+        undo_one_number,
+    ],
 )
-
-
-@UNDO
-def test_a_clean_up_that_was_undone_is_not_said_to_be_in(
+def test_what_was_undone_after_it_went_in_can_be_brought_back(
     tried: Tried, server: Repo, undo: Callable[[Repo], None]
 ) -> None:
+    """
+    Nothing looks for that, because the files can't show it for sure.
+    """
     squash(server, tried)
     undo(server)
     bring_here(server, tried, is_pulled=True, is_deleted=True)
-    assert "is in main" not in ask(tried)
-    assert "is in main" not in ask(tried, "keep")
+    remove_and_bring_back(tried)
+
+
+def test_a_correction_that_was_undone_after_it_went_in_can_be_brought_back(tried: Tried, server: Repo) -> None:
+    squash(server, tried)
+    bring_here(server, tried, is_pulled=True, is_deleted=False)
+    edit(tried.there, INDEX, SAID_THERE, "Begin with plan.md.")
+    bring_in_newest(tried)
+    squash(server, tried)
+    server.git("revert", "--no-edit", "HEAD")
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    remove_and_bring_back(tried)
+
+
+def cut_it_by_themselves(theirs: Repo, tried: Tried) -> None:
+    theirs.write("docs/how.md", HOW.replace("Way 19 goes like this.\n", ""))
+    commit(theirs, "Way 19 is over")
+
+
+@pytest.mark.parametrize("cut", [squash, cut_it_by_themselves])
+@pytest.mark.parametrize("is_reworded", [False, True])
+def test_work_that_git_left_out_while_it_joined_both_sides_is_not_said_to_be_in(
+    tried: Tried, server: Repo, cut: Callable[[Repo, Tried], None], is_reworded: bool
+) -> None:
+    cut(server, tried)
+    bring_here(server, tried, is_pulled=True, is_deleted=False)
+    if is_reworded:
+        tried.there.write("docs/how.md", HOW.replace("Way 19 goes like this.", "Way 19 is back."))
+        commit(tried.there, "Way 19 is needed")
+    take_a_line_back(tried.there)
+    commit(tried.there, "Put way 19 back after all")
+    if cut is squash:
+        bring_in_newest(tried)
+    else:
+        keep_well(tried, "--apply")
+        tried.mine.git("push", "-q", "origin", tried.branch)
+    assert "Way 19" not in (tried.there.path / "docs/how.md").read_text(encoding="utf-8")  # without a word from Git
+    squash(server, tried)
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "All that you keep" not in ask(tried, "keep")
     said = ask(tried, "remove")
-    assert "Move the plan to docs" in said
+    assert "Put way 19 back after all" in said
     assert "--lose-changes" in said
 
 
-def test_one_number_that_was_undone_is_not_said_to_be_in(tried: Tried, server: Repo) -> None:
+def test_a_number_that_was_taken_out_does_not_hide_that_the_rest_went_in(tried: Tried, server: Repo) -> None:
+    edit(server, "docs/how.md", "Way 19 goes", "Way 19 now goes")
+    edit(server, "docs/old.md", "is finished", "is nearly finished")
+    bring_here(server, tried, is_pulled=True, is_deleted=False)
+    keep_well(tried, "--apply", "--except", "1", "4")
+    tried.mine.git("push", "-q", "origin", tried.branch)
     squash(server, tried)
-    server.write("docs/old.md", "# Old\n\nThis is finished.\n")
-    commit(server, "Keep the old note")
+    edit(server, INDEX, SAID_THERE, "Start with how.md.")
     bring_here(server, tried, is_pulled=True, is_deleted=True)
-    assert "All of it is in" not in ask(tried)
-    assert "Remove what is finished" in ask(tried, "remove")
+    assert "All that you keep of the try-out is in main.\n" in ask(tried, "keep")
+
+
+def test_a_choice_of_the_person_does_not_hide_that_it_went_in(tried: Tried, server: Repo) -> None:
+    edit(server, INDEX, "See how.md and old.md.", "Start with how.md.")
+    bring_here(server, tried, is_pulled=True, is_deleted=False)
+    assert keep(tried, "--apply").returncode == 1
+    tried.there.git("checkout", "--theirs", "--", INDEX)
+    commit(tried.there, "Bring in the newest work")
+    tried.mine.git("push", "-q", "origin", tried.branch)
+    squash(server, tried)
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "All that you keep of the try-out is in main.\n" in ask(tried, "keep")
+
+
+@pytest.mark.parametrize("goes_in", ["before that", "after that", "after that, with that in it"])
+def test_an_entry_that_they_take_out_of_their_own_note_later_does_not_hide_that_it_went_in(
+    tried: Tried, server: Repo, goes_in: str
+) -> None:
+    edit(server, "docs/how.md", "Way 4 goes", "Busy with login.\nWay 4 goes")
+    server.write("docs/new.md", "# New\n")
+    commit(server, "A new note")
+    bring_here(server, tried, is_pulled=True, is_deleted=False)
+    keep_well(tried, "--apply")
+    tried.mine.git("push", "-q", "origin", tried.branch)
+    if goes_in == "before that":
+        squash(server, tried)
+    edit(server, "docs/how.md", "Busy with login.\n", "")
+    server.git("rm", "-q", "docs/new.md")
+    commit(server, "The new note is done")
+    if goes_in == "after that, with that in it":
+        bring_here(server, tried, is_pulled=True, is_deleted=False)
+        keep_well(tried, "--apply")
+        tried.mine.git("push", "-q", "origin", tried.branch)
+    if goes_in != "before that":
+        squash(server, tried)
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    assert "All that you keep of the try-out is in main.\n" in ask(tried, "keep")
+    assert "--lose-changes" not in ask(tried, "remove")
+
+
+@pytest.mark.parametrize("rule", ["merge=union", "-merge"])
+def test_another_way_of_joining_lines_than_that_of_git_makes_it_unsure(tried: Tried, server: Repo, rule: str) -> None:
+    server.write(".gitattributes", f"docs/how.md {rule}\n")
+    commit(server, "Join it in another way")
+    squash(server, tried)
+    edit(server, "docs/how.md", "Way 5 goes", "Way 5 now goes")
+    bring_here(server, tried, is_pulled=True, is_deleted=True)
+    edit(tried.there, "docs/how.md", "Way 5 goes like this.\n", "", "Way 5 is finished")
+    assert "All that you keep" not in ask(tried, "keep")
+    said = ask(tried, "remove")
+    assert "Way 5 is finished" in said
+    assert "--lose-changes" in said
 
 
 def test_a_note_that_moved_on_later_does_not_hide_that_it_went_in(tried: Tried, server: Repo) -> None:
@@ -259,6 +392,18 @@ def test_the_same_setup_by_somebody_else_is_no_work_of_the_try_out(tried: Tried)
     done = keep(tried, "--apply", "--except", "4")
     assert (done.returncode, done.stderr) == (1, "")  # both sides added the settings, so those wait for a choice
     assert "Taken out: 4.\n" in done.stdout
+
+
+def test_the_same_setup_is_not_all_of_a_try_out_that_has_nothing_else(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "# Rules\n")
+    bare_repo.commit()
+    assert bare_repo.keeper("try-out", "start").returncode == 0
+    folder = find_folder(bare_repo)
+    tried = Tried(bare_repo, bare_repo.at(folder), folder.name.rpartition("-try-out-")[2])
+    tried.mine.git("checkout", tried.branch, "--", ".")
+    commit(tried.mine, "Set home-keeper up on my own")
+    assert "is in main" not in ask(tried)
+    assert "is in main" not in ask(tried, "keep")
 
 
 def test_a_part_that_somebody_took_over_does_not_count_as_all_of_it(tried: Tried, server: Repo) -> None:

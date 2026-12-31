@@ -107,7 +107,8 @@ def find_part_as_new_commit(root: Path, one: TryOut) -> Part | None:
 
 
 def has_all_up_to(root: Path, one: TryOut, commit: str, place: str) -> bool:
-    if not find_commit(root, commit) or not find_commit(root, place):
+    commit, place = find_commit(root, commit), find_commit(root, place)
+    if not commit or not place:
         return False
     return is_part_of(root, commit, place) or is_in_as_new_commit(root, one, commit, place)
 
