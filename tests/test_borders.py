@@ -167,7 +167,7 @@ MAY_ALSO_IMPORT = {
     "copies.renew": {"copies.about", "copies.changes", "copies.in_git", "copies.trial"},
     "agent_hooks.git_hooks": set(),
     "own_project": set(),
-    "copies.install": {"agent_hooks.git_hooks", "copies.renew", "own_project", "try_out_place"},
+    "copies.install": {"agent_hooks.git_hooks", "copies.in_git", "copies.renew", "own_project", "try_out_place"},
     "try_out_place": set(),
     "try_outs.loss": {"try_out_place", "try_outs.kept"},
     "try_outs.view": {"try_out_place", "try_outs.kept", "try_outs.loss", "try_outs.stage"},

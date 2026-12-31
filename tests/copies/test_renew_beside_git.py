@@ -67,7 +67,8 @@ def test_after_a_merge_of_that_branch_a_newer_version_is_put_in_here(team: Repo)
     assert "is version 1012 now" in start(team)["person"]
 
 
-def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo) -> None:
+@pytest.mark.parametrize("is_added", [False, True], ids=["not added", "added to Git"])
+def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo, is_added: bool) -> None:
     """
     Also when the new version has a module more, which a checkout leaves behind.
     """
@@ -75,7 +76,10 @@ def test_the_line_says_what_puts_the_old_copy_back_for_a_pull(team: Repo) -> Non
     module.write_text("# from version 1012\n", encoding="utf-8")
     line = start(team)["person"]
     push_as_somebody_else(team, 1012)
-    assert team.run("git", "pull").returncode != 0
+    if is_added:
+        assert team.run_line(line.partition("come along with: `")[2].partition("`")[0]).returncode == 0
+    else:
+        assert team.run("git", "pull").returncode != 0
     done = team.run_line(line.partition("puts the old one back: ")[2])
     assert (done.returncode, done.stderr) == (0, "")
     assert (read_version(team), is_clean(team)) == (read_now(), True)

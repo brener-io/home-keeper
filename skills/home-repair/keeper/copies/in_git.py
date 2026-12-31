@@ -14,7 +14,6 @@ from keeper.git import find_in_git_folder, find_main_on_server, git, has_a_commi
 from keeper.settings import HOME, WORK
 
 LISTED = f"{PARTS[1]}/{LIST}"
-ADD_ALL = f"git add {' '.join(PARTS)}"
 # What Git keeps while a merge, a rebase or a search is half done.
 HALF_DONE = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply")
 MOST_COMMITS = 50  # that changed the copy, to look back at
@@ -54,21 +53,45 @@ def find_copy_ahead(root: Path, version: int) -> Ahead | None:
 def explain_half_copy(root: Path) -> str:
     """
     Of a commit that leaves out files that the copy needs. `git commit -a` does that, because it takes no new files.
-    The list itself is new too for a copy from before there were versions.
+    The list can be left out itself. Then the one on this computer says what belongs to the same version.
     """
     texts = read_blobs(root, [LISTED, PARTS[0]], ":")
-    listed = understand_list(texts.get(LISTED, ""))
-    if listed:
-        staged = split_names(git(root, "ls-files", "-z", "--cached", "--", *PARTS))
-        is_whole = {f"{HOME}/{path}" for path in listed.files} <= {*staged}
+    version = find_version("", texts.get(PARTS[0], ""))
+    in_commit, here = understand_list(texts.get(LISTED, "")), read_list(root / LISTED)
+    if in_commit and version in (None, in_commit.version):
+        needed = in_commit.files
+    elif here and here.version == version:
+        needed = here.files
     else:
-        is_whole = not find_version("", texts.get(PARTS[0], ""))
-    if is_whole:
+        return ""
+    staged = {*split_names(git(root, "ls-files", "-z", "--cached", "--", *PARTS))}
+    is_link = PARTS[1] in staged  # then the modules are elsewhere
+    if is_link or {f"{HOME}/{path}" for path in needed} <= staged:
         return ""
     return (
         "this commit has only a part of home-keeper's own files, so nothing is checked for anybody who gets it."
-        f" Put the rest in a commit too: {ADD_ALL}"
+        f" Put the rest in a commit too: {name_add_command(root)}"
     )
+
+
+def name_add_command(root: Path) -> str:
+    """
+    What takes the whole copy along, also a part of it that this project ignores.
+    """
+    force = " --force" if is_any_module_left_out(root) else ""
+    return f"git add{force} {' '.join(PARTS)}"
+
+
+def is_any_module_left_out(root: Path) -> bool:
+    return is_any_left_out_by_git(root, [path.relative_to(root).as_posix() for path in (root / PARTS[1]).rglob("*.py")])
+
+
+def is_any_left_out_by_git(root: Path, paths: list[str]) -> bool:
+    try:
+        git(root, "check-ignore", "--", *paths)
+    except SetupError:
+        return False
+    return True
 
 
 def find_upstream(root: Path) -> str:

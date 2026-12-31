@@ -124,6 +124,66 @@ def test_a_commit_without_the_new_files_of_the_copy_says_what_to_add(
     assert repo.run("git", "status", "--short", "--", f"{HOME}/keeper").stdout == ""
 
 
+def renew_and_add(repo: Repo, ignored: str) -> str:
+    """
+    In a project that has this in its .gitignore. The new version has a folder more.
+    """
+    repo.write(".gitignore", f"{ignored}\n")
+    install_this_one(repo)
+    repo.commit()
+    newer = make_version(repo, 1012)
+    (newer.parent / "keeper/brand_new").mkdir()
+    (newer.parent / "keeper/brand_new/__init__.py").write_text("# from version 1012\n", encoding="utf-8")
+    line = renew(repo, newer).stdout
+    add = line.partition("come along with: `")[2].partition("`")[0]
+    if add:
+        assert repo.run_line(add).returncode == 0
+    return line
+
+
+def test_a_new_folder_that_git_ignores_is_added_all_the_same(repo: Repo) -> None:
+    assert "git add --force" in renew_and_add(repo, "brand_new/")
+    done = repo.run("git", "commit", "-m", "all of it")
+    assert "only a part" not in done.stdout + done.stderr
+    assert f"{HOME}/keeper/brand_new/__init__.py" in repo.run("git", "ls-files").stdout
+
+
+def test_a_list_that_git_ignores_is_not_missed(repo: Repo) -> None:
+    """
+    The copy works without it.
+    """
+    assert "--force" not in renew_and_add(repo, "*.json")
+    done = repo.run("git", "commit", "-m", "all of it")
+    assert (done.returncode, "only a part" in done.stdout + done.stderr) == (0, False)
+    assert f"{HOME}/keeper/copied.json" not in repo.run("git", "ls-files").stdout
+
+
+def test_a_copy_that_git_ignores_is_not_for_a_commit(repo: Repo) -> None:
+    line = renew_and_add(repo, ".home-keeper/")
+    assert "is version 1012 now" in line
+    assert "commit" not in line
+
+
+def test_the_new_start_file_without_its_list_is_only_a_part(repo: Repo) -> None:
+    install_this_one(repo)
+    repo.commit()
+    newer = make_version(repo, 1012)
+    (newer.parent / "keeper/oven.py").write_text("# from version 1012\n", encoding="utf-8")
+    renew(repo, newer)
+    repo.git("add", COPY, f"{HOME}/keeper/commands.py")
+    done = repo.run("git", "commit", "-m", "work")
+    assert (done.returncode, "only a part" in done.stdout + done.stderr) == (0, True)
+
+
+@NEEDS_LINKS
+def test_modules_that_are_a_link_are_whole(repo: Repo) -> None:
+    install_this_one(repo)
+    link_the_modules(repo)
+    repo.git("add", "--all")
+    done = repo.run("git", "commit", "-m", "work")
+    assert (done.returncode, "only a part" in done.stdout + done.stderr) == (0, False)
+
+
 def test_the_same_version_changes_nothing(repo: Repo) -> None:
     install_this_one(repo)
     first = read_copy(repo)

@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from keeper.copies.about import explain
 from keeper.copies.changes import keep_changes
-from keeper.copies.in_git import ADD_ALL
+from keeper.copies.in_git import is_any_left_out_by_git, name_add_command
 from keeper.copies.state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
 from keeper.copies.trial import try_copy
 from keeper.copies.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
@@ -25,7 +25,6 @@ from keeper.wording import name_files, put_in_one_line
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
 IN_NEXT = {".gitignore", STARTER.name, MODULES.name, "old", "before.py", "first.py", *NO_CHANGE}  # what is put there
 YES_TO_CHANGED = "--replace-changed"
-HOW_TO_COMMIT = f"The change is there to commit. Its new files come along with: `{ADD_ALL}`."
 
 
 class Outcome(NamedTuple):
@@ -92,17 +91,23 @@ def put_copy_in_turn(root: Path, replaces_changed: bool) -> Outcome:
     finally:
         shutil.rmtree(waiting, ignore_errors=True)
     remember_what_was_put_in(root)
-    return Outcome(f"{explain_new(home, copy)}{kept}{explain_way_back(root, copy)}", is_new=True)
+    return Outcome(f"{explain_new(root, copy)}{kept}{explain_way_back(root, copy)}", is_new=True)
 
 
-def explain_new(home: Path, copy: Copy) -> str:
-    now = name_version(read_own_version())
+def explain_new(root: Path, copy: Copy) -> str:
+    home, now = root / HOME, name_version(read_own_version())
     if copy.state == State.NONE:
         return f"Copied into {home}, {now}."
     if copy.state == State.DAMAGED:
-        return f"Repaired the copy of home-keeper in {home}, {now}. {HOW_TO_COMMIT}"
+        return f"Repaired the copy of home-keeper in {home}, {now}.{explain_commit(root)}"
     was = name_version(copy.version)
-    return f"The copy of home-keeper in {home} is {now} now. It was {was}. {HOW_TO_COMMIT}"
+    return f"The copy of home-keeper in {home} is {now} now. It was {was}.{explain_commit(root)}"
+
+
+def explain_commit(root: Path) -> str:
+    if is_any_left_out_by_git(root, [PARTS[0]]):
+        return ""  # this project keeps its copy out of Git
+    return f" The change is there to commit. Its new files come along with: `{name_add_command(root)}`."
 
 
 def explain_finished(root: Path, copy: Copy) -> str:
@@ -116,7 +121,7 @@ def explain_finished(root: Path, copy: Copy) -> str:
     listed = read_list(old / LIST)
     before = Copy(State.OLDER, listed.version if listed else 0)
     stopped = " It was stopped halfway before, and is finished now."
-    return f"{explain_new(root / HOME, before)}{stopped}{explain_way_back(root, before)}"
+    return f"{explain_new(root, before)}{stopped}{explain_way_back(root, before)}"
 
 
 def remember_what_was_put_in(root: Path) -> None:
@@ -129,14 +134,15 @@ def remember_what_was_put_in(root: Path) -> None:
 
 def explain_way_back(root: Path, copy: Copy) -> str:
     """
-    A pull or a switch that brings a copy too is refused for as long as this one isn't committed.
+    A pull or a switch that brings a copy too is refused for as long as this one isn't committed. New files that were
+    added to Git already would stay there after a checkout, so those are taken out of it first.
     """
     in_git = split_names(git(root, "ls-tree", "-z", "--name-only", "HEAD", "--", *PARTS)) if has_a_commit(root) else []
     if copy.state == State.NONE or not in_git:
         return ""
     return (
         " If it is in the way of a pull or a switch, this puts the old one back:"
-        f" git checkout HEAD -- {' '.join(in_git)} && git clean -fdq {PARTS[1]}"
+        f" git reset -q -- {' '.join(PARTS)} && git checkout HEAD -- {' '.join(in_git)} && git clean -fdq {PARTS[1]}"
     )
 
 
