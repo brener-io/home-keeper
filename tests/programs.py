@@ -152,14 +152,18 @@ def run_apart(
         return subprocess.CompletedProcess(args, read_code(Path(kept) / "code"), said, wrong)
 
 
+def wait_until(is_so: Callable[[], object], otherwise: str) -> None:
+    limit = time.monotonic() + LIMIT
+    while not is_so():
+        assert time.monotonic() < limit, otherwise
+        time.sleep(0.02)
+
+
 def wait_for(sign: Path) -> None:
     """
     Until another program has made this file. The limit is only there for one that never does.
     """
-    limit = time.monotonic() + LIMIT
-    while not sign.exists():
-        assert time.monotonic() < limit, f"{sign.name} never came"
-        time.sleep(0.01)
+    wait_until(sign.exists, f"{sign.name} never came")
 
 
 # The shell
@@ -245,7 +249,7 @@ def write_order(file: Path, args: tuple[str, ...], env: Mapping[str, str], folde
     file.write_text(f"cd {shlex.quote(str(folder))} && {marks}{shlex.join(args)}\n", encoding="utf-8")
 
 
-# Waiting for a sign
+# Seeing that a program waits
 
 # Runs the script that comes after the first argument, which is a file that it makes when it is about to wait for its
 # turn.
@@ -267,13 +271,6 @@ def wait(*given):
 setattr(system, name, wait)
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
-
-
-def wait_until(is_so: Callable[[], object], otherwise: str) -> None:
-    limit = time.monotonic() + LIMIT
-    while not is_so():
-        assert time.monotonic() < limit, otherwise
-        time.sleep(0.02)
 
 
 # Commands in the PATH

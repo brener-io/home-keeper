@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from conftest import Repo, start_apart
-from programs import LIMIT, find_plain_path, wait_until
+from programs import LIMIT, find_plain_path, wait_for, wait_until
 from stand_in import StandIn
 from test_sweep import start_hook, wait_for_calls
 from test_yes import say
@@ -401,7 +401,7 @@ def test_after_the_time_limit_the_commit_goes_ahead_and_the_reading_goes_on(
     reply = start_hook(shop, describe(shop, "Stop"), "--wake", sign=waits)
     assert reply.stdin and reply.stderr
     reply.stdin.close()  # now it has the whole event
-    wait_until(waits.exists, "the end of the reply never waited for the reader")
+    wait_for(waits)
     answer.touch()
     told = reply.stderr.read()
     assert reply.wait(LIMIT) == 2

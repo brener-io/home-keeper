@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
-from programs import LIMIT, SAYS_IT_WAITS, find_plain_path, wait_until
+from programs import LIMIT, SAYS_IT_WAITS, find_plain_path, wait_for, wait_until
 from stand_in import StandIn, find
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
@@ -838,7 +838,7 @@ def test_a_second_sweep_waits_for_the_first(session: Session, tmp_path: Path) ->
     wait_for_calls(session.models, 1)
     session.repo.write("more.py", "import re\n")
     second = start_sweep(other, sign=waits)
-    wait_until(waits.exists, "the second sweep never waited")
+    wait_for(waits)
     assert len(session.read()) == 1
     answer.touch()
     assert (first.wait(LIMIT), second.wait(LIMIT)) == (0, 0)
