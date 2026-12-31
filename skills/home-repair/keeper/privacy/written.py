@@ -27,15 +27,15 @@ from keeper.files import (
     read_as_git_does,
     read_stamp,
 )
-from keeper.findings import Fresh
 from keeper.git import Notes, git, has_a_commit, read_blobs, split_names
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines, read_marked
 from keeper.note_files.rules import notes_on_disk
 from keeper.paths import is_note
-from keeper.whose import renew_sign
+from keeper.privacy.findings import Fresh
+from keeper.privacy.whose import renew_sign
+from keeper.privacy.yes import find_fine_files
 from keeper.wording import count_words
-from keeper.yes import find_fine_files
 
 LETTERS_A_WORD = 40  # at most. A file with more for each word the sweep may read is too long to open.
 IN_A_PATCH = re.compile(r"^\*\*\* (Add File|Update File|Move to): (.+)$")  # Codex writes files with patches

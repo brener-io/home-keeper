@@ -14,8 +14,6 @@ from pathlib import Path
 
 from keeper.about import show_version
 from keeper.agent import TOOLS
-from keeper.answers import say_fine_in_terminal
-from keeper.background import read_for_a_commit
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
@@ -29,6 +27,9 @@ from keeper.model_use.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.model_use.yes import use_model_in_terminal
 from keeper.note_files.cleanup import clean_up, undo
 from keeper.note_files.reading_map import show_reading_map
+from keeper.privacy.answers import say_fine_in_terminal
+from keeper.privacy.background import read_for_a_commit
+from keeper.privacy.yes import FILE, FINDING
 from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review
@@ -42,7 +43,6 @@ from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_outs.view import show_try_out
 from keeper.uninstall import uninstall
 from keeper.write_hooks import run_hooks
-from keeper.yes import FILE, FINDING
 
 HELP = """
 home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits

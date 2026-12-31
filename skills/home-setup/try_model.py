@@ -25,7 +25,6 @@ sys.dont_write_bytecode = True  # the skills can be in the project, and nothing 
 
 from examples import EXAMPLES, Example, Problem  # noqa: E402
 from keeper.errors import SetupError  # noqa: E402
-from keeper.findings import PRIVATE  # noqa: E402
 from keeper.git import find_root  # noqa: E402
 from keeper.model_use.ask import (  # noqa: E402
     MODELS,
@@ -37,6 +36,7 @@ from keeper.model_use.ask import (  # noqa: E402
 )
 from keeper.model_use.cost import add_up, record_run  # noqa: E402
 from keeper.model_use.yes import check_yes  # noqa: E402
+from keeper.privacy.findings import PRIVATE  # noqa: E402
 from keeper.settings import CONFIG, Choice, load_config, read_choice  # noqa: E402
 
 SOON_ENOUGH = 20  # seconds

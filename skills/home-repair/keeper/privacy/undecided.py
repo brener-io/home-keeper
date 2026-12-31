@@ -13,7 +13,6 @@ from functools import cache, partial
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.clues import ENOUGH, Clue, find_clues, find_line_with, find_lines_about, find_spots, find_stretch, mark_word
 from keeper.errors import SetupError
 from keeper.files import (
     DAY,
@@ -26,7 +25,6 @@ from keeper.files import (
     take_turn,
     write_whole,
 )
-from keeper.findings import MOST_FINDINGS, PRIVATE, Fresh, Point, describe_point
 from keeper.git import (
     Notes,
     find_changed_files,
@@ -38,10 +36,21 @@ from keeper.git import (
 )
 from keeper.marks import mark_lines, read_marked, read_secret
 from keeper.model_use.ask import Finding
-from keeper.names import hide_in_a_hook
+from keeper.privacy.clues import (
+    ENOUGH,
+    Clue,
+    find_clues,
+    find_line_with,
+    find_lines_about,
+    find_spots,
+    find_stretch,
+    mark_word,
+)
+from keeper.privacy.findings import MOST_FINDINGS, PRIVATE, Fresh, Point, describe_point
+from keeper.privacy.names import hide_in_a_hook
+from keeper.privacy.whose import QUIET, Whose, is_for
+from keeper.privacy.yes import FINDING, explain_yes
 from keeper.records import make_record
-from keeper.whose import QUIET, Whose, is_for
-from keeper.yes import FINDING, explain_yes
 
 SENT_TEXTS = "issues, pull requests and comments"
 

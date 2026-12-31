@@ -18,12 +18,10 @@ from keeper.files import find_shared_folder, read_as_git_does, write_whole
 from keeper.git import find_main_folder, find_project_folder, git, split_names
 from keeper.marks import mark_lines
 from keeper.named_file import find_file
-from keeper.names import PrivateName, hide, hide_in_a_hook, make_fine
 from keeper.person import explain_terminal, refuse_an_agent
-from keeper.private import make_findings_fine, read_privates
-from keeper.settings import CONFIG, is_hold_on, is_on, is_sweep_on, load_config
-from keeper.wording import AROUND_A_YES, QUOTES, name_files, tidy
-from keeper.yes import (
+from keeper.privacy.names import PrivateName, hide, hide_in_a_hook, make_fine
+from keeper.privacy.undecided import make_findings_fine, read_privates
+from keeper.privacy.yes import (
     FILE,
     FINDING,
     Fine,
@@ -35,6 +33,8 @@ from keeper.yes import (
     split_files,
     write_yes,
 )
+from keeper.settings import CONFIG, is_hold_on, is_on, is_sweep_on, load_config
+from keeper.wording import AROUND_A_YES, QUOTES, name_files, tidy
 
 
 def say_fine_in_terminal(root: Path, words: list[str], environment: Mapping[str, str]) -> int:

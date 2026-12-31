@@ -10,8 +10,8 @@ from pathlib import Path
 
 from keeper.agent import find_settings_folders
 from keeper.git import find_main_folder, find_worktrees
-from keeper.names import hide_in_a_hook
-from keeper.whose import Whose
+from keeper.privacy.names import hide_in_a_hook
+from keeper.privacy.whose import Whose
 
 OUTSIDE = "outside"  # the kind under which a session keeps that it was told
 TEMPORARY = ("/tmp", "/var/tmp", "/var/folders")

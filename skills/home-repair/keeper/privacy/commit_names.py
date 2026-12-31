@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from keeper.git import find_empty_tree, git, read_blobs, read_change, split_names
-from keeper.names import Place, PrivateName, find_added_names, find_lines, find_new_names
+from keeper.privacy.names import Place, PrivateName, find_added_names, find_lines, find_new_names
 
 MOST_AT_ONCE = 500  # files to have in memory
 

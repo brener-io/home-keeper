@@ -10,10 +10,10 @@ import shlex
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.commit_names import find_names_in_commits
 from keeper.errors import SetupError
 from keeper.git import Answer, ask_server, find_commit, git, read_setting
-from keeper.names import NoNames, Place, PrivateName, hide, hide_in_a_hook, list_names, read_private
+from keeper.privacy.commit_names import find_names_in_commits
+from keeper.privacy.names import NoNames, Place, PrivateName, hide, hide_in_a_hook, list_names, read_private
 from keeper.settings import PYTHON, STARTER
 from keeper.try_out_place import (
     TryOut,

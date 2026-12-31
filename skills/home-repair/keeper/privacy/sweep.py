@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_session_file, name_session
-from keeper.clues import find_line_with
 from keeper.errors import SetupError
 from keeper.event import find_swept_project, name_tool
 from keeper.files import (
@@ -27,7 +26,21 @@ from keeper.files import (
     take_turn,
     write_whole,
 )
-from keeper.findings import (
+from keeper.git import Notes
+from keeper.model_use.ask import MODELS, Finding, NoAnswer, ask_model, describe_new_files
+from keeper.model_use.cost import record_run
+from keeper.model_use.yes import NoYes, check_yes
+from keeper.note_files.cleanup import remove_old_copies
+from keeper.note_files.open_work import (
+    explain_open_work,
+    find_agreed_lists,
+    find_ideas,
+    find_tracker,
+    is_from_a_skill_set,
+)
+from keeper.note_files.rules import find_problems, notes_on_disk
+from keeper.privacy.clues import find_line_with
+from keeper.privacy.findings import (
     KEEP_A_FILE,
     MOST_FINDINGS,
     PRIVATE,
@@ -41,27 +54,14 @@ from keeper.findings import (
     read_waiting,
     say_are_new,
 )
-from keeper.git import Notes
-from keeper.model_use.ask import MODELS, Finding, NoAnswer, ask_model, describe_new_files
-from keeper.model_use.cost import record_run
-from keeper.model_use.yes import NoYes, check_yes
-from keeper.names import hide_in_a_hook
-from keeper.note_files.cleanup import remove_old_copies
-from keeper.note_files.open_work import (
-    explain_open_work,
-    find_agreed_lists,
-    find_ideas,
-    find_tracker,
-    is_from_a_skill_set,
-)
-from keeper.note_files.rules import find_problems, notes_on_disk
-from keeper.outside import OUTSIDE, explain_outside, find_outside
-from keeper.private import find_unread, keep_what_was_read, take_untold
+from keeper.privacy.names import hide_in_a_hook
+from keeper.privacy.outside import OUTSIDE, explain_outside, find_outside
+from keeper.privacy.undecided import find_unread, keep_what_was_read, take_untold
+from keeper.privacy.whose import find_own, find_whose, keep_sign, renew_sign
+from keeper.privacy.written import Session, find_fresh, look_at, read_session, take_ignored
+from keeper.privacy.yes import find_fine_files
 from keeper.settings import OWN_COMMAND, WORK, is_on, read_choice
-from keeper.whose import find_own, find_whose, keep_sign, renew_sign
 from keeper.wording import name_files, shorten_line
-from keeper.written import Session, find_fresh, look_at, read_session, take_ignored
-from keeper.yes import find_fine_files
 
 WAKE = 2  # how a hook of Claude Code with "asyncRewake" ends, to give the agent what it says at once
 

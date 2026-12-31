@@ -17,19 +17,19 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_own_tool, name_session
-from keeper.background import read_in_time
 from keeper.errors import SetupError
 from keeper.event import Verdict, find_project, find_swept_project, is_powershell, name_tool
 from keeper.files import find_shared_folder, is_no_text, open_work_folder, read_as_git_does, read_stamp
-from keeper.findings import KEEP_A_FILE, Reading, describe_point
 from keeper.git import Change, Notes, find_changed_files, find_main_folder, has_a_commit, read_blobs, read_changes
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines
 from keeper.model_use.cost import record_held, record_run
-from keeper.names import PrivateName, explain_names, find_new_names, hide, list_names, read_private
 from keeper.note_files.open_work import explain_open_work
 from keeper.paths import straighten
-from keeper.private import (
+from keeper.privacy.background import read_in_time
+from keeper.privacy.findings import KEEP_A_FILE, Reading, describe_point
+from keeper.privacy.names import PrivateName, explain_names, find_new_names, hide, list_names, read_private
+from keeper.privacy.undecided import (
     Held,
     New,
     ask_before_sending,
@@ -40,10 +40,10 @@ from keeper.private import (
     leave_out_double,
     mark_as_told,
 )
+from keeper.privacy.yes import find_fine_files
 from keeper.settings import DEFAULTS, is_hold_on, is_on, is_sweep_on, load_config
 from keeper.shell import LINE_GOES_ON, MAY_SEND, RUNS_POWERSHELL, Shell, flatten_powershell
 from keeper.wording import shorten_line
-from keeper.yes import find_fine_files
 
 ONLY_FILES = (
     "The person said yes to the same text in a file. That counts for the project's files only, so ask them again."

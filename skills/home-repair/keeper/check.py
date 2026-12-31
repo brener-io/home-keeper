@@ -11,13 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_own_tool
-from keeper.answers import hold_unsaid
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
 from keeper.files import find_place
 from keeper.git import find_root
 from keeper.model_use.cost import record_held
-from keeper.names import check_message, check_names, hide, read_private_or_say
 from keeper.note_files.cleanup import remove_old_copies
 from keeper.note_files.rules import (
     explain_working_files,
@@ -32,8 +30,10 @@ from keeper.note_files.rules import (
     split_new_from_old,
     without_ignored,
 )
-from keeper.outgoing import hold_private
 from keeper.paths import is_note
+from keeper.privacy.answers import hold_unsaid
+from keeper.privacy.names import check_message, check_names, hide, read_private_or_say
+from keeper.privacy.outgoing import hold_private
 from keeper.review import say_at_commit
 from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills

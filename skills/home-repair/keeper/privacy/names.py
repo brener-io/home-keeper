@@ -28,9 +28,9 @@ from keeper.git import (
     read_setting,
 )
 from keeper.paths import SLASH, spell_path
+from keeper.privacy.yes import explain_yes
 from keeper.settings import is_on, load_config
 from keeper.wording import show, tidy
-from keeper.yes import explain_yes
 
 NAMES_SETTING = "home-keeper.names"  # in Git's own settings: where the list of private names is
 

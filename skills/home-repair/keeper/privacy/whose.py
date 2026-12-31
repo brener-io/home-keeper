@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from keeper.agent import find_nearest_agent, find_session_file, name_session
 from keeper.event import name_tool
 from keeper.files import find_place, find_shared_folder, write_whole
-from keeper.findings import Waiting, keep_for_next_message, read_waiting
+from keeper.privacy.findings import Waiting, keep_for_next_message, read_waiting
 from keeper.programs import NO_LIST_OF_PROGRAMS, list_programs, name_program
 from keeper.settings import WORK
 
