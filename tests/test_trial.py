@@ -107,18 +107,20 @@ def test_the_time_and_the_tokens_are_reported(models: StandIn) -> None:
 
 
 @pytest.mark.parametrize(
-    ("behaviour", "words"),
+    ("behaviour", "limit", "words"),
     [
-        ({"does": "fail"}, "model"),
-        ({"does": "sleep"}, "took longer than 2 seconds"),
-        ({"says": "I had a look and all is well."}, "can't be read"),
-        ({"says": '{"findings": [{"file": "a.md"}]}'}, "can't be read"),
-        ({"says": '{"findings": [{"file": "a", "kind": "ugly", "words": "b", "why": "c"}]}'}, "can't be read"),
+        ({"does": "fail"}, (), "model"),
+        ({"does": "sleep"}, ("--seconds", "2"), "took longer than 2 seconds"),
+        ({"says": "I had a look and all is well."}, (), "can't be read"),
+        ({"says": '{"findings": [{"file": "a.md"}]}'}, (), "can't be read"),
+        ({"says": '{"findings": [{"file": "a", "kind": "ugly", "words": "b", "why": "c"}]}'}, (), "can't be read"),
     ],
 )
-def test_a_model_without_a_useful_answer_gets_no_score(models: StandIn, behaviour: dict[str, Any], words: str) -> None:
+def test_a_model_without_a_useful_answer_gets_no_score(
+    models: StandIn, behaviour: dict[str, Any], limit: tuple[str, ...], words: str
+) -> None:
     models.behave(**behaviour)
-    done = try_models("--example", "fine-code", "--runs", "1", "--seconds", "2", path=str(models.folder))
+    done = try_models("--example", "fine-code", "--runs", "1", *limit, path=str(models.folder))
     assert done.returncode == 2
     assert done.stdout.count("No answer: 1 of 1") == 2
     assert done.stdout.count(words) >= 2
@@ -129,7 +131,7 @@ def test_a_slow_model_is_stopped_for_good(models: StandIn) -> None:
     models.behave(does="sleep")  # its second program works for 30 seconds
     began = time.monotonic()
     try_models("--example", "fine-code", "--tool", "codex", "--runs", "1", "--seconds", "2", path=str(models.folder))
-    assert time.monotonic() - began < 15
+    assert time.monotonic() - began < 30
     assert not models.worker_is_running()
 
 

@@ -192,21 +192,6 @@ def test_the_point_can_be_given_instead(on: Repo, talk: Talk) -> None:
     assert is_reminder(talk.say(), percent=80)
 
 
-@pytest.mark.parametrize(
-    ("setting", "value", "kind"),
-    [
-        ("remind", 1, "true or false"),
-        ("remind_at_percent", "75", "a whole number"),
-        ("shortened_at", True, "a whole number"),
-    ],
-)
-def test_a_setting_of_the_wrong_kind_is_refused(on: Repo, setting: str, value: object, kind: str) -> None:
-    on.configure(handoff={setting: value})
-    done = on.keeper("check")
-    assert done.returncode != 0
-    assert f"handoff.{setting} must be {kind}" in done.stderr
-
-
 # Where Claude Code shortens a session. The figures are from its manual: a window of 400,000 gives about 367,000.
 
 

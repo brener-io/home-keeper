@@ -11,10 +11,9 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from dates import DAY, dates_since
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS
 from test_yes import say
-
-DAY = 24 * 3600
 
 
 def find_copies(repo: Repo) -> list[Path]:
@@ -82,13 +81,13 @@ def test_the_list_says_what_there_is_and_until_when(repo: Repo) -> None:
     assert "nothing to undo" in repo.keeper("undo").stdout
     repo.write("a.py", "A = 1\n")
     repo.write("b.md", "B\n")
+    start = time.time()
     repo.keeper("remove", "a.py")
     repo.keeper("copy", "b.md")
-    until = time.strftime("%Y-%m-%d", time.localtime(time.time() + 30 * DAY))
     first, second = repo.keeper("undo").stdout.splitlines()[-2:]
     assert first.startswith("  2: b.md, copied ")
     assert second.startswith("  1: a.py, removed ")
-    assert first.endswith(f"kept until {until}")
+    assert first.rpartition("kept until ")[2] in dates_since(start, 30)
     wrong = repo.keeper("undo", "7")
     assert (wrong.returncode, "there is no number 7" in wrong.stderr) == (2, True)
 

@@ -168,7 +168,7 @@ def elsewhere(tmp_path: Path) -> Path:
     """
     folder = tmp_path / "elsewhere"
     folder.mkdir()
-    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    Repo(folder).git("init", "-q")
     return folder
 
 

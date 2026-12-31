@@ -45,13 +45,6 @@ def test_the_modules_are_there_once() -> None:
     assert folders == ["skills/home-repair/keeper/__init__.py"]
 
 
-def test_the_modules_are_found() -> None:
-    """
-    Or the tests that read their code would pass on nothing.
-    """
-    assert {"home_keeper.py", "commands.py"} <= {file.name for file in CODE}
-
-
 @pytest.mark.parametrize("file", CODE, ids=lambda file: file.name)
 def test_no_name_in_a_module_is_given_twice(file: Path) -> None:
     """

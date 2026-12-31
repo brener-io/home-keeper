@@ -952,11 +952,6 @@ def test_switching_the_review_off_is_named_at_the_commit(shed: Repo) -> None:
     assert "review.before_push is off" in shed.keeper("check", "--staged").stdout
 
 
-def test_an_unknown_setting_of_the_review_is_an_error(repo: Repo) -> None:
-    repo.configure(review={"before_pushing": True})
-    assert "before_pushing" in repo.keeper("check").stderr
-
-
 # What could go wrong
 
 

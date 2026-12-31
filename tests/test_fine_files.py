@@ -8,7 +8,7 @@ import json
 from typing import Any
 
 import pytest
-from conftest import MARKS, Repo
+from conftest import Repo
 from stand_in import StandIn, find
 from test_sweep import Session
 from test_yes import say
@@ -22,8 +22,6 @@ def kiln(repo: Repo, models: StandIn) -> Session:
     """
     A project with the sweep after a reply, in which the model calls the same script a leftover each time.
     """
-    for mark in MARKS:
-        repo.env.pop(mark, None)
     models.put_first(repo.env)
     repo.configure(mode="warn", sweep={"after_reply": True})
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel here.\n")
