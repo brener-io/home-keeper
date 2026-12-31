@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 from conftest import Repo
 from stand_in import StandIn, find
-from test_sweep import Session
-from test_yes import say
+from sweeps import Session
+from who_says_it import say
 
 SCRIPT_TEXT = "".join(f"STEP_{number} = {number}\n" for number in range(1, 9))  # eight lines, so two are a quarter
 LEFTOVER = "scripts/once.py may be a leftover"

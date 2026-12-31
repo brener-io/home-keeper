@@ -4,54 +4,18 @@ Whether the hooks of the handoff are there, and whose other hooks seem to be abo
 
 from __future__ import annotations
 
-import json
-import subprocess
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from conftest import Repo
+from own_settings import KEY, OURS, PICK_UP, Person, name_hooks
 from programs import NEEDS_CLOSED_FILES
-from windows import Window
 
-# Made up. Nothing that a settings file holds may be printed, so none of these may ever show up.
-KEY = "sk-made-up-0451"
-OURS = 'python3 "$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py" hook'
 OURS_IN_CODEX = (
     'keeper="$(git rev-parse --show-toplevel)/.home-keeper/home_keeper.py"; '
     '[ ! -f "$keeper" ] || python3 "$keeper" hook'
 )
-PICK_UP = ("SessionStart", "UserPromptSubmit", "Stop")
 TO_SAVE = ("Stop", "PostToolUse")  # each of these has a second hook, which the agent waits for
-
-
-def name_hooks(*events: str, command: str = OURS, **more: object) -> dict[str, list[object]]:
-    return {event: [{**more, "hooks": [{"type": "command", "command": command}]}] for event in events}
-
-
-class Person:
-    """
-    Somebody who works in this project, with settings of their own.
-    """
-
-    def __init__(self, repo: Repo, tool: str) -> None:
-        self.repo, self.tool = repo, tool
-        self.home = repo.path.parent / "home"
-        self.own = self.home / f".{tool}"
-        self.own.mkdir(parents=True)
-        repo.set_home(self.home)
-        self.window = Window(repo, tool)
-        self.window.session = "s1"
-
-    def add(self, file: Path, hooks: object, **more: object) -> None:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps({"env": {"TOKEN": KEY}, "hooks": hooks, **more}), encoding="utf-8")
-
-    def look(self) -> subprocess.CompletedProcess[str]:
-        done = self.window.handoff("hooks")
-        assert KEY not in done.stdout + done.stderr
-        assert done.stderr == ""
-        return done
 
 
 @pytest.fixture

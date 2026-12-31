@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 from conftest import Repo
-from try_outs import HOW, PLAN, Tried, add_server, commit, edit, find_folder, keep, keep_well, list_branches, read
+from with_try_outs import HOW, PLAN, Tried, add_server, commit, edit, find_folder, keep, keep_well, list_branches, read
 
 INDEX = "docs/index.md"  # the clean-up changed its last line
 SAID_THERE = "See how.md, old.md and plan.md."

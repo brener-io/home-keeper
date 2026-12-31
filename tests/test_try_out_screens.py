@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from programs import NEEDS_LINKS
-from try_outs import find_folder
+from with_try_outs import find_folder
 
 PLAN = """\
 ╔══════════════════════════════════════════════════════════════════════╗

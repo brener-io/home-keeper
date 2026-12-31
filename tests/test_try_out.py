@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, WINDOWS
-from try_outs import list_branches, read
+from with_try_outs import list_branches, read
 
 NEEDS_KILL = pytest.mark.skipif(WINDOWS, reason="No sh in the place of git: unproven what a stop halfway leaves here")
 

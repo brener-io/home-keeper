@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
-from test_hooks import KEY, PICK_UP, Person, name_hooks
+from own_settings import KEY, PICK_UP, Person, name_hooks
 from windows import Window
 
 SAVES, GIVES, REMINDS = "It saves one.", "It gives one back.", "It reminds of one."

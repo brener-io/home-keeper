@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from programs import NEEDS_PS, is_running
-from try_outs import find_folder, list_branches, read
+from with_try_outs import find_folder, list_branches, read
 
 
 @pytest.fixture

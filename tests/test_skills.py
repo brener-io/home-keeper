@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import SCRIPT, Repo
-from test_yes import run_under
+from who_says_it import run_under
 from windows import Window
 
 HOOK = (sys.executable, str(SCRIPT), "hook")

@@ -2,58 +2,22 @@
 What a model finds that may be private: the commit waits for it, and only the person can say that it is fine.
 """
 
+# ruff: noqa: F811 (a test asks for the fixture by its name)
+
 from __future__ import annotations
 
 import json
 import shlex
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 from conftest import Repo, start_apart
 from hooks_apart import end_event, start_hook
+from private_finds import ADDRESS, RUN_BY, comment, commit_docs, describe, find, is_held, send, shop, switch_on, tell  # noqa: F401
 from programs import LIMIT, find_plain_path, wait_for, wait_until
-from stand_in import StandIn
-from test_sweep import wait_for_calls
-from test_yes import say
-
-ADDRESS = "Jo Example lives at Canal 1."
-# What each tool puts in the environment of a command that its agent runs.
-RUN_BY = {
-    "claude": {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s1"},
-    "codex": {"CODEX_THREAD_ID": "s1"},
-}
-
-
-def find(words: str = "Jo Example", kind: str = "private", file: str = "docs/club.md") -> tuple[str, dict[str, str]]:
-    return words, {"file": file, "kind": kind, "words": words, "why": "Because."}
-
-
-@pytest.fixture
-def shop(repo: Repo, models: StandIn) -> Repo:
-    """
-    A project with the sweep at a commit, in which Claude Code is at work.
-    """
-    models.put_first(repo.env)
-    switch_on(repo)
-    repo.write("README.md", "# Kiln Club\n\nMembers book a wheel in the [club](docs/club.md).\n")
-    repo.write("kiln.py", "FIRST = 1\n")
-    repo.commit()
-    assert repo.keeper("install", ".").returncode == 0
-    repo.commit()
-    repo.env.update(RUN_BY["claude"])
-    models.behave(find())
-    return repo
-
-
-def switch_on(repo: Repo, **more: object) -> None:
-    repo.configure(mode="warn", sweep={"at_commit": True, **more})
-
-
-def is_held(repo: Repo) -> bool:
-    return repo.try_commit().returncode != 0
-
+from stand_in import StandIn, wait_for_calls
+from who_says_it import say
 
 # The commit
 
@@ -221,19 +185,6 @@ def test_an_answer_about_nothing_is_told(shop: Repo) -> None:
 # Telling the agent
 
 
-def tell(repo: Repo, event: str, *flags: str, tool: str = "claude", **more: object) -> tuple[int, str, str]:
-    """
-    What a hook answers: how it ends, what it says, and what it says as an error.
-    """
-    done = repo.keeper("hook", *flags, stdin=json.dumps(describe(repo, event, tool, **more)))
-    return done.returncode, done.stdout, done.stderr
-
-
-def describe(repo: Repo, event: str, tool: str = "claude", **more: object) -> dict[str, Any]:
-    turn = "prompt_id" if tool == "claude" else "turn_id"
-    return {"hook_event_name": event, "session_id": "s1", "cwd": str(repo.path), turn: "t1", **more}
-
-
 def write_in_a_reply(repo: Repo, text: str, path: str = "docs/club.md") -> None:
     repo.configure(mode="warn", sweep={"after_reply": True})
     tell(repo, "UserPromptSubmit", prompt="Go on")
@@ -368,12 +319,6 @@ def test_a_file_that_wasnt_read_is_told_the_same_way(heron: Repo, models: StandI
 
 
 # The time limit, and the other reasons to go ahead
-
-
-def commit_docs(repo: Repo, text: str = f"{ADDRESS}\n") -> tuple[int, str]:
-    repo.write("docs/club.md", text)
-    done = repo.try_commit()
-    return done.returncode, done.stdout + done.stderr
 
 
 def wait_for_finding(repo: Repo, folder: str) -> None:
@@ -606,12 +551,6 @@ def test_codex_says_why_nobody_read_it(shop: Repo, models: StandIn) -> None:
 # Text on its way to a Git server
 
 
-def send(repo: Repo, command: str, tool: str = "claude") -> dict[str, Any]:
-    code, said, _ = tell(repo, "PreToolUse", tool=tool, tool_name="Bash", tool_input={"command": command})
-    assert code == 0
-    return json.loads(said) if said else {}
-
-
 @pytest.mark.parametrize("tool", ["claude", "codex"])
 def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, tool: str) -> None:
     command = f"gh issue create --title 'A wheel' --body 'It broke. {ADDRESS}'"
@@ -626,14 +565,6 @@ def test_text_on_its_way_to_a_git_server_waits_too(shop: Repo, models: StandIn, 
     say(shop, "fine finding 1")
     assert send(shop, command, tool) == {}
     assert len(models.calls()) == 1
-
-
-def comment(repo: Repo, text: str = ADDRESS) -> str:
-    """
-    Why a comment with this text wasn't sent, or nothing when it was.
-    """
-    answer = send(repo, f"gh pr comment 3 --body {shlex.quote(text)}")
-    return str(answer["hookSpecificOutput"]["permissionDecisionReason"]) if answer else ""
 
 
 def test_a_yes_about_a_note_does_not_let_its_text_out_to_a_git_server(shop: Repo, models: StandIn) -> None:

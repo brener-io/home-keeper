@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from conftest import SCRIPT, Repo
 from stand_in import StandIn
-from test_sweep import Session, switch_on
+from sweeps import Session, switch_on
 from windows import Window, add_worktree
 
 RUNS = ".home-keeper/work/runs.jsonl"
