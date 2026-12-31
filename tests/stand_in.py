@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from programs import add_command, is_running, remove_command
+from programs import LIMIT, add_command, is_running, remove_command
 
 PROGRAM = """
 import json, os, subprocess, sys, time
@@ -37,6 +37,9 @@ if settings["does"] == "sleep":  # as the real ones do, leave the work to a seco
     (Path(sys.argv[0]).parent / "worker").write_text(str(worker.pid), encoding="utf-8")
     worker.wait()
 time.sleep(settings["after"])
+limit = time.monotonic() + settings["longest"]
+while settings["until"] and not os.path.exists(settings["until"]) and time.monotonic() < limit:
+    time.sleep(0.02)
 if settings["does"] == "signed out":
     if tool == "claude":
         print(json.dumps({"is_error": True, "result": "Not logged in · Please run /login", "usage": {}}))
@@ -91,14 +94,17 @@ class StandIn:
         says: str = "",
         hook: object = None,
         after: float = 0,
+        until: Path | None = None,
         provider: str = "firstParty",
         address: str = "",
     ) -> None:
         """
         Each finding comes with words, and is only reported when what the model is given holds them. An answer comes
-        after so many seconds. The provider and the address are what Claude Code says about where it sends the text.
+        after so many seconds, or once the test has made the file in `until`. The provider and the address are what
+        Claude Code says about where it sends the text.
         """
         settings = {"findings": findings, "does": does, "says": says, "hook": hook, "after": after}
+        settings.update(until=str(until or ""), longest=LIMIT)
         settings.update(provider=provider, address=address)
         (self.folder / "stand-in.json").write_text(json.dumps(settings), encoding="utf-8")
 

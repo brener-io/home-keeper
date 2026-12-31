@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
 
@@ -150,6 +150,20 @@ def run_apart(
         program = open_apart(args, folder, env, Path(kept), subprocess.PIPE)
         said, wrong = program.communicate(stdin, limit)  # which also waits until the command has ended
         return subprocess.CompletedProcess(args, read_code(Path(kept) / "code"), said, wrong)
+
+
+def wait_until(is_so: Callable[[], object], otherwise: str) -> None:
+    limit = time.monotonic() + LIMIT
+    while not is_so():
+        assert time.monotonic() < limit, otherwise
+        time.sleep(0.02)
+
+
+def wait_for(sign: Path) -> None:
+    """
+    Until another program has made this file. The limit is only there for one that never does.
+    """
+    wait_until(sign.exists, f"{sign.name} never came")
 
 
 # The shell

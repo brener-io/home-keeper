@@ -92,12 +92,6 @@ def test_it_shows_the_hooks_that_a_switch_needs_and_writes_nothing(shop: Repo) -
     assert not (shop.path / ".claude").exists()
 
 
-def test_it_writes_them_when_it_is_told_to(shop: Repo) -> None:
-    switch(shop, "rules.names")
-    assert "added PreToolUse, for Bash|PowerShell" in write(shop)
-    assert list_hooks(shop) == {"PreToolUse": COMMANDS, "UserPromptSubmit": ""}
-
-
 def test_it_says_which_switches_have_their_hooks_only_when_they_have_them(shop: Repo) -> None:
     switch(shop, "rules.names", "handoff.remind")
     assert "all there" not in fit(shop)
@@ -162,7 +156,8 @@ def test_each_switch_gets_its_hooks_and_no_event_gets_two(
     shop: Repo, switches: list[str], in_claude: dict[str, str], in_codex: dict[str, str] | None
 ) -> None:
     switch(shop, *switches)
-    write(shop)
+    said = write(shop)
+    assert all(f"added {event}" in said for event in in_claude)
     assert list_hooks(shop) == in_claude
     write(shop, "codex")
     if in_codex is None:  # Codex names no file that was saved

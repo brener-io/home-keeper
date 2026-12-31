@@ -16,7 +16,8 @@ from newer import VERSION_LINE, read_now
 
 def ask_git(folder: Path, *args: str) -> str:
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    done = subprocess.run(["git", *args], cwd=folder, env=env, capture_output=True, encoding="utf-8", check=False)
+    asked = ["git", "-c", f"core.excludesFile={os.devnull}", *args]  # not what the person tells Git to ignore
+    done = subprocess.run(asked, cwd=folder, env=env, capture_output=True, encoding="utf-8", check=False)
     assert done.returncode == 0, f"This needs origin/main and the whole history: {done.stderr}"
     return done.stdout.strip()
 

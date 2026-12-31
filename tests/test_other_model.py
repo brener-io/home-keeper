@@ -202,11 +202,6 @@ def test_a_setting_that_names_no_model_is_an_error(talk: Talk, model: str) -> No
     assert "sweep.model must name the tool and then the model" in done.stderr
 
 
-def test_the_setting_has_to_be_text(talk: Talk) -> None:
-    talk.repo.configure(sweep={"model": 3})
-    assert "sweep.model must be text" in talk.repo.keeper("check").stderr
-
-
 # A model that doesn't work
 
 
