@@ -41,7 +41,8 @@ At most 300 words, and 150 more when the handoff is new here, in this order:
 
 - "This project is set up." Then a table with What and When, in the words of step 2 of [SKILL.md](SKILL.md): only the rows that
   really run here, with the switch on and nothing missing. In Codex, the row of the rules says only "At each commit", because
-  nothing there looks at a note when it is saved. An extra that runs gets a row too.
+  nothing there looks at a note when it is saved. In any other agent than those two, [OTHER-AGENT.md](OTHER-AGENT.md) has the
+  words that differ. An extra that runs gets a row too.
 - One line with what is off, and how to ask for it, such as "switch on private names". It is no question.
 - What is older, a line for each, and one question for them all: **"Shall I renew what is older?"**
   - The copy, with both versions: "home-keeper itself: this project has version 3, and I have version 5. I try the new one here

@@ -1,7 +1,7 @@
 # The rules for agents
 
-Setup adds up to three lines to them, in this order: private details, ideas, tests. This page has what differs when they are
-closed, and the line about tests.
+Setup can add three lines, in this order: private details, ideas, tests. This page has what differs when the rules are closed,
+and the line about tests.
 
 ## Closed rules
 

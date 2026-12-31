@@ -73,9 +73,10 @@ now. It says which files to use, and what to add in steps 2 and 3.
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. Take it as it is:
 a name that the person put in the settings stays in it, unless the script can look for that set and doesn't find it.
 
-If the list has a name in it, or there is a line under "to put right", read [SKILL-SETS.md](SKILL-SETS.md) now. It says which
-folders of each set to leave alone, and what to ask. Specs and tickets kept as files are left alone whichever tool wrote them.
-So is a folder where any agent keeps its skills or commands, such as `.windsurf/*`.
+If the project holds any skill besides home-keeper's own, also one that the list doesn't have, or there is a line under "to put
+right", read [SKILL-SETS.md](SKILL-SETS.md) now. It says which folders to leave alone, and what to ask. Specs and tickets kept as
+files are left alone whichever tool wrote them. So is a folder where any agent keeps its skills or commands, such as
+`.windsurf/*`.
 
 **The tracker.** Where does work to do go: GitHub issues, GitLab issues, tickets as files, or nowhere?
 `docs/agents/issue-tracker.md` says so if it exists. Otherwise look at `git remote -v`: a project on a Git server uses that
@@ -96,9 +97,9 @@ limit gets one of 700 words.
 **Too big.** If any note is over its limit, the new limits included, read [CLEAN-UP.md](CLEAN-UP.md) now. It adds a plan
 to what you show in step 2, and the same yes carries it out.
 
-**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`, and setup adds up to three lines to them. Read
-[RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) now if one of these holds: the file is a link to one outside this repo, it is nearly
-at its limit, or the project has tests.
+**The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`, and setup adds lines to them. Read
+[RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) now if one of these holds: the file is a link to one outside this repo, it has
+fewer than 150 words left under its limit, or the project has tests.
 
 **The private names.** [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says how to see whether this computer has the person's list of
 names that must stay out, what to ask about it, and how to set it up. Read it now, and leave the list itself closed.
@@ -210,8 +211,10 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    settings that aren't filled in yet. Points 3 to 8 fill them in, and nothing is set up without them.
    - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
      they have no names to keep out.
-   - Do what [OTHER-HOOKS.md](OTHER-HOOKS.md) and [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) say about the lines it prints, if
-     step 1 sent you there.
+   - Did it print a line for you to add? [OTHER-HOOKS.md](OTHER-HOOKS.md) says what to do with one for a hook file, and
+     [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) with one for the rules for agents.
+   - If they turned down the look at each commit, delete the hooks that this just made, unless private names are on, which
+     need both.
 3. Read [SETTINGS.md](SETTINGS.md) now, and change `.home-keeper/config.json` the way it says. That sets `setup.done` too.
 4. With names to keep out, set them up the way [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says.
 5. Without a tracker, add the line about ideas to the rules for agents, and the list if it is new, the way
@@ -237,7 +240,7 @@ Run `python3 .home-keeper/home_keeper.py check`. **Done when:**
 - it names no file you left alone, and no file you just wrote
 - the rules for agents hold each line that you showed and they didn't turn down, or you kept it for the person because the
   rules are closed for it
-- the hook files hold the commit check, unless they turned it down
+- the hook files hold the commit check. If they turned it down, they don't, unless private names are on.
 - "Switch it on" in [HANDOFF.md](HANDOFF.md) is done, unless they said "without the handoff" or the plan left it out
 - `python3 .home-keeper/home_keeper.py skills` says that `setup.skill_sets` is right already, with nothing to put right that they
   didn't say no to
@@ -272,11 +275,15 @@ switch that has its hooks, and each one that is off. Then say in a few lines:
 - what is on: only what that command named, and the commit check. `.home-keeper/config.json` holds the switches.
 - what is off, in one line, and how to ask for it, such as "switch on the review"
 - in Codex, what they have to do before the hooks run, all three parts of it: that command says them at its end
-- with the handoff on, that it saves itself
+- with the handoff on, that it saves itself. If nobody knows where the session gets shortened, say that nothing is saved by itself
+  until `handoff.shortened_at` has that number.
 - how they save a handoff themselves, with or without that: type `/home-handoff` (`$home-handoff` in Codex), wait for "Safe to
   clear", then type `/clear`
 - with the sweep, the review or private names on, that `python3 .home-keeper/home_keeper.py cost` shows the tokens that they
   used, and what share of everything that is
+- where to look if a conversation is still full from the start: notes are only one part of it, and connected tools (MCP servers)
+  take room too. In Claude Code, `/usage` shows each one's share of the use on a paid plan, and `/mcp` switches one off for this
+  project. In Codex, `/mcp` lists them. Only say it: ask nothing, and switch nothing off.
 - that anyone else who works on the project installs these skills and runs `home-setup` once on their own computer. With a hook
   manager, they don't need to.
 - if notes break a rule, that `home-repair` cleans them up, with the number from this check

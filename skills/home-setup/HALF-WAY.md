@@ -6,9 +6,9 @@ The summary has the step and what the person answered. Check it against the proj
 
 | `.home-keeper/config.json` | You are at |
 | --- | --- |
-| Isn't there | Step 3 with a yes to the plan, and otherwise step 1 |
-| There, `setup.done` isn't `true` | The first point of step 3 that isn't done |
-| There, `setup.done` is `true` | Step 4, and then each question of step 5 that has no answer yet |
+| Isn't there | With a yes to the plan: step 3. Without one: step 1. |
+| There, `setup.done` isn't `true` | With a yes to the plan: the first point of step 3 that isn't done. Without one: step 1. |
+| There, `setup.done` is `true` | Points 4 to 8 of step 3, because point 3 sets `done` before them: do each one that they agreed to and that isn't done. Then step 4. Then step 5: each yes that you haven't carried out yet, and each question without an answer. |
 
 - **You were following another page,** such as `TRY-OUT.md`, `KEEP.md` or `SET-UP-ALREADY.md`: open that one, and go on at the
   part where you were. The table is not for you.
