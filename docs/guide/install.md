@@ -2,8 +2,7 @@
 
 [Back to the front page](../../README.md)
 
-HomeKeeper keeps the notes in your project short and true. But your AI helper doesn't know HomeKeeper by itself. So you first add
-it to your helper. This page shows how, and how newer versions reach you later.
+Your AI helper doesn't know HomeKeeper by itself. So you first add it to your helper. This page shows how.
 
 What you add is five **skills**. A skill is a written instruction that teaches your helper one job.
 [What each one does](../../README.md#five-skills). A skill starts when you type its name. Only [the
@@ -38,8 +37,11 @@ Not sure? Take the first one. Use only one way for each helper, because with two
 
 ### Let your helper do it
 
-Copy the text from [the front page](../../README.md#start-in-three-steps) and paste it into your helper. It picks the way that
-fits, and tells you what to type next. It may first ask if it can run a command, or give you the command to run yourself.
+Copy the text from [the front page](../../README.md#set-it-up) and paste it into your helper. It picks the way that fits, and
+tells you what to type next. It may first ask if it can run a command, or give you the command to run yourself.
+
+**For the helper:** are you Claude Code or Codex? Then run the terminal commands under your own name below. `npx` is for other
+helpers.
 
 ### Claude Code
 
@@ -116,7 +118,7 @@ Does your helper show a list while you type? Then you can also pick the skill th
 
 ## How updates reach you
 
-You need this part only later. HomeKeeper is in two places: the skills on your computer, and a small **copy** of its program in
+HomeKeeper is in two places: the skills on your computer, and a small **copy** of its program in
 each project that you set up. With that copy, home-check works for everybody on the project. A new version reaches the skills
 first, and then the copy.
 

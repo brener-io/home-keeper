@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="522" viewBox="0 0 360 348" role="img" aria-labelledby="title">
+  <title id="title">An example: four messy notes, and where each text goes. From then on, new notes are checked.</title>
+  <!-- Letters are 12.5 or larger, because a phone shows this about 340 wide. The coloured
+       writing is to scale, left and right: about 84 of it for 300 words. -->
+  <style>
+    text { font: 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #1b2140 }
+    .name { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .head { font-size: 14px; font-weight: 700 }
+    .soft { fill: #535b7c }
+    .panel { fill: #eceff9; stroke: #c3cae2 }
+    .bar { fill: #2d2f7f }
+    .brand { font-size: 15px; font-weight: 700; fill: #fff }
+    .badge { fill: #ffd447 }
+    .badge-text { font-weight: 800; letter-spacing: .8px; fill: #1b2140 }
+    .paper { fill: #fff; stroke: #aab3d1 }
+    .gone { fill: none; stroke: #8089ad; stroke-dasharray: 4 3 }
+    .edge { stroke: #c3cae2 }
+    .cord, .writing { fill: none; stroke-linecap: round }
+    .cord { stroke-width: 3 }
+    .under { fill: none; stroke: #eceff9; stroke-width: 7 }
+    .writing { stroke-width: 1.7 }
+    .blue { stroke: #2867e0 } .pink { stroke: #cc2f7b } .green { stroke: #12825a } .orange { stroke: #c96a08 }
+    .tip { stroke: none }
+    .tip.blue { fill: #2867e0 } .tip.pink { fill: #cc2f7b } .tip.green { fill: #12825a } .tip.orange { fill: #c96a08 }
+    .lamp { fill: #ffd447; stroke: #a87b00 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e9ecfa }
+      .soft { fill: #a9b2d3 }
+      .panel { fill: #171b2e; stroke: #3a4266 }
+      .bar { fill: #3f43a8 }
+      .paper { fill: #252b45; stroke: #56608c }
+      .gone { stroke: #7781ab }
+      .edge { stroke: #3a4266 }
+      .under { stroke: #171b2e }
+      .blue { stroke: #6ea0ff } .pink { stroke: #ff7ab5 } .green { stroke: #4fd09b } .orange { stroke: #ffa64d }
+      .tip.blue { fill: #6ea0ff } .tip.pink { fill: #ff7ab5 } .tip.green { fill: #4fd09b } .tip.orange { fill: #ffa64d }
+      .badge-text { fill: #1b2140 }
+      .brand { fill: #fff }
+    }
+  </style>
+
+  <rect class="panel" x=".5" y=".5" width="359" height="347" rx="12"/>
+  <path class="bar" d="M0 34V12A12 12 0 0 1 12 0H348A12 12 0 0 1 360 12V34Z"/>
+  <text class="brand" x="13" y="22.500">HomeKeeper</text>
+  <rect class="badge" x="263" y="7" width="86" height="20" rx="10"/>
+  <text class="badge-text" x="306" y="21.500" text-anchor="middle">EXAMPLE</text>
+
+  <text class="head" x="13" y="54">Now <tspan class="soft" font-weight="400">(counted)</tspan></text>
+  <text class="head" x="196" y="54">After <tspan class="soft" font-weight="400">(estimate)</tspan></text>
+
+  <!-- the way of each text, under the sheets -->
+  <path class="under" d="M112 92C168 92 146 188 192 188"/>
+  <path class="cord green" d="M112 92C168 92 146 188 188 188"/>
+  <path class="under" d="M112 158C160 158 146 82 192 82"/>
+  <path class="cord blue" d="M112 158C160 158 146 82 188 82"/>
+  <path class="under" d="M112 158C160 158 150 213 192 213"/>
+  <path class="cord blue" d="M112 158C160 158 150 213 188 213"/>
+  <path class="under" d="M112 246C172 246 140 124 192 124"/>
+  <path class="cord pink" d="M112 246C172 246 140 124 188 124"/>
+  <path class="under" d="M112 212C160 212 150 250 192 250"/>
+  <path class="cord orange" d="M112 212C160 212 150 250 188 250"/>
+
+  <!-- now: a pile -->
+  <g transform="rotate(-4 66 100)">
+    <rect class="paper" x="14" y="66" width="108" height="76" rx="3"/>
+    <text class="name" x="22" y="81">PLAN.md</text>
+    <text class="soft" x="22" y="96">3,000 words</text>
+    <path class="writing green" d="M22 103h90M22 106.700h82M22 110.400h92M22 114.100h70M22 117.800h88M22 121.500h92M22 125.200h78M22 128.900h90M22 132.600h84M22 136.300h52"/>
+  </g>
+  <g transform="rotate(3 76 160)">
+    <rect class="paper" x="22" y="133" width="108" height="68" rx="3"/>
+    <text class="name" x="30" y="148">AGENTS.md</text>
+    <text class="soft" x="30" y="163">2,400 words</text>
+    <path class="writing blue" d="M30 170h90M30 173.700h78M30 177.400h92M30 181.100h84M30 184.800h90M30 188.500h70M30 192.200h88M30 195.900h46"/>
+  </g>
+  <g transform="rotate(-3 64 215)">
+    <rect class="paper" x="10" y="192" width="108" height="47" rx="3"/>
+    <text class="name" x="18" y="207">notes-old.md</text>
+    <text class="soft" x="18" y="222">900 words</text>
+    <path class="writing orange" d="M18 228h90M18 231.700h80M18 235.400h50"/>
+  </g>
+  <g transform="rotate(2 76 250)">
+    <rect class="paper" x="24" y="230" width="108" height="42" rx="3"/>
+    <text class="name" x="32" y="245">README.md</text>
+    <text class="soft" x="32" y="259.500">300 words</text>
+    <path class="writing pink" d="M32 266h84"/>
+  </g>
+
+  <!-- after: each in its place -->
+  <rect class="paper" x="196" y="63" width="152" height="38" rx="5"/>
+  <text class="name" x="205" y="79">AGENTS.md</text>
+  <text class="soft" x="205" y="94">about 600 words</text>
+  <path class="writing blue" d="M284 72h56M284 75.700h56M284 79.400h56"/>
+  <rect class="paper" x="196" y="106" width="152" height="38" rx="5"/>
+  <text class="name" x="205" y="122">README.md</text>
+  <text class="soft" x="205" y="137">stays as it is</text>
+  <path class="writing pink" d="M284 115h56M284 118.700h28"/>
+  <rect class="paper" x="196" y="149" width="152" height="76" rx="5"/>
+  <text class="name" x="205" y="165">docs/</text>
+  <path class="edge" d="M196 171H348M196 205H348"/>
+  <text class="name" x="205" y="185">plan.md</text>
+  <text class="soft" x="205" y="199">about 900 words</text>
+  <path class="writing green" d="M268 176h72M268 179.700h72M268 183.400h72M268 187.100h36"/>
+  <text class="soft" x="205" y="219">rest of AGENTS.md</text>
+  <rect class="gone" x="196" y="230" width="152" height="38" rx="5"/>
+  <text class="name" x="205" y="246">notes-old.md</text>
+  <text class="soft" x="205" y="261">finished, Git keeps it</text>
+
+  <path class="tip blue" d="M196 82l-9-5v10ZM196 213l-9-5v10Z"/>
+  <path class="tip pink" d="M196 124l-9-5v10Z"/>
+  <path class="tip green" d="M196 188l-9-5v10Z"/>
+  <path class="tip orange" d="M196 250l-9-5v10Z"/>
+
+  <!-- from then on -->
+  <path class="edge" d="M0 281H360"/>
+  <text class="head" x="13" y="301">From then on, new notes are checked</text>
+  <text x="13" y="318">Your helper hears when one is</text>
+  <circle class="lamp" cx="18" cy="332" r="4"/>
+  <text x="27" y="336.500">too long</text>
+  <circle class="lamp" cx="97" cy="332" r="4"/>
+  <text x="106" y="336.500">in the wrong place</text>
+  <circle class="lamp" cx="238" cy="332" r="4"/>
+  <text x="247" y="336.500">not linked</text>
+</svg>

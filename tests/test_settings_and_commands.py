@@ -165,6 +165,9 @@ def test_the_page_has_every_setting_and_no_others_each_with_its_value_at_the_sta
         ("how-it-works.md", "So they may have {} words.", "limits", "AGENTS.md"),
         ("how-it-works.md", "So they may have {} words.", "limits", "CLAUDE.md"),
         ("how-it-works.md", "`STATUS.md`, which says where the work stands, may have {}.", "limits", "STATUS.md"),
+        ("first-look.md", "| `AGENTS.md` or `CLAUDE.md`, over {} words |", "limits", "AGENTS.md"),
+        ("first-look.md", "| `AGENTS.md` or `CLAUDE.md`, over {} words |", "limits", "CLAUDE.md"),
+        ("first-look.md", "| `STATUS.md` or a to-do list, over {} words |", "limits", "STATUS.md"),
         ("what-it-costs.md", "Mostly 3 to 10 seconds, and {} at most", "sweep", "commit_seconds"),
         ("new-conversation.md", "**A used one** goes after {} days,", "handoff", "old_after_days"),
         ("new-conversation.md", "After {} days your helper asks you,", "handoff", "old_after_days"),
@@ -176,6 +179,13 @@ def test_a_number_that_another_page_repeats_is_the_one_in_the_script(
 ) -> None:
     text = " ".join((PAGE.parent / page).read_text(encoding="utf-8").split())
     assert words.format(read_first_settings(bare_repo)[group][setting]) in text
+
+
+def test_the_first_look_names_each_note_that_may_stay_in_the_main_folder(bare_repo: Repo) -> None:
+    text = (PAGE.parent / "first-look.md").read_text(encoding="utf-8")
+    _, _, may_stay = text.partition("These may stay: ")
+    named, _, _ = may_stay.partition(", and files")
+    assert sorted(CODE.findall(named)) == sorted(read_first_settings(bare_repo)["root_allow"])
 
 
 # The comparison itself, because one that sees nothing would never fail
