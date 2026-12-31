@@ -4,11 +4,13 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
 
 ## Rules
 
-- **One folder of small modules, with nothing to install: standard library only, Python 3.9.** Repos copy it and run it
-  with the `python3` macOS ships. `home_keeper.py` only starts it, and keeps the words that Git hooks look for.
+- **Small modules in folders by subject, one level, shared ones at the top.** `tests/` has the same folders.
+- **Nothing to install: standard library only, Python 3.9.** It runs with the `python3` macOS ships. `home_keeper.py`
+  only starts it, and keeps the words that Git hooks look for.
 - **A module in `keeper/` does one job,** and its first line says which. A new one goes on the lists in
-  `tests/test_borders.py`. `commands.py` decides nothing.
-- **A change to the script raises `VERSION`** in `home_keeper.py`. A test checks that.
+  `tests/test_borders.py`: at the top also in `OF_MODULES`, whose names no folder may take. `commands.py` decides
+  nothing.
+- **A change to the script raises `VERSION`** in `home_keeper.py`.
 - **Four rules, five skills.** One more of either needs the owner's yes. Skill names start with `home-`.
 - **The skills propose, the person decides.** Nothing is moved, merged, cut or deleted before a yes, each time. Four
   exceptions:
@@ -32,17 +34,16 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
 ## Python
 
 Follow the `py-*` skills in `.agents/skills`. They come from `ashbrener/opinionated-python-lite`: change them there, then
-run `npx skills update`. Four things differ here:
+run `npx skills update`. Besides the older Python, three things differ:
 
-- The oldest Python is 3.9, not 3.12.
-- No package as in `py-setup`: a start file with its folder beside it, inside a skill.
+- No package as in `py-setup`: a start file beside its folder.
 - Tests run the real script on a real, throwaway git repo.
 - Three commands act without `--apply`, because nothing is lost: `remove` (the file is in Git, or a copy is kept first),
   `undo NUMBER` (never writes over a file) and `handoff quiet --undo FILE` (only our own lines go).
 
 ## Matt Pocock's skills
 
-From his plugin, which updates itself:
+From his self-updating plugin:
 
 - **If a skill exists for a step, run that skill.** Where only the owner can start it, stop and ask them to type it.
 - For a new idea or a change of direction: `/mattpocock-skills:grill-with-docs`, `:to-spec`, `:to-tickets`, then
@@ -60,7 +61,7 @@ and before you write a spec, ticket or pull request.
 
 ### Helpers
 
-Were you sent to build one ticket, or are you sending somebody? Read `docs/agents/building-a-ticket.md` first.
+Sent to build one ticket, or sending somebody? Read `docs/agents/building-a-ticket.md` first.
 
 ### Domain docs
 
@@ -70,8 +71,8 @@ One glossary, `GLOSSARY.md`, and decision records in `docs/adr/`. See `docs/agen
 
 ```bash
 uv run ruff format . && uv run ruff check . && uv run pyrefly check
-uv run pytest tests/test_yes.py                                          # what tests your change
-uv run --isolated --python /usr/bin/python3 pytest tests/test_yes.py
+uv run pytest tests/privacy/test_yes.py    # what tests your change
+uv run --isolated --python /usr/bin/python3 pytest tests/privacy/test_yes.py
 python3 .home-keeper/home_keeper.py check
 ```
 
