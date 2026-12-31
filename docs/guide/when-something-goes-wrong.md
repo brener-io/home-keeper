@@ -2,8 +2,8 @@
 
 [Back to the front page](../../README.md)
 
-Your work is held up, or a file that you needed is gone. Or HomeKeeper, the add-on that keeps the notes in your project tidy, says
-nothing at all. Look for what you notice, and read only that part.
+Is your work held up, is a file gone, or does HomeKeeper, the add-on that keeps your notes tidy, say nothing at all? Look for what
+you notice, and read only that part.
 
 | What you notice | Go to |
 | --- | --- |
@@ -172,14 +172,15 @@ python3 .home-keeper/home_keeper.py uninstall --apply
 - **Other people on the project** have the hooks of Git on their own computers too. Once they get your commit, those do nothing.
 - **Your list of private names** isn't in the project, so it stays. If no other project uses it, you can delete it, and make your
   computer forget where it was: `git config --global --unset home-keeper.names`
-- **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other projects. To delete
-  those too:
+- **The skills,** such as `home-setup`, stay with your helper for other projects. To delete those too:
 
   | How you [installed](install.md#pick-one-way) them | Type in a terminal |
   | --- | --- |
-  | In Claude Code | `claude plugin uninstall home-keeper`. Add `--scope project` or `--scope local` if you chose only one project. |
-  | In Codex | `codex plugin remove home-keeper@home-keeper` |
-  | With `npx` | `npx skills remove`, and pick the five that start with `home-` |
+  | In Claude Code | `claude plugin uninstall home-keeper`. Add `--scope project` or `--scope local` if you chose only one project. Then `claude plugin marketplace remove home-keeper`. |
+  | In Codex | `codex plugin remove home-keeper@home-keeper`, and then `codex plugin marketplace remove home-keeper` |
+  | With `npx` | `npx skills remove`. Pick the five that start with `home-`, each with the space bar. |
+
+  The `marketplace` commands delete the downloaded copy.
 
 ## What it can't do
 
