@@ -102,7 +102,8 @@ and out of what agents send to a Git server.
                                    first: --apply is for after their yes to it, and --lose-changes for after a yes
                                    to losing what is nowhere else. It never commits, and skills stay. After a kept
                                    try-out, --old-notes puts the notes from before it back too, for a yes to that
-  home_keeper.py try-out           how far the try-out is: home-keeper in a separate folder, before you decide
+  home_keeper.py try-out           how far the try-out is, and the command that goes on from there. A try-out is
+                                   home-keeper in a separate folder, before you decide
   home_keeper.py try-out plan FILE
                                    draw what one would do, from a plan that an agent wrote, and make nothing. It is
                                    refused when it doesn't fit the notes. With --all every note is on it

@@ -4,7 +4,7 @@ Works out which stage a try-out is at, for every command that asks.
 
 from __future__ import annotations
 
-from enum import Enum, auto
+from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,21 +26,22 @@ from keeper.try_out_record import is_up_to_date
 
 class Stage(Enum):
     """
-    In the order in which they are looked for. The first that fits is the one.
+    In the order in which they are looked for. The first that fits is the one. Each has its name for people, and
+    for the pages of home-setup.
     """
 
-    STOPPED = auto()  # while it was being made
-    PART_GONE = auto()  # its branch, or its starting point
-    IN_PROJECT = auto()
-    CANNOT_TELL = auto()  # its settings can't be read
-    IN_PROJECT_NOT_FINISHED = auto()  # no settings there remember where it began, and the way back needs that
-    WAITS_FOR_CHOICE = auto()  # bringing in the person's newest work is half done
-    MADE = auto()  # the person can choose
-    PARTS_TAKEN_OUT = auto()  # and not made ready since
-    MADE_READY = auto()  # more than this only shows from a branch of the person's own
-    NEWER_WORK = auto()  # in the person's branch
-    CORRECTED = auto()  # after it was made ready, and the settings don't have that yet
-    READY = auto()
+    STOPPED = "stopped while it was being made"
+    PART_GONE = "a part of it is gone"  # its branch, or its starting point
+    IN_PROJECT = "in your project"
+    CANNOT_TELL = "can't tell"  # its settings can't be read
+    IN_PROJECT_NOT_FINISHED = "in your project, not finished"  # no settings there know its beginning, for the way back
+    WAITS_FOR_CHOICE = "waits for your choice"  # bringing in the person's newest work is half done
+    MADE = "made, and you can choose"
+    PARTS_TAKEN_OUT = "parts taken out, not ready yet"
+    MADE_READY = "made ready"  # more than this only shows from a branch of the person's own
+    NEWER_WORK = "your branch has newer work"
+    CORRECTED = "the latest corrections aren't written down"  # it was made ready before those
+    READY = "ready"
 
 
 class FoundStage(NamedTuple):
@@ -51,6 +52,13 @@ class FoundStage(NamedTuple):
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
+
+    @property
+    def is_whole(self) -> bool:
+        """
+        Its setup is in, and both of its branches are there.
+        """
+        return self.stage not in (Stage.STOPPED, Stage.PART_GONE)
 
     @property
     def where(self) -> str:

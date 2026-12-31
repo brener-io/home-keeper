@@ -8,9 +8,9 @@ Type `<the script>` as a whole path from here on: `<folder>` has only what is in
 person's own folder. A try-out belongs to the project itself. One in a copy or a clone is never found again by a later session.
 
 **In Codex,** ask for permission to run outside the sandbox what writes in `.git` or in `<folder>`, or needs the Git server: `start`,
-`send`, whatever has `--apply`, your work in `<folder>` and each commit. `plan`, `result`, `compare`, and `keep` and `remove`
-without `--apply`, only look: run them in the sandbox. When permission is refused or can't be asked, **stop**: say which command
-it was and what the person can do.
+`send`, whatever has `--apply`, your work in `<folder>` and each commit. `try-out` by itself, `plan`, `result`, `compare`, and `keep`
+and `remove` without `--apply`, only look: run them in the sandbox. When permission is refused or can't be asked, **stop**: say which
+command it was and what the person can do.
 
 A try-out is there already? Go to "Pick it up again".
 
@@ -166,12 +166,30 @@ already, the same command gives Git's own command for it: ask the same question 
 
 ## Pick it up again
 
-Run `python3 <the script> try-out keep` first. If it says that something was taken out, that it is ready, that it waits for a choice,
-that their branch has newer commits, that the settings don't have the latest corrections, or that all of it is in a branch, the person is keeping it already: go on in
-[KEEP.md](KEEP.md), at the step for what it says.
+Run `python3 <the script> try-out`. Its first line, "How far it is:", names the stage and the command that goes on from there. Below it
+are the folder, the plan and the commits so far.
 
-Otherwise run `python3 <the script> try-out`. It names the folder, the plan and the commits so far. Compare the numbers of the commits with
-those of the plan. Then say in two or three lines what it is, from which day, what is done and what isn't, and ask which one they want:
+| How far it is | Do this |
+| --- | --- |
+| stopped while it was being made | Nobody can go on with it. Offer to remove it, by "Keep nothing" in step 5, and to start again. |
+| a part of it is gone | Say which part: the lines below name it. Offer to remove the rest, by "Keep nothing" in step 5. |
+| made, and you can choose | "Is all of it done?" below |
+| parts taken out, not ready yet | Step 1 of [KEEP.md](KEEP.md) |
+| made ready | Ask the person to go to their own branch, and run this again there: the rest only shows from that one. |
+| your branch has newer work | "Your branch has newer commits" in step 1 of [KEEP.md](KEEP.md) |
+| waits for your choice | "Git can't join a note" in step 1 of [KEEP.md](KEEP.md) |
+| the latest corrections aren't written down | "The settings don't have the latest corrections" in step 1 of [KEEP.md](KEEP.md) |
+| ready | Step 2 of [KEEP.md](KEEP.md) |
+| in your project, not finished | "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md) |
+| in your project | Step 3 of [KEEP.md](KEEP.md). When the line names `try-out keep`, "Is it in?" in step 2 comes first. |
+| can't tell | Say why, as the line has it. Offer to put that right in `<folder>`, and run this again. |
+
+Two things that the line can add come first. **The folder is gone:** `try-out result` says how to bring it back, so offer that. **Work of
+the try-out is in a branch already:** do "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md).
+
+**Is all of it done?** Compare the numbers of the commits with those of the plan. Without a plan nobody can go on with it, so offer
+the same as for one that was stopped. Otherwise say in two or three lines what it is, from which day, what is done and what isn't, and
+ask which one they want:
 
 - **Go on,** only if a number or the `Setup:` commit is missing: go on in step 3 with the first one that is, from the plan and
   `facts.md` beside it. Work that isn't committed there can be half of a number, or something the person wrote: look before you
@@ -180,6 +198,3 @@ those of the plan. Then say in two or three lines what it is, from which day, wh
 - **Remove it:** do "Keep nothing" from step 5.
 
 Ask about the copy on the Git server only when no number has its commit yet. Later the person has answered it already.
-
-Without a plan in it, or when it was stopped while it was being made, nobody can go on with it. Then offer to remove it and start
-again.

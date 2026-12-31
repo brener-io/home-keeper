@@ -54,7 +54,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
             return 0
         insist_it_can_go(root, one)
         found = find_stage(root, one)
-        if found.stage in (Stage.STOPPED, Stage.PART_GONE):
+        if not found.is_whole:
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
         insist_it_can_go_in(one, found)
         numbers = read_numbers(root, one)
