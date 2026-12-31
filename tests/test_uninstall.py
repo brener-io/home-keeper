@@ -31,7 +31,9 @@ Seen = dict[str, object]
 
 
 def find_commits_with_hooks() -> list[str]:
-    asked = ["git", "log", "--format=%h", "--", "skills/home-repair/keeper/git_hooks.py"]
+    keeper = "skills/home-repair/keeper"
+    places = (f"{keeper}/git_hooks.py", f"{keeper}/agent_hooks/git_hooks.py")  # where it was first, and where it is now
+    asked = ["git", "log", "--format=%h", "--", *places]
     return subprocess.run(asked, cwd=ROOT, capture_output=True, encoding="utf-8", check=True).stdout.split()
 
 

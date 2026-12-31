@@ -8,7 +8,7 @@ import posixpath
 import re
 from collections.abc import Mapping
 
-from keeper.script_work import HARMLESS, Part, Seen
+from keeper.agent_hooks.script_work import HARMLESS, Part, Seen
 from keeper.shell import (
     AFTER_A_GROUP,
     ASSIGNED,

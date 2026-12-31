@@ -7,9 +7,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from keeper.agent_hooks.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder, find_root, git
-from keeper.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook
 from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.renew import put_copy
 from keeper.settings import (

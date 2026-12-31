@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import IN_A_PLUGIN, find_settings_folders, name_claude_settings
+from keeper.agent_hooks.read import read_hook_file
 from keeper.git import find_main_folder
-from keeper.read_hooks import read_hook_file
 from keeper.records import pick
 
 PLUGIN = "home-keeper"

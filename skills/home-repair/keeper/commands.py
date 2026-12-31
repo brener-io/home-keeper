@@ -14,10 +14,12 @@ from pathlib import Path
 
 from keeper.about import show_version
 from keeper.agent import TOOLS
+from keeper.agent_hooks.handoff import show_hooks
+from keeper.agent_hooks.quiet_script import make_quiet, show_quiet, undo_quiet
+from keeper.agent_hooks.write import run_hooks
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
-from keeper.handoff_hooks import show_hooks
 from keeper.handoffs.old import answer_in_terminal
 from keeper.handoffs.reminder import show_point
 from keeper.handoffs.save_and_give import list_handoffs, save_from_place, save_handoff, show_place, take_handoff
@@ -30,7 +32,6 @@ from keeper.note_files.reading_map import show_reading_map
 from keeper.privacy.answers import say_fine_in_terminal
 from keeper.privacy.background import read_for_a_commit
 from keeper.privacy.yes import FILE, FINDING
-from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.reviews.before_push import look_at_push_by_hand, run_review
 from keeper.skills import show_skills, skip_in_terminal
@@ -42,7 +43,6 @@ from keeper.try_outs.result import show_result
 from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_outs.view import show_try_out
 from keeper.uninstall import uninstall
-from keeper.write_hooks import run_hooks
 
 HELP = """
 home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits

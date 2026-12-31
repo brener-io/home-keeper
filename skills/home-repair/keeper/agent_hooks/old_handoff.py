@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.agent import AGENTS, TOOLS, find_own_tool
+from keeper.agent_hooks.read import Hook, find_hooks
+from keeper.agent_hooks.script_work import GIVES, HANDOFF, REMINDS, SAVES
+from keeper.agent_hooks.work import ABOUT_A_HANDOFF, Work, read_work
 from keeper.errors import SetupError
-from keeper.hook_work import ABOUT_A_HANDOFF, Work, read_work
-from keeper.read_hooks import Hook, find_hooks
-from keeper.script_work import GIVES, HANDOFF, REMINDS, SAVES
 from keeper.wording import join_words
 
 # When somebody's own hook can keep a summary of a session, or give one, and what that moment is called.

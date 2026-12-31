@@ -9,6 +9,8 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
+from keeper.agent_hooks.git_hooks import HOOKS, take_out
+from keeper.agent_hooks.write import HOOK_FILES, open_settings, take_out_hooks, write_settings
 from keeper.copy_state import NEXT, NO_CHANGE
 from keeper.errors import SetupError
 from keeper.git import (
@@ -20,7 +22,6 @@ from keeper.git import (
     read_setting,
     split_names,
 )
-from keeper.git_hooks import HOOKS, take_out
 from keeper.install import KEEP_OUT, take_keep_out
 from keeper.marks import SECRET
 from keeper.model_use.yes import YES_TO_A_MODEL
@@ -31,7 +32,6 @@ from keeper.try_out_place import find_try_out
 from keeper.uninstall_loss import Kept, find_kept, find_uncommitted
 from keeper.uninstall_steps import clear, forget_setting, read, remove_file, rewrite
 from keeper.wording import count_as, name_files
-from keeper.write_hooks import HOOK_FILES, open_settings, take_out_hooks, write_settings
 
 OWN_PARTS = (STARTER.name, MODULES.name, Path(CONFIG).name, Path(WORK).name, NEXT, *NO_CHANGE)
 OWN_NAME = "home-"  # how the name of each of its skills starts

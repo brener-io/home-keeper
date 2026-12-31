@@ -9,11 +9,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.python_script import read_python_script
-from keeper.quiet_lines import remove_lines
-from keeper.script_work import HANDOFF, PYTHON, SUMMARY, Part, Seen
+from keeper.agent_hooks.python_script import read_python_script
+from keeper.agent_hooks.quiet_lines import remove_lines
+from keeper.agent_hooks.script_work import HANDOFF, PYTHON, SUMMARY, Part, Seen
+from keeper.agent_hooks.shell_script import read_shell_script
 from keeper.shell import SHELLS
-from keeper.shell_script import read_shell_script
 
 ABOUT_A_HANDOFF = re.compile(f"{HANDOFF.pattern}|{SUMMARY}", re.IGNORECASE)
 FIRST_LINE = re.compile(r"#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?([\w.-]+)")

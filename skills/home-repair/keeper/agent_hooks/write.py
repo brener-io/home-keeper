@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from keeper.agent import TOOLS, find_own_tool, find_settings_folders
+from keeper.agent_hooks.git_hooks import FIND_PYTHON, NO_PYTHON
+from keeper.agent_hooks.read import AS_A_HOOK, STARTS, fits_each
 from keeper.errors import SetupError
 from keeper.git import find_in_git_folder
-from keeper.git_hooks import FIND_PYTHON, NO_PYTHON
 from keeper.own_project import refuse_in_own_worktree
-from keeper.read_hooks import AS_A_HOOK, STARTS, fits_each
 from keeper.records import pick
 from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, is_saving_on, load_config
 from keeper.try_out_place import refuse_in_try_out

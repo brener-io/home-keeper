@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.agent import find_settings_folders, find_skill
+from keeper.agent_hooks.old_handoff import OldHook, find_old_hooks, name_tool_at_work, say_how
+from keeper.agent_hooks.own_file import explain_not_changeable, keep_copy, replace_whole
+from keeper.agent_hooks.quiet_lines import LINES, add_lines, has_lines, remove_lines
+from keeper.agent_hooks.work import MOST_OF_A_SCRIPT
 from keeper.errors import SetupError
 from keeper.event import Project
 from keeper.handoffs.fullness import find_own_point
-from keeper.hook_work import MOST_OF_A_SCRIPT
-from keeper.old_handoff_hooks import OldHook, find_old_hooks, name_tool_at_work, say_how
-from keeper.own_file import explain_not_changeable, keep_copy, replace_whole
-from keeper.quiet_lines import LINES, add_lines, has_lines, remove_lines
 from keeper.settings import CONFIG, OWN_COMMAND, load_config_or_defaults
 from keeper.wording import join_words
 

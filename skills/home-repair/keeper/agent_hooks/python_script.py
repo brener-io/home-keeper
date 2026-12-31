@@ -8,7 +8,7 @@ import ast
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
-from keeper.script_work import HANDOFF, NETWORK, Part, Seen
+from keeper.agent_hooks.script_work import HANDOFF, NETWORK, Part, Seen
 
 # What these do is seen where they are used, or it is nothing that matters here.
 KNOWN = {

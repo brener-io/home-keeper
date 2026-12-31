@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_own_tool
+from keeper.agent_hooks.write import explain_missing_hooks
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
 from keeper.files import find_place
@@ -38,7 +39,6 @@ from keeper.reviews.before_push import say_at_commit
 from keeper.settings import CONFIG, is_on, load_config, load_config_or_defaults
 from keeper.skills import notice_skills
 from keeper.wording import count_as, count_note, shorten_line, show
-from keeper.write_hooks import explain_missing_hooks
 
 
 def check(root: Path, staged: bool) -> int:

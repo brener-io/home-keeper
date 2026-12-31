@@ -8,7 +8,7 @@ import ast
 import re
 import warnings
 
-from keeper.python_script import find_last_name
+from keeper.agent_hooks.python_script import find_last_name
 
 # They look for the project as home-keeper's own hooks do, and only read its settings: what is in somebody's project
 # is never run from here. Whatever goes wrong, the script goes on as before. They leave its standard input alone, take
