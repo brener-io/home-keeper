@@ -362,8 +362,8 @@ def test_a_new_copy_that_does_not_start_does_not_take_the_place(repo: Repo) -> N
     """
     install_this_one(repo)
     start = make_version(repo)
-    (start.parent / "keeper/more.txt").write_text("x", encoding="utf-8")
-    with (start.parent / "keeper/cost.py").open("a", encoding="utf-8") as file:
+    (start.parent / "keeper/model_use/more.txt").write_text("x", encoding="utf-8")
+    with (start.parent / "keeper/model_use/cost.py").open("a", encoding="utf-8") as file:
         file.write("open(__file__.replace('cost.py', 'more.txt')).close()\n")
     check_the_old_one_stays(repo, start, "more.txt")
     check_it_works(repo)

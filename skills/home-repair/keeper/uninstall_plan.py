@@ -23,7 +23,7 @@ from keeper.git import (
 from keeper.git_hooks import HOOKS, take_out
 from keeper.install import KEEP_OUT, take_keep_out
 from keeper.marks import SECRET
-from keeper.model_yes import YES_TO_A_MODEL
+from keeper.model_use.yes import YES_TO_A_MODEL
 from keeper.names import NAMES_SETTING
 from keeper.settings import CONFIG, HOME, LOADED_WITHOUT_A_LINK, MODULES, STARTER, WORK
 from keeper.skills import IN_A_PLACE, SKIPPED

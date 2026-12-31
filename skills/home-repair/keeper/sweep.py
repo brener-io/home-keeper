@@ -16,7 +16,6 @@ from typing import Any
 
 from keeper.agent import find_session_file, name_session
 from keeper.clues import find_line_with
-from keeper.cost import record_run
 from keeper.errors import SetupError
 from keeper.event import find_swept_project, name_tool
 from keeper.files import (
@@ -43,8 +42,9 @@ from keeper.findings import (
     say_are_new,
 )
 from keeper.git import Notes
-from keeper.model import MODELS, Finding, NoAnswer, ask_model, describe_new_files
-from keeper.model_yes import NoYes, check_yes
+from keeper.model_use.ask import MODELS, Finding, NoAnswer, ask_model, describe_new_files
+from keeper.model_use.cost import record_run
+from keeper.model_use.yes import NoYes, check_yes
 from keeper.names import hide_in_a_hook
 from keeper.note_files.cleanup import remove_old_copies
 from keeper.note_files.open_work import (

@@ -36,7 +36,7 @@ SHARED = {
 # What a command is about to do. These know no settings and no other job, so what is shared is no exception for them:
 # they import only what is beside them here.
 READ_COMMANDS = {"shell": {"paths"}, "pushes": {"shell", "paths", "git"}}
-# Which modules start a program, and which one, as the code has it. Only model leaves that open.
+# Which modules start a program, and which one, as the code has it. Only model_use.ask leaves that open.
 STARTED = {
     # Git, and the modules themselves
     "home_keeper": {
@@ -47,7 +47,7 @@ STARTED = {
     },
     "keeper.git": {"['git', '-C', str(root), *args]"},
     "keeper.programs": {"['ps', '-axo', 'pid=,ppid=,lstart=,comm=']"},
-    "keeper.model": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
+    "keeper.model_use.ask": {"[program, *command[1:]]", "['taskkill', '/T', '/F', '/PID', str(process.pid)]"},
     "keeper.background": {
         "[sys.executable, str(STARTER), 'read']"
     },  # home-keeper itself, which then asks through sweep
@@ -64,6 +64,7 @@ MAY_ALSO_IMPORT = {
     # A folder itself, which runs before any module in it
     "": set(),
     "note_files": set(),
+    "model_use": set(),
     "try_outs": set(),
     **READ_COMMANDS,
     "yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
@@ -80,23 +81,23 @@ MAY_ALSO_IMPORT = {
         "note_files.rules",
     },
     "note_files.cleanup": set(),
-    "model": set(),
-    "model_yes": {"model"},
+    "model_use.ask": set(),
+    "model_use.yes": {"model_use.ask"},
     "window": set(),
-    "cost": {"model", "window"},
+    "model_use.cost": {"model_use.ask", "window"},
     "names": {"yes"},
     "commit_names": {"names"},
     "clues": set(),
-    "findings": {"model"},
+    "findings": {"model_use.ask"},
     "whose": {"findings"},
     "note_files.open_work": set(),
     "written": {"note_files.rules", "yes", "findings", "whose"},
     "outside": {"names", "whose"},
-    "private": {"yes", "names", "clues", "model", "findings", "whose"},
+    "private": {"yes", "names", "clues", "model_use.ask", "findings", "whose"},
     "sweep": {
-        "model",
-        "model_yes",
-        "cost",
+        "model_use.ask",
+        "model_use.yes",
+        "model_use.cost",
         "note_files.rules",
         "note_files.cleanup",
         "yes",
@@ -109,11 +110,11 @@ MAY_ALSO_IMPORT = {
         "outside",
         "private",
     },
-    "background": {"model", "findings", "sweep", "written"},
+    "background": {"model_use.ask", "findings", "sweep", "written"},
     "outgoing": {
         "background",
         "shell",
-        "cost",
+        "model_use.cost",
         "yes",
         "names",
         "findings",
@@ -123,7 +124,7 @@ MAY_ALSO_IMPORT = {
     "answers": {"yes", "names", "private"},  # carries out a yes, so it is above private and never below
     "known_reviews": set(),
     "unreviewed": {"known_reviews", "shell"},
-    "review": {"shell", "pushes", "cost", "known_reviews", "unreviewed"},
+    "review": {"shell", "pushes", "model_use.cost", "known_reviews", "unreviewed"},
     "handoff_place": set(),
     "kept_handoffs": set(),
     "old_handoffs": {"kept_handoffs"},
@@ -213,7 +214,7 @@ MAY_ALSO_IMPORT = {
     "uninstall_plan": {
         "git_hooks",
         "install",
-        "model_yes",
+        "model_use.yes",
         "names",
         "skills",
         "try_out_place",
@@ -277,8 +278,8 @@ MAY_ALSO_IMPORT = {
     "exceptions": {"names", "note_files.open_work", "note_files.rules", "yes"},
     "check": {
         "answers",
-        "cost",
         "exceptions",
+        "model_use.cost",
         "names",
         "note_files.cleanup",
         "note_files.rules",
@@ -295,8 +296,8 @@ MAY_ALSO_IMPORT = {
         "check",
         "handoff",
         "kept_handoffs",
-        "model",
-        "model_yes",
+        "model_use.ask",
+        "model_use.yes",
         "old_handoffs",
         "outgoing",
         "reminder",
@@ -311,12 +312,12 @@ MAY_ALSO_IMPORT = {
         "answers",
         "background",
         "check",
-        "cost",
         "handoff",
         "handoff_hooks",
         "hook",
         "install",
-        "model_yes",
+        "model_use.cost",
+        "model_use.yes",
         "note_files.cleanup",
         "note_files.reading_map",
         "old_handoffs",
@@ -670,21 +671,21 @@ def test_every_import_can_be_followed() -> None:
         (find_without_one_line_about_their_job, "late", '"""\nOne thing.\nAnd another.\n"""'),
         (find_without_one_line_about_their_job, "jobs/__init__", ""),
         (find_without_one_line_about_their_job, "more/one", ""),  # in a folder without that file
-        (find_shared_that_use_a_job, "errors", "from keeper.cost import count"),
+        (find_shared_that_use_a_job, "errors", "from keeper.model_use.cost import count"),
         (find_shared_that_use_a_job, "errors", "from keeper.commands import main"),
         (find_jobs_that_import_too_much, "__init__", "from keeper.note_files.rules import find"),
         (find_jobs_that_import_too_much, "note_files/rules", "import keeper.commands as rest"),
         (find_jobs_that_import_too_much, "yes", "from keeper.note_files.rules import find"),
-        (find_jobs_that_import_too_much, "yes", "def late():\n    from keeper import cost"),
+        (find_jobs_that_import_too_much, "yes", "def late():\n    from keeper.model_use import cost"),
         (find_jobs_that_import_too_much, "shell", "from keeper.note_files.rules import find"),
         (find_jobs_that_import_too_much, "shell", "from keeper.git import git"),
         (find_jobs_that_import_too_much, "pushes", "from keeper.settings import load_config"),
-        (find_wrong_users, "note_files/rules", "from keeper.model import run_and_wait"),
-        (find_wrong_users, "note_files/rules", "from keeper.model import ask_model"),
-        (find_wrong_users, "note_files/rules", "from keeper.model import ask_model as ask"),
-        (find_wrong_users, "note_files/rules", "from keeper import model\nmodel.ask_model('claude', '', 1)"),
-        (find_wrong_users, "commands", "from keeper.model import run_and_wait"),
-        (find_jobs_that_import_too_much, "cost", "from keeper.note_files.rules import find"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import run_and_wait"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use.ask import ask_model as ask"),
+        (find_wrong_users, "note_files/rules", "from keeper.model_use import ask\nask.ask_model('claude', '', 1)"),
+        (find_wrong_users, "commands", "from keeper.model_use.ask import run_and_wait"),
+        (find_jobs_that_import_too_much, "model_use/cost", "from keeper.note_files.rules import find"),
         (find_jobs_that_import_too_much, "private", "from keeper.sweep import sweep"),
         (find_jobs_that_import_too_much, "handoff", "from keeper.window import find_shortening_point"),
         (find_jobs_that_import_too_much, "reminder", "from keeper.handoff import name_handoff"),
@@ -705,14 +706,14 @@ def test_a_border_that_is_crossed_is_found(
     tmp_path: Path, find: Callable[[Path], object], module: str, code: str
 ) -> None:
     """
-    In a chain without a ring: check uses notes, which uses git, which uses errors.
+    In a chain without a ring: check uses note_files.rules, which uses git, which uses errors.
     """
     right = {
         "__init__": "",
         "errors": "import json",
         "files": "",
         "git": "from keeper.errors import SetupError",
-        "cost": "",
+        "model_use/cost": "",
         "window": "",
         "handoff": "from keeper.git import git",
         "fullness": "from keeper.window import find_shortening_point",
@@ -732,6 +733,7 @@ def test_a_border_that_is_crossed_is_found(
         "commands": "from keeper.check import check\nfrom keeper.git import find_root",
         "late": "",
         "note_files/__init__": "",
+        "model_use/__init__": "",
         "jobs/__init__": "",
         "jobs/notes": "from keeper.note_files.rules import find",
         "talks/__init__": "",

@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from keeper.files import read_as_git_does, write_whole
 from keeper.git import Notes
-from keeper.model import KINDS, Finding
+from keeper.model_use.ask import KINDS, Finding
 from keeper.wording import count_as
 
 MEANS = {

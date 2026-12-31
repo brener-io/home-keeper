@@ -37,7 +37,7 @@ from keeper.git import (
     read_blobs,
 )
 from keeper.marks import mark_lines, read_marked, read_secret
-from keeper.model import Finding
+from keeper.model_use.ask import Finding
 from keeper.names import hide_in_a_hook
 from keeper.records import make_record
 from keeper.whose import QUIET, Whose, is_for

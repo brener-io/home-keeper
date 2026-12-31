@@ -18,7 +18,7 @@ from keeper.errors import SetupError
 from keeper.event import find_switched_on
 from keeper.files import DAY, find_shared_folder, write_whole
 from keeper.git import git, read_setting
-from keeper.model import NoAnswer, ask_claude_who_reads
+from keeper.model_use.ask import NoAnswer, ask_claude_who_reads
 from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.records import pick
 from keeper.settings import Choice, is_in_use

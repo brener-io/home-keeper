@@ -23,7 +23,6 @@ from keeper.agent import (
     is_run_by_an_agent,
     name_session,
 )
-from keeper.cost import record_held, record_run
 from keeper.errors import SetupError
 from keeper.event import Verdict, find_project, is_powershell, name_tool
 from keeper.files import DAY, write_whole
@@ -42,6 +41,7 @@ from keeper.known_reviews import (
     keep_review,
     read_reviews,
 )
+from keeper.model_use.cost import record_held, record_run
 from keeper.pushes import RUNS_GIT, Push, find_pushes, read_pushed
 from keeper.records import pick, read_time
 from keeper.settings import OWN_COMMAND, WORK, is_review_on, load_config, load_config_or_defaults

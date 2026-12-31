@@ -14,7 +14,7 @@ from typing import Any
 from keeper.agent import is_run_by_an_agent
 from keeper.findings import Fresh, Reading, Waiting, keep_for_next_message, read_point, say_are_new
 from keeper.git import Notes, find_root, git, has_a_commit, read_blobs
-from keeper.model import MODELS
+from keeper.model_use.ask import MODELS
 from keeper.paths import is_note
 from keeper.settings import STARTER, WORK, load_config
 from keeper.sweep import read_in_turn

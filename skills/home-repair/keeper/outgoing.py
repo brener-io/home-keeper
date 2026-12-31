@@ -18,7 +18,6 @@ from typing import Any
 
 from keeper.agent import find_own_tool, name_session
 from keeper.background import read_in_time
-from keeper.cost import record_held, record_run
 from keeper.errors import SetupError
 from keeper.event import Verdict, find_project, find_swept_project, is_powershell, name_tool
 from keeper.files import find_shared_folder, is_no_text, open_work_folder, read_as_git_does, read_stamp
@@ -26,6 +25,7 @@ from keeper.findings import KEEP_A_FILE, Reading, describe_point
 from keeper.git import Change, Notes, find_changed_files, find_main_folder, has_a_commit, read_blobs, read_changes
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines
+from keeper.model_use.cost import record_held, record_run
 from keeper.names import PrivateName, explain_names, find_new_names, hide, list_names, read_private
 from keeper.note_files.open_work import explain_open_work
 from keeper.paths import straighten

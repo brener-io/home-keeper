@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 from keeper.agent import TOOLS, find_settings_folders, read_claude_settings
 from keeper.files import DAY, open_work_folder
 from keeper.git import find_main_folder, find_places, find_worktrees
-from keeper.model import Tokens, read_claude_use, read_codex_use
+from keeper.model_use.ask import Tokens, read_claude_use, read_codex_use
 from keeper.records import pick, read_time
 from keeper.settings import WORK, load_config_or_defaults
 from keeper.window import Reply, find_shortening_point, read_claude_reply, read_codex_reply
