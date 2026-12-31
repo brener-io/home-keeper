@@ -168,3 +168,12 @@ def find_others(root: Path, one: TryOut, *which: str) -> list[str]:
     shown = ("for-each-ref", "--format=%(refname)", *which, "refs/heads", "refs/remotes")
     refs = git(root, *shown).decode(errors="replace").splitlines()
     return [ref for ref in refs if not ref.endswith((f"/{one.branch}", f"/{one.starting_point}"))]
+
+
+def find_lasting_places(root: Path, one: TryOut, commit: str) -> list[str]:
+    """
+    Every branch with that commit that the person has here, and the main one of the Git server. Another one there can be
+    gone by now, because Git keeps what it saw.
+    """
+    main = f"refs/remotes/{find_main_on_server(root)}"
+    return [ref for ref in find_others(root, one, f"--contains={commit}") if ref.startswith(HEADS) or ref == main]

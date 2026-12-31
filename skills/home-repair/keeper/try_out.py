@@ -89,8 +89,9 @@ def remove_try_out(root: Path, applies: bool, loses_changes: bool, shows_all: bo
             tell_losses(losses, "" if shows_all else f"{COMMAND} remove --all")
         if last := find_last_commit_that_goes(root, one):
             print(
-                "No other branch has the last commit of the try-out itself. Whether its work is in one was judged by "
-                f"the files. To bring it back, for as long as Git still has it: git branch {one.branch} {last[:12]}"
+                "No branch of your own has the last commit of the try-out itself. Whether its work is in one was "
+                "judged by the files. To bring it back, for as long as Git still has it: "
+                f"git branch {one.branch} {last[:12]}"
             )
         sent_to = find_server_with_copy(root, one)
         if sent_to and not applies and not stays:

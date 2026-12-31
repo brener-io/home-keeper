@@ -108,9 +108,9 @@ point stays.
 - **It starts with "going back isn't ready yet":** offer first to finish it, by step 1. A yes to removing it all the same is enough:
   each old note can still be put back by hand from the starting point.
 
-Give the person the lines under "How to go back" as they are printed. Was there a line that starts with "No other branch
-has the last commit"? Give them that one too, and say that its command works for a while only: Git deletes such a commit some
-day. Delete your temporary files.
+Give the person the lines under "How to go back" as they are printed. Was there a line that starts with "No branch of
+your own has the last commit"? Give them that one too, and say that its command works for a while only: Git deletes such a
+commit some day. Delete your temporary files.
 
 ## 4. The other questions, and the hooks last
 

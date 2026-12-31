@@ -13,7 +13,7 @@ from keeper.errors import SetupError
 from keeper.files import KEPT_PARTS, find_files_of_others
 from keeper.git import find_changed_files, find_commit, find_root, find_shared_git_folder, git, split_names
 from keeper.settings import WORK
-from keeper.try_out_kept import find_others, find_part_as_new_commit, find_where_it_is, is_starting_point_needed
+from keeper.try_out_kept import find_lasting_places, find_part_as_new_commit, find_where_it_is, is_starting_point_needed
 from keeper.try_out_place import TryOut, is_same_folder
 from keeper.wording import count_as
 
@@ -65,7 +65,7 @@ def find_last_commit_that_goes(root: Path, one: TryOut) -> str:
     and when it holds only the setup.
     """
     last = find_commit(root, one.branch_ref)
-    return "" if last in ("", one.setup) or find_others(root, one, f"--contains={last}") else last
+    return "" if last in ("", one.setup) or find_lasting_places(root, one, last) else last
 
 
 def find_unsaved(root: Path, one: TryOut) -> list[Loss]:

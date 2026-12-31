@@ -80,7 +80,7 @@ def remove_and_bring_back(tried: Tried) -> None:
     With the command that it gives, because by the files alone it can be wrong about what is in.
     """
     last = read(tried.mine, "rev-parse", tried.branch)
-    asked = r"^No other branch has the last commit of the try-out itself\. .+: git (branch .+)$"
+    asked = r"^No branch of your own has the last commit of the try-out itself\. .+: git (branch .+)$"
     assert re.search(asked, ask(tried, "remove"), re.MULTILINE)
     said = re.findall(asked, ask(tried, "remove", "--apply"), re.MULTILINE)
     assert list_branches(tried.mine) == [tried.starting_point, "main"]
@@ -91,7 +91,21 @@ def remove_and_bring_back(tried: Tried) -> None:
 def test_what_went_in_with_its_own_commits_needs_no_way_back_to_them(tried: Tried, server: Repo) -> None:
     server.git("merge", "-q", "--no-ff", "--no-edit", f"origin/{tried.branch}")
     bring_here(server, tried, is_pulled=True, is_deleted=True)
-    assert "No other branch has" not in ask(tried, "remove", "--apply")
+    assert "No branch of your own" not in ask(tried, "remove", "--apply")
+
+
+def test_a_branch_that_was_only_seen_on_the_server_is_no_other_place_for_it(tried: Tried, server: Repo) -> None:
+    """
+    It can be gone there by now: Git keeps what it saw until somebody asks it to look again and clean up.
+    """
+    name = "chore/clean-notes"
+    squash(server, tried)
+    edit(tried.there, "docs/how.md", "Way 3 goes", "Way 3 now goes")
+    tried.mine.git("push", "-q", "origin", f"{tried.branch}:{name}")
+    server.git("push", "-q", "origin", "main", f":{name}", f":{tried.branch}")
+    tried.mine.git("fetch", "-q")
+    tried.mine.git("merge", "-q", "--ff-only", "origin/main")
+    remove_and_bring_back(tried)
 
 
 def add_a_line(there: Repo) -> None:
