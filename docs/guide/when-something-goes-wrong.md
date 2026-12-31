@@ -2,8 +2,8 @@
 
 [Back to the front page](../../README.md)
 
-Your work is held up, or a file that you needed is gone. Or HomeKeeper, the add-on that keeps the notes in your project tidy, says
-nothing at all. Look for what you notice, and read only that part.
+Is your work held up, is a file gone, or does HomeKeeper, the add-on that keeps your notes tidy, say nothing at all? Look for what
+you notice, and read only that part.
 
 | What you notice | Go to |
 | --- | --- |
@@ -151,7 +151,7 @@ You can also [switch off one part](settings-and-commands.md#settings), and keep 
 
 ## Take it out
 
-Type this in Claude Code. In Codex it starts with `$`. Did you install it with `npx`? Then leave out `home-keeper:`.
+Type this in Claude Code. In Codex it starts with `$`. Installed with `npx`? Leave out `home-keeper:`.
 
 ```text
 /home-keeper:home-setup take home-keeper out
@@ -170,16 +170,18 @@ python3 .home-keeper/home_keeper.py uninstall --apply
 ```
 
 - **Other people on the project** have the hooks of Git on their own computers too. Once they get your commit, those do nothing.
-- **Your list of private names** isn't in the project, so it stays. If no other project uses it, you can delete it, and make your
-  computer forget where it was: `git config --global --unset home-keeper.names`
-- **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other projects. To delete
-  those too:
+- **Your list of private names** isn't in the project, so it stays. If no other project uses it, you can delete it, and
+  make your computer forget it: `git config --global --unset home-keeper.names`
+- **The skills,** the jobs that you start by name, such as `home-setup`, stay with your helper for other
+  projects. To delete those too:
 
   | How you [installed](install.md#pick-one-way) them | Type in a terminal |
   | --- | --- |
-  | In Claude Code | `claude plugin uninstall home-keeper`. Add `--scope project` or `--scope local` if you chose only one project. |
-  | In Codex | `codex plugin remove home-keeper@home-keeper` |
-  | With `npx` | `npx skills remove`, and pick the five that start with `home-` |
+  | In Claude Code | `claude plugin uninstall home-keeper`. Add `--scope project` or `--scope local` if you chose only one project. Then `claude plugin marketplace remove home-keeper`. |
+  | In Codex | `codex plugin remove home-keeper@home-keeper`, and then `codex plugin marketplace remove home-keeper` |
+  | With `npx` | `npx skills remove`. Pick the five that start with `home-`, each with the space bar. Press Enter, and again at the question. |
+
+  The `marketplace` commands also delete the downloaded copy of HomeKeeper.
 
 ## What it can't do
 
@@ -191,9 +193,9 @@ The four rules, with your list of private names, use no AI. So they miss things 
 - **Whether something is private,** apart from [the names on your list](private-names.md#what-can-still-slip-through). A second
   AI [can look for that](check-after-each-reply.md), if you switch it on. It [misses things
   too](check-after-each-reply.md#what-it-cant-do).
-- **Every commit.** Git skips home-check when it makes a commit from earlier ones, for example to undo one. If you know these
-  commands: `git revert`, `git rebase`, `git cherry-pick` and `git am`. When it joins two versions of your project without
-  trouble, only the message of that commit is read.
+- **Every commit.** Git skips home-check when it makes a commit from earlier ones, with `git revert`, `git rebase`,
+  `git cherry-pick` and `git am`. When it joins two versions of your project without trouble, only the message of that commit is
+  read.
 - **Stopping somebody who wants to get past it.** It catches slips. It isn't a lock.
 
 ## Still stuck?
