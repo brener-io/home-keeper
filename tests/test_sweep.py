@@ -655,6 +655,8 @@ def test_two_messages_at_once_get_a_finding_once(session: Session) -> None:
         shutil.copy(found, waiting / f"{number}.json")
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(session.repo.path), "prompt_id": "t1"}
     messages = [start_hook(session.repo, {**event, "session_id": f"m{number}"}) for number in range(6)]
+    for message in messages:  # each one waits for the end of its text, and then they all go on at once
+        end_event(message)
     answers = [message.communicate() for message in messages]
     assert [message.returncode for message in messages] == [0] * 6, answers
     assert "".join(said for said, _ in answers).count("a.py") == 1
@@ -803,11 +805,19 @@ def start_hook(repo: Repo, event: dict[str, str], *flags: str, sign: Path | None
     return process
 
 
+def end_event(hook: subprocess.Popen[str]) -> None:
+    """
+    A hook starts its work once it has the whole event.
+    """
+    assert hook.stdin
+    hook.stdin.close()
+    hook.stdin = None
+
+
 def start_sweep(session: Session, sign: Path | None = None) -> subprocess.Popen[str]:
     event = {"hook_event_name": "Stop", "session_id": session.name, "cwd": str(session.repo.path)}
     process = start_hook(session.repo, event, sign=sign)
-    assert process.stdin
-    process.stdin.close()
+    end_event(process)
     return process
 
 
