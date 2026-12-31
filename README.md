@@ -29,9 +29,9 @@ https://github.com/brener-io/home-keeper/blob/main/docs/guide/install.md
 Then tell me what to type next. Don't start it yet.
 ```
 
-Nothing changes before your yes.
+No note changes before your yes.
 
-Or [install it yourself](docs/guide/install.md#pick-one-way), then [try it on a copy](docs/guide/try-it-first.md) first.
+Or [install it yourself](docs/guide/install.md#pick-one-way). Once installed, [try it on a copy](docs/guide/try-it-first.md).
 
 ## Five skills
 
