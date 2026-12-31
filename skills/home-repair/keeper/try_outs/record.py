@@ -8,10 +8,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.git import QUIETLY, find_commit, git
-from keeper.note_moves import find_moves
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.moves import find_moves
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
 from keeper.try_out_place import TryOut

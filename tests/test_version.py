@@ -14,7 +14,7 @@ from conftest import SCRIPT, Repo
 from newer import install_from, install_the_one_before_versions, make_version, read_now
 from programs import NEEDS_LINKS
 
-A_MODULE = ".home-keeper/keeper/notes.py"
+A_MODULE = ".home-keeper/keeper/wording.py"
 A_MODULE_IN_A_FOLDER = ".home-keeper/keeper/try_outs/view.py"
 
 

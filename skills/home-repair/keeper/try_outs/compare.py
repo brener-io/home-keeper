@@ -7,10 +7,10 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from keeper.compare import Comparison, Side, compare
 from keeper.errors import SetupError
-from keeper.note_changes import Kind, NoteChange
-from keeper.reading_map import Note, count
+from keeper.note_files.changes import Kind, NoteChange
+from keeper.note_files.compare import Comparison, Side, compare
+from keeper.note_files.reading_map import Note, count
 from keeper.try_out_place import TryOut, find_gone_branches, find_try_out
 from keeper.try_outs.view import COMMAND, tell_there_is_none
 from keeper.wording import count_as, print_some, say_words, start_sentence

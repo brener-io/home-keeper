@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.git import git, read_blobs, split_names
-from keeper.notes import find_links
+from keeper.note_files.rules import find_links
 from keeper.paths import is_note
 from keeper.try_out_place import TryOut
 

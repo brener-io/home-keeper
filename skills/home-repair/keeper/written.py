@@ -31,7 +31,7 @@ from keeper.findings import Fresh
 from keeper.git import Notes, git, has_a_commit, read_blobs, split_names
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines, read_marked
-from keeper.notes import notes_on_disk
+from keeper.note_files.rules import notes_on_disk
 from keeper.paths import is_note
 from keeper.whose import renew_sign
 from keeper.wording import count_words

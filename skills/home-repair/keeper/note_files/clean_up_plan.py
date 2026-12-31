@@ -11,9 +11,9 @@ from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.commit_files import CommitFiles, is_inside
 from keeper.errors import SetupError
-from keeper.notes import Problems, find_problems
+from keeper.note_files.commit_files import CommitFiles, is_inside
+from keeper.note_files.rules import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
 from keeper.wording import count_note, say_words

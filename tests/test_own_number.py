@@ -55,14 +55,14 @@ def work(bare_repo: Repo) -> Repo:
     A branch of a project like this one, that left the main branch at version 4.
     """
     bare_repo.write(PARTS[0], '"""Starts."""\nVERSION = 4\n')
-    bare_repo.write(f"{PARTS[1]}/notes.py", "x = 1\n")
+    bare_repo.write(f"{PARTS[1]}/check.py", "x = 1\n")
     bare_repo.commit()
     bare_repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     bare_repo.git("switch", "-q", "-c", "work")
     return bare_repo
 
 
-@pytest.mark.parametrize("path", [f"{PARTS[1]}/notes.py", f"{PARTS[1]}/jobs/later.py"])
+@pytest.mark.parametrize("path", [f"{PARTS[1]}/check.py", f"{PARTS[1]}/jobs/later.py"])
 def test_a_changed_script_with_the_same_number_is_found(work: Repo, path: str) -> None:
     work.write("README.md", "Another text.\n")
     assert not find_forgotten_number(work.path)

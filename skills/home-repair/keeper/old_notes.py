@@ -8,10 +8,10 @@ import os
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.git import A_LINK, Notes, git
-from keeper.notes import find_links, notes_on_disk, without_ignored
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.rules import find_links, notes_on_disk, without_ignored
 from keeper.old_note_names import find_lines_that_name
 from keeper.old_note_places import (
     CLOSED,

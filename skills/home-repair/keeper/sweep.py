@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from keeper.agent import find_session_file, name_session
-from keeper.cleanup import remove_old_copies
 from keeper.clues import find_line_with
 from keeper.cost import record_run
 from keeper.errors import SetupError
@@ -47,8 +46,15 @@ from keeper.git import Notes
 from keeper.model import MODELS, Finding, NoAnswer, ask_model, describe_new_files
 from keeper.model_yes import NoYes, check_yes
 from keeper.names import hide_in_a_hook
-from keeper.notes import find_problems, notes_on_disk
-from keeper.open_work import explain_open_work, find_agreed_lists, find_ideas, find_tracker, is_from_a_skill_set
+from keeper.note_files.cleanup import remove_old_copies
+from keeper.note_files.open_work import (
+    explain_open_work,
+    find_agreed_lists,
+    find_ideas,
+    find_tracker,
+    is_from_a_skill_set,
+)
+from keeper.note_files.rules import find_problems, notes_on_disk
 from keeper.outside import OUTSIDE, explain_outside, find_outside
 from keeper.private import find_unread, keep_what_was_read, take_untold
 from keeper.settings import OWN_COMMAND, WORK, is_on, read_choice

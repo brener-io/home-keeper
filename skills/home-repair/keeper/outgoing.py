@@ -27,7 +27,7 @@ from keeper.git import Change, Notes, find_changed_files, find_main_folder, has_
 from keeper.kinds import can_be_added_to, is_swept
 from keeper.marks import find_added_lines, mark_lines
 from keeper.names import PrivateName, explain_names, find_new_names, hide, list_names, read_private
-from keeper.open_work import explain_open_work
+from keeper.note_files.open_work import explain_open_work
 from keeper.paths import straighten
 from keeper.private import (
     Held,

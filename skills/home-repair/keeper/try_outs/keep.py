@@ -7,10 +7,10 @@ from __future__ import annotations
 from contextlib import nullcontext
 from pathlib import Path
 
-from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.git import find_changed_files, find_commit, git, split_names
-from keeper.notes import find_links
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.rules import find_links
 from keeper.settings import OWN_COMMAND
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_outs.kept import (

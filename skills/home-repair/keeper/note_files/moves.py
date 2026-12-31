@@ -9,8 +9,8 @@ import re
 from collections import defaultdict
 from collections.abc import Callable
 
-from keeper.commit_files import CommitFiles
 from keeper.git import Notes, git, split_names
+from keeper.note_files.commit_files import CommitFiles
 
 # This command of Git's follows no settings of the person, such as diff.renameLimit. The half of a note has to be the
 # same, and it looks at any number of them.

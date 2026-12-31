@@ -29,7 +29,7 @@ from newer import (
 from programs import NEEDS_CLOSED_FILES, NEEDS_LINKS, wait_for
 
 HOME = ".home-keeper"
-MODULE = f"{HOME}/keeper/notes.py"
+MODULE = f"{HOME}/keeper/check.py"
 NEXT = f"{HOME}/next"
 TURN = f"{HOME}/work/renewing"
 
@@ -183,7 +183,7 @@ def test_a_project_without_a_copy_gets_none(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize(
-    "gone", ["keeper/notes.py", "keeper/try_outs/view.py", "keeper/try_outs", "keeper", "home_keeper.py"]
+    "gone", ["keeper/check.py", "keeper/try_outs/view.py", "keeper/try_outs", "keeper", "home_keeper.py"]
 )
 def test_a_copy_that_lost_a_file_is_repaired(repo: Repo, gone: str) -> None:
     install_this_one(repo)
@@ -529,7 +529,7 @@ sys.argv = sys.argv[3:]
 
 class Pause:
     def find_spec(self, name, path=None, target=None):
-        if name == "keeper.notes" and not here.exists():
+        if name == "keeper.note_files.rules" and not here.exists():
             here.touch()
             until = time.monotonic() + 60
             while not go.exists() and time.monotonic() < until:
@@ -554,7 +554,8 @@ def start_beside(repo: Repo, *command: str) -> subprocess.Popen[str]:
 def check_in_the_middle(repo: Repo) -> Generator[Path]:
     """
     Gives a newer version, for the test to put in while a check of the older one loads its modules. That check has to
-    finish. In the newer one a function that notes.py has goes by another name, so no old module goes with a new one.
+    finish. In the newer one a function that note_files/rules.py has goes by another name, so no old module goes with a
+    new one.
     """
     install_this_one(repo)
     repo.write("STATUS.md", "word " * 11)
@@ -563,7 +564,7 @@ def check_in_the_middle(repo: Repo) -> Generator[Path]:
         code, times = re.subn(r"\bfind_problems\b", "in_another_way", module.read_text(encoding="utf-8"))
         module.write_text(code, encoding="utf-8")
         renamed |= {module.stem} if times else set()
-    assert {"notes", "check"} <= renamed
+    assert {"rules", "check"} <= renamed
     here, go = repo.path.parent / "here", repo.path.parent / "go"
     with start_beside(repo, "-c", PAUSED, str(here), str(go), COPY, "check") as checking:
         wait_for(here)

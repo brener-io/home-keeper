@@ -7,7 +7,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import NamedTuple
 
-from keeper.commit_files import CommitFiles
+from keeper.note_files.commit_files import CommitFiles
 from keeper.wording import count_note
 
 

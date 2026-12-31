@@ -10,8 +10,8 @@ from typing import Any
 from keeper.errors import SetupError
 from keeper.git import read_blobs
 from keeper.names import PrivateName, hide
-from keeper.notes import find_limit
-from keeper.open_work import find_agreed_lists
+from keeper.note_files.open_work import find_agreed_lists
+from keeper.note_files.rules import find_limit
 from keeper.settings import (
     CONFIG,
     MODES,

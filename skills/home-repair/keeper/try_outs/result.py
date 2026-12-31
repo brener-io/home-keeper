@@ -8,11 +8,11 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.compare import Comparison, Side, compare
 from keeper.errors import SetupError
 from keeper.git import find_changed_files, find_project_folder, find_worktrees
-from keeper.note_changes import Kind, NoteChange
-from keeper.note_tree import grow_tree
+from keeper.note_files.changes import Kind, NoteChange
+from keeper.note_files.compare import Comparison, Side, compare
+from keeper.note_files.tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_outs.compare import explain, insist_both_are_there, warn

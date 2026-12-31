@@ -17,7 +17,6 @@ from keeper.agent import TOOLS
 from keeper.answers import say_fine_in_terminal
 from keeper.background import read_for_a_commit
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
-from keeper.cleanup import clean_up, undo
 from keeper.cost import DAYS_OF_COST, read_days, show_cost
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
@@ -26,9 +25,10 @@ from keeper.handoff_hooks import show_hooks
 from keeper.hook import hook
 from keeper.install import install
 from keeper.model_yes import use_model_in_terminal
+from keeper.note_files.cleanup import clean_up, undo
+from keeper.note_files.reading_map import show_reading_map
 from keeper.old_handoffs import answer_in_terminal
 from keeper.quiet_script import make_quiet, show_quiet, undo_quiet
-from keeper.reading_map import show_reading_map
 from keeper.reminder import show_point
 from keeper.renew import YES_TO_CHANGED, renew
 from keeper.review import look_at_push_by_hand, run_review

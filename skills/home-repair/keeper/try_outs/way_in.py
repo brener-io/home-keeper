@@ -8,9 +8,9 @@ import os
 from contextlib import suppress
 from pathlib import Path
 
-from keeper.commit_files import find_starts
 from keeper.errors import SetupError
 from keeper.git import find_main_on_server, git, split_names
+from keeper.note_files.commit_files import find_starts
 from keeper.try_out_place import TryOut
 from keeper.try_outs.kept import is_part_of, name_branch
 from keeper.try_outs.loss import read_commits

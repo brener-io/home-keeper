@@ -12,14 +12,14 @@ from typing import Any
 
 from keeper.agent import find_own_tool
 from keeper.answers import hold_unsaid
-from keeper.cleanup import remove_old_copies
 from keeper.cost import record_held
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
 from keeper.files import find_place
 from keeper.git import find_root
 from keeper.names import check_message, check_names, hide, read_private_or_say
-from keeper.notes import (
+from keeper.note_files.cleanup import remove_old_copies
+from keeper.note_files.rules import (
     explain_working_files,
     find_links,
     find_problems,

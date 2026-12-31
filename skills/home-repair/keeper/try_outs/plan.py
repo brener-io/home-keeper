@@ -6,12 +6,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from keeper.clean_up_plan import Do, Plan, Step, read_plan
-from keeper.commit_files import CommitFiles
 from keeper.git import find_project_folder
 from keeper.install import has_room_for_keep_out
 from keeper.letters import clean, measure, pad, shorten_name
-from keeper.note_tree import grow_tree, name_folder
+from keeper.note_files.clean_up_plan import Do, Plan, Step, read_plan
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.tree import grow_tree, name_folder
 from keeper.own_project import refuse_in_own_worktree
 from keeper.panel import Halves, Line, Row, Section, draw_panel
 from keeper.settings import LOADED_WITHOUT_A_LINK

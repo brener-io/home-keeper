@@ -7,11 +7,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
 from keeper.git import QUIETLY, find_commit, git, split_names
-from keeper.note_changes import find_changes
-from keeper.note_moves import find_moves
+from keeper.note_files.changes import find_changes
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.moves import find_moves
 from keeper.try_out_place import TryOut
 from keeper.try_outs.kept import name_branch
 

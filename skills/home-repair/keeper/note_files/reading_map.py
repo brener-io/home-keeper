@@ -14,9 +14,9 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from keeper.code_blocks import without_blocks_of_code
 from keeper.files import is_no_text
-from keeper.notes import find_paths
+from keeper.note_files.code_blocks import without_blocks_of_code
+from keeper.note_files.rules import find_paths
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK
 from keeper.wording import count_as, count_note, count_words, say_words

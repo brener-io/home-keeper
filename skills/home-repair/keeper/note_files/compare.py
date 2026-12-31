@@ -8,12 +8,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from keeper.commit_files import CommitFiles
 from keeper.errors import SetupError
-from keeper.note_changes import Kind, NoteChange, find_changes
-from keeper.note_moves import find_moves
-from keeper.notes import Problems, find_problems, without_ignored
-from keeper.reading_map import Note, count, make_reading_map
+from keeper.note_files.changes import Kind, NoteChange, find_changes
+from keeper.note_files.commit_files import CommitFiles
+from keeper.note_files.moves import find_moves
+from keeper.note_files.reading_map import Note, count, make_reading_map
+from keeper.note_files.rules import Problems, find_problems, without_ignored
 from keeper.settings import CONFIG, DEFAULTS, parse_config
 from keeper.wording import count_note
 

@@ -11,9 +11,9 @@ from typing import Any
 
 from keeper.files import holds_no_text
 from keeper.git import A_LINK, Notes, git, read_contents, split_names
-from keeper.notes import without_ignored
+from keeper.note_files.reading_map import Note
+from keeper.note_files.rules import without_ignored
 from keeper.paths import is_note
-from keeper.reading_map import Note
 from keeper.wording import count_note
 
 MOST_LINKS = 40  # after each other, so that a ring of them ends

@@ -153,13 +153,13 @@ def change(repo: Repo, module: str) -> None:
 
 def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: Repo) -> None:
     newer = put_skills(shop, 1012)
-    change(shop, "notes.py")
+    change(shop, "note_files/rules.py")
     told = start(shop)
     assert read_version(shop) == read_now()
-    assert "# mine" in (shop.path / ".home-keeper/keeper/notes.py").read_text(encoding="utf-8")
+    assert "# mine" in (shop.path / ".home-keeper/keeper/note_files/rules.py").read_text(encoding="utf-8")
     (line,) = told["person"].splitlines()
     assert "version 1012 came with the skills. May it take the place of the copy here?" in line
-    assert ".home-keeper/keeper/notes.py" in line
+    assert ".home-keeper/keeper/note_files/rules.py" in line
     assert str(newer) in told["agent"]
     assert f"renew {shop.path} --replace-changed" in told["agent"]
     assert start(shop) == SILENT
@@ -167,7 +167,7 @@ def test_a_copy_that_somebody_changed_stays_and_the_person_is_asked_once(shop: R
 
 def test_it_asks_again_about_another_change_or_a_newer_version(shop: Repo) -> None:
     put_skills(shop, 1012)
-    change(shop, "notes.py")
+    change(shop, "note_files/rules.py")
     start(shop)
     change(shop, "paths.py")
     assert "paths.py" in start(shop)["person"]
@@ -186,7 +186,7 @@ def find_told(pattern: str, told: str) -> str:
 
 def test_the_command_that_the_agent_gets_does_what_it_says(shop: Repo) -> None:
     put_skills(shop, 1012)
-    change(shop, "notes.py")
+    change(shop, "note_files/rules.py")
     told = start(shop)["agent"]
     command = find_told("yes to losing exactly that", told)
     done = shop.run_line(f"{find_told('the start is', told)} {command}")
@@ -301,7 +301,7 @@ def test_when_the_highest_version_does_not_work_a_lower_one_is_put_in(shop: Repo
 def test_a_question_about_the_highest_version_is_not_answered_with_a_lower_one(shop: Repo) -> None:
     put_skills(shop, 1014, "../home/.claude/skills")
     put_skills(shop, 1012)
-    change(shop, "notes.py")
+    change(shop, "note_files/rules.py")
     assert "version 1014 came with the skills. May it" in start(shop)["person"]
     assert start(shop) == SILENT
 
