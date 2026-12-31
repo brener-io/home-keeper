@@ -13,15 +13,6 @@ from pathlib import Path
 from conftest import Repo
 from windows import Told, Window
 
-# What the person can have set on this computer. A test must not depend on it.
-SET_BY_THE_PERSON = (
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
-    "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-    "CLAUDE_PROJECT_DIR",
-    "DISABLE_AUTO_COMPACT",
-    "DISABLE_COMPACT",
-)
 SKILL = "home-handoff/SKILL.md"
 A_MINUTE_AGO = -1 / 60  # in hours. A handoff knows only the second in which it was saved
 # What a hook hears when the person types the skill. Both tools give the line as it was typed, but in VS Code, Claude
@@ -43,8 +34,6 @@ def set_nothing(repo: Repo, folder: Path) -> None:
     """
     A person who has set nothing in their tools, in a project that has the skill for a handoff.
     """
-    for name in SET_BY_THE_PERSON:
-        repo.env.pop(name, None)
     repo.set_home(folder / "home")
     repo.env.update(CLAUDE_CONFIG_DIR=str(folder / "claude"), CODEX_HOME=str(folder / "codex"))
     repo.write(f".agents/skills/{SKILL}", "Make it safe to clear.\n")

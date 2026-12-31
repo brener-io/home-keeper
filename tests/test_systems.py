@@ -628,13 +628,14 @@ def write_hooks(tool: str) -> str:
     """
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder)
-        subprocess.run(["git", "init", "-q", folder], check=True)
+        repo = Repo(project)
+        repo.git("init", "-q")
         (project / ".home-keeper").mkdir()
         (project / ".home-keeper/config.json").write_text(json.dumps(EVERY_SWITCH), encoding="utf-8")
         script = HERE / "skills/home-repair/home_keeper.py"
         run = [sys.executable, str(script), "hooks", tool]
-        subprocess.run([*run, "--write"], cwd=folder, capture_output=True, check=True)
-        said = subprocess.run(run, cwd=folder, capture_output=True, text=True, check=False).stdout
+        assert repo.run(*run, "--write").returncode == 0
+        said = repo.run(*run).stdout
         assert not re.findall("^.*(?:switched off|nobody was asked).*$", said, re.MULTILINE)
         file = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}[tool]
         return (project / file).read_text(encoding="utf-8")

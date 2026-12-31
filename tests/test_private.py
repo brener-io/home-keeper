@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import MARKS, Repo, start_apart
+from conftest import Repo, start_apart
 from programs import find_plain_path
 from stand_in import StandIn
 from test_yes import say
@@ -34,8 +34,6 @@ def shop(repo: Repo, models: StandIn) -> Repo:
     """
     A project with the sweep at a commit, in which Claude Code is at work.
     """
-    for mark in MARKS:
-        repo.env.pop(mark, None)
     models.put_first(repo.env)
     switch_on(repo)
     repo.write("README.md", "# Kiln Club\n\nMembers book a wheel in the [club](docs/club.md).\n")

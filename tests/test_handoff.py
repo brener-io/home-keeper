@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import MARKS, SCRIPT, Repo
+from conftest import SCRIPT, Repo
 from programs import NEEDS_CLOSED_FILES, NEEDS_PS, put_under, stub_ps
 from windows import NOTHING, Window, add_worktree, days_ago, refuse_to_write
 
@@ -922,8 +922,7 @@ def test_sessions_that_clear_up_at_the_same_moment(window: Window) -> None:
     for number in range(1, 31):
         change(window.repo, f"s{number}", asked=days_ago(20), number=number)
     event = {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(window.repo.path)}
-    env = {name: value for name, value in window.repo.env.items() if name not in MARKS}
-    hook = [sys.executable, str(SCRIPT), "hook"]
+    hook, env = [sys.executable, str(SCRIPT), "hook"], window.repo.env
     hooks = [subprocess.Popen(hook, env=env, encoding="utf-8", stdin=-1, stdout=-1, stderr=-1) for _ in range(8)]
     for number, started in enumerate(hooks):  # they all wait for their text by now
         assert started.stdin
