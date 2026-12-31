@@ -78,6 +78,19 @@ def read_as_git_does(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
+GONE = (FileNotFoundError, NotADirectoryError)  # the file, or a folder that it was in
+
+
+def read_if_there(path: Path) -> str | None:
+    """
+    Nothing for a file that went after it was found. One that is there and can't be read is still an error.
+    """
+    try:
+        return read_as_git_does(path)
+    except GONE:
+        return None
+
+
 def open_work_folder(root: Path) -> Path:
     folder = root / WORK
     for part in (*PASSING_PARTS, *KEPT_PARTS):
@@ -126,7 +139,10 @@ def write_whole(path: Path, content: object) -> None:
 def read_stamp(path: Path) -> list[int] | None:
     if path.is_symlink() or not path.is_file():
         return None
-    found = path.stat()
+    try:
+        found = path.stat()
+    except GONE:  # since the line above
+        return None
     return [found.st_size, found.st_mtime_ns]
 
 

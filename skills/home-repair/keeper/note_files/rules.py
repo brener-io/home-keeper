@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-from keeper.files import read_as_git_does
+from keeper.files import read_if_there
 from keeper.git import Notes, find_commit_on_a_branch, find_main_on_server, git, has_a_commit, read_blobs, split_names
 from keeper.paths import is_note
 from keeper.settings import LOADED_WITHOUT_A_LINK, is_ignored
@@ -37,7 +37,8 @@ def notes_staged(root: Path) -> Notes:
 
 def notes_on_disk(root: Path) -> Notes:
     listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    return {name: read_as_git_does(root / name) for name in set(note_names(listed)) if (root / name).is_file()}
+    there = [name for name in set(note_names(listed)) if (root / name).is_file()]
+    return {name: text for name in there if (text := read_if_there(root / name)) is not None}
 
 
 def last_changes(root: Path) -> dict[str, str]:

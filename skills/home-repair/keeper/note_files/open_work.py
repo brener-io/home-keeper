@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from keeper.files import read_as_git_does
+from keeper.files import read_if_there
 from keeper.git import SERVER, read_setting
 from keeper.settings import LOADED_WITHOUT_A_LINK
 
@@ -52,7 +52,7 @@ def find_ideas(root: Path, config: dict[str, Any]) -> str:
     The one list of ideas and open work that a project without a tracker has, or could have.
     """
     for name in LOADED_WITHOUT_A_LINK:
-        said = RULE_ABOUT_IDEAS.search(read_as_git_does(root / name)) if (root / name).is_file() else None
+        said = RULE_ABOUT_IDEAS.search(read_if_there(root / name) or "") if (root / name).is_file() else None
         if said:
             return posixpath.normpath(said[1])
     lists = [path for path in find_agreed_lists(config) if LIST_OF_IDEAS.search(posixpath.basename(path))]
