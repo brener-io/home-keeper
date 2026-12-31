@@ -153,15 +153,15 @@ python3 .home-keeper/home_keeper.py version
 ### The copy in your project
 
 `home-setup` asks once for each project if the copy may stay up to date by itself. After your yes, HomeKeeper looks when a
-conversation starts. If your skills are newer, it replaces the copy and tells you, for example:
+conversation starts. If your skills are newer, it replaces the copy and says:
 
 ```text
-home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
+home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit. Its new files come along with: `git add .home-keeper/home_keeper.py .home-keeper/keeper`.
 ```
 
-- **You commit the new copy,** and then the others get it too. Your settings and your rules stay as they are.
+- **You commit the new copy,** and then the others get it too. Your settings and rules stay.
 - **The new version is tried first.** If it doesn't work, the old one stays.
-- **Did somebody change the copy, or update it already?** Then you hear about it first, and what to do.
+- **Did somebody change the copy, or update it already?** Then you hear what to do.
 - **Did you put an older version back?** Then that one stays.
 - **Is it in the way** when you get the work of others from Git? The same message says how to put the old copy back.
 

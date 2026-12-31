@@ -17,9 +17,9 @@ from keeper.wording import count_as, name_files
 # The modules that copies had before there were versions. Most have another place now, and are ours all the same.
 FROM_BEFORE = """
     __init__ agent answers background check cleanup clues commands cost errors event everything exceptions files
-    findings git handoff handoff_hooks hook hooks install kinds known_reviews marks model model_yes names notes
-    open_work outgoing outside paths person private programs pushes read_hooks records reminder review settings
-    shell skills sweep unreviewed whose window wording write_hooks written yes
+    findings git handoff handoff_hooks handoff_place hook hooks install kinds known_reviews marks model
+    model_yes names notes open_work outgoing outside paths person private programs pushes read_hooks reading_map
+    records reminder review settings shell skills sweep unreviewed whose window wording write_hooks written yes
 """
 
 

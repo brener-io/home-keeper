@@ -164,7 +164,7 @@ MAY_ALSO_IMPORT = {
     "copies.in_git": set(),
     "copies.renew_at_start": {"copies.arrival", "copies.in_git"},
     "copies.changes": {"note_files.cleanup"},
-    "copies.renew": {"copies.about", "copies.changes", "copies.trial"},
+    "copies.renew": {"copies.about", "copies.changes", "copies.in_git", "copies.trial"},
     "agent_hooks.git_hooks": set(),
     "own_project": set(),
     "copies.install": {"agent_hooks.git_hooks", "copies.renew", "own_project", "try_out_place"},
@@ -323,6 +323,7 @@ MAY_ALSO_IMPORT = {
     "exceptions": {"note_files.open_work", "note_files.rules", "privacy.names", "privacy.yes"},
     "check": {
         "agent_hooks.write",
+        "copies.in_git",
         "exceptions",
         "model_use.cost",
         "note_files.cleanup",

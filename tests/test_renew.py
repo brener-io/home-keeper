@@ -96,6 +96,34 @@ def test_an_older_copy_is_replaced_and_one_line_names_both_versions(
     assert is_from(repo, 1013)
 
 
+# What gets committed of it
+
+
+@pytest.mark.parametrize("install", BEFORE[1:])
+def test_a_commit_without_the_new_files_of_the_copy_says_what_to_add(
+    repo: Repo, install: Callable[[Repo], object]
+) -> None:
+    install(repo)
+    repo.write("code.txt", "one\n")
+    repo.commit()
+    newer = make_version(repo, 1012)
+    (newer.parent / "keeper/brand_new").mkdir()
+    (newer.parent / "keeper/brand_new/__init__.py").write_text("# from version 1012\n", encoding="utf-8")
+    line = renew(repo, newer).stdout
+    add = f"git add {HOME}/home_keeper.py {HOME}/keeper"
+    assert f"`{add}`" in line
+
+    half = repo.run("git", "commit", "-am", "work")
+    assert half.returncode == 0, half.stderr
+    assert "has only a part of home-keeper's own files" in half.stdout + half.stderr
+    assert add in half.stdout + half.stderr
+
+    repo.git(*add.split()[1:])
+    whole = repo.run("git", "commit", "-m", "the rest")
+    assert "only a part" not in whole.stdout + whole.stderr
+    assert repo.run("git", "status", "--short", "--", f"{HOME}/keeper").stdout == ""
+
+
 def test_the_same_version_changes_nothing(repo: Repo) -> None:
     install_this_one(repo)
     first = read_copy(repo)

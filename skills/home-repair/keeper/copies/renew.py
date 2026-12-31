@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 from keeper.copies.about import explain
 from keeper.copies.changes import keep_changes
+from keeper.copies.in_git import ADD_ALL
 from keeper.copies.state import NEXT, NO_CHANGE, PARTS, PUT_IN, Copy, State, is_between, look_at_copy
 from keeper.copies.trial import try_copy
 from keeper.copies.version import LIST, name_version, read_list, read_own_files, read_own_version, write_list
@@ -24,6 +25,7 @@ from keeper.wording import name_files, put_in_one_line
 STAYS = (State.LINK, State.OWN, State.NEWER, State.SAME)
 IN_NEXT = {".gitignore", STARTER.name, MODULES.name, "old", "before.py", "first.py", *NO_CHANGE}  # what is put there
 YES_TO_CHANGED = "--replace-changed"
+HOW_TO_COMMIT = f"The change is there to commit. Its new files come along with: `{ADD_ALL}`."
 
 
 class Outcome(NamedTuple):
@@ -98,9 +100,9 @@ def explain_new(home: Path, copy: Copy) -> str:
     if copy.state == State.NONE:
         return f"Copied into {home}, {now}."
     if copy.state == State.DAMAGED:
-        return f"Repaired the copy of home-keeper in {home}, {now}. The change is there to commit."
+        return f"Repaired the copy of home-keeper in {home}, {now}. {HOW_TO_COMMIT}"
     was = name_version(copy.version)
-    return f"The copy of home-keeper in {home} is {now} now. It was {was}. The change is there to commit."
+    return f"The copy of home-keeper in {home} is {now} now. It was {was}. {HOW_TO_COMMIT}"
 
 
 def explain_finished(root: Path, copy: Copy) -> str:

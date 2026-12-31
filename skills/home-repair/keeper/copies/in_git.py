@@ -8,12 +8,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.copies.state import PARTS, PUT_IN
-from keeper.copies.version import LIST, find_version, read_list
+from keeper.copies.version import LIST, find_version, read_list, understand_list
 from keeper.errors import SetupError
-from keeper.git import find_in_git_folder, find_main_on_server, git, has_a_commit, read_blobs
-from keeper.settings import WORK
+from keeper.git import find_in_git_folder, find_main_on_server, git, has_a_commit, read_blobs, split_names
+from keeper.settings import HOME, WORK
 
 LISTED = f"{PARTS[1]}/{LIST}"
+ADD_ALL = f"git add {' '.join(PARTS)}"
 # What Git keeps while a merge, a rebase or a search is half done.
 HALF_DONE = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply")
 MOST_COMMITS = 50  # that changed the copy, to look back at
@@ -48,6 +49,26 @@ def find_copy_ahead(root: Path, version: int) -> Ahead | None:
         if there > version and git(root, "rev-list", "--max-count=1", branch, "--not", "HEAD"):
             return Ahead(branch, there, branches[branch])
     return None
+
+
+def explain_half_copy(root: Path) -> str:
+    """
+    Of a commit that leaves out files that the copy needs. `git commit -a` does that, because it takes no new files.
+    The list itself is new too for a copy from before there were versions.
+    """
+    texts = read_blobs(root, [LISTED, PARTS[0]], ":")
+    listed = understand_list(texts.get(LISTED, ""))
+    if listed:
+        staged = split_names(git(root, "ls-files", "-z", "--cached", "--", *PARTS))
+        is_whole = {f"{HOME}/{path}" for path in listed.files} <= {*staged}
+    else:
+        is_whole = not find_version("", texts.get(PARTS[0], ""))
+    if is_whole:
+        return ""
+    return (
+        "this commit has only a part of home-keeper's own files, so nothing is checked for anybody who gets it."
+        f" Put the rest in a commit too: {ADD_ALL}"
+    )
 
 
 def find_upstream(root: Path) -> str:

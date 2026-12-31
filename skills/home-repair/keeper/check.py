@@ -12,6 +12,7 @@ from typing import Any
 
 from keeper.agent import find_own_tool
 from keeper.agent_hooks.write import explain_missing_hooks
+from keeper.copies.in_git import explain_half_copy
 from keeper.errors import SetupError
 from keeper.exceptions import show_new_exceptions
 from keeper.files import find_place
@@ -61,6 +62,8 @@ def check(root: Path, staged: bool) -> int:
         print(f"{told}\n{once}\n" if told else "", end="")
     if config["mode"] == "off" or (staged and not is_on(config, "on_commit")):
         return 1 if is_held else 0
+    if staged and (half := explain_half_copy(root)):
+        print(f"home-keeper: {half}")
     notes = notes_staged(root) if staged else notes_on_disk(root)
     now = explain_working_files(root, find_problems(notes, config), config)
     new, old = split_new_from_old(now, find_problems(notes_in_last_commit(root), config))
