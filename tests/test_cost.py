@@ -27,9 +27,6 @@ def home(repo: Repo, tmp_path: Path) -> Repo:
     """
     A repo of a person whose tools have written nothing down yet, and who has set nothing in them.
     """
-    for name in list(repo.env):
-        if name.startswith(("CLAUDE", "CODEX", "DISABLE_")):
-            del repo.env[name]
     repo.set_home(tmp_path / "home")
     repo.env.update(CLAUDE_CONFIG_DIR=str(tmp_path / "claude"), CODEX_HOME=str(tmp_path / "codex"))
     repo.commit()

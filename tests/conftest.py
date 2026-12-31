@@ -29,6 +29,8 @@ CONFIG = {
 
 # What the tools put in the environment of an agent's commands. An agent may be running these tests.
 MARKS = ("CLAUDECODE", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
+# How the names start of what a person, an agent or home-keeper itself may have set for Git and the tools.
+SET_OUTSIDE = ("GIT_", "XDG_", "CLAUDE", "CODEX_", "DISABLE_", "FORCE_AUTOUPDATE_", "HOME_KEEPER_")
 
 
 def start_apart(
@@ -72,12 +74,14 @@ def read_answer(done: subprocess.CompletedProcess[str]) -> dict[str, Any]:
 
 class Repo:
     """
-    A real, throwaway git repo that the real script runs against.
+    A real, throwaway git repo that the real script runs against, of a person with an empty home folder who has set
+    nothing. No agent has put its marks there: a test that needs one sets it.
     """
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        self.env = {name: value for name, value in os.environ.items() if not name.startswith(SET_OUTSIDE)}
+        self.set_home(Path(tempfile.mkdtemp(prefix="home-", dir=os.environ["TMPDIR"])))  # which goes after the tests
         self.env.update(
             GIT_CONFIG_GLOBAL=os.devnull,
             GIT_CONFIG_SYSTEM=os.devnull,
@@ -88,12 +92,7 @@ class Repo:
         )
 
     def set_home(self, folder: Path) -> None:
-        """
-        Whoever runs these tests may have told the tools to look in other places.
-        """
         self.env.update(HOME=str(folder), USERPROFILE=str(folder))
-        for name in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CODEX_HOME"):
-            self.env.pop(name, None)
 
     def at(self, folder: Path) -> Repo:
         """

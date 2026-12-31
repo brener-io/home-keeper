@@ -9,15 +9,19 @@ import os
 import shutil
 import subprocess
 import sys
-import time
+from pathlib import Path
 from typing import Any
 
 import pytest
 from conftest import SCRIPT, Repo
-from programs import find_plain_path
+from hooks_apart import end_event, start_hook
+from programs import LIMIT, find_plain_path, wait_for, wait_until
 from stand_in import StandIn, find
 
 LEFTOVER = {"file": "fix_dates.py", "kind": "not-needed", "words": "import re", "why": "It ran once and is done."}
+
+# For what the script does the same for both. Where it does differ, tests/test_whose.py tries each.
+ONE_AGENT = pytest.mark.parametrize("session", ["claude"], indirect=True)
 
 
 class Session:
@@ -372,6 +376,7 @@ def test_it_works_before_the_first_commit(bare_repo: Repo, models: StandIn) -> N
     assert len(session.read()) == 1
 
 
+@ONE_AGENT
 def test_over_the_limit_it_says_what_it_did_not_read(session: Session) -> None:
     switch_on(session.repo, words=20)
     session.repo.commit()
@@ -422,30 +427,40 @@ def test_when_all_is_well_nothing_is_said(session: Session) -> None:
     assert session.ask() == ""
 
 
-def test_the_agent_hears_what_it_may_do_itself(session: Session) -> None:
+# Each thing that the agent is asked to do with a finding, and the words that show it is still asked. The rest of the
+# sentence can change.
+ASKED_OF_THE_AGENT = {
+    "know that the person sees nothing of it": "person can't see",
+    "give each point a line in the reply": "one line for each",
+    "say in that line which file it is and why": "with the file and what may be",
+    "do that after any question": "short answer",
+    "doubt the model": "can be wrong",
+    "look at the file first": "look at the file",
+    "say so when it doesn't agree": "don't agree",
+    "say so when the person wanted it that way": "that way",
+    "put its own file right": "a file you made",
+    "leave its own file when the person wanted it there": "to put right, unless",
+    "say what it did": "what you did",
+    "check that it worked": "really worked",
+    "leave any other file to the person": "person to decide",
+    "wait for the answer": "before their answer",
+    "tell how a file can stay": "fine file",
+    "delete with a copy": "remove FILE",
+    "keep a copy before a cut": "copy FILE",
+}
+
+
+@ONE_AGENT
+def test_the_agent_hears_what_to_do_with_a_finding(session: Session) -> None:
     session.models.behave(("import re", LEFTOVER))
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     session.finish()
-    told = session.ask()
-    assert "can be wrong" in told
-    assert "a file you made in this conversation is yours to put right, unless the person wanted it there" in told
-    assert "after a look that it really worked" in told
-    assert "Any other file is for the person to decide" in told
+    _, after = session.ask().split("- fix_dates.py may be a leftover")
+    assert [what for what, mark in ASKED_OF_THE_AGENT.items() if mark not in after] == []
 
 
-def test_the_agent_is_asked_to_pass_each_finding_on_in_its_reply(session: Session) -> None:
-    session.models.behave(("import re", LEFTOVER))
-    session.ask()
-    session.repo.write("fix_dates.py", "import re\n")
-    session.finish()
-    _, after = session.ask().split("- fix_dates.py may be a leftover that nobody needs.\n")
-    assert "The person can't see this" in after
-    assert "End your reply with one line for each point" in after
-    assert "whatever they asked for, also when that is a short answer" in after
-    assert "If you don't agree, or the person wanted it that way, say so in that line" in after
-
-
+@ONE_AGENT
 @pytest.mark.parametrize(
     ("kind", "where"),
     [
@@ -470,6 +485,7 @@ def test_no_word_of_a_file_or_of_the_model_is_repeated(session: Session, kind: s
     assert "password copper" not in kept + told
 
 
+@ONE_AGENT
 def test_a_copy_is_told_with_the_file_that_it_looks_like(session: Session) -> None:
     session.repo.write("docs/README.md", "Fire on Tuesdays, not on Mondays.\n")
     session.repo.commit()
@@ -483,6 +499,7 @@ def test_a_copy_is_told_with_the_file_that_it_looks_like(session: Session) -> No
     assert "Lantern" not in told
 
 
+@ONE_AGENT
 @pytest.mark.parametrize(
     ("why", "elsewhere"),
     [
@@ -513,6 +530,7 @@ def test_words_that_an_older_version_kept_are_not_repeated(session: Session) -> 
     assert "Lantern" not in told
 
 
+@ONE_AGENT
 def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> None:
     session.repo.configure(
         mode="warn",
@@ -542,6 +560,7 @@ def test_open_work_in_an_agreed_file_is_no_stray_task_list(session: Session) -> 
     assert "docs/status.md, line 1, may tell about another project" in told
 
 
+@ONE_AGENT
 def test_what_the_rules_said_is_not_said_again(session: Session) -> None:
     session.models.behave(find("PLAN.md", "wrong-place"), find("plan.py", "wrong-place"))
     session.ask()
@@ -553,6 +572,7 @@ def test_what_the_rules_said_is_not_said_again(session: Session) -> None:
     assert "plan.py may be in the wrong folder" in told
 
 
+@ONE_AGENT
 def test_the_same_point_is_made_once_in_a_session_unless_it_is_private(session: Session) -> None:
     session.models.behave(find("docs/plan.md", "not-needed"), find("docs/plan.md", "private"))
     session.ask()
@@ -566,6 +586,7 @@ def test_the_same_point_is_made_once_in_a_session_unless_it_is_private(session: 
     assert "docs/plan.md, line 1, may hold something private" in told
 
 
+@ONE_AGENT
 @pytest.mark.parametrize("kind", ["not-needed", "private"])
 def test_what_two_sessions_found_in_the_same_file_is_said_once(session: Session, kind: str) -> None:
     other = Session(session.repo, session.models, session.tool, "s2")
@@ -580,6 +601,7 @@ def test_what_two_sessions_found_in_the_same_file_is_said_once(session: Session,
     assert other.ask() == ""
 
 
+@ONE_AGENT
 def test_a_file_that_goes_while_the_model_reads_takes_no_other_finding_along(session: Session) -> None:
     gone = str(session.repo.path / "gone.md")
     session.models.behave(
@@ -594,6 +616,7 @@ def test_a_file_that_goes_while_the_model_reads_takes_no_other_finding_along(ses
     assert "gone.md" not in told
 
 
+@ONE_AGENT
 @pytest.mark.parametrize("kept", ["s1.json", "s1.wrote"])
 @pytest.mark.parametrize("damage", ["{", "[]\n", "[[], 1, 2]\n", '"x"\n'])
 def test_what_is_kept_of_a_session_may_be_damaged(session: Session, kept: str, damage: str) -> None:
@@ -608,6 +631,7 @@ def test_what_is_kept_of_a_session_may_be_damaged(session: Session, kept: str, d
     assert "b.py" in session.ask()
 
 
+@ONE_AGENT
 def test_a_finding_waits_on_when_git_fails(session: Session) -> None:
     session.models.behave(find("a.py", "not-needed"))
     session.ask()
@@ -633,11 +657,14 @@ def test_two_messages_at_once_get_a_finding_once(session: Session) -> None:
         shutil.copy(found, waiting / f"{number}.json")
     event = {"hook_event_name": "UserPromptSubmit", "cwd": str(session.repo.path), "prompt_id": "t1"}
     messages = [start_hook(session.repo, {**event, "session_id": f"m{number}"}) for number in range(6)]
+    for message in messages:  # each one waits for the end of its text, and then they all go on at once
+        end_event(message)
     answers = [message.communicate() for message in messages]
     assert [message.returncode for message in messages] == [0] * 6, answers
     assert "".join(said for said, _ in answers).count("a.py") == 1
 
 
+@ONE_AGENT
 @pytest.mark.parametrize(
     "damage",
     [
@@ -664,6 +691,7 @@ def test_a_damaged_finding_is_one_line_once(session: Session, damage: bytes) -> 
     assert session.ask() == ""
 
 
+@ONE_AGENT
 def test_a_finding_about_a_file_that_is_gone_or_was_not_new_is_dropped(session: Session) -> None:
     session.models.behave(find("a.py", "not-needed"), ("path=", {**LEFTOVER, "file": "README.md"}))
     session.ask()
@@ -673,6 +701,7 @@ def test_a_finding_about_a_file_that_is_gone_or_was_not_new_is_dropped(session: 
     assert session.ask() == ""
 
 
+@ONE_AGENT
 def test_many_findings_come_in_parts(session: Session) -> None:
     files = [f"kiln/part{number:02}.py" for number in range(12)]
     session.models.behave(*(find(file, "not-needed") for file in files))
@@ -688,18 +717,24 @@ def test_many_findings_come_in_parts(session: Session) -> None:
 
 
 @pytest.mark.parametrize(
-    ("behaviour", "words"),
+    ("behaviour", "seconds", "words"),
     [
-        ({"does": "fail"}, "model"),
-        ({"does": "sleep"}, "took longer than 1 second"),
-        ({"says": "All is well."}, "can't be read"),
-        ({"says": "{}"}, "can't be read"),
-        ({"says": '{"findings": [3]}'}, "can't be read"),
-        ({"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'}, "can't be read"),
+        ({"does": "fail"}, LIMIT, "model"),
+        ({"does": "sleep"}, 1, "took longer than 1 second"),
+        ({"says": "All is well."}, LIMIT, "can't be read"),
+        ({"says": "{}"}, LIMIT, "can't be read"),
+        ({"says": '{"findings": [3]}'}, LIMIT, "can't be read"),
+        (
+            {"says": '{"findings": [{"file": "fix_dates.py", "kind": "ugly", "words": "", "why": ""}]}'},
+            LIMIT,
+            "can't be read",
+        ),
     ],
 )
-def test_a_model_without_a_useful_answer_is_one_line(session: Session, behaviour: dict[str, Any], words: str) -> None:
-    switch_on(session.repo, seconds=1)
+def test_a_model_without_a_useful_answer_is_one_line(
+    session: Session, behaviour: dict[str, Any], seconds: int, words: str
+) -> None:
+    switch_on(session.repo, seconds=seconds)
     session.repo.commit()
     session.models.behave(**behaviour)
     session.ask()
@@ -731,15 +766,6 @@ def test_wrong_settings_never_hold_up_a_message(session: Session) -> None:
     assert "unknown setting sweep.after_replies" in session.ask()
 
 
-@pytest.mark.parametrize(
-    ("wrong", "said"),
-    [({"after_reply": 1}, "sweep.after_reply must be true or false"), ({"words": True}, "must be a whole number")],
-)
-def test_a_wrong_value_is_named(repo: Repo, wrong: dict[str, object], said: str) -> None:
-    repo.configure(sweep=wrong)
-    assert said in repo.keeper("check").stderr
-
-
 def test_the_first_reply_after_a_clean_up_is_not_read(session: Session) -> None:
     session.ask()
     session.repo.git("clean", "-q", "-xfd")
@@ -752,35 +778,15 @@ def test_the_first_reply_after_a_clean_up_is_not_read(session: Session) -> None:
 # One at a time, and never another
 
 
-def start_hook(repo: Repo, event: dict[str, str]) -> subprocess.Popen[str]:
-    process = subprocess.Popen(
-        [sys.executable, str(SCRIPT), "hook"],
-        cwd=repo.path,
-        env=repo.env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        encoding="utf-8",
-    )
-    assert process.stdin
-    process.stdin.write(json.dumps(event))
-    process.stdin.flush()
-    return process
-
-
-def start_sweep(session: Session) -> subprocess.Popen[str]:
+def start_sweep(session: Session, sign: Path | None = None) -> subprocess.Popen[str]:
     event = {"hook_event_name": "Stop", "session_id": session.name, "cwd": str(session.repo.path)}
-    process = start_hook(session.repo, event)
-    assert process.stdin
-    process.stdin.close()
+    process = start_hook(session.repo, event, sign=sign)
+    end_event(process)
     return process
 
 
-def wait_for_calls(session: Session, number: int) -> None:
-    limit = time.monotonic() + 10
-    while len(session.read()) < number:
-        assert time.monotonic() < limit, "the model was never asked"
-        time.sleep(0.05)
+def wait_for_calls(models: StandIn, number: int) -> None:
+    wait_until(lambda: len(models.calls()) >= number, "the model was never asked")
 
 
 def test_a_hook_inside_the_model_does_nothing(session: Session) -> None:
@@ -795,22 +801,25 @@ def test_a_hook_inside_the_model_does_nothing(session: Session) -> None:
     assert len(session.read()) == 1  # nobody sent a message in that session, so nothing is new in it
 
 
-def test_a_second_sweep_waits_for_the_first(session: Session) -> None:
-    switch_on(session.repo, seconds=3)
-    session.repo.commit()
+def test_a_second_sweep_waits_for_the_first(session: Session, tmp_path: Path) -> None:
     other = Session(session.repo, session.models, name="s2")
     session.ask()
     other.ask()
-    session.models.behave(does="sleep")
+    answer, waits = tmp_path / "answer", tmp_path / "waits"
+    session.models.behave(until=answer)
     session.repo.write("fix_dates.py", "import re\n")
     first = start_sweep(session)
-    wait_for_calls(session, 1)
-    second = start_sweep(other)
-    time.sleep(1)
+    wait_for_calls(session.models, 1)
+    session.repo.write("more.py", "import re\n")
+    second = start_sweep(other, sign=waits)
+    wait_for(waits)
     assert len(session.read()) == 1
-    first.wait(20)
-    second.wait(20)
-    assert len(session.read()) == 2
+    answer.touch()
+    assert (first.wait(LIMIT), second.wait(LIMIT)) == (0, 0)
+    _, asked = session.read()
+    assert '<new-file path="more.py">' in asked
+    assert '<new-file path="fix_dates.py">' not in asked  # the first one was done with it by then
+    assert other.ask() == ""  # and nobody stopped it
 
 
 def test_a_sweep_that_was_killed_is_said(session: Session) -> None:
@@ -818,7 +827,7 @@ def test_a_sweep_that_was_killed_is_said(session: Session) -> None:
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")
     running = start_sweep(session)
-    wait_for_calls(session, 1)
+    wait_for_calls(session.models, 1)
     assert session.ask() == ""  # it is still at work
     running.kill()
     running.wait()
@@ -840,6 +849,7 @@ def test_each_run_leaves_one_line_with_its_tokens(session: Session) -> None:
     assert run["tokens"] == used[session.tool]
 
 
+@ONE_AGENT
 def test_git_ignores_the_working_folder(session: Session) -> None:
     session.ask()
     session.repo.write("fix_dates.py", "import re\n")

@@ -121,15 +121,15 @@ def test_a_line_added_to_a_file_from_windows_ends_as_the_others_do(bare_repo: Re
     assert all(line.endswith(b"\r\n") for line in lines)
 
 
-@pytest.mark.parametrize("file", [SCRIPT, *sorted(MODULES.rglob("*.py"))], ids=lambda file: file.name)
-def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo, file: Path) -> None:
-    copied = [".gitattributes", file.relative_to(ROOT).as_posix()]
-    for path in copied:
+def test_a_checkout_on_windows_leaves_the_script_as_it_is(repo: Repo) -> None:
+    code = [file.relative_to(ROOT).as_posix() for file in (SCRIPT, *sorted(MODULES.rglob("*.py")))]
+    for path in (".gitattributes", *code):
         repo.write(path, (ROOT / path).read_text(encoding="utf-8"))
     repo.commit()
-    (repo.path / copied[1]).unlink()
-    repo.git("-c", "core.autocrlf=true", "checkout", "--", copied[1])
-    assert b"\r" not in (repo.path / copied[1]).read_bytes()
+    for path in code:
+        (repo.path / path).unlink()
+    repo.git("-c", "core.autocrlf=true", "checkout", "--", *code)
+    assert [path for path in code if b"\r" in (repo.path / path).read_bytes()] == []
 
 
 # The Python that the Git hooks find
@@ -628,13 +628,14 @@ def write_hooks(tool: str) -> str:
     """
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder)
-        subprocess.run(["git", "init", "-q", folder], check=True)
+        repo = Repo(project)
+        repo.git("init", "-q")
         (project / ".home-keeper").mkdir()
         (project / ".home-keeper/config.json").write_text(json.dumps(EVERY_SWITCH), encoding="utf-8")
         script = HERE / "skills/home-repair/home_keeper.py"
         run = [sys.executable, str(script), "hooks", tool]
-        subprocess.run([*run, "--write"], cwd=folder, capture_output=True, check=True)
-        said = subprocess.run(run, cwd=folder, capture_output=True, text=True, check=False).stdout
+        assert repo.run(*run, "--write").returncode == 0
+        said = repo.run(*run).stdout
         assert not re.findall("^.*(?:switched off|nobody was asked).*$", said, re.MULTILINE)
         file = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}[tool]
         return (project / file).read_text(encoding="utf-8")

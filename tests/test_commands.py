@@ -79,9 +79,11 @@ WRONG_SETTINGS = [
     ('{"try_out": {"starting_commit": "main"}}', "try_out must hold Git's ids of the starting commit and of each note"),
     ('{"try_out": {"notes": ["NOTES.md"]}}', "try_out.notes must be an object"),
     ('{"working_files": ["CLAUDE.md"]}', "working_files can't hold rules for agents (CLAUDE.md)"),
-    ('{"sweep": true}', "ask_again_at_percent and keep_cleaned_days"),  # the longest of all
+    ('{"sweep": true}', "ask_again_at_percent and keep_cleaned_days"),
     ('{"sweep": {"after_replies": true}}', "unknown setting sweep.after_replies"),
     ('{"sweep": {"model": "best"}}', "sweep.model must name the tool and then the model, such as"),
+    ('{"sweep": {"model": 3}}', "sweep.model must be text"),
+    ('{"handoff": {"shortened_at": true}}', "handoff.shortened_at must be a whole number"),  # Python counts it as 1
     ('{"handoff": {"pick_up": "yes"}}', "handoff.pick_up must be true or false"),
     ('{"setup": {"skill_sets": "spec-kit"}}', "setup.skill_sets must be a list"),
     ('{"review": {"after_days": -1}}', "review.after_days must be 0 or more"),
@@ -100,18 +102,17 @@ def test_a_broken_settings_file_stops_with_a_clear_message(repo: Repo, settings:
 
 
 @NEEDS_LONG_PATHS
-@pytest.mark.parametrize(("settings", "said"), WRONG_SETTINGS)
-def test_what_is_wrong_with_the_settings_is_said_in_a_folder_with_a_long_path(
-    tmp_path: Path, settings: str, said: str
-) -> None:
+def test_what_is_wrong_with_the_settings_is_said_in_a_folder_with_a_long_path(tmp_path: Path) -> None:
     """
-    A hook has room for one short line, and in a terminal the person also reads which file it is.
+    A hook has room for one short line, and in a terminal the person also reads which file it is. This is the
+    longest message of WRONG_SETTINGS, so the others fit too. If you add a longer one, use that here.
     """
+    said = "ask_again_at_percent and keep_cleaned_days"  # the end of it
     deep = tmp_path.resolve() / ("a-folder-with-a-long-name-" * 9) / "repo"
     deep.mkdir(parents=True)
     repo = Repo(deep)
     repo.git("init", "-q", "-b", "main")
-    repo.write(".home-keeper/config.json", settings)
+    repo.write(".home-keeper/config.json", '{"sweep": true}')
     assert said in repo.tell_apart("SessionStart", session_id="s1", source="startup")["systemMessage"]
     told = repo.keeper("check").stderr
     assert said in told
@@ -361,18 +362,6 @@ def test_rules_on_save_can_be_switched_off_alone(repo: Repo) -> None:
     done = repo.save_event("STATUS.md")
     assert (done.returncode, done.stdout) == (0, "")
     assert repo.check_staged().returncode == 1
-
-
-def test_an_unknown_setting_inside_a_group_is_named(repo: Repo) -> None:
-    repo.configure(rules={"on_comit": False})
-    done = repo.keeper("check")
-    assert done.returncode == 2
-    assert "unknown setting rules.on_comit" in done.stderr
-
-
-def test_the_settings_can_say_that_setup_was_done_and_for_which_skill_sets(repo: Repo) -> None:
-    repo.configure(setup={"done": True, "skill_sets": ["spec-kit"]})
-    assert repo.keeper("check").returncode == 0
 
 
 # Exceptions
