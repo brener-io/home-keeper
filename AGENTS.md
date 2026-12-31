@@ -23,8 +23,8 @@ One script that other repos copy in, `home_keeper.py` with its folder `keeper`, 
   keeps what changed when. All are full: new text replaces old text.
 - **Use a good tool before writing one.** Look in `docs/tools-checked.md`, then outside.
 - **An old problem is never refused.** Every rule compares with the last commit.
-- **Nothing about the repos that use it, and nothing personal, goes in here**: no names, paths or examples. Ask if
-  unsure.
+- **Nothing about the repos that use it, nothing personal, and nothing that this project doesn't need goes in here**: no
+  names, paths or examples. Ask if unsure.
 - **It runs on itself.** The script is in `skills/home-repair/`. `home_keeper.py` in the root and in `.home-keeper/` stay
   links to it.
 - No AI attribution in commits, PRs or docs.
@@ -56,7 +56,7 @@ From his plugin, which updates itself:
 ### Issue tracker
 
 All open work is in this repo's GitHub issues. Read `docs/agents/issue-tracker.md` to see what can start now,
-and before you write a spec, a ticket or a pull request.
+and before you write a spec, ticket or pull request.
 
 ### Helpers
 
@@ -70,7 +70,7 @@ One glossary, `GLOSSARY.md`, and decision records in `docs/adr/`. See `docs/agen
 
 ```bash
 uv run ruff format . && uv run ruff check . && uv run pyrefly check
-uv run pytest tests/test_yes.py                                          # each file that tests what you changed
+uv run pytest tests/test_yes.py                                          # what tests your change
 uv run --isolated --python /usr/bin/python3 pytest tests/test_yes.py
 python3 .home-keeper/home_keeper.py check
 ```
@@ -78,11 +78,11 @@ python3 .home-keeper/home_keeper.py check
 ## Before a pull request
 
 Everything reaches `main` through a pull request, small things too. Opening one needs the owner's yes. Merge it yourself
-once the required checks passed on exactly that commit and what a review really found is repaired: never past a failed
+once the required checks passed on exactly that commit and what a review rightly found is repaired: never past a failed
 check, never with `--admin`.
 
 Join all the work first, then mark it ready. From then on `Own machines` runs the checks and every test on
-both Pythons, after each push too. Other projects use those machines, so keep it a draft while you push often. Nothing
+both Pythons, after each push. Other projects use those machines, so keep it a draft while you push often. Nothing
 started? It is a draft, or conflicts with `main`. GitHub cancels a job that waited 24 hours: `gh run rerun <number>`.
 
-`gh workflow run boxes.yml --ref <branch>` tests a branch, but doesn't count for the pull request.
+`gh workflow run boxes.yml --ref <branch>` tests a branch, but the pull request ignores it.
