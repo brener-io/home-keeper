@@ -35,10 +35,12 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
         for change in one.during:
             print(f"      during the try-out: {name_change(change)}")
         print(f"      now:  {name_now(one)}")
+        for new in one.over:
+            tell_change_since(new)
         if one.only_here:
             print(say_what_to_commit(one.only_here))
         if one.needs:
-            print(f"      only together with {join_words(one.needs)}, because a new note of that has its place")
+            print(f"      only together with {join_words(one.needs)}, because what has its place has text of that")
     for first in dict.fromkeys(one.first for one in old.separate):
         print(f"These were split off from {first}. They have its text too, and stay unless the person wants them gone:")
         for part in old.separate:
@@ -63,14 +65,21 @@ def tell_way_back(back: list[OldNote], how: str) -> None:
 
 def tell_new_note(note: NewNote) -> None:
     print(f"  - {note.path}")
-    if note.has_changed and note.left:
-        print(f"      changed since: git diff {note.left[:12]} -- {shlex.quote(note.path)}")
-    elif note.has_changed:
-        print(f"      changed since. Git doesn't have how it was here. Now: {note.path}")
+    tell_change_since(note)
     for change in note.during:
         print(f"      during the try-out: {name_change(change)}")
+    if note.needs:
+        print(f"      has text of {join_words(note.needs)} too, so it goes only when that comes back")
     if note.only_here:
         print(say_what_to_commit(note.only_here))
+
+
+def tell_change_since(note: NewNote) -> None:
+    if note.has_changed and note.left:
+        place = shlex.quote(f":/{note.path}")  # from the root, whatever folder the command is used in
+        print(f"      changed since: git diff {note.left[:12]} -- {place}")
+    elif note.has_changed:
+        print(f"      changed since. Git doesn't have how it was here. Now: {note.path}")
 
 
 def say_what_to_commit(paths: tuple[str, ...]) -> str:
@@ -140,8 +149,8 @@ def name_what_can_go(old: OldNotes) -> list[str]:
     asked = {one.path: one for one in old.changed}
     needed = {path: name_with_needs(one, asked) for path, one in asked.items()}
     stuck = {path for path, names in needed.items() if any(asked[name].only_here for name in names)} | old.closed
-    going = [one for one in old.separate if not one.only_here and one.first not in stuck]
-    firsts = dict.fromkeys(path for one in going for path in needed.get(one.first, ()))
+    going = [one for one in old.separate if not one.only_here and stuck.isdisjoint((one.first, *one.needs))]
+    firsts = dict.fromkeys(path for one in going for first in (one.first, *one.needs) for path in needed.get(first, ()))
     return [shlex.quote(path) for path in (*firsts, *(one.path for one in going))]
 
 

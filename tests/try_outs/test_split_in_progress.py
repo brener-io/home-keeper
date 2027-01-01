@@ -141,7 +141,7 @@ def test_a_split_that_wrote_over_another_old_note_is_open_until_the_step_of_that
     over = f"Number 1 took the place of {HOW} before number 2 was done."
     assert f"Still open: 1 and 2. {over}" in run(bare_repo)
     said = refuse(bare_repo, "--apply", "--except", "2")
-    assert f"Still open: 1. {over}" in said
+    assert f"2 can't be left out without 1, because number 1 took the place of {HOW}." in said
     assert "--except 1 2. Nothing was changed." in said
     run(bare_repo, "keep", "--apply", "--except", "1", "2")
     assert (there.path / HOW).read_text(encoding="utf-8") == before
@@ -247,3 +247,30 @@ def test_several_missing_notes_are_all_named_and_an_accent_can_be_written_in_ano
     there = start(bare_repo, {**SPLIT, "to": to})
     split(there, {"docs/shop/caf\u00e9.md": BIG})
     assert f"Number 1 has no {LABELS} and docs/shop/opening.md yet." in run(bare_repo)
+
+
+@pytest.mark.parametrize("does_the_move_first", [False, True])
+def test_a_note_whose_place_a_split_took_is_not_left_out_without_that_split(
+    bare_repo: Repo, *, does_the_move_first: bool
+) -> None:
+    """
+    Its text is only in its new place, so that can't go while the old place is taken.
+    """
+    write_notes(bare_repo)
+    ovens = (bare_repo.path / HOW).read_text(encoding="utf-8")
+    there = start(bare_repo, {**SPLIT, "to": [HOW, OTHER]}, {"note": HOW, "do": "move", "to": "docs/ovens.md"})
+    if does_the_move_first:
+        there.git("mv", HOW, "docs/ovens.md")
+        commit(there, "2: Name it after what is in it")
+    split(there, {HOW: BIG, OTHER: SMALL})
+    if not does_the_move_first:
+        there.write("docs/ovens.md", ovens)
+        commit(there, "2: Name it after what is in it")
+    assert run(bare_repo).startswith("How far it is: made, and you can choose. ")
+    before = read(there, "rev-parse", "HEAD")
+    said = refuse(bare_repo, "--apply", "--except", "2")
+    assert f"number 1 took the place of {HOW}" in said
+    assert "try-out keep --apply --except 1 2. Nothing was changed." in said
+    assert read(there, "rev-parse", "HEAD") == before
+    run(bare_repo, "keep", "--apply", "--except", "1", "2")
+    assert (there.path / HOW).read_text(encoding="utf-8") == ovens

@@ -115,6 +115,15 @@ def test_a_new_project_hears_nothing_because_its_setup_offers_it(updated: Repo) 
         "tools/baking/SKILL.md",
         "tools/baking/more/ovens.md",
         "vendor/oven/how.md",
+        "docs/README.de.md",
+        "CONTRIBUTING.md",
+        "COPYING.md",
+        "docs/changes.md",
+        "GEMINI.md",
+        "docs/decision-records/ovens.md",
+        "docs/code_of_conduct.md",
+        ".team/memory/ovens.md",
+        ".cursor/rules/ovens.md",
         "STATUS.md",
         "docs/log.md",
     ],
@@ -124,6 +133,12 @@ def test_a_note_that_is_never_split_does_not_count(updated: Repo, path: str) -> 
     updated.write("tools/baking/SKILL.md", "# Baking\n")
     updated.write(path, LONG)
     assert start(updated) == SILENT
+
+
+@pytest.mark.parametrize("name", ["history-of-our-prices", "skill-levels", "notice-periods", "support-hours"])
+def test_a_note_whose_name_only_begins_like_such_a_one_counts(updated: Repo, name: str) -> None:
+    updated.write(f"docs/{name}.md", LONG)
+    assert expect(1) in start(updated)["person"]
 
 
 def test_a_loose_note_in_the_root_counts(updated: Repo) -> None:

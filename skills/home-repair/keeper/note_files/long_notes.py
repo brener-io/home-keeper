@@ -13,9 +13,13 @@ from keeper.note_files.rules import notes_on_disk, without_ignored
 from keeper.wording import count_note
 
 LONG = 1000  # words, as in the skill home-repair, under "When a note is split"
-# What a tool or a reader looks for by name, and decision records, which are history
-KEPT_NAME = re.compile(r"(?:readme|agents|claude|skill|change-?log|history|licen[cs]e|notice)\b", re.IGNORECASE)
-DECISIONS = {"adr", "adrs", "decisions"}
+# What a tool or a reader looks for by name, also as README.de.md, and decision records, which are history
+KEPT_NAME = re.compile(
+    r"(?:readme|agents|claude|gemini|skill|change-?log|changes|history|notice|contributing|code[-_]of[-_]conduct|security|support"
+    r"|governance)\.|(?:licen[cs]e|copying)\b",
+    re.IGNORECASE,
+)
+DECISIONS = {"adr", "adrs", "decisions", "decision-records"}
 
 
 def count_long_notes(root: Path, config: dict[str, Any]) -> int:
@@ -37,4 +41,6 @@ def count_long_notes(root: Path, config: dict[str, Any]) -> int:
 def can_be_split(path: str, skills: set[str]) -> bool:
     *folders, name = path.split("/")
     above = {"/".join(folders[:depth]) for depth in range(1, len(folders) + 1)}
-    return not (KEPT_NAME.match(name) or above & skills or DECISIONS & {folder.lower() for folder in folders})
+    is_of_a_tool = any(folder.startswith(".") for folder in folders)  # such as .cursor
+    is_decision = DECISIONS & {folder.lower() for folder in folders}
+    return not (KEPT_NAME.match(name) or is_of_a_tool or above & skills or is_decision)

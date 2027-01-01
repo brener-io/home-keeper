@@ -226,6 +226,7 @@ MAY_ALSO_IMPORT = {
         "try_outs.record",
     },
     "try_outs.keep": {
+        "note_files.clean_up_plan",
         "note_files.commit_files",
         "note_files.rules",
         "try_out_place",
@@ -236,6 +237,7 @@ MAY_ALSO_IMPORT = {
         "try_outs.numbers",
         "try_outs.progress",
         "try_outs.record",
+        "try_outs.splits",
         "try_outs.stage",
         "try_outs.view",
         "try_outs.way_in",
@@ -296,6 +298,7 @@ MAY_ALSO_IMPORT = {
     "older_notes.during": {"note_files.commit_files", "note_files.moves", "try_outs.kept"},
     "older_notes.choose": {
         "note_files.commit_files",
+        "note_files.moves",
         "note_files.rules",
         "older_notes.during",
         "older_notes.names",

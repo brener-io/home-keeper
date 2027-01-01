@@ -33,6 +33,7 @@ from keeper.try_outs.newest import (
 from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, find_shared, read_numbers
 from keeper.try_outs.progress import name_numbers
 from keeper.try_outs.record import record_try_out
+from keeper.try_outs.splits import find_open_splits
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none, tell_what_is_open
 from keeper.try_outs.way_in import (
@@ -70,6 +71,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         still_in = [number for number in sorted({*numbers.kept, *still_open}) if number in leaves_out]
         if still_in:
             insist_they_can_go(found, still_in, numbers, applies)
+            insist_their_places_are_free(root, one, leaves_out)
         if applies:
             insist_none_is_open(one, found, leaves_out)
         # Asked by itself, because a merge can also be half done when all of it is in their branch already
@@ -156,6 +158,25 @@ def insist_they_can_go(found: FoundStage, going: list[int], numbers: Numbers, ap
         raise SetupError(
             f"{named} can't be taken out any more, because your newest work is in the try-out already, or on its way "
             "in. Nothing was changed."
+        )
+
+
+def insist_their_places_are_free(root: Path, one: TryOut, leaves_out: list[int]) -> None:
+    """
+    The text of a note whose place a split took is only where the plan put it, so it goes out with that split.
+    """
+    taken = [
+        (split.number, path, number)
+        for split in find_open_splits(root, one, leaves_out)
+        for path, number in split.written_over
+        if number in leaves_out
+    ]
+    if taken:
+        by, path, number = taken[0]
+        both = [*leaves_out, *(by for by, _, _ in taken)]
+        raise SetupError(
+            f"{number} can't be left out without {by}, because number {by} took the place of {path}. To leave out "
+            f"both, after the person's yes: {say_how_to_leave_out(both)}. Nothing was changed."
         )
 
 

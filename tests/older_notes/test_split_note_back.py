@@ -116,6 +116,15 @@ def test_one_of_the_new_notes_can_go_and_a_link_to_it_is_named(tried: Tried) -> 
     assert LABELS not in after
 
 
+def test_the_command_that_shows_a_change_works_in_every_folder(tried: Tried) -> None:
+    mine = take_in(tried)
+    edit(mine, LABELS, "Rule 3 about labels", "Rule 3 costs 12 and")
+    (shown,) = re.findall(r"changed since: (git diff .+)$", run(mine, "uninstall"), re.MULTILINE)
+    for folder in (mine.path, mine.path / "docs", mine.path / "docs/shop"):
+        done = mine.at(folder).run(*shlex.split(shown))
+        assert "+Rule 3 costs 12 and" in done.stdout, (folder, done.stderr)
+
+
 def test_a_new_note_that_changed_since_is_named_with_its_change(tried: Tried) -> None:
     before = list_notes(tried.mine)
     mine = take_in(tried)
@@ -285,7 +294,7 @@ def test_an_old_note_never_goes_over_a_new_one_of_a_split_that_stays_split(bare_
     said = refuse(mine, *BACK, HOW)
     assert f"{HOW} can't come back, because what has its place now has text of an old note: {SHOP} doesn't" in said
     said = run(mine, "uninstall")
-    assert f"      only together with {SHOP}, because a new note of that has its place\n" in said
+    assert f"      only together with {SHOP}, because what has its place has text of that\n" in said
     (shown,) = re.findall(r"^With the old one of a note that changed: home_keeper\.py (.+)$", said, re.MULTILINE)
     assert shlex.split(shown) == [*BACK, SHOP, HOW]
     run(mine, *shlex.split(shown))
@@ -322,7 +331,7 @@ def test_an_old_note_that_can_not_come_back_keeps_out_the_one_whose_place_its_ne
     commit(mine, "A folder instead")
     said = run(mine, "uninstall")
     closed = f"{SHOP} can't come back: {SHOP} is a folder now"
-    assert f"  - {HOW}, whose place a new note of {SHOP} has: {closed}\n" in said
+    assert f"  - {HOW} can't come back, because what has its place has text of {SHOP}. {closed}\n" in said
     assert "--old-notes docs" not in said
     assert closed in refuse(mine, *BACK, HOW)
 
@@ -506,3 +515,111 @@ def test_a_large_new_note_is_never_taken_for_the_old_one_that_moved(bare_repo: R
     run(mine, *BACK)
     after = list_notes(mine)
     assert (after[SHOP], after[PRICES], after[LABELS]) == (OLD, OLD, small)
+
+
+def test_a_change_since_to_a_new_note_in_the_place_of_an_old_one_is_named(bare_repo: Repo) -> None:
+    """
+    Or a yes to the old note goes over it, and nobody heard of it. Also when it kept the name of the split note.
+    """
+    for number, path in enumerate((HOW, SHOP)):
+        mine = bare_repo.at(bare_repo.path / f"{number}")
+        mine.path.mkdir()
+        mine.git("init", "-q", "-b", "main")
+        moves: list[dict[str, object]] = [{"note": HOW, "do": "move", "to": OVENS}] if path == HOW else []
+        tried = make(mine, *moves, {**SPLIT, "to": [path, NEXT_TO_IT]})
+        if moves:
+            tried.there.git("mv", HOW, OVENS)
+            commit(tried.there, "1: Name it after what is in it")
+        split(tried.there, {path: BIG, NEXT_TO_IT: SMALL}, f"{len(moves) + 1}: Split the note about the shop")
+        take_in(tried)
+        assert "changed since" not in run(mine, "uninstall")
+        edit(mine, path, "Rule 7 about prices", "Rule 7 costs 12 and")
+        said = run(mine, "uninstall")
+        (shown,) = re.findall(rf"^      now:  {path}.*\n      changed since: (git diff .+)$", said, re.MULTILINE)
+        assert "+Rule 7 costs 12 and is useful here.\n" in mine.run_line(shown).stdout
+
+
+TRIPS = "docs/trips.md"
+DELIVERY, VANS = write_part("delivery", 20), write_part("vans", 20)
+SHORTEN: dict[str, object] = {"note": TRIPS, "do": "shorten", "words": 145, "to": [LABELS]}
+JOIN: dict[str, object] = {"note": TRIPS, "do": "join", "to": LABELS}
+
+
+def take_in_with_text_of_another_note(project: Repo, step: dict[str, object]) -> Repo:
+    """
+    A new note of the split also got text of a note about something else.
+    """
+    project.write(TRIPS, f"# Trips\n\n{DELIVERY}{VANS}")
+    tried = make(project, SPLIT, step)
+    split(tried.there, {PRICES: BIG, LABELS: SMALL})
+    if step["do"] == "join":
+        tried.there.git("rm", "-q", TRIPS)
+        tried.there.write(LABELS, f"{SMALL}\n{DELIVERY}{VANS}")
+    else:
+        tried.there.write(TRIPS, f"# Trips\n\n{VANS}")
+        tried.there.write(LABELS, f"{SMALL}\n{DELIVERY}")
+    commit(tried.there, "2: Put the delivery where it belongs")
+    return take_in(tried)
+
+
+def test_a_new_note_with_text_of_another_old_note_goes_only_once_that_is_back_too(bare_repo: Repo) -> None:
+    """
+    That one changed since, so it doesn't come back by itself, and then its text would be nowhere.
+    """
+    mine = take_in_with_text_of_another_note(bare_repo, SHORTEN)
+    edit(mine, TRIPS, "Rule 3 about vans", "Rule 3 costs 12 and")
+    said = run(mine, "uninstall")
+    assert f"  - {LABELS}\n      has text of {TRIPS} too, so it goes only when that comes back\n" in said
+    assert f"{LABELS} can't go, because it has text of an old note: {TRIPS} doesn't" in refuse(mine, *BACK, LABELS)
+    command = read_last_command(said)
+    assert command == [*BACK, TRIPS, PRICES, LABELS]
+    run(mine, *BACK, PRICES)  # which has none of it
+    assert DELIVERY in list_notes(mine)[LABELS]
+    run(mine, *command)
+    after = list_notes(mine)
+    assert after[TRIPS] == f"# Trips\n\n{DELIVERY}{VANS}"
+    assert not {PRICES, LABELS} & after.keys()
+
+
+def test_a_note_that_was_joined_into_a_new_one_and_is_there_again_keeps_that_one(bare_repo: Repo) -> None:
+    mine = take_in_with_text_of_another_note(bare_repo, JOIN)
+    mine.write(TRIPS, "# Trips\n\nOnly on Monday.\n")
+    commit(mine, "A new page about trips")
+    assert f"{TRIPS} doesn't come back unless it is named too" in refuse(mine, *BACK, PRICES, LABELS)
+    assert read_last_command(run(mine, "uninstall")) == [*BACK, TRIPS, PRICES, LABELS]
+
+
+@pytest.mark.parametrize("step", [SHORTEN, JOIN])
+def test_a_new_note_with_text_of_another_one_that_comes_back_by_itself_can_go(
+    bare_repo: Repo, step: dict[str, object]
+) -> None:
+    mine = take_in_with_text_of_another_note(bare_repo, step)
+    said = run(mine, "uninstall")
+    assert "has text of" not in said
+    assert read_last_command(said) == [*BACK, PRICES, LABELS]
+    run(mine, *BACK, PRICES, LABELS)
+    assert {path for path in list_notes(mine) if path.startswith("docs/")} == {SHOP, HOW, TRIPS}
+
+
+def test_an_old_note_goes_over_a_new_one_with_text_of_another_only_together_with_that(bare_repo: Repo) -> None:
+    bare_repo.write(TRIPS, f"# Trips\n\n{DELIVERY}{VANS}")
+    tried = make(
+        bare_repo,
+        {"note": HOW, "do": "move", "to": OVENS},
+        {**SPLIT, "to": [HOW, NEXT_TO_IT]},
+        {**SHORTEN, "to": [HOW]},
+    )
+    tried.there.git("mv", HOW, OVENS)
+    commit(tried.there, "1: Name it after what is in it")
+    split(tried.there, {HOW: BIG, NEXT_TO_IT: SMALL}, "2: Split the note about the shop")
+    tried.there.write(TRIPS, f"# Trips\n\n{VANS}")
+    tried.there.write(HOW, f"{BIG}\n{DELIVERY}")
+    commit(tried.there, "3: Put the delivery where it belongs")
+    mine = take_in(tried)
+    edit(mine, TRIPS, "Rule 3 about vans", "Rule 3 costs 12 and")
+    said = run(mine, "uninstall")
+    assert f"      only together with {TRIPS}, because what has its place has text of that\n" in said
+    assert f"{TRIPS} doesn't come back unless it is named too" in refuse(mine, *BACK, HOW)
+    run(mine, *BACK, HOW, TRIPS)
+    after = list_notes(mine)
+    assert (after[HOW], after[TRIPS]) == (write_part("ovens", 30), f"# Trips\n\n{DELIVERY}{VANS}")

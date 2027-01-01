@@ -5,6 +5,7 @@ Which notes a try-out split, and into which: as its plan says, as far as its com
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -31,12 +32,13 @@ def find_splits(root: Path, one: TryOut) -> dict[str, list[str]]:
     return dict(find_numbered_splits(root, one).values())
 
 
-def find_open_splits(root: Path, one: TryOut) -> list[OpenSplit]:
+def find_open_splits(root: Path, one: TryOut, without: Sequence[int] = ()) -> list[OpenSplit]:
     """
-    Those with a commit that still have something to do. A path that was there before says nothing by itself: its text
-    has to be another one. The setup can have changed it too, and that was no split.
+    Those with a commit that still have something to do, or will have once some numbers are left out. A path that was
+    there before says nothing by itself: its text has to be another one. The setup can have changed it too, and that was
+    no split.
     """
-    splits = find_numbered_splits(root, one)
+    splits = {number: split for number, split in find_numbered_splits(root, one).items() if number not in without}
     if not splits:
         return []
     done = read_numbers(root, one).kept
@@ -53,7 +55,9 @@ def find_open_splits(root: Path, one: TryOut) -> list[OpenSplit]:
         is_old = names[note] in now and note not in as_it_was and names[note] not in places
         is_still_there = note if is_old and not took_out(done[number], names[note]) else ""
         found[number] = OpenSplit(number, missing, as_it_was, is_still_there, [])
-    return find_waiting(found, splits, {name: number for name, number in numbered.items() if number not in done})
+    return find_waiting(
+        found, splits, {name: number for name, number in numbered.items() if number not in done or number in without}
+    )
 
 
 def find_waiting(

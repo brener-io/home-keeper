@@ -11,7 +11,7 @@ from operator import itemgetter
 from typing import NamedTuple
 
 from keeper.note_files.commit_files import CommitFiles
-from keeper.note_files.moves import list_runs
+from keeper.note_files.moves import list_runs, read_title
 from keeper.wording import count_note
 
 Splits = dict[str, list[str]]  # the paths of the new notes, by the path of the old one
@@ -28,12 +28,17 @@ class Part(NamedTuple):
 class Split(NamedTuple):
     parts: list[Part]
     lost: list[str]  # each piece of the old text that is in no new note
+    lost_title: str  # the one of them that was in the old title. Each new note has a title of its own
     is_still_there: bool  # the old note as well, and it isn't one of the new ones
     as_it_was: list[str]  # what the split didn't touch yet: a new note in the place of another one, and the old note
 
     @property
     def words(self) -> int:
         return sum(part.words or 0 for part in self.parts)
+
+    @property
+    def lost_words(self) -> int:
+        return sum(map(count_note, self.lost)) - count_note(self.lost_title)
 
     @property
     def missing(self) -> list[str]:
@@ -62,7 +67,8 @@ def look_at_split(old: CommitFiles, new: CommitFiles, note: str, to: list[str]) 
     ]
     as_it_was = [path for path in dict.fromkeys((*to, note)) if path in new.notes and is_same(path, old, new)]
     lost = [] if note in as_it_was else find_lost(old.own_notes[note], [*texts.values()])
-    return Split(parts, lost, note in new.own_notes and note not in to, as_it_was)
+    title = " ".join(read_words(read_title(note, old.own_notes[note])))
+    return Split(parts, lost, title if title in lost else "", note in new.own_notes and note not in to, as_it_was)
 
 
 def list_written(splits: Splits, old: CommitFiles, new: CommitFiles) -> Splits:
@@ -102,4 +108,7 @@ def find_lost(before: str, after: list[str]) -> list[str]:
 
 
 def read_words(text: str) -> list[str]:
-    return [word for word in text.split() if SAYS_SOMETHING.search(word)]
+    """
+    An accent can be a letter of its own in one note and a part of its letter in another.
+    """
+    return [word for word in unicodedata.normalize("NFC", text).split() if SAYS_SOMETHING.search(word)]

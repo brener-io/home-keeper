@@ -96,6 +96,28 @@ def test_text_that_is_in_none_of_the_new_notes_is_shown_as_gone(project: Repo) -
     assert "in none of the new notes" in read_result(project)
 
 
+def test_a_word_with_its_accent_written_in_another_way_is_not_gone(project: Repo) -> None:
+    project.write("docs/shop.md", f"{BIG}\nThe cafe\u0301 opens.\n\n{SMALL}")
+    project.commit()
+    there = start(project, SPLIT)
+    split(there, {PRICES: f"{BIG}\nThe caf\u00e9 opens.\n", LABELS: SMALL})
+    assert "none of the new notes" not in compare(project, "--all")
+
+
+def test_an_old_title_that_no_new_note_has_is_shown_but_is_nothing_worse(project: Repo) -> None:
+    """
+    Each new note has a title of its own, so that is how nearly every split goes.
+    """
+    project.write("docs/shop.md", f"# All about our shop\n\n{BIG}\n{SMALL}")
+    project.commit()
+    there = start(project, SPLIT)
+    split(there, {PRICES: BIG, LABELS: SMALL})
+    said = compare(project, "--all")
+    assert "In none of the new notes of docs/shop.md:\n  - All about our shop\n\n" in said
+    assert "of what was split" not in said
+    assert "of what was split" not in read_result(project)
+
+
 def test_with_all_text_in_the_new_notes_nothing_is_said_to_be_gone(project: Repo) -> None:
     there = start(project, SPLIT)
     split(there, {PRICES: BIG, LABELS: SMALL})

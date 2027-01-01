@@ -17,7 +17,6 @@ from keeper.try_outs.splits import find_splits
 from keeper.try_outs.view import COMMAND, tell_there_is_none
 from keeper.wording import (
     count_as,
-    count_note,
     join_words,
     print_some,
     say_words,
@@ -126,12 +125,12 @@ def say_what_a_split_lacks(comparison: Comparison) -> list[str]:
     splits = [change.split for change in comparison.changes if change.split]
     missing = [path for split in splits for path in split.missing]
     as_it_was = [path for split in splits for path in split.as_it_was]
-    lost = sum(count_note(piece) for split in splits for piece in split.lost)
+    lost = sum(split.lost_words for split in splits)
     said = []
     if missing:
         are = "isn't" if len(missing) == 1 else "aren't"
-        count = count_as(len(missing), "new note")
-        said.append(f"{count} of a split {are} there, so that split isn't done: {name_paths(missing)}.")
+        number = count_as(len(missing), "new note")
+        said.append(f"{number} of a split {are} there, so that split isn't done: {name_paths(missing)}.")
     if as_it_was:
         are = "is still as it was" if len(as_it_was) == 1 else "are still as they were"
         said.append(f"{count_as(len(as_it_was), 'note')} of a split {are}, so it isn't done: {name_paths(as_it_was)}.")
