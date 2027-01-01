@@ -1,6 +1,6 @@
 ---
 name: home-repair
-description: Clean up a repo whose markdown has got away from it. Lists every note, proposes what to keep, move, merge, cut or delete, and changes nothing until you say yes.
+description: Clean up a repo whose markdown has got away from it. Lists every note, proposes what to keep, move, merge, split, cut or delete, and changes nothing until you say yes.
 disable-model-invocation: true
 ---
 
@@ -72,9 +72,10 @@ reason what happens to the rest. A note that needs moving and fixing is a **Move
 | Verdict | When |
 | --- | --- |
 | **Keep** | Short, true, in the right place, linked |
-| **Fix** | Worth keeping where it is, but a fact is wrong, nothing links to it, or a note it links to is moving |
+| **Fix** | Worth keeping where it is, but a fact is wrong, nothing links to it, or a note it links to is moving or split |
 | **Move** | True, but in the wrong place |
-| **Merge** | Says what another note says, or a part of it. Name the note it goes into, or each one if it is split. |
+| **Merge** | Says what another note says, or a part of it. Name the note it goes into. |
+| **Split** | True and worth keeping, but about several things. "When a note is split" below says when, and how. |
 | **Cut** | Worth keeping, with parts that are finished, repeated or no longer true |
 | **Issue** | Work still to do. It belongs in the issue tracker. With no tracker, move it to one short list, `docs/ideas.md`. |
 | **Delete** | Finished, untrue, or a copy of what the code or git already shows |
@@ -89,9 +90,33 @@ Aim for this shape, bent to fit what the repo already does:
   name that file or command in its place. Write down a limit that somebody else sets, because no file here holds it. A
   dated observation can be cut, but if you keep it, keep its wording.
 
-Then make the **fact list**, in a temporary file outside the repo. It covers every note that will lose or change text. Give
-each fact one line: what it says, where it is now, and the note it will live in, or `lost` and why. In a long log, facts
-that share a home can share a line. These go missing most easily when text gets shorter:
+### When a note is split
+
+Look at each note from about 1,000 words: does it have two or more subjects that somebody would look for separately, such as
+how to install and why a supplier was chosen? Then it is a **Split**. The length is only the reason to look: a long note about
+one thing stays whole, whatever the number of its headings. These are never split: what a tool writes or reads by name, decision
+records, licences, changelogs, skills, and the notes that belong in the root.
+
+- **Place:** a folder with the name of the subject takes the old note's place, so `docs/shop.md` becomes `docs/shop/`, and the
+  new notes are right in it. One that was loose in the root gets its folder in `docs/`. Folders go at most two deep below the
+  folder for notes, without counting those that a tool needs. Where that would be a third, the new notes go in the folder that
+  the old one is in.
+- **Names:** each says what is in the note, in the style that most notes here have, or else in lower case with dashes. A note that
+  is there already gets a new name only when its name doesn't say what is in it, or when it moves anyway.
+- **Front page:** a folder with five notes or more has a `README.md` with one line and one link for each note, and no other text.
+  One that is there already gets the lines that it misses. A folder with fewer gets none: the note that led to the old
+  one links to each new one.
+- **Links:** every link to the old note leads to the right new one, and a link to a heading leads to the note that has that heading
+  now. Links in the text that moved start from another folder now, and some lead to a part that is in another new note: put those
+  right too.
+- **Its row in the plan** says "split into 6 notes", with their names. Text that goes because it is finished or untrue is named in
+  that same row.
+
+### The fact list
+
+Make it in a temporary file outside the repo. It covers every note that will lose or change text. Give each fact one
+line: what it says, where it is now, and the note it will live in, or `lost` and why. In a long log, facts that share a home can
+share a line. These go missing most easily when text gets shorter:
 
 - a problem that is still open, inside an old log. Give it its own line.
 - what happens if you don't
@@ -128,7 +153,7 @@ With more than about 10 rows that change something, offer them in batches, each 
 
 1. moves and small fixes
 2. deletes, merges and light cuts
-3. each heavy cut by itself
+3. each split and each heavy cut by itself
 
 Then ask which numbers to do: all, all except some, one batch, or only some. **Nothing changes before that answer**. A
 number that wasn't agreed stays as it is, and so does a letter that wasn't answered. If a note is to go but a letter in it
@@ -136,11 +161,11 @@ has no answer, the note stays with only those lines in it. Creating issues needs
 
 ## 5. Do it
 
-On a new branch for each batch, with one commit for each kind of change, in this order: move, fix, issue, merge, cut, delete.
-Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove the text it
-came from. A merged note goes in the same commit that merges it. If a fact's new home can't be edited yet, leave the fact
-where it is and tell the person it is waiting. The same goes for private text that is moving to another project: it leaves
-this repo once the person says it has arrived.
+On a new branch for each batch, with one commit for each kind of change, in this order: move, fix, issue, merge,
+split, cut, delete. Moving comes first, with `git mv`, so git still shows each note's history. Create an issue before you remove
+the text it came from. A merged note goes in the same commit that merges it, and a split one in the commit that makes its new
+notes. If a fact's new home can't be edited yet, leave the fact where it is and tell the person it is waiting. The same goes for
+private text that is moving to another project: it leaves this repo once the person says it has arrived.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:

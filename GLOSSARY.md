@@ -5,8 +5,12 @@ The words this project uses in one particular way.
 ## Language
 
 **Verdict**:
-What should happen to one markdown note: keep, fix, move, merge, cut, issue or delete.
+What should happen to one markdown note: keep, fix, move, merge, split, cut, issue or delete.
 _Avoid_: decision, status
+
+**Split**:
+One note about several things becomes a folder of notes about one thing each.
+_Avoid_: break up, divide, extract
 
 **Tool decision**:
 Whether this project uses, tests or drops a tool somebody else made.

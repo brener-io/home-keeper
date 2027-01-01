@@ -22,8 +22,8 @@ your yes.**
 - Once, in a project that already has a lot of notes.
 - Again later, if the notes have become a mess again.
 
-You don't need it for a few notes that are only too long: [the setup](set-up-a-project.md) offers to shorten those. Is a note long
-and a mess? Then take `home-repair`.
+You don't need it for a few notes that are only too long: [the setup](set-up-a-project.md) offers to shorten or split those. Is a
+note long and a mess? Then take `home-repair`.
 
 ## What you type
 
@@ -54,6 +54,7 @@ one gets a letter. You hear where it is and what kind of thing it is, but it isn
 | Fix | Something in it is wrong, or no other note has a link to it |
 | Move | It is true, but in the wrong place |
 | Merge | Another note says the same, so they become one |
+| Split | It is about several things, so it becomes a folder of short notes |
 | Cut | It stays, but gets shorter: parts of it are finished, repeated or untrue |
 | Issue | It is work that still has to be done, so it goes to your list of tasks |
 | Delete | The whole note goes: it is finished, untrue, or says only what you can see in the code |
