@@ -191,8 +191,8 @@ def test_after_a_clean_up_with_git_the_way_back_can_still_be_finished(
     edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
     first = ask(tried.mine, "try-out").splitlines()[0]
     assert first.startswith(
-        "How far it is: a part of it is gone. All of it is in main, but going back isn't ready yet. Its branch is gone. "
-        "Bring it back first: git worktree add "
+        "How far it is: a part of it is gone. All of it is in main, but going back isn't ready yet. "
+        "Its branch is gone. Bring it back first: git worktree add "
     )
     assert "its branch is gone. Bring it back first: git worktree add " in ask(tried.mine, "try-out", "remove")
     asked = re.findall(r"Bring it back first: git (.+)\. After that, look again: home_keeper.py try-out$", first)[0]

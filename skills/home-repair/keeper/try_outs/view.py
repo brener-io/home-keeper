@@ -90,9 +90,11 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
     """
     if found.stage is Stage.STOPPED:
         return f"Remove it, and start again: {COMMAND} remove"
-    if found.stage is Stage.PART_GONE:
-        return f"To take away what is left: {COMMAND} remove"
     where = f"{start_sentence(found.where)}. " if found.where else ""
+    if found.stage is Stage.PART_GONE:
+        where += f"{start_sentence(found.why)}. " if found.why else ""
+        again = f"After that, look again: {COMMAND}"
+        return where + (again if found.last else f"To take away what is left: {COMMAND} remove")
     if found.stage is Stage.IN_PROJECT:
         is_in_theirs = found.place == name_branch(found.mine)
         return where + (

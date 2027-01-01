@@ -31,9 +31,10 @@ say:
 
 - **"Not all of it is done":** nothing was changed. Name the open numbers, and ask: "Shall I do these too, or keep only what is
   done?" To do them, go on in step 3 of [TRY-OUT.md](TRY-OUT.md). To keep only what is done, run the command that it printed.
-- **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
-  which they want: leave that one out too, or you take this one out by hand, the way it says.
-- **They want a number back after all:** `git revert --no-edit` the commit that says "Take out", in `<folder>`. What that commit
+- **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines or shares
+  the commit, and ask which they want: leave that one out too, or you take this one out by hand, the way it says.
+- **They want a number back after all:** was it still open when it was left out? Then do it now, by step 3 of
+  [TRY-OUT.md](TRY-OUT.md), and run `--apply` again: its commit counts by itself. Otherwise `git revert --no-edit` the commit that says "Take out", in `<folder>`. What that commit
   deleted comes back, over a file that Git ignores in the same place: look for one first, and ask where it can go. Then run
   `--apply` again, with `--except` for the other numbers of that commit. Once their newest work came in, leave it: putting it
   back is then ordinary work, for after step 4.
@@ -53,7 +54,8 @@ say:
   take that merge out, the way it says. Settle the same lines again while you put the later commits back.
 - **All of it is in a branch, or a part** ("Finish it" on the screen). Look at these in this order:
   1. **"Before all its steps were done":** name each open number with what it would do, and ask: "Shall I do these too, or finish
-     it as it is?" To do them, go on in step 3 of [TRY-OUT.md](TRY-OUT.md) with the first one, and then come back here.
+     it as it is?" To do them, go on in step 3 of [TRY-OUT.md](TRY-OUT.md) with the first one, and then come back here. "Nobody can tell if all of it is done": say why,
+     name its commits, and ask whether to finish it as it is.
   2. **Settings in their own folder that aren't committed:** ask to commit those, or Git refuses the merge later.
   3. **It says that it is ready to go in:** only step 2 is left. Otherwise no settings there remember where it began: say that
      their old notes can't be put back in one go until this is done, and ask: "Shall I write that in the try-out? Then it has to go

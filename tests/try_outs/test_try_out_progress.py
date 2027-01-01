@@ -169,6 +169,19 @@ def test_a_number_that_was_left_out_can_be_done_after_all(tried: Tried) -> None:
     assert read_first(tried).startswith("How far it is: ready. ")
 
 
+def test_an_open_number_that_was_left_out_counts_again_once_it_is_done(tried: Tried) -> None:
+    """
+    Nothing was taken out of a note, so there is nothing that git revert can put back.
+    """
+    go_back_to_the_second_number(tried)
+    keep_well(tried, "--apply", "--except", "3", "4")
+    tried.there.git("rm", "-q", "docs/old.md")
+    commit(tried.there, "4: Remove what is finished")
+    said = keep_well(tried, "--apply")
+    assert "Taken out: 3.\n" in said
+    assert "It is ready to go into main" in said
+
+
 # Started with an older version, which didn't look at the plan
 
 
