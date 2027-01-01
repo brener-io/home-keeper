@@ -383,14 +383,25 @@ def draw_result(repo: Repo, *more: str, columns: int = 80) -> str:
 
 def test_the_result_looks_as_the_owner_agreed(project: Repo) -> None:
     there = start(project)
+    there.write(".home-keeper/work/try-out/plan.json", json.dumps({"notes": STEPS}))
     there.write("AGENTS.md", "Read docs/plan.md " + "rule " * 598)
-    there.write("docs/ideas.md", "idea " * 20)
-    there.git("mv", "PLAN.md", "docs/plan.md")
+    commit_all(there, "1: Shorten the rules")
+    there.git("rm", "-q", "PLAN.md")
     there.write("docs/plan.md", write_plan(900))
+    commit_all(there, "2: Move the plan")
     there.git("rm", "-q", "notes-old.md")
-    there.git("add", "--all")
-    there.git("commit", "-q", "--no-verify", "-m", "1: Shorten and move")
+    commit_all(there, "3: Remove what is finished")
+    there.write("docs/ideas.md", "idea " * 20)
+    commit_all(there, "4: Add a note for ideas")
     assert draw_result(project) == RESULT
+
+
+def commit_all(there: Repo, message: str) -> None:
+    """
+    As the agent does it for each number of the plan, without the hook.
+    """
+    there.git("add", "--all")
+    there.git("commit", "-q", "--no-verify", "-m", message)
 
 
 def test_drawing_the_result_changes_nothing(project: Repo) -> None:
