@@ -14,7 +14,7 @@ from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.moves import find_moves
 from keeper.note_files.reading_map import Note, count, make_reading_map
 from keeper.note_files.rules import Problems, find_problems, without_ignored
-from keeper.note_files.splits import Splits, spell_as_there
+from keeper.note_files.splits import Splits, list_written, spell_as_there
 from keeper.settings import CONFIG, DEFAULTS, parse_config
 from keeper.wording import count_note
 
@@ -84,7 +84,7 @@ def compare(root: Path, before: str, after: str, splits: Splits) -> Comparison:
     old, new = CommitFiles(root, before), CommitFiles(root, after)
     config = read_config(new)
     splits = spell_as_there(splits, old, new)
-    came_from = find_moves(old, new, splits)
+    came_from = find_moves(old, new, list_written(splits, old, new))
     went_to = {first: path for path, first in came_from.items()}
     old_side, new_side = look_at(old, config), look_at(new, config)
     no_longer_reached = {path: note for note, path in find_unread(old_side.reached, went_to, new, new_side.reached)}

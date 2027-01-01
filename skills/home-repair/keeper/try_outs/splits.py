@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
 from keeper.errors import SetupError
 from keeper.git import git, split_names
@@ -14,24 +15,42 @@ from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
 
 
+class OpenSplit(NamedTuple):
+    number: int
+    missing: list[str]  # new notes that aren't there
+    as_it_was: list[str]  # what the split didn't touch yet: a new note in the place of another one, and the old note
+
+
 def find_splits(root: Path, one: TryOut) -> dict[str, list[str]]:
     return dict(find_numbered_splits(root, one).values())
 
 
-def find_missing_notes(root: Path, one: TryOut) -> dict[int, list[str]]:
+def find_open_splits(root: Path, one: TryOut) -> list[OpenSplit]:
     """
-    The new notes that a split still has to make, by its number. A plan can write an accent in another way than Git.
+    Those with a commit that still have something to do. A path that was there before says nothing by itself: its text
+    has to be another one. The setup can have changed it too, and that was no split.
     """
     splits = find_numbered_splits(root, one)
     if not splits:
-        return {}
-    listed = git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", one.branch_ref)
-    there = {unicodedata.normalize("NFC", path) for path in split_names(listed)}
-    missing = {
-        number: [path for path in to if unicodedata.normalize("NFC", path) not in there]
-        for number, (_, to) in splits.items()
-    }
-    return {number: paths for number, paths in missing.items() if paths}
+        return []
+    now, *before = (read_ids(root, commit) for commit in (one.branch_ref, one.starting_ref, one.setup))
+    found = []
+    for number, (note, to) in splits.items():
+        names = {path: unicodedata.normalize("NFC", path) for path in (*to, note)}
+        missing = [path for path in to if names[path] not in now]
+        as_it_was = [
+            path for path, name in names.items() if name in now and any(now[name] == ids.get(name) for ids in before)
+        ]
+        found.append(OpenSplit(number, missing, as_it_was))
+    return [split for split in found if split.missing or split.as_it_was]
+
+
+def read_ids(root: Path, commit: str) -> dict[str, str]:
+    """
+    Git's id of each file, by its path. A plan can write an accent in another way than Git, so here there is one way.
+    """
+    entries = (entry.split("\t", 1) for entry in split_names(git(root, "ls-tree", "-r", "-z", "--full-tree", commit)))
+    return {unicodedata.normalize("NFC", path): about.split()[2] for about, path in entries}
 
 
 def find_numbered_splits(root: Path, one: TryOut) -> dict[int, tuple[str, list[str]]]:

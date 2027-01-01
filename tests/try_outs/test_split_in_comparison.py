@@ -129,14 +129,43 @@ def test_a_new_note_can_have_the_path_of_the_old_one(project: Repo) -> None:
     ]
 
 
+def test_a_path_that_the_split_did_not_write_yet_is_no_new_note(project: Repo) -> None:
+    there = start(project, {**SPLIT, "to": ["docs/shop.md", "docs/labels.md"]})
+    there.write("docs/labels.md", SMALL)
+    commit(there, "1: The labels")
+    said = compare(project, "--all")
+    assert "1 note of a split is still as it was, so it isn't done: docs/shop.md." in said
+    assert read_rows(said)[:3] == [
+        "| docs/shop.md | split into 1 of 2 notes | 844 | 142 |",
+        "| docs/shop.md | still as it was |  |  |",
+        "| docs/labels.md | split off from docs/shop.md |  | 142 |",
+    ]
+    assert "in none of the new notes" not in said
+
+
+def test_another_note_that_waits_to_be_moved_is_not_shown_as_gone_or_split_off(project: Repo) -> None:
+    move = {"note": "docs/how.md", "do": "move", "to": "docs/ovens.md"}
+    there = start(project, {**SPLIT, "to": ["docs/how.md", "docs/labels.md"]}, move)
+    split(there, {"docs/labels.md": SMALL})
+    said = compare(project, "--all")
+    assert "1 note of a split is still as it was, so it isn't done: docs/how.md." in said
+    assert (
+        "\n  - Rule 99 about prices is useful here\n" in said.partition("In none of the new notes of docs/shop.md:")[2]
+    )
+    assert "| docs/how.md | still as it was |  |  |" in said
+    assert "gone" not in said
+    (row,) = [line for line in project.keeper("try-out", "result").stdout.splitlines() if " how.md " in line]
+    assert "split off" not in row
+
+
 def test_an_old_note_that_is_still_there_beside_its_new_ones_is_named(project: Repo) -> None:
     there = start(project, SPLIT)
     there.write(PRICES, BIG)
     there.write(LABELS, SMALL)
     commit(there, "1: Split the note about the shop")
-    assert read_rows(compare(project, "--all"))[0] == (
-        "| docs/shop.md | split into 2 notes, and still there itself | 844 | 844 |"
-    )
+    said = compare(project, "--all")
+    assert "1 note of a split is still as it was, so it isn't done: docs/shop.md." in said
+    assert read_rows(said)[0] == "| docs/shop.md | split into 2 notes, and still there itself | 844 | 844 |"
 
 
 def test_notes_that_moved_were_joined_or_removed_are_shown_as_without_a_split(project: Repo) -> None:
