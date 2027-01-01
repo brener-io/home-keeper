@@ -73,7 +73,7 @@ Then wait. What they asked for before they saw this list, such as "take it out c
 | A yes to old notes, without a word about one that changed | That note stays as it is now |
 | They want the old one of a note that changed | Name that note after `--old-notes`. Each one needs its own choice. |
 | A yes to old notes, without a word about the new notes of a split | Those stay |
-| They want new notes of a split gone too | Name each of those after `--old-notes`. The script's last line has the command for all of them. |
+| They want new notes of a split gone too | Name each of those after `--old-notes`. The script's line "Without the new notes of a split too" names all that can go now, with the old notes that have to come back for it. Name those old ones in your question. One that isn't in that line has to be committed first. |
 | They want to keep or read something that is nowhere else | Show it or copy it to where they say. Then ask about the rest again. |
 | A yes to old notes and none to "take it out" | Change nothing. Say that the old notes come back only together with taking it out. |
 | No, or nothing clear about "take it out" | Change nothing |

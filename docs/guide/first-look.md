@@ -140,8 +140,8 @@ Under the screen, briefly:
   start.
 - with a split: your helper reads only what it needs
 - how many words belong to other tools
-- that connected tools (MCP servers) can take more room than notes, also with HomeKeeper. See `/context` in
-  Claude Code, `/mcp` in Codex.
+- that connected tools (MCP servers) can take more room than notes, and that HomeKeeper leaves them alone. See
+  `/context` in Claude Code, `/mcp` in Codex.
 - without Git: that HomeKeeper needs it, and the setup can start it
 
 ### 5. Let the person choose
