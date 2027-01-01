@@ -82,9 +82,25 @@ def find_where_a_part_is(root: Path, one: TryOut) -> str:
     first = find_first_places(root, one)
     merged = {*find_others(root, one, f"--contains={one.setup}")}
     if merged:
-        return name_branch(min(merged, key=lambda ref: (ref not in first, ref)))
+        return name_branch(min(merged, key=lambda ref: (ref not in first, is_copy(root, one, ref), ref)))
     part = find_part_as_new_commit(root, one)
     return part.place if part else ""
+
+
+def is_joined(root: Path, one: TryOut, place: str) -> bool:
+    """
+    Whether it went into that branch, by its name. Another one that only goes on from the try-out can be a copy. One
+    that was moved forward to the try-out looks the same in Git, so that counts only where it goes.
+    """
+    refs = [ref for ref in find_others(root, one) if name_branch(ref) == place]
+    return any(ref in find_first_places(root, one) or not is_copy(root, one, ref) for ref in refs)
+
+
+def is_copy(root: Path, one: TryOut, ref: str) -> bool:
+    """
+    The setup is among its own commits. After a merge it is only among those that came in with that.
+    """
+    return one.setup in git(root, "rev-list", "--first-parent", ref, "--not", f"{one.setup}^").decode().split()
 
 
 def find_part_as_new_commit(root: Path, one: TryOut) -> Part | None:

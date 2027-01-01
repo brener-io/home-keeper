@@ -15,6 +15,7 @@ from keeper.try_outs.kept import (
     find_own_branch,
     find_where_a_part_is,
     find_where_it_is,
+    is_joined,
     is_part_of,
     is_remembered,
     is_their_own,
@@ -54,6 +55,7 @@ class FoundStage(NamedTuple):
     mine: str  # the branch that the person is on, as a whole name. It can be empty, or one of the try-out itself
     place: str = ""  # the branch that has all of it, by its name
     part_in: str = ""  # when none has: a branch that has work of it, by its name
+    is_joined: bool = False  # it went into one of those, which isn't just a second branch with the same work
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
@@ -106,7 +108,15 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
     place = find_where_it_is(root, one)
     part_in = "" if place else find_where_a_part_is(root, one)
     is_unfinished = bool(place or part_in) and not is_remembered(root, one)
-    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished, progress=find_progress(root, one))
+    found = FoundStage(
+        Stage.IN_PROJECT,
+        mine,
+        place,
+        part_in,
+        is_joined=bool(place) or is_joined(root, one, part_in),
+        is_unfinished=is_unfinished,
+        progress=find_progress(root, one),
+    )
     if place and not is_unfinished:
         return found
     try:
@@ -119,7 +129,7 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
     newer_place = find_newer_on_server(root, one, mine)
     # What is in a branch already has to be finished first, for the way back. The rest can come after that.
-    if found.progress.open and not (part_in and is_made_ready):
+    if found.progress.open and not (found.is_joined and is_made_ready):
         stage = Stage.NOT_ALL_DONE
     elif not is_made_ready:
         stage = find_stage_before(found.progress)

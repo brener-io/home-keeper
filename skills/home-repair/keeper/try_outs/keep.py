@@ -116,7 +116,7 @@ def insist_none_is_open(one: TryOut, found: FoundStage, leaves_out: list[int]) -
     Of the numbers of the plan. What is in a branch already is finished first, for the way back.
     """
     still_open = [number for number in found.progress.open if number not in leaves_out]
-    if still_open and not found.where and not is_merging(one):
+    if still_open and not found.is_joined and not is_merging(one):
         raise SetupError(
             f"not all of it is done. Still open: {name_numbers(still_open)}. home-setup goes on with that. To keep "
             f"only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}. "
@@ -129,12 +129,17 @@ def say_how_to_leave_out(numbers: list[int]) -> str:
 
 
 def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> None:
+    made = [number for number in numbers if number not in found.progress.open]
+    if found.stage is Stage.IN_PROJECT and not made:
+        raise SetupError(
+            f"{name_numbers(numbers)} can't be taken out, because that was never done, and the rest is in "
+            f"{found.place} already. Nothing was changed."
+        )
     if not applies:
         raise SetupError(
             "--except only counts together with --apply, after the person's yes: "
             f"{say_how_to_leave_out(numbers)}. Nothing was changed."
         )
-    made = [number for number in numbers if number not in found.progress.open]
     if not made:
         return
     named = name_numbers(made)
@@ -242,7 +247,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         tell_what_is_open(found)
     if numbers.out:
         print(f"Taken out: {name_numbers([*numbers.out])}.")
-    if found.progress.said and not (found.part_in and found.progress.open):  # that was told above
+    if found.progress.said and not (found.is_joined and found.progress.open):  # that was told above
         print(found.progress.said)
     if found.stage is Stage.WAITS_FOR_CHOICE:
         tell_conflicts(root, one)
@@ -270,7 +275,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         tell_files_in_the_way(root, mine, one.branch_ref)
         if tell_newer_on_server(root, found):
             return 0
-        if found.progress.open and not found.part_in:
+        if found.progress.open and not found.is_joined:
             leave_out = say_how_to_leave_out(found.progress.open)
             print(
                 f"home-setup goes on with what is open. To keep only what is done, after the person's yes: {leave_out}"

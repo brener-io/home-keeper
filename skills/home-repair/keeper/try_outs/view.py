@@ -79,7 +79,7 @@ def tell_what_is_open(found: FoundStage) -> None:
     progress = found.progress
     if found.place and progress.why:
         print(progress.said)
-    if place and progress.open:
+    if found.is_joined and progress.open:
         print(f"It went into {place} before all its steps were done. {progress.said}")
         print_some([f"{number}: {progress.notes[number - 1]}" for number in progress.open], "")
 
