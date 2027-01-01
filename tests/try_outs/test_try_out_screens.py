@@ -331,9 +331,9 @@ RESULT = """\
 ║ Better: The AI reads less at the start of every conversation, 600    ║
 ║ words now and 2,400 before. With the notes it opens only when        ║
 ║ needed, the AI has less to read, 1,500 words now and 5,400 before. 1 ║
-║ note that broke a rule is gone. Fewer notes break a rule, 1 now and  ║
-║ 3 before.                                                            ║
-║ Not better: Nothing that can be counted.                             ║
+║ note that broke a rule is gone. 2 notes no longer break a rule that  ║
+║ they broke before.                                                   ║
+║ Not better: 1 note newly breaks a rule.                              ║
 ╟──────────────────────────────────┬───────────────────────────────────╢
 ║ BEFORE                           │ AFTER                             ║
 ╟──────────────────────────────────┼───────────────────────────────────╢

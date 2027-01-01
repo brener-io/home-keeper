@@ -316,7 +316,7 @@ def test_it_is_not_little_when_more_notes_follow_the_rules(project: Repo) -> Non
     there.commit()
     said = compare(project)
     assert read_rows(said)["Notes that follow the rules"] == ["3 of 4", "4 of 4"]
-    assert "Fewer notes break a rule, 0 now and 1 before." in say_first(project).splitlines()[0]
+    assert "1 note no longer breaks a rule that it broke before." in say_first(project).splitlines()[0]
     assert "as much to read" not in said
 
 
@@ -386,7 +386,7 @@ def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
     there.commit()
     better, not_better = say_first(project).splitlines()
     assert better.startswith(f"Better: {WHEN_NEEDED} less to read")
-    assert not_better.endswith(" More notes break a rule, 3 now and 1 before.")
+    assert not_better.endswith(" 2 notes newly break a rule.")
     assert "docs/two.md: no other note links to it" in compare(project, "--all")
 
 
@@ -397,6 +397,33 @@ def test_it_says_how_many_notes_that_broke_a_rule_are_gone_also_when_little_chan
     better, not_better = say_first(project).splitlines()
     assert better == "Better: 1 note that broke a rule is gone."
     assert f"{WHEN_NEEDED} about as much to read" in not_better
+
+
+def test_a_note_that_broke_a_rule_and_is_gone_does_not_hide_a_new_one_that_breaks_one(project: Repo) -> None:
+    there = start(project)
+    there.git("rm", "-q", "docs/lost.md")
+    there.write("docs/loose.md", "other " * 40)
+    there.commit()
+    better, not_better = say_first(project).splitlines()
+    assert better == "Better: 1 note that broke a rule is gone."
+    assert not_better.endswith(" 1 note newly breaks a rule.")
+
+
+def test_a_note_that_breaks_another_rule_than_before_is_said_on_both_sides(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/lost.md", "lost.md")  # linked now, but in the root
+    there.write("AGENTS.md", RULES + " lost.md")
+    there.commit()
+    better, not_better = say_first(project).splitlines()
+    assert "1 note no longer breaks a rule that it broke before." in better
+    assert "1 note newly breaks a rule." in not_better
+
+
+def test_a_note_that_still_breaks_the_same_rule_after_a_move_is_no_news(project: Repo) -> None:
+    there = start(project)
+    there.git("mv", "docs/lost.md", "docs/deep.md")
+    there.commit()
+    assert "a rule" not in say_first(project)
 
 
 def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) -> None:
@@ -414,7 +441,7 @@ def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) 
     there.commit()
     better, not_better = say_first(project).splitlines()
     assert better == "Better: 2 notes that broke a rule are gone."
-    assert not_better.endswith(" More notes break a rule, 6 now and 4 before.")
+    assert not_better.endswith(" 4 notes newly break a rule.")
 
 
 def test_both_sides_are_judged_by_the_settings_of_the_try_out(project: Repo) -> None:

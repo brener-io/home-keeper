@@ -77,8 +77,10 @@ def say_better(comparison: Comparison) -> list[str]:
     gone = comparison.wrong_gone
     if gone:
         said.append(f"{count_as(gone, 'note')} that broke a rule {'is' if gone == 1 else 'are'} gone.")
-    if before.wrong - after.wrong > gone:
-        said.append(f"fewer notes break a rule, {after.wrong} now and {before.wrong} before.")
+    right = len(comparison.now_right)
+    if right:
+        breaks, it = ("breaks", "it") if right == 1 else ("break", "they")
+        said.append(f"{count_as(right, 'note')} no longer {breaks} a rule that {it} broke before.")
     return said
 
 
@@ -100,8 +102,9 @@ def say_not_better(comparison: Comparison) -> list[str]:
         are, them = ("is", "it") if len(left) == 1 else ("are", "them")
         number = count_as(len(left), "note")
         said.append(f"{number} {are} still there, but the AI no longer finds {them}, {say_size(left)}.")
-    if after.wrong > before.wrong:
-        said.append(f"more notes break a rule, {after.wrong} now and {before.wrong} before.")
+    wrong = len(comparison.now_wrong)
+    if wrong:
+        said.append(f"{count_as(wrong, 'note')} newly {'breaks' if wrong == 1 else 'break'} a rule.")
     return said
 
 
