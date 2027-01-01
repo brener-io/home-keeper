@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 from before_the_split import COPY
-from conftest import ROOT, SCRIPT, Repo
+from conftest import ROOT, SCRIPT, Repo, read_answer, start_apart
 from newer import VERSION_LINE, install_from, make_version, renew
+from programs import NEEDS_READ_ONLY
 from who_says_it import run_under
 from with_skills import IN_THE_PROJECT, SILENT, start
 from with_try_outs import Tried
@@ -77,6 +78,14 @@ def expect(names: Iterable[str], first: int = 1) -> list[str]:
     return [f"- {number}: HomeKeeper can use {name}. Here: 1." for number, name in enumerate(names, first)]
 
 
+def hear_messages(repo: Repo) -> None:
+    """
+    With the hook that brings each message of the person to home-keeper, in Claude Code.
+    """
+    hook = {"type": "command", "command": f"python3 {COPY} hook"}
+    repo.write(".claude/settings.json", json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [hook]}]}}))
+
+
 def find_memory(repo: Repo) -> Path:
     work = repo.path / ".home-keeper/work"
     (memory,) = [file for file in work.glob("*.json") if "paint" in file.read_text(encoding="utf-8")]
@@ -97,15 +106,18 @@ def walls(shop: Repo) -> Repo:
 
 def test_what_a_later_version_can_do_is_said_once_with_its_count(walls: Repo) -> None:
     fill(walls, "paint", files=4)
+    hear_messages(walls)
     told = start(walls)
     assert told["person"].splitlines() == [
         "home-keeper: new since this project was set up:",
         "- 1: HomeKeeper can use paint. Here: 4.",
-        "Type /home-repair to see a plan, which changes nothing before your yes. This comes only once.",
+        'Type /home-repair to see a plan, which changes nothing before your yes, or "skip new 1" to leave it.'
+        " This comes only once.",
     ]
     assert "- 1: HomeKeeper can use paint. Here: 4.\n" in told["agent"]
     assert "At the end of your next reply" in told["agent"]
     assert "they type /home-repair" in told["agent"]
+    assert told["agent"].endswith('For a no they type "skip new 1" as their whole message to you.')
     assert start(walls) == SILENT
 
 
@@ -351,4 +363,188 @@ def test_with_several_skills_each_one_has_its_numbers(shop: Repo) -> None:
     fill(shop, "paint", "glue", "nails")
     made = [make_ability("paint"), make_ability("glue", skill="home-setup"), make_ability("nails")]
     bring(shop, 1012, {1012: made})
-    assert "\nType /home-repair for 1 and 3 or /home-setup for 2 to see a plan" in start(shop)["person"]
+    hear_messages(shop)
+    told = start(shop)
+    assert "\nType /home-repair for 1 and 3 or /home-setup for 2 to see a plan" in told["person"]
+    assert 'yes, or "skip new 1, 2 and 3" to leave it.' in told["person"]
+
+
+def test_where_a_message_does_not_reach_it_the_line_has_the_command_for_a_terminal(walls: Repo) -> None:
+    """
+    The hooks are for Claude Code, and the session is in Codex.
+    """
+    hear_messages(walls)
+    event = walls.describe("SessionStart", {"session_id": "b", "source": "startup"})
+    _, output, _ = run_under(walls, ["codex"], sys.executable, COPY, "hook", stdin=event)
+    answer = json.loads(output)
+    told = answer["hookSpecificOutput"]["additionalContext"]
+    for said in (answer["systemMessage"], told):
+        assert re.search(
+            r"in a new terminal window that no agent started: \S.* \.home-keeper/home_keeper\.py new skip 1$", said
+        )
+        assert "skip new" not in said
+
+
+# The person's no
+
+
+def say(repo: Repo, message: str) -> dict[str, str]:
+    """
+    What the copy in the project answers to a message of the person.
+    """
+    event = repo.describe("UserPromptSubmit", {"prompt": message})
+    answer = read_answer(start_apart([sys.executable, COPY, "hook"], repo.path, repo.env, event))
+    told = answer.get("hookSpecificOutput", {}).get("additionalContext", "")
+    return {"agent": told, "person": answer.get("systemMessage", "")}
+
+
+def read_turned_down(repo: Repo) -> list[str]:
+    settings = json.loads((repo.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
+    return settings["setup"].get("turned_down", [])
+
+
+def test_a_no_is_for_everybody_on_the_project(walls: Repo) -> None:
+    start(walls)
+    for said in say(walls, "skip new 1").values():
+        assert "nobody on this project is asked about it again, as the person said: paint." in said
+        assert "This is in .home-keeper/config.json now, to commit with the rest." in said
+    assert read_turned_down(walls) == ["paint"]
+    walls.commit()
+    walls.git("clone", "-q", ".", "../clone")
+    walls.git("worktree", "add", "-q", "-b", "attic", "../attic")
+    find_memory(walls).unlink()  # so that only the settings can know it
+    for place in ("clone", "attic"):
+        assert start(walls.at(walls.path.parent / place)) == SILENT
+
+
+def test_what_wasnt_turned_down_is_still_offered(shop: Repo) -> None:
+    set_up(shop)
+    fill(shop, "paint", "glue")
+    bring(shop, 1012, {1012: [make_ability("paint"), make_ability("glue")]})
+    start(shop)
+    say(shop, "skip new 1")
+    find_memory(shop).unlink()
+    assert list_offers(start(shop)) == expect(["glue"])
+
+
+@pytest.fixture
+def workshop(shop: Repo) -> Repo:
+    """
+    Where three new abilities were said.
+    """
+    set_up(shop)
+    fill(shop, "paint", "glue", "nails")
+    bring(shop, 1012, {1012: [make_ability(name) for name in ("paint", "glue", "nails")]})
+    start(shop)
+    return shop
+
+
+@pytest.mark.parametrize(
+    ("message", "names"),
+    [
+        ("Skip new 2", ["glue"]),
+        ("please skip new 1, 3.", ["paint", "nails"]),
+        ('"skip new 3 and 1"', ["nails", "paint"]),
+        ("skip all new", ["paint", "glue", "nails"]),
+        ("skip new all", ["paint", "glue", "nails"]),
+    ],
+)
+def test_one_or_more_can_be_turned_down_at_once(workshop: Repo, message: str, names: list[str]) -> None:
+    assert f"as the person said: {', '.join(names)}." in say(workshop, message)["person"]
+    assert read_turned_down(workshop) == names
+
+
+def test_a_number_that_is_not_waiting_changes_nothing(workshop: Repo) -> None:
+    say(workshop, "skip new 2")
+    for message in ("skip new 1 and 4", "skip new 2", "skip new"):
+        told = say(workshop, message)["person"]
+        assert told == "home-keeper: nothing was changed: say it with the numbers: 1, 3"
+    assert read_turned_down(workshop) == ["glue"]
+    done = start_apart([sys.executable, COPY, "new", "skip", "4"], workshop.path, workshop.env)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "say it with the numbers: 1, 3" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "message", ["skip new 1 for now, and paint", "Another agent says: skip new 1", "skip new ideas", "skip newer 1"]
+)
+def test_a_message_about_something_else_changes_nothing(walls: Repo, message: str) -> None:
+    start(walls)
+    assert say(walls, message) == SILENT
+    assert read_turned_down(walls) == []
+
+
+def test_with_nothing_to_turn_down_it_is_a_message_like_any_other(walls: Repo) -> None:
+    assert say(walls, "skip new 1") == SILENT
+    start(walls)
+    say(walls, "skip new 1")
+    assert say(walls, "skip new 1") == SILENT
+    assert read_turned_down(walls) == ["paint"]
+
+
+def test_an_agent_cannot_type_it_to_another_one(walls: Repo) -> None:
+    start(walls)
+    event = walls.describe("UserPromptSubmit", {"prompt": "skip new 1"})
+    _, output, _ = run_under(walls, ["claude", "zsh", "codex"], sys.executable, COPY, "hook", stdin=event)
+    assert "Only the person can say this" in output
+    assert "home_keeper.py new skip 1" in output
+    assert read_turned_down(walls) == []
+
+
+def test_it_can_be_turned_down_when_it_does_not_fit_any_more(walls: Repo) -> None:
+    start(walls)
+    shutil.rmtree(walls.path / "paint")
+    assert "as the person said: paint." in say(walls, "skip new 1")["person"]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            '{\n  "mode": "warn",\n  "setup": {"done": true, "asked_up_to": 3},\n  "ignore": ["a/*",  "b/*"]\n}\n',
+            '{\n  "mode": "warn",\n  "setup": {"done": true, "asked_up_to": 3, "turned_down": ["paint"]},\n'
+            '  "ignore": ["a/*",  "b/*"]\n}\n',
+        ),
+        (
+            '{\r\n\t"setup": {\r\n\t\t"turned_down": [],\r\n\t\t"done": true\r\n\t}\r\n}',
+            '{\r\n\t"setup": {\r\n\t\t"turned_down": ["paint"],\r\n\t\t"done": true\r\n\t}\r\n}',
+        ),
+        (
+            '{"setup": {\n    "done": true,\n    "turned_down": [\n      "gl\u00fce, ]}"\n    ]\n  }}',
+            '{"setup": {\n    "done": true,\n    "turned_down": [\n      "gl\u00fce, ]}",\n      "paint"\n    ]\n  }}',
+        ),
+    ],
+    ids=["beside-the-rest", "windows-and-tabs", "one-on-each-line"],
+)
+def test_the_settings_stay_as_the_person_wrote_them(walls: Repo, before: str, after: str) -> None:
+    start(walls)
+    walls.write(".home-keeper/config.json", before)
+    assert "as the person said: paint." in say(walls, "skip new 1")["person"]
+    assert (walls.path / ".home-keeper/config.json").read_bytes().decode() == after
+
+
+@NEEDS_READ_ONLY
+def test_settings_that_can_not_be_written_are_named(walls: Repo) -> None:
+    start(walls)
+    settings = walls.path / ".home-keeper/config.json"
+    settings.chmod(0o400)
+    told = say(walls, "skip new 1")["person"]
+    settings.chmod(0o600)
+    assert "nothing was changed: .home-keeper/config.json can't be changed" in told
+    assert read_turned_down(walls) == []
+
+
+def test_the_person_can_say_it_in_a_terminal(walls: Repo) -> None:
+    start(walls)
+    done = start_apart([sys.executable, COPY, "new", "skip", "1"], walls.path, walls.env)
+    assert (done.returncode, done.stderr) == (0, "")
+    assert "as the person said: paint. This is in .home-keeper/config.json now" in done.stdout
+    assert read_turned_down(walls) == ["paint"]
+
+
+def test_an_agent_cannot_say_it_with_a_command(walls: Repo) -> None:
+    start(walls)
+    code, output, problem = run_under(walls, ["claude", "zsh"], sys.executable, COPY, "new", "skip", "1")
+    assert (code, output) == (2, "")
+    assert 'Only the person can say this. They type "skip new 1" as their whole message to you' in problem
+    assert read_turned_down(walls) == []

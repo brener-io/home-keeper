@@ -151,6 +151,19 @@ def test_the_rest_of_the_settings_stays_as_the_person_wrote_it(kiln: Session, re
     assert rest.partition("{}")[0] in after
 
 
+def test_each_fine_file_gets_a_line_of_its_own_in_the_settings(kiln: Session) -> None:
+    settings = kiln.repo.path / ".home-keeper/config.json"
+    settings.write_bytes(b'{\n  "mode": "warn",\n  "sweep": {"after_reply": true}\n}\n')
+    for file, text in (("a.py", "x\n"), ("b.py", "y\n"), ("a.py", "z\n")):
+        kiln.repo.write(file, text)
+        kiln.repo.apart("fine", "file", file)
+    a, b = (kiln.repo.run("git", "hash-object", file).stdout.strip() for file in ("a.py", "b.py"))
+    assert settings.read_text(encoding="utf-8") == (
+        '{\n  "mode": "warn",\n  "sweep": {"after_reply": true},\n'
+        f'  "fine_files": {{\n    "a.py": "{a}",\n    "b.py": "{b}"\n  }}\n}}\n'
+    )
+
+
 # Until it changes a lot
 
 

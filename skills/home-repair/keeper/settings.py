@@ -55,13 +55,15 @@ DEFAULTS: dict[str, Any] = {
     },
     # kept_lists has the lists of open work that the person keeps beside the tickets, so nobody asks about them again.
     # renew_copy lets a newer version take the place of this one without asking each time, so it needs a yes.
-    # asked_up_to is the version up to which setup asked about everything that HomeKeeper can do.
+    # asked_up_to is the version up to which setup asked about everything that HomeKeeper can do. turned_down has the
+    # names of the newer abilities that the person said no to.
     "setup": {
         "done": False,
         "skill_sets": [],
         "notice_skills": True,
         "notice_new": True,
         "asked_up_to": 0,
+        "turned_down": [],
         "kept_lists": [],
         "renew_copy": False,
     },

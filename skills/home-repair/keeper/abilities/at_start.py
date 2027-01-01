@@ -9,15 +9,16 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from keeper.abilities.new_in import NEW_IN, Ability
+from keeper.abilities.new_in import Ability
+from keeper.abilities.unasked import NEW_ABILITIES, SAID_ABOUT_ABILITIES, find_unasked
 from keeper.agent import is_codex_at_work, name_command
+from keeper.agent_hooks.read import find_hooks
 from keeper.copies.arrival import find_arrived
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told
-from keeper.git import is_try_out
+from keeper.person import explain_terminal
 from keeper.said import forget_damaged, keep_said, read_said
+from keeper.settings import OWN_COMMAND
 from keeper.wording import join_words
-
-SAID_ABOUT_ABILITIES = "abilities.json"  # in the work folder
 
 
 class Offer(NamedTuple):
@@ -31,17 +32,15 @@ def notice_abilities(
     """
     What is new, fits this project and wasn't said yet. It is marked before it is said, so that it comes only once.
     """
-    setup = config["setup"]
-    if not (setup["done"] and setup["notice_new"]):
+    if not config["setup"]["notice_new"]:
         return NOTHING
-    brought = [(version, one) for version, some in sorted(NEW_IN.items()) for one in some]
-    new = [(version, one) for version, one in brought if version > setup["asked_up_to"]]
     try:
+        unasked = find_unasked(root, config)
         # With a damaged memory nobody knows what was said, so this conversation stays quiet and the next begins anew
-        if not new or is_try_out(root) or forget_damaged(root, SAID_ABOUT_ABILITIES):
+        if not unasked or forget_damaged(root, SAID_ABOUT_ABILITIES):
             return NOTHING
         said = read_said(root, SAID_ABOUT_ABILITIES)
-        waiting = [(version, one) for version, one in new if one.name not in said]
+        waiting = [(version, one) for version, one in unasked if one.name not in said]
         # The skills on this computer do the work, and they can be older than the copy in the project
         arrived = find_arrived(root, environment) if waiting else []
         able = [one for version, one in waiting if arrived and version <= arrived[0].version]
@@ -77,8 +76,28 @@ def explain_offers(root: Path, offers: dict[int, Offer], environment: Mapping[st
         f"{command} for {join_words(some)}" if len(numbers) > 1 else command for command, some in numbers.items()
     )
     plan = "to see a plan, which changes nothing before"
-    return Told(
+    ask = (
         f"{about}\nAt the end of your next reply, whatever it is about, tell the person this once, and leave it to"
-        f" them. For it, they type {skill} {plan} their yes.",
-        f"{about}\nType {skill} {plan} your yes. This comes only once.",
+        f" them. For it, they type {skill} {plan} their yes. For a no"
     )
+    answer = f"{about}\nType {skill} {plan} your yes"
+    no = f'"{NEW_ABILITIES.name_message(offers)}"'
+    if hears_messages(root, in_codex, environment):
+        return Told(
+            f"{ask} they type {no} as their whole message to you.",
+            f"{answer}, or {no} to leave it. This comes only once.",
+        )
+    command = NEW_ABILITIES.name_command(offers)
+    return Told(
+        f"{ask} {explain_terminal(command)}",
+        f"{answer}. This comes only once. To leave it, run this in the project, in a new terminal window that no agent"
+        f" started: {OWN_COMMAND} {command}",
+    )
+
+
+def hears_messages(root: Path, in_codex: bool, environment: Mapping[str, str]) -> bool:
+    """
+    This line needs only the hook for a start, and not the one that brings the person's messages.
+    """
+    hooks, _ = find_hooks(root, "codex" if in_codex else "claude", environment)
+    return any(hook.event == "UserPromptSubmit" and hook.is_right() for hook in hooks)

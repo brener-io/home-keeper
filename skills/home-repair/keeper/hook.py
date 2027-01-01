@@ -10,6 +10,7 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
+from keeper.abilities.unasked import NEW_ABILITIES
 from keeper.check import check_saved_note
 from keeper.event import Verdict
 from keeper.handoffs.automatic import ask_to_save, begin_reply
@@ -25,7 +26,8 @@ from keeper.privacy.sweep import pass_findings_on, sweep
 from keeper.privacy.written import keep_what_was_written
 from keeper.reviews.before_push import look_before_push, see_other_review
 from keeper.session_start import answer_start
-from keeper.skills import take_skip
+from keeper.skills import ABOUT_SKILLS
+from keeper.turn_down import take_no
 from keeper.wording import shorten_line
 
 
@@ -90,7 +92,8 @@ def answer_event(event: dict[str, Any], can_wake: bool) -> int:
             take_yes(event, os.environ)
             or take_answer(event, os.environ)
             or take_model(event, os.environ)
-            or take_skip(event, os.environ)
+            or take_no(event, os.environ, ABOUT_SKILLS)
+            or take_no(event, os.environ, NEW_ABILITIES)
         )
         return pass_findings_on(event, said, remind(event, os.environ))
     if name == "Stop":

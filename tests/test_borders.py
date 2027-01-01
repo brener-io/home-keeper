@@ -136,7 +136,7 @@ MAY_ALSO_IMPORT = {
         "privacy.undecided",
     },
     # Carries out a yes, so it is above undecided and never below
-    "privacy.answers": {"privacy.names", "privacy.undecided", "privacy.yes"},
+    "privacy.answers": {"change_settings", "privacy.names", "privacy.undecided", "privacy.yes"},
     "reviews.known": set(),
     "reviews.unreviewed": {"reviews.known", "shell"},
     "reviews.before_push": {"shell", "reviews.pushes", "model_use.cost", "reviews.known", "reviews.unreviewed"},
@@ -296,9 +296,18 @@ MAY_ALSO_IMPORT = {
         "handoffs.old",
     },
     "said": set(),
-    "skills": {"agent_hooks.read", "note_files.open_work", "said"},
+    "change_settings": set(),
+    "turn_down": set(),
+    "skills": {"agent_hooks.read", "note_files.open_work", "said", "turn_down"},
     "abilities.new_in": set(),
-    "abilities.at_start": {"abilities.new_in", "copies.arrival", "said"},
+    "abilities.unasked": {"abilities.new_in", "change_settings", "said", "turn_down"},
+    "abilities.at_start": {
+        "abilities.new_in",
+        "abilities.unasked",
+        "agent_hooks.read",
+        "copies.arrival",
+        "said",
+    },
     "panel": set(),
     "note_files.tree": set(),
     "note_files.clean_up_plan": {"note_files.commit_files", "note_files.rules"},
@@ -350,6 +359,7 @@ MAY_ALSO_IMPORT = {
         "skills",
     },
     "hook": {
+        "abilities.unasked",
         "check",
         "handoffs.automatic",
         "handoffs.kept",
@@ -365,8 +375,10 @@ MAY_ALSO_IMPORT = {
         "reviews.before_push",
         "session_start",
         "skills",
+        "turn_down",
     },
     "commands": {
+        "abilities.unasked",
         "agent_hooks.handoff",
         "agent_hooks.quiet_script",
         "agent_hooks.write",
@@ -395,6 +407,7 @@ MAY_ALSO_IMPORT = {
         "try_outs.result",
         "try_outs.send",
         "try_outs.view",
+        "turn_down",
     },
 }
 # All that the command line uses of what is shared: where the project is, whether Git looks there too, which tools there
@@ -416,18 +429,18 @@ STARTS_IN_OS = ("os.exec", "os.spawn", "os.posix_spawn", "os.system", "os.popen"
 # with such a folder left behind an older copy can't start. A new one comes on this list, and none ever goes off it.
 OF_MODULES = set(
     """
-    about agent answers arrival automatic_handoff background check clean_up_plan cleanup clues code_blocks commands
-    commit_files commit_names compare copy_changes copy_in_git copy_state cost earlier_shortening errors event
-    everything exceptions files findings fullness git git_hooks handoff handoff_hooks handoff_place hook hook_work
-    hooks install kept_handoffs kinds known_reviews letters marks missed_handoff model model_yes named_file names
-    newest note_changes note_moves note_tree notes old_handoff_hooks old_handoffs old_note_names old_note_places
-    old_notes old_notes_back old_notes_record old_notes_view open_work outgoing outside own_file own_plugin
-    own_project panel paths person private programs pushes python_script quiet_lines quiet_script read_hooks
+    about agent answers arrival automatic_handoff background change_settings check clean_up_plan cleanup clues
+    code_blocks commands commit_files commit_names compare copy_changes copy_in_git copy_state cost earlier_shortening
+    errors event everything exceptions files findings fullness git git_hooks handoff handoff_hooks handoff_place hook
+    hook_work hooks install kept_handoffs kinds known_reviews letters marks missed_handoff model model_yes named_file
+    names newest note_changes note_moves note_tree notes old_handoff_hooks old_handoffs old_note_names
+    old_note_places old_notes old_notes_back old_notes_record old_notes_view open_work outgoing outside own_file
+    own_plugin own_project panel paths person private programs pushes python_script quiet_lines quiet_script read_hooks
     reading_map records reminder renew renew_at_start review said script_work session_record session_start settings
     shell shell_script skills sweep trial try_out try_out_compare try_out_keep try_out_kept try_out_loss
     try_out_new_commit try_out_newest try_out_numbers try_out_place try_out_plan try_out_record try_out_result
-    try_out_send try_out_stage try_out_view try_out_way_in uninstall uninstall_loss uninstall_plan uninstall_steps
-    unreviewed updates version whose window wording worn_out write_hooks written yes
+    try_out_send try_out_stage try_out_view try_out_way_in turn_down uninstall uninstall_loss uninstall_plan
+    uninstall_steps unreviewed updates version whose window wording worn_out write_hooks written yes
     """.split()
 )
 

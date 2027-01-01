@@ -20,31 +20,24 @@ from keeper.agent import (
     find_own_skill_folders,
     find_settings_folders,
     is_codex_at_work,
-    is_run_by_an_agent,
-    is_typed_by_an_agent,
     name_command,
 )
 from keeper.agent_hooks.read import read_hook_file
 from keeper.errors import SetupError
-from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Project, Told, find_switched_on
+from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Project, Told
 from keeper.git import find_main_folder, git, read_setting, split_names
 from keeper.note_files.code_blocks import without_blocks_of_code
 from keeper.note_files.open_work import TRACKER
-from keeper.person import explain_terminal, explain_typing, refuse_an_agent
 from keeper.records import pick
 from keeper.said import keep_said, read_said
-from keeper.settings import CONFIG, is_in_use, load_config, load_config_or_defaults
-from keeper.wording import AROUND_A_YES, show
+from keeper.settings import CONFIG, is_in_use, load_config_or_defaults
+from keeper.turn_down import Subject
+from keeper.wording import show
 
 IN_A_PLACE = (*SKILLS_IN_A_PROJECT, ".codex/skills")
 SKILL_LOCK = "skills-lock.json"  # where npx skills writes down what it installed
 SAID_ABOUT_SKILLS = "skills.json"  # in the work folder
 SKIPPED = "home-keeper.skip-skills"  # in Git's own settings: what the person said no to. Others on the project may not
-SKIP = re.compile(  # the person's whole message, such as "skip skills 1 and 2"
-    rf"[{AROUND_A_YES}]*(?:please )?skip ((?:the |all |both )*)skills?((?:(?:[ ,]|and)+\d+)*)"
-    rf"(?:,? please)?[{AROUND_A_YES}]*",
-    re.IGNORECASE,
-)
 KINDS_OF_NOTICE = {"new": "the skill set", "gone": "the skill set", "missing": "the skill"}
 MATT_POCOCK = "mattpocock/skills"
 HOME_KEEPER = "home-keeper"  # the last part of its own source, and its plugin. It is left out
@@ -278,28 +271,6 @@ def name_notices(notices: Iterable[str]) -> str:
     )
 
 
-def take_skip(event: dict[str, Any], environment: Mapping[str, str]) -> str:
-    """
-    Leave alone from now on what the person's message names. Returns what to tell them.
-    """
-    said = SKIP.fullmatch(str(event.get("prompt")))
-    if not said:
-        return ""
-    try:
-        project = find_switched_on(event, is_in_use)
-        waiting = find_waiting(project, environment) if project else {}
-        if not project or not waiting:
-            return ""  # a message like any other
-        if is_typed_by_an_agent(environment):
-            raise refuse_an_agent(explain_terminal(f"skills skip {min(waiting)}"))
-        numbers = [int(number) for number in re.findall(r"\d+", said[2])]
-        if not numbers and (len(waiting) == 1 or re.search("all|both", said[1], re.IGNORECASE)):
-            numbers = list(waiting)
-        return f"home-keeper: {skip(project.root, numbers, waiting)}"
-    except (SetupError, OSError) as problem:
-        return f"home-keeper: nothing was changed: {problem}"
-
-
 def find_waiting(project: Project, environment: Mapping[str, str]) -> dict[int, str]:
     """
     What was said and is still so, by its number.
@@ -308,29 +279,22 @@ def find_waiting(project: Project, environment: Mapping[str, str]) -> dict[int, 
     return {number: about for about, number in read_said(project.root, SAID_ABOUT_SKILLS).items() if about in found}
 
 
-def skip(root: Path, numbers: list[int], waiting: dict[int, str]) -> str:
+def leave_alone(root: Path, notices: list[str]) -> str:
     """
     Kept in Git's settings on this computer: what is missing here can be there on another one.
     """
-    if not numbers or set(numbers) - set(waiting):
-        raise SetupError(f"say it with the numbers: {', '.join(map(str, sorted(waiting))) or 'none is waiting'}")
-    chosen = [waiting[number] for number in dict.fromkeys(numbers)]
-    for about in chosen:
+    for about in notices:
         git(root, "config", "--local", "--add", SKIPPED, about)
-    return f"left alone from now on, as the person said: {name_notices(chosen)}."
+    return f"left alone from now on, as the person said: {name_notices(notices)}."
 
 
-def skip_in_terminal(root: Path, numbers: list[int], environment: Mapping[str, str]) -> int:
-    if is_run_by_an_agent(environment):
-        raise refuse_an_agent(explain_typing(f"skip skills {numbers[0]}", f"skills skip {numbers[0]}"))
-    print(skip(root, numbers, find_waiting(Project(root, load_config(root)), environment)))
-    return 0
+ABOUT_SKILLS = Subject("skip skills", "skills skip", "skills?", find_waiting, leave_alone)
 
 
 def explain_notices(root: Path, lines: dict[int, str], environment: Mapping[str, str]) -> Told:
     listed = "".join(f"\n- {number}: {line}." for number, line in lines.items())
     setup = name_command(root, is_codex_at_work(environment), environment, "home-setup")
-    no = f'"skip skills {" and ".join(map(str, lines))}"'
+    no = f'"{ABOUT_SKILLS.name_message(lines)}"'
     return Told(
         f"home-keeper: about the skills in this project:{listed}\nAt the end of your next reply, whatever it is about,"
         f" tell the person this once, with both answers, and leave it to them. To put it right they type {setup}, which"
