@@ -131,14 +131,14 @@ flowchart TD
 - **Claude Code** updates them after you turn that on once. Type `/plugin`, choose Marketplaces, then home-keeper, then "Turn on
   auto-update", and start Claude Code again.
 
-  **Isn't "Turn on auto-update" there?** Then Claude Code's own updates are off. Type `/config`, choose "Auto-update
-  channel", then "Enable with latest channel", and start it again. Should only plugins get newer? Put
-  `"FORCE_AUTOUPDATE_PLUGINS": "1"` under `"env"` in `~/.claude/settings.json` instead.
+  **Isn't "Turn on auto-update" there?** Claude Code's own updates are off. Type `/config`, choose "Auto-update
+  channel", then "Enable with latest channel", and start it again. Still off? Take out the variable that stops them,
+  such as `DISABLE_AUTOUPDATER`. To update only plugins, put `"FORCE_AUTOUPDATE_PLUGINS": "1"` under `"env"` in
+  `~/.claude/settings.json` instead.
 - **Codex** does it by itself, when you first open it after a restart of your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder.
 
-If Claude Code or Codex can't fetch a new version, it doesn't tell you. Perhaps [Git
-doesn't know you on GitHub](#let-git-know-you-on-github).
+If Claude Code or Codex can't fetch a new version, it doesn't tell you.
 
 To see which version a project has, and how newer ones get to you, type in its folder:
 

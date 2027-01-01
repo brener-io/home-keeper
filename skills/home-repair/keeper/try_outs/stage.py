@@ -12,17 +12,20 @@ from keeper.errors import SetupError
 from keeper.git import find_same_on_server, git
 from keeper.try_out_place import TryOut, find_gone_branches, find_their_folder
 from keeper.try_outs.kept import (
+    find_first_places,
     find_own_branch,
     find_where_a_part_is,
     find_where_it_is,
+    is_joined,
     is_part_of,
     is_remembered,
     is_their_own,
     name_branch,
     read_starting_commit,
 )
+from keeper.try_outs.lost_branch import find_last_commit, say_what_is_lost
 from keeper.try_outs.newest import find_last_merge, is_merging
-from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.progress import Progress, find_progress
 from keeper.try_outs.record import is_up_to_date
 
 
@@ -38,6 +41,8 @@ class Stage(Enum):
     CANNOT_TELL = "can't tell"  # its settings can't be read
     IN_PROJECT_NOT_FINISHED = "in your project, not finished"  # no settings there know its beginning, for the way back
     WAITS_FOR_CHOICE = "waits for your choice"  # bringing in the person's newest work is half done
+    NOT_ALL_DONE = "not all of it is done"  # numbers of its plan are open
+    PLAN_UNKNOWN = "made, but maybe not all of it"  # it has no plan, or one that can't be read
     MADE = "made, and you can choose"
     PARTS_TAKEN_OUT = "parts taken out, not ready yet"
     MADE_READY = "made ready"  # more than this only shows from a branch of the person's own
@@ -52,9 +57,12 @@ class FoundStage(NamedTuple):
     mine: str  # the branch that the person is on, as a whole name. It can be empty, or one of the try-out itself
     place: str = ""  # the branch that has all of it, by its name
     part_in: str = ""  # when none has: a branch that has work of it, by its name
+    is_joined: bool = False  # it went into one of those, which isn't just a second branch with the same work
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
-    why: str = ""  # it can't tell
+    why: str = ""  # it can't tell, or can't be finished without its branch
+    last: str = ""  # where that branch ended, when it can come back to finish it
+    progress: Progress = Progress()  # with nothing in it when a part of the try-out is gone
     newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
@@ -63,6 +71,13 @@ class FoundStage(NamedTuple):
         Its setup is in, and both of its branches are there.
         """
         return self.stage not in (Stage.STOPPED, Stage.PART_GONE)
+
+    @property
+    def is_first_choice(self) -> bool:
+        """
+        The person didn't choose yet what to keep of it.
+        """
+        return self.stage in (Stage.NOT_ALL_DONE, Stage.PLAN_UNKNOWN, Stage.MADE)
 
     @property
     def where(self) -> str:
@@ -91,12 +106,21 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
     mine = find_own_branch(find_their_folder(root, one))
     if not one.setup:
         return FoundStage(Stage.STOPPED, mine)
-    if find_gone_branches(root, one):
-        return FoundStage(Stage.PART_GONE, mine)
+    if gone := find_gone_branches(root, one):
+        found = FoundStage(Stage.PART_GONE, mine)
+        return describe_what_is_in(root, one, found) if gone == [one.branch] else found
     place = find_where_it_is(root, one)
     part_in = "" if place else find_where_a_part_is(root, one)
     is_unfinished = bool(place or part_in) and not is_remembered(root, one)
-    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished)
+    found = FoundStage(
+        Stage.IN_PROJECT,
+        mine,
+        place,
+        part_in,
+        is_joined=bool(place) or is_joined(root, one, part_in),
+        is_unfinished=is_unfinished,
+        progress=find_progress(root, one),
+    )
     if place and not is_unfinished:
         return found
     try:
@@ -108,12 +132,30 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
     newer_place = find_newer_on_server(root, one, mine)
-    if not is_made_ready:
-        stage = find_stage_before(root, one)
+    # What is in a branch already has to be finished first, for the way back. The rest can come after that.
+    if found.progress.open and not (found.is_joined and is_made_ready):
+        stage = Stage.NOT_ALL_DONE
+    elif not is_made_ready:
+        stage = find_stage_before(found.progress)
     else:
         stage = Stage.NEWER_ON_SERVER if newer_place else find_stage_once_ready(root, one, mine)
     can_leave_out = not part_in and not find_last_merge(root, one)
     return found._replace(stage=stage, can_leave_out=can_leave_out, newer_place=newer_place)
+
+
+def describe_what_is_in(root: Path, one: TryOut, found: FoundStage) -> FoundStage:
+    """
+    Once only its branch is gone. Then a branch of the person can still have its work, as after any clean-up in Git.
+    """
+    part_in = find_where_a_part_is(root, one)
+    if not part_in:
+        return found
+    last = find_last_commit(root, one)
+    place = next((ref for ref in find_first_places(root, one) if last and is_part_of(root, last, ref)), "")
+    found = found._replace(place=name_branch(place), part_in="" if place else part_in, is_joined=True)
+    if is_remembered(root, one):
+        return found
+    return found._replace(is_unfinished=True, last=last, why=say_what_is_lost(one, last))
 
 
 def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
@@ -129,8 +171,10 @@ def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
     return name_branch(place) if newer - {*git(root, *made_here).split()} else ""
 
 
-def find_stage_before(root: Path, one: TryOut) -> Stage:
-    return Stage.PARTS_TAKEN_OUT if read_numbers(root, one).out else Stage.MADE
+def find_stage_before(progress: Progress) -> Stage:
+    if progress.left_out:
+        return Stage.PARTS_TAKEN_OUT
+    return Stage.PLAN_UNKNOWN if progress.why else Stage.MADE
 
 
 def find_stage_once_ready(root: Path, one: TryOut, mine: str) -> Stage:

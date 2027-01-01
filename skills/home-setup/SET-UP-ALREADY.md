@@ -9,6 +9,12 @@ list beside the tickets, and then the extras that are new here, one at a time.
 Everything here only reads. `<the script>` is the one from step 1 of [SKILL.md](SKILL.md), because the copy in the project can
 be older.
 
+**A try-out comes first,** also when `mode` is `off`. Run `python3 <the script> try-out`. Does it name one? Then do "Pick it up
+again" in [TRY-OUT.md](TRY-OUT.md) before the points below. When it says "in your project, not finished" or "going back isn't
+ready yet", start that message with: "Setup was marked as done here, but your try-out isn't finished. Its separate folder is still
+there, and your old notes can't come back in one go yet. That can still be put right." Come back here once it is removed, or they
+decide later.
+
 1. **The copy.** Run `python3 <the script> version`. The first line is your version, and the next one is about the copy in the
    project. "Is older" and "some of its files are gone" go under **what is older** in step 2. "Somebody changed it" gets a
    question of its own there. In all other cases the copy stays as it is, and there is nothing to ask about it.
@@ -34,7 +40,7 @@ be older.
 9. **Task lists beside the tickets.** With a tracker, as step 1 of [SKILL.md](SKILL.md) finds it, do "Look" in
    [TASK-LISTS.md](TASK-LISTS.md). A list that is in `working_files` counts too.
 
-**Done when** each of the nine has an answer from something you saw, or `mode` is `off`.
+**Done when** no try-out waits for an answer, and each of the nine has one from something you saw, or `mode` is `off`.
 
 ## 2. Show it and ask
 

@@ -170,6 +170,18 @@ def test_a_variable_in_claude_codes_settings_counts_and_goes_before_the_terminal
     assert "Newer versions reach Claude Code by themselves" in explain(shop)
 
 
+def test_the_older_file_of_claude_code_goes_before_the_other_unless_it_is_empty(shop: Repo) -> None:
+    install(shop)
+    set_update(shop, on=True)
+    older = shop.path / "../home/.claude/.config.json"
+    older.write_text(OFF, encoding="utf-8")
+    assert "because its own updates are turned off" in explain(shop)
+    older.write_text("{", encoding="utf-8")
+    assert f"it can't read {older.resolve()}" in explain(shop)
+    older.write_text("", encoding="utf-8")
+    assert "Newer versions reach Claude Code by themselves" in explain(shop)
+
+
 def test_it_looks_where_claude_code_was_told_to_keep_its_files(shop: Repo) -> None:
     install(shop)
     store(shop, OFF)
