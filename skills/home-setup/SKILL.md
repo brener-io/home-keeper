@@ -45,7 +45,7 @@ it can't tell you that there is none:
 | Settings file | Do this |
 | --- | --- |
 | None | Ask "Now, or try it first" right below, before you look at anything else |
-| There, `setup.done` isn't `true` | Read [HALF-WAY.md](HALF-WAY.md) now. It says where you go on. |
+| There, `setup.done` isn't `true` | Read [HALF-WAY.md](HALF-WAY.md) now. It looks for a try-out first, and says where you go on. |
 | There, `setup.done` is `true` | Follow [SET-UP-ALREADY.md](SET-UP-ALREADY.md) in place of steps 1 to 4 |
 
 **Now, or try it first.** Only without a settings file. Run `python3 <the script> try-out`. If it names a try-out, open

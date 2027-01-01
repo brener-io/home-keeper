@@ -16,7 +16,7 @@ from keeper.note_files.commit_files import CommitFiles, is_inside
 from keeper.note_files.rules import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
-from keeper.wording import count_note, say_words
+from keeper.wording import count_note, say_words, shorten_line
 
 MOST_SAID = 20  # reasons in one refusal
 
@@ -93,6 +93,21 @@ def read_plan(file: Path, files: CommitFiles) -> Plan:
         said = ["this plan doesn't fit the notes, so nothing was drawn:", *reader.wrong[:MOST_SAID], *more, *advice]
         raise SetupError("\n  - ".join(said))
     return Plan(steps, files.count_notes(config), problems)
+
+
+def read_numbered_notes(file: Path) -> list[str]:
+    """
+    The note of each step that has a number, in a plan that the person said yes to. It isn't compared with the
+    notes again, because those have changed since, and another version can have other rules.
+    """
+    said = read_json(file)
+    steps = said.get("notes") if isinstance(said, dict) else None
+    if not isinstance(steps, list) or not all(isinstance(one, dict) for one in steps):
+        raise SetupError("the plan has no list of steps that can be read")
+    unknown = [f"{one.get('do')}" for one in steps if one.get("do") not in [do.value for do in Do]]
+    if unknown:
+        raise SetupError(f"the plan has a step that this version doesn't know: {shorten_line(unknown[0])}")
+    return [shorten_line(f"{one.get('note')}") for one in steps if one["do"] != Do.LEAVE.value]
 
 
 def read_json(file: Path) -> object:

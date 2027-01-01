@@ -54,6 +54,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     tell_parts(root, one)
     if found.stage is Stage.STOPPED:
         return found
+    tell_what_is_open(found)
     print("home-keeper is set up in it.")
     if server := find_server_with_copy(root, one):
         print(f"The starting point was sent to the Git server {server} too.")
@@ -70,15 +71,30 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     return found
 
 
+def tell_what_is_open(found: FoundStage) -> None:
+    """
+    Of a try-out that somebody joined into a branch too early, or where nobody can tell.
+    """
+    place = found.place or found.part_in
+    progress = found.progress
+    if found.place and progress.why:
+        print(progress.said)
+    if found.is_joined and progress.open:
+        print(f"It went into {place} before all its steps were done. {progress.said}")
+        print_some([f"{number}: {progress.notes[number - 1]}" for number in progress.open], "")
+
+
 def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
     """
     Ends with one command. That one only looks, and says itself what needs a yes.
     """
     if found.stage is Stage.STOPPED:
         return f"Remove it, and start again: {COMMAND} remove"
-    if found.stage is Stage.PART_GONE:
-        return f"To take away what is left: {COMMAND} remove"
     where = f"{start_sentence(found.where)}. " if found.where else ""
+    if found.stage is Stage.PART_GONE:
+        where += f"{start_sentence(found.why)}. " if found.why else ""
+        again = f"After that, look again: {COMMAND}"
+        return where + (again if found.last else f"To take away what is left: {COMMAND} remove")
     if found.stage is Stage.IN_PROJECT:
         is_in_theirs = found.place == name_branch(found.mine)
         return where + (
@@ -91,7 +107,12 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
         return f"{where}{put_in_one_line(first)}. After that, look again: {COMMAND}"
     if found.newer_work:
         where += f"{found.newer_work} Before you keep it, bring {name_branch(found.mine)} up to date. "
-    if found.stage is Stage.MADE:
+    if found.progress.said and not found.place:  # then tell_what_is_open says it
+        where += f"{found.progress.said} "
+    if found.stage is Stage.NOT_ALL_DONE:
+        goes_on = f"home-setup goes on with number {found.progress.open[0]}."
+        return f"{where}{goes_on} To see what there is so far: {COMMAND} result"
+    if found.is_first_choice:
         return f"{where}To see it and choose: {COMMAND} result"
     if found.stage is Stage.MADE_READY:
         return f"{where}The rest shows from a branch of your own. Go to one, and then: {COMMAND} keep"

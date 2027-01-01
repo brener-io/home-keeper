@@ -15,6 +15,15 @@ if TYPE_CHECKING:  # conftest imports this file
 PLAN = "# The plan\n\n" + "".join(f"Step {number} of the plan has words of its own.\n" for number in range(40))
 HOW = "# How\n\n" + "".join(f"Way {number} goes like this.\n" for number in range(20))
 
+# What the person said yes to. The last one has no number, because it stays as it is
+STEPS: list[dict[str, object]] = [
+    {"note": "docs/how.md", "do": "shorten", "words": 90},
+    {"note": "PLAN.md", "do": "move", "to": "docs/plan.md"},
+    {"note": "docs/index.md", "do": "fix"},
+    {"note": "docs/old.md", "do": "remove", "why": "finished"},
+    {"note": "AGENTS.md", "do": "leave"},
+]
+
 
 class Tried(NamedTuple):
     mine: Repo  # the person's own folder

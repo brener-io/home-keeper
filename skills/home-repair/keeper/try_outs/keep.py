@@ -29,10 +29,11 @@ from keeper.try_outs.newest import (
     find_shared_notes,
     is_merging,
 )
-from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, read_numbers
+from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, find_shared, read_numbers
+from keeper.try_outs.progress import find_planned_places, name_numbers
 from keeper.try_outs.record import record_try_out
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
-from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none
+from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none, tell_what_is_open
 from keeper.try_outs.way_in import (
     find_files_a_merge_takes,
     tell_files_in_the_way,
@@ -57,15 +58,19 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
         insist_it_can_go_in(one, found)
         numbers = read_numbers(root, one)
-        unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
+        still_open = found.progress.open
+        unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out, *still_open}]
         if unknown:
             raise SetupError(f"the clean-up has no number {join_words(unknown)}. Nothing was changed.")
         is_done = found.stage is Stage.IN_PROJECT
         if not is_done:
             insist_it_can_be_read(one, found)
-        still_in = [number for number in numbers.kept if number in leaves_out]  # so the same command can run twice
+        # So the same command can run twice
+        still_in = [number for number in sorted({*numbers.kept, *still_open}) if number in leaves_out]
         if still_in:
             insist_they_can_go(found, still_in, applies)
+        if applies:
+            insist_none_is_open(one, found, leaves_out)
         # Asked by itself, because a merge can also be half done when all of it is in their branch already
         if applies and not is_merging(one) and not is_done:
             make_ready(root, one, found.mine, still_in, numbers)
@@ -106,13 +111,38 @@ def insist_it_can_be_read(one: TryOut, found: FoundStage) -> None:
         raise SetupError(found.why)
 
 
+def insist_none_is_open(one: TryOut, found: FoundStage, leaves_out: list[int]) -> None:
+    """
+    Of the numbers of the plan. What is in a branch already is finished first, for the way back.
+    """
+    still_open = [number for number in found.progress.open if number not in leaves_out]
+    if still_open and not found.is_joined and not is_merging(one):
+        raise SetupError(
+            f"not all of it is done. Still open: {name_numbers(still_open)}. home-setup goes on with that. To keep "
+            f"only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}. "
+            "Nothing was changed."
+        )
+
+
+def say_how_to_leave_out(numbers: list[int]) -> str:
+    return f"{KEEP} --apply --except {' '.join(f'{number}' for number in sorted({*numbers}))}"
+
+
 def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> None:
-    named = join_words([f"{number}" for number in numbers])
+    made = [number for number in numbers if number not in found.progress.open]
+    if found.stage is Stage.IN_PROJECT and not made:
+        raise SetupError(
+            f"{name_numbers(numbers)} can't be taken out, because that was never done, and the rest is in "
+            f"{found.place} already. Nothing was changed."
+        )
     if not applies:
         raise SetupError(
-            f"--except only counts together with --apply, after the person's yes: {KEEP} --apply --except "
-            f"{' '.join(f'{number}' for number in numbers)}. Nothing was changed."
+            "--except only counts together with --apply, after the person's yes: "
+            f"{say_how_to_leave_out(numbers)}. Nothing was changed."
         )
+    if not made:
+        return
+    named = name_numbers(made)
     place = found.place or found.part_in
     if place:
         what = "all of it is" if found.place else "work of the try-out is already"
@@ -125,7 +155,8 @@ def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> 
 
 
 def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
-    insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
+    insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept.get(number, [])])
+    insist_none_is_shared(one, leaves_out, numbers)
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
@@ -168,15 +199,38 @@ def insist_nothing_is_overwritten(one: TryOut, mine: str, going: list[Commit]) -
         )
 
 
+def insist_none_is_shared(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
+    """
+    Each number has commits of its own, or it can't be said that it is out.
+    """
+    commit, others = find_shared(numbers, leaves_out)
+    if not commit:
+        return
+    named = name_numbers(leaves_out)
+    first = f"Take out {name_numbers(others)} too, or take" if others else "Take"
+    said = git(one.folder, "log", "-1", "--no-show-signature", '--format=%h "%s"', commit.commit).decode().strip()
+    raise SetupError(
+        f"{named} can't be taken out like this, because this commit isn't for that alone: {said}. Nothing was "
+        f"changed. {first} {say_by_hand(one, named)}"
+    )
+
+
+def say_by_hand(one: TryOut, named: str) -> str:
+    return f'{named} out by hand in {one.folder}, in one commit with the message "Take out {named}".'
+
+
 def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
     """
     All of them in one commit, so that no number can be half gone.
     """
-    commits = sorted((commit for number in leaves_out for commit in numbers.kept[number]), key=lambda one: -one.place)
-    named = join_words([f"{number}" for number in leaves_out])
+    # An open one has none, and two can have the same
+    made = {commit.place: commit for number in leaves_out for commit in numbers.kept.get(number, [])}
+    commits = [made[place] for place in sorted(made, reverse=True)]
+    named = name_numbers(leaves_out)
     before = find_commit(one.folder, "HEAD")
     try:
-        git(one.folder, *FOLLOWING, "revert", "--no-commit", *(commit.commit for commit in commits))
+        if commits:
+            git(one.folder, *FOLLOWING, "revert", "--no-commit", *(commit.commit for commit in commits))
         git(one.folder, *FOLLOWING, "commit", "--quiet", "--allow-empty", "-m", f"Take out {named}")
     except (SetupError, KeyboardInterrupt) as problem:
         paths = split_names(git(one.folder, "diff", "--name-only", "--diff-filter=U", "-z"))
@@ -186,8 +240,8 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
             raise SetupError(f"{named} can't be taken out: {explain(problem)}. Nothing was changed.") from None
         raise SetupError(
             f"{named} can't be taken out like this, because a later commit changed the same lines of "
-            f"{name_files(paths)}. Nothing was changed. Take out the number that did that too, or take {named} out by "
-            f'hand in {one.folder}, in one commit with the message "Take out {named}".'
+            f"{name_files(paths)}. Nothing was changed. Take out the number that did that too, or take "
+            f"{say_by_hand(one, named)}"
         ) from None
 
 
@@ -198,6 +252,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     mine = found.mine
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
+        tell_what_is_open(found)
         if found.stage is not Stage.IN_PROJECT:
             print("But no settings there remember where it began, and the way back needs that.")
             print(
@@ -211,8 +266,11 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         return 0
     if found.where:
         print(f"{start_sentence(found.where)}.")
+        tell_what_is_open(found)
     if numbers.out:
-        print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
+        print(f"Taken out: {name_numbers([*numbers.out])}.")
+    if found.progress.said and not (found.is_joined and found.progress.open):  # that was told above
+        print(found.progress.said)
     if found.stage is Stage.WAITS_FOR_CHOICE:
         tell_conflicts(root, one)
         return int(applies)
@@ -224,20 +282,26 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         print_some(broken, "")
     if found.stage is Stage.CANNOT_TELL:  # since their newest work came in
         raise SetupError(found.why)
-    if found.stage is not Stage.MADE and found.can_leave_out and numbers.kept:
+    if not found.is_first_choice and found.can_leave_out and numbers.kept:
         tell_numbers(root, numbers)
         print(f"To leave numbers out after all: {KEEP} --apply --except 2 4")
     if found.stage is Stage.PARTS_TAKEN_OUT:
         if not tell_newer_on_server(root, found):
             print(f"Then go on: {KEEP} --apply")
         return int(applies)
-    if found.stage is Stage.MADE:
+    if found.is_first_choice:
         tell_numbers(root, numbers)
         print(f"It goes into {name_branch(mine)}.")
         tell_what_comes_along(root, one, mine)
         tell_uncommitted(root)
         tell_files_in_the_way(root, mine, one.branch_ref)
         if tell_newer_on_server(root, found):
+            return 0
+        if found.progress.open and not found.is_joined:
+            leave_out = say_how_to_leave_out(found.progress.open)
+            print(
+                f"home-setup goes on with what is open. To keep only what is done, after the person's yes: {leave_out}"
+            )
             return 0
         less = " To leave numbers out, add them, such as --except 2 4" if found.can_leave_out and numbers.kept else ""
         print(f"After the person's yes: {KEEP} --apply.{less}")
@@ -323,13 +387,19 @@ def find_broken_links(root: Path, one: TryOut, numbers: Numbers) -> list[str]:
     """
     A check doesn't see these, because they lead to a note that isn't there.
     """
-    taken = [commit for commits in numbers.out.values() for commit in commits]
-    if not taken:
+    if not numbers.out:
         return []
     files = CommitFiles(root, one.branch_ref)
     links = find_links(files.own_notes)
-    gone = sorted(find_placed(taken) - files.ids.keys())
-    return [f"{note} names {place}" for place in gone for note in sorted(links.get(place, ()))]
+    gone = find_placed([commit for commits in numbers.out.values() for commit in commits])
+    never_made = find_planned_places(one, numbers.out) - gone
+    # A link that led nowhere before the try-out is no fault of what was left out
+    before = find_links(CommitFiles(root, one.setup).own_notes) if never_made else {}
+    return [
+        f"{note} names {place}"
+        for place in sorted((gone | never_made) - files.ids.keys())
+        for note in sorted(links.get(place, set()) - (before.get(place, set()) if place in never_made else set()))
+    ]
 
 
 def name_note(path: str, first: str) -> str:
