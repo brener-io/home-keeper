@@ -33,8 +33,12 @@ def install(repo: Repo, *more: str) -> str:
     return done.stdout
 
 
-def find_longest_line(said: str) -> int:
-    return max(len(line) for line in said.splitlines() if "github.com" not in line)
+def find_longest_line(repo: Repo, said: str) -> int:
+    """
+    Without the place of the project: a temporary folder on a Mac has a name of more than 100 letters.
+    """
+    short = said.replace(str(repo.path.resolve()), "my-shop").replace(str(repo.path), "my-shop")
+    return max(len(line) for line in short.splitlines() if "github.com" not in line)
 
 
 def test_without_a_yes_it_stays_and_a_short_command_is_shown(bare_repo: Repo) -> None:
@@ -44,7 +48,7 @@ def test_without_a_yes_it_stays_and_a_short_command_is_shown(bare_repo: Repo) ->
     assert "already has a pre-commit hook" in said
     assert said.count("python3 .home-keeper/home_keeper.py install . --into-own-hooks pre-commit\n") == 1
     assert "check --staged" not in said
-    assert find_longest_line(said) < 250
+    assert find_longest_line(bare_repo, said) < 250
 
 
 def test_after_a_yes_the_check_goes_in_as_one_line_and_the_rest_still_runs(bare_repo: Repo) -> None:
@@ -54,7 +58,7 @@ def test_after_a_yes_the_check_goes_in_as_one_line_and_the_rest_still_runs(bare_
     assert (first, rest) == ("#!/bin/sh", "echo mine\n")
     assert "home_keeper.py check --staged" in line
     assert f"Added the pre-commit check to the hook that was there, as its second line: {hook}" in said
-    assert find_longest_line(said) < 250
+    assert find_longest_line(bare_repo, said) < 250
     bare_repo.configure()
     good = bare_repo.try_commit()
     assert good.returncode == 0

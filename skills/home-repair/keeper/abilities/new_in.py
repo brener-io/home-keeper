@@ -27,4 +27,5 @@ class Ability(NamedTuple):
 # Every version has a line here, also one that brings nothing to offer: that one has (). A test checks it.
 NEW_IN: dict[int, tuple[Ability, ...]] = {
     17: (),
+    18: (),
 }
