@@ -9,7 +9,7 @@ import posixpath
 import unicodedata
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
 from keeper.note_files.commit_files import CommitFiles, is_inside
@@ -102,8 +102,25 @@ def read_plan(file: Path, files: CommitFiles) -> Plan:
 
 def read_numbered_notes(file: Path) -> list[str]:
     """
-    The note of each step that has a number, in a plan that the person said yes to. It isn't compared with the
-    notes again, because those have changed since, and another version can have other rules.
+    The note of each step that has a number, in a plan that the person said yes to.
+    """
+    return [shorten_line(f"{one.get('note')}") for one in read_numbered_steps(file)]
+
+
+def read_agreed_splits(file: Path) -> dict[int, tuple[str, list[str]]]:
+    """
+    Each note that such a plan splits, with the paths of its new notes, by its number.
+    """
+    return {
+        number: (f"{one.get('note')}", [f"{path}" for path in one["to"]])
+        for number, one in enumerate(read_numbered_steps(file), 1)
+        if one["do"] == Do.SPLIT.value and isinstance(one.get("to"), list)
+    }
+
+
+def read_numbered_steps(file: Path) -> list[dict[str, Any]]:
+    """
+    It isn't compared with the notes again, because those have changed since, and another version can have other rules.
     """
     said = read_json(file)
     steps = said.get("notes") if isinstance(said, dict) else None
@@ -112,7 +129,7 @@ def read_numbered_notes(file: Path) -> list[str]:
     unknown = [f"{one.get('do')}" for one in steps if one.get("do") not in [do.value for do in Do]]
     if unknown:
         raise SetupError(f"the plan has a step that this version doesn't know: {shorten_line(unknown[0])}")
-    return [shorten_line(f"{one.get('note')}") for one in steps if one["do"] != Do.LEAVE.value]
+    return [one for one in steps if one["do"] != Do.LEAVE.value]
 
 
 def read_json(file: Path) -> object:

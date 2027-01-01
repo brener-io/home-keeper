@@ -14,6 +14,7 @@ from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.moves import find_moves
 from keeper.note_files.reading_map import Note, count, make_reading_map
 from keeper.note_files.rules import Problems, find_problems, without_ignored
+from keeper.note_files.splits import Splits, spell_as_there
 from keeper.settings import CONFIG, DEFAULTS, parse_config
 from keeper.wording import count_note
 
@@ -74,21 +75,23 @@ class Comparison(NamedTuple):
         return sum(Kind.GONE in change.kinds and change.path in broke for change in self.changes)
 
 
-def compare(root: Path, before: str, after: str) -> Comparison:
+def compare(root: Path, before: str, after: str, splits: Splits) -> Comparison:
     """
     Both by the settings of the second one, because the first can be from before there were any. Nothing on disk or in
-    the person's own settings counts, so the same two commits always give the same answer.
+    the person's own settings counts, so the same two commits always give the same answer. Git can't know what was
+    split, so that comes along.
     """
     old, new = CommitFiles(root, before), CommitFiles(root, after)
     config = read_config(new)
-    came_from = find_moves(old, new)
+    splits = spell_as_there(splits, old, new)
+    came_from = find_moves(old, new, splits)
     went_to = {first: path for path, first in came_from.items()}
     old_side, new_side = look_at(old, config), look_at(new, config)
     no_longer_reached = {path: note for note, path in find_unread(old_side.reached, went_to, new, new_side.reached)}
     return Comparison(
         before=old_side,
         after=new_side,
-        changes=find_changes(old, new, came_from),
+        changes=find_changes(old, new, came_from, splits),
         now_reached=[note for note, _ in find_unread(new_side.reached, came_from, old, old_side.reached)],
         no_longer_reached=[note._replace(path=path) for path, note in no_longer_reached.items()],
     )

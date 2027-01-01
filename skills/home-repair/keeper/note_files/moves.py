@@ -21,12 +21,16 @@ RUN = 5  # words after each other, which two texts seldom share by chance
 FEWEST_RUNS = 20  # with less there is too little to go by
 
 
-def find_moves(old: CommitFiles, new: CommitFiles) -> dict[str, str]:
+def find_moves(old: CommitFiles, new: CommitFiles, splits: dict[str, list[str]] | None = None) -> dict[str, str]:
     """
-    The path that a note had before, by the path that it has now. In its old place is nothing now, or a link.
+    The path that a note had before, by the path that it has now. In its old place is nothing now, or a link. A note
+    that was split didn't move, however much of it is in one of its new notes.
     """
-    went = {path: text for path, text in old.own_notes.items() if path not in new.own_notes}
-    came = {path: text for path, text in new.own_notes.items() if path not in old.own_notes}
+    splits = splits or {}
+    parts = {path for to in splits.values() for path in to}
+    stayed = new.own_notes.keys() - parts  # a new note can take the place of one that moved
+    went = {path: text for path, text in old.own_notes.items() if path not in stayed and path not in splits}
+    came = {path: text for path, text in new.own_notes.items() if path not in old.own_notes and path not in parts}
     moves: dict[str, str] = {}
     for find in (  # the most certain way first, and each looks at what is left
         lambda: find_by_commit(old, new),
