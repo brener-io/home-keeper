@@ -18,9 +18,9 @@ concurrency:
 jobs:
   checks:
     name: Checks
-    # Nothing from a fork runs here by itself. A setting of the project makes each run of an outsider wait until the owner
-    # approves it. Keep it that way: a fork can change this file, so the condition below is only a second lock. Read the
-    # whole change before anybody approves, because approving runs it on the owner's machines.
+    # The condition below skips the tests for a fork. But a fork can change this file, so a setting of the project also
+    # makes each run of an outsider wait until the owner approves it. Keep both, and read the whole change before anybody
+    # approves. To test it, push the commit you read to a branch of this project: that runs it on the owner's machines.
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)

@@ -56,7 +56,7 @@ Read each time   2,400  ▶  about 600
 ```
 
 From then on, HomeKeeper checks new notes by itself. It tells your helper when one is too long, in the wrong place or
-not linked, and your helper repairs it.
+not linked, to repair it.
 
 - **The left side is counted. The right side is an estimate:** your helper read only a few notes.
 - **A bar shows how long a note is.** What you committed stays in Git.
@@ -87,7 +87,7 @@ find . -type f \( -name '*.md' -o -name '*.mdx' \) -not -path '*/node_modules/*'
 The list stops at 40: count the rest too. First comes the total. One note has none, and thousands have several: add those
 up. Leave out symlinks. On Windows, use Git Bash.
 
-**Count apart what belongs to another tool:** its skills, and its own notes. Look in `.claude/`,
+**Count apart what belongs to another tool:** its skills, and its own notes. Look in folders such as `.claude/`,
 `.agents/`, `.github/`, `.specify/` and `specs/`. They stay off the screen.
 
 ### 2. Read a little
@@ -97,7 +97,7 @@ up. Leave out symlinks. On Windows, use Git Bash.
 - **Five other notes at most:** loose ones in the main folder first, then the longest. The first part and the
   headings are enough.
 
-For the others, name, place and words will do. Search for each name: does another note lead to it?
+For the others, name and words will do. Search for each name: does another note lead to it?
 
 ### 3. Estimate
 
@@ -122,13 +122,13 @@ Draw it like the example, in a code block:
 - **Left, as it is now:** the tree with its lines, and the full name of each note, its words and a bar. Name the nine longest, or with
   over 20 notes only those that change. The others share one line for each folder, such as `22 in api/  9,110`, with a bar
   if it fits.
-- **Right, as it would be:** the tree, with only names and bars. Every note of the left is there, a finished one below the
+- **Right, as it would be:** the tree, with only names and bars. Every left note is there, a finished one below the
   tree, after `░`. So is a split one, with `split into 6 notes` and their names. Only the new ones count, each with
   its own bar. Give no reasons: the setup does.
 - **A long name stays whole:** its words and bar come on the next line, and the right side starts past the longest name.
 - **Bars:** one scale for both sides, with four blocks for the longest note. Parts of a block are `▏▎▍▌▋▊▉`. On each side they
   start in one column.
-- **Below:** all words, and what you read at every start. After `▶`, write "about" and the sum of the right side.
+- **Below:** all words, and what you read at every start. After `▶`, write "about". All words there add up the right side.
 - **Last line:** the three choices.
 
 Check each line first: the right side starts in one column, and ends within 58 letters. If not, show a table: each

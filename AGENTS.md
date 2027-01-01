@@ -90,5 +90,5 @@ started? It's a draft, or conflicts with `main`. GitHub cancels a job that waite
 
 `gh workflow run boxes.yml --ref <branch>` tests a branch, but the pull request ignores it.
 
-**From an outsider?** Read it all, workflows and tests first, before you approve its tests and after each
-push: they run on the owner's machines.
+**From an outsider?** Read it all, workflows and tests first, before approval. Our tests
+skip forks: push the commit you read to a branch here.
