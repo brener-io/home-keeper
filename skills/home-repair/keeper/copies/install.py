@@ -14,6 +14,7 @@ from keeper.agent_hooks.git_hooks import (
     HOOKS,
     PRE_COMMIT_HOOK,
     PRE_PUSH_HOOK,
+    SAY_REFUSED,
     GitHook,
     put_line_in,
 )
@@ -109,7 +110,7 @@ def add_git_hook(root: Path, hook: GitHook, goes_into_own: bool) -> bool:
     # an empty one: everybody at work there shares it, and somebody may have emptied it to switch the check off.
     may_replace = now in ("", *hook.scripts[1:]) and not is_own_project(root)
     if now is not None and not may_replace:
-        if f"$python {HOME}/home_keeper.py {hook.command}" in now:
+        if f"$python {HOME}/home_keeper.py {hook.command}" in now and SAY_REFUSED not in now:
             print(f"The {name} check is already in {path}")
             if is_ignored_by_git(path):
                 explain_switched_off(path)
@@ -132,7 +133,8 @@ def add_to_own_hook(root: Path, path: Path, hook: GitHook, goes_into_own: bool) 
         print(f"{added.said}: {path}")
         return False
     if added.is_older:
-        print(f"The {hook.name} check is already in {path}, in an older form that needs python3.")
+        does = "refuses a commit when it finds no Python" if SAY_REFUSED.encode() in before else "needs python3"
+        print(f"The {hook.name} check is already in {path}, in an older form that {does}.")
     else:
         print(f"This repo already has a {hook.name} hook, so I left it alone: {path}")
     if reason:
@@ -214,7 +216,8 @@ def tell_left_alone(left: list[str]) -> None:
     """
     if not left:
         return
-    print("The check can go in there as one line of its own, and 'uninstall' takes out only that line.")
+    print("The check can go in there as one line of its own, in the place of an older one if there is one.")
+    print("'uninstall' takes out only that line.")
     more = ", for each hook apart. Leave out each one without a yes" if len(left) > 1 else ""
     print(f"Only after the person's yes{more}:")
     print(f"  {OWN_COMMAND} install . {INTO_OWN_HOOKS} {' '.join(left)}")

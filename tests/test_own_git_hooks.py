@@ -10,12 +10,14 @@ from pathlib import Path
 
 import pytest
 from conftest import Repo
+from newer import install_from_history
 from programs import NEEDS_LINKS, NEEDS_MARK
 
 OWN = "#!/bin/sh\necho mine\n"
 OLDER_LINE = "python3 .home-keeper/home_keeper.py check --staged || exit 1"
 TOO_LONG = "word " * 2000
 YES = ("--into-own-hooks", "pre-commit")
+REFUSING = "0484175"  # the last commit whose hooks refused a commit without Python
 
 
 def write_hook(repo: Repo, text: str = OWN, name: str = "pre-commit") -> Path:
@@ -161,6 +163,38 @@ def test_an_older_line_is_replaced_only_after_a_yes(bare_repo: Repo) -> None:
     assert "py -3" in lines[2]
     assert len(lines) == 4
     assert "Renewed the pre-commit check" in said
+
+
+@pytest.mark.parametrize("name", ["pre-commit", "commit-msg"])
+def test_an_older_line_that_refuses_a_commit_without_python_is_replaced_only_after_a_yes(
+    bare_repo: Repo, name: str
+) -> None:
+    hook = write_hook(bare_repo, OWN, name)
+    printed = install_from_history(bare_repo, REFUSING).splitlines()
+    refusing = next(line.strip() for line in printed if "this commit is refused" in line)
+    older = f"#!/bin/sh\necho first\n{refusing}\nnpm test\n"
+    write_hook(bare_repo, older, name)
+    said = install(bare_repo)
+    assert hook.read_text(encoding="utf-8") == older
+    assert "in an older form that refuses a commit when it finds no Python" in said
+    assert f"install . --into-own-hooks {name}\n" in said
+    said = install(bare_repo, "--into-own-hooks", name)
+    lines = hook.read_text(encoding="utf-8").splitlines()
+    assert [*lines[:2], *lines[3:]] == ["#!/bin/sh", "echo first", "npm test"]
+    assert "this commit wasn't checked" in lines[2]
+    assert f"Renewed the {name} check" in said
+    assert "--into-own-hooks" not in install(bare_repo)
+
+
+def test_an_older_hook_that_somebody_added_to_is_named_as_older_too(bare_repo: Repo) -> None:
+    install_from_history(bare_repo, REFUSING)
+    hook = bare_repo.path / ".git/hooks/pre-commit"
+    own = f"{hook.read_text(encoding='utf-8')}echo mine\n"
+    hook.write_text(own, encoding="utf-8")
+    said = install(bare_repo, *YES)
+    assert hook.read_text(encoding="utf-8") == own
+    assert "in an older form that refuses a commit when it finds no Python" in said
+    assert "somebody changed home-keeper's line" in said
 
 
 @pytest.mark.parametrize(

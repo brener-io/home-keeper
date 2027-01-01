@@ -29,7 +29,7 @@ folder. Until that yes the file stays as it is, and the person hears that the ch
 Then `install` says one or two of these:
 
 - **A command with `--into-own-hooks` and the names of hooks:** it is only for after the yes. Leave out each hook without one, and
-  run it for the others. It adds one line to each, and keeps the rest of the hook.
+  run it for the others. It adds one line to each, or renews an older one, and keeps the rest.
 - **Why it can't, with the line itself:** after the yes, put that line in yourself, near the top of the hook file that Git copies.
   In a hook that isn't a shell script, let it start the same command in its own language. Somebody changed home-keeper's line?
   Say so in the question. The person has nothing to paste: show them what you changed.
