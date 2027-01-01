@@ -33,7 +33,7 @@ from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed,
 from keeper.try_outs.progress import name_numbers
 from keeper.try_outs.record import record_try_out
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
-from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none
+from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none, tell_what_is_open
 from keeper.try_outs.way_in import (
     find_files_a_merge_takes,
     tell_files_in_the_way,
@@ -225,6 +225,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     mine = found.mine
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
+        tell_what_is_open(root, one, found)
         if found.stage is not Stage.IN_PROJECT:
             print("But no settings there remember where it began, and the way back needs that.")
             print(
@@ -238,6 +239,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         return 0
     if found.where:
         print(f"{start_sentence(found.where)}.")
+        tell_what_is_open(root, one, found)
     if numbers.out:
         print(f"Taken out: {name_numbers([*numbers.out])}.")
     if found.progress.said:

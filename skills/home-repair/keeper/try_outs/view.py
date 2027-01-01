@@ -11,6 +11,7 @@ from keeper.git import find_shared_git_folder, git
 from keeper.try_out_place import TryOut, find_gone_branches, find_server_with_copy, find_try_out
 from keeper.try_outs.kept import find_own_branch, is_their_own, name_branch
 from keeper.try_outs.loss import Loss, find_unsaved, has_lost_git
+from keeper.try_outs.numbers import find_open_steps
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.wording import count_as, print_some, put_in_one_line, start_sentence
 
@@ -54,6 +55,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     tell_parts(root, one)
     if found.stage is Stage.STOPPED:
         return found
+    tell_what_is_open(root, one, found)
     print("home-keeper is set up in it.")
     if server := find_server_with_copy(root, one):
         print(f"The starting point was sent to the Git server {server} too.")
@@ -68,6 +70,17 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
         print("Not in those commits:")
         tell_losses(unsaved, how)
     return found
+
+
+def tell_what_is_open(root: Path, one: TryOut, found: FoundStage) -> None:
+    """
+    Of a try-out that somebody joined into a branch too early.
+    """
+    place = found.place or found.part_in
+    steps = find_open_steps(root, one) if place else []
+    if steps:
+        print(f"It went into {place} before all its steps were done. Still open, by the numbers of its plan:")
+        print_some([f"{step.number}: {step.note}" for step in steps], "")
 
 
 def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:

@@ -20,11 +20,15 @@ The summary has the step and what the person answered. Check it against the proj
 
 ## A new conversation finds settings that aren't finished
 
-`setup.done` isn't `true`.
+`setup.done` isn't `true`. Those settings can have come in with a try-out that somebody joined with Git, so first run
+`python3 <the script> try-out`. Then take the first of these that fits:
 
+- **It names a try-out:** do "Pick it up again" in [TRY-OUT.md](TRY-OUT.md), before anything of a plain setup. Is it in the
+  project already? Then start your message with that. When they keep nothing of it, or decide later while no branch has any of
+  it, take the last point here.
 - **`try_out.starting_commit` is filled in:** a try-out was kept, and the hooks are still missing. Go on with step 4 of
   [KEEP.md](KEEP.md).
-- **Any other case:** go on with step 1 of [SKILL.md](SKILL.md), after its question "Now, or try it first". Keep every setting
-  the person has, `mode` included. Add a line under the table of step 2 for each of these:
+- **Any other case:** a plain setup was stopped. Go on with step 1 of [SKILL.md](SKILL.md), after its question "Now, or try it
+  first". Keep every setting the person has, `mode` included. Add a line under the table of step 2 for each of these:
   - `python3 <the script> version` says that the copy there is older, or that somebody changed it: say so, with both versions.
   - The settings have another `mode` already: what it does.

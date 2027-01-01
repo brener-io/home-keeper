@@ -170,8 +170,19 @@ MAY_ALSO_IMPORT = {
     "copies.install": {"agent_hooks.git_hooks", "copies.in_git", "copies.renew", "own_project", "try_out_place"},
     "try_out_place": set(),
     "try_outs.loss": {"try_out_place", "try_outs.kept"},
-    "try_outs.view": {"try_out_place", "try_outs.kept", "try_outs.loss", "try_outs.stage"},
-    "try_outs.numbers": {"note_files.rules", "try_out_place"},
+    "try_outs.view": {
+        "try_out_place",
+        "try_outs.kept",
+        "try_outs.loss",
+        "try_outs.numbers",
+        "try_outs.stage",
+    },
+    "try_outs.numbers": {
+        "note_files.clean_up_plan",
+        "note_files.commit_files",
+        "note_files.rules",
+        "try_out_place",
+    },
     "try_outs.kept": {"try_out_place", "try_outs.new_commit"},
     "try_outs.new_commit": {"try_out_place"},
     "try_outs.record": {

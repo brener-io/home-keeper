@@ -1,5 +1,5 @@
 """
-Which commits each number of a try-out's clean-up has, and which other numbers build on it.
+Which commits each number of a try-out's clean-up has, which of its plan are open, and which others build on one.
 """
 
 from __future__ import annotations
@@ -8,7 +8,10 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
+from keeper.errors import SetupError
 from keeper.git import git, read_blobs, split_names
+from keeper.note_files.clean_up_plan import Step, read_plan
+from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.rules import find_links
 from keeper.paths import is_note
 from keeper.try_out_place import TryOut
@@ -58,6 +61,18 @@ def read_numbers(root: Path, one: TryOut) -> Numbers:
             target[number] = sorted([*target.get(number, []), *source.pop(number, [])], key=lambda one: one.place)
     kept = {number: commits for number, commits in sorted(kept.items()) if commits}
     return Numbers(kept, {number: commits for number, commits in sorted(out.items()) if number not in kept})
+
+
+def find_open_steps(root: Path, one: TryOut) -> list[Step]:
+    """
+    Those of its plan that have no commit yet, and weren't left out on purpose. None without a plan that can be read.
+    """
+    try:
+        plan = read_plan(one.plan, CommitFiles(root, f"{one.setup}^"))  # the commit that it began from
+    except SetupError:
+        return []
+    numbers = read_numbers(root, one)
+    return [step for step in plan.steps if step.number and step.number not in {*numbers.kept, *numbers.out}]
 
 
 def read_taken_out(said: str) -> tuple[set[int], bool]:
