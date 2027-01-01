@@ -55,7 +55,10 @@ def show(commit: str, path: str) -> str:
 
 
 def name_change(change: Change) -> str:
-    return show(change.commit, change.path) if change.is_there else f"somebody took {change.path} away"
+    if not change.place:
+        return f"somebody took {change.path} away"
+    shown = show(change.commit, change.place)
+    return shown if change.place == change.path else f"somebody moved it: {shown}"
 
 
 def name_now(note: OldNote) -> str:

@@ -269,7 +269,7 @@ MAY_ALSO_IMPORT = {
     "older_notes.record": set(),
     "older_notes.places": {"copies.install"},
     "older_notes.names": set(),
-    "older_notes.during": {"note_files.commit_files", "try_outs.kept"},
+    "older_notes.during": {"note_files.commit_files", "note_files.moves", "try_outs.kept"},
     "older_notes.choose": {
         "note_files.commit_files",
         "note_files.rules",

@@ -10,7 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from keeper.agent import name_claude_settings
+from keeper.agent import find_settings_folders, name_claude_settings
 from keeper.copies.arrival import SKILL, find_by_hand
 from keeper.copies.own_plugin import PLUGIN, find_in_claude, find_in_codex, read_plugin_file
 from keeper.records import pick
@@ -95,7 +95,7 @@ def explain_own_updates(root: Path, environment: Mapping[str, str]) -> str:
     The manual names the file and not this setting, so what counts here was tried with version 2.1.358: only a plain
     false, and not when Claude Code came from its own installer and marked that false as one to ignore.
     """
-    file = Path(environment.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
+    file = find_own_file(environment)
     try:
         stored = pick(json.loads(file.read_text(encoding="utf-8")), dict)
     except (OSError, ValueError):  # Claude Code always writes it, so without it nobody knows
@@ -104,6 +104,19 @@ def explain_own_updates(root: Path, environment: Mapping[str, str]) -> str:
     if stored.get("autoUpdates") is not False or is_ignored:
         return ""
     return OFF_IN_CLAUDE.format(settings=name_claude_settings(root, environment)[-1])
+
+
+def find_own_file(environment: Mapping[str, str]) -> Path:
+    """
+    An older name goes first, if something is in that file. The manual doesn't say so, but version 2.1.358 does,
+    where it tells people which of the two holds their own MCP servers.
+    """
+    folder, _ = find_settings_folders(environment)
+    older = folder / ".config.json"
+    with suppress(OSError):  # not there
+        if older.stat().st_size:
+            return older
+    return Path(environment.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
 
 
 def is_updated(root: Path, environment: Mapping[str, str], market: str) -> bool:
