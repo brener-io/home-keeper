@@ -79,7 +79,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
-| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows the whole of each list. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if that one changed since. |
+| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows the whole of each list. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if that one changed since, or was split off and has to go. |
 
 ### Give your answer
 
@@ -218,14 +218,15 @@ Here [other helpers check finished code](check-after-each-reply.md#before-a-push
 
 | Setting | What it does | At the start |
 | --- | --- | --- |
-| `setup.done` | Says that setup was done, so that it isn't done twice | `false` |
+| `setup.done` | So that setup isn't done twice | `false` |
 | `setup.skill_sets` | The skill sets that it found. Their files are left alone. | none |
 | `setup.notice_skills` | Tells you once when something changed about your skills. Only after setup, and it needs hooks to say so at the start of a conversation. | `true` |
 | `setup.kept_lists` | The lists of open work that you want to keep [beside your tickets](set-up-a-project.md#two-lists-of-work). Take one out to be asked about it again. | none |
 | `setup.renew_copy` | Lets a newer version of HomeKeeper take the place of the one here by itself. It needs a hook. | `false` |
-| `try_out.starting_commit` | After a try-out that you kept: the commit that it began from, so that your old notes can come back | none |
-| `try_out.notes` | The notes that it changed, as it left them, to see which ones changed since | none |
+| `try_out.starting_commit` | Where a kept try-out began, so old notes can come back | none |
+| `try_out.notes` | The notes it changed, as it left them | none |
 | `try_out.moved` | Which notes it moved, and from where | none |
+| `try_out.split` | Which notes it split, and into what | none |
 
 ## Switch a part on yourself
 

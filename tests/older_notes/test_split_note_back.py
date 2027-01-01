@@ -1,0 +1,353 @@
+"""
+Getting a note back that a try-out split into several, when home-keeper is taken out.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+from collections.abc import Callable
+
+import pytest
+from conftest import Repo
+from with_splits import BIG, LABELS, PRICES, SMALL, SPLIT, split, start, write_notes, write_part
+from with_try_outs import Tried, commit, edit, keep, keep_well, merge_here, push_from_elsewhere, read, squash_here
+
+CONFIG = ".home-keeper/config.json"
+BACK = ("uninstall", "--apply", "--old-notes")
+SHOP = "docs/shop.md"
+OLD = f"{BIG}\n{SMALL}"
+SEPARATE = [
+    "These were split off from docs/shop.md. They have its text too, and stay unless the person wants them gone:",
+    f"  - {PRICES}",
+    f"  - {LABELS}",
+]
+TWO = f"{PRICES} and {LABELS}"
+
+
+def make(project: Repo, *steps: dict[str, object]) -> Tried:
+    """
+    A try-out in which nothing is done yet. Without steps, its plan has the split and a fix.
+    """
+    write_notes(project)
+    there = start(project, *(steps or (SPLIT, {"note": "README.md", "do": "fix"})))
+    return Tried(project, there, there.path.name.rpartition("-try-out-")[2])
+
+
+@pytest.fixture
+def tried(bare_repo: Repo) -> Tried:
+    made = make(bare_repo)
+    split(made.there, {PRICES: BIG, LABELS: SMALL})
+    edit(made.there, "README.md", "# Bakery", "# The bakery", "2: Name it")
+    return made
+
+
+def run(repo: Repo, *args: str) -> str:
+    done = repo.apart(*args)
+    assert (done.returncode, done.stderr) == (0, "")
+    return done.stdout
+
+
+def refuse(repo: Repo, *args: str) -> str:
+    before = list_notes(repo)
+    done = repo.apart(*args)
+    assert done.returncode == 2
+    assert list_notes(repo) == before
+    return done.stderr
+
+
+def list_notes(repo: Repo) -> dict[str, str]:
+    found = (path for path in repo.path.rglob("*.md") if ".git" not in path.parts)
+    return {path.relative_to(repo.path).as_posix(): path.read_text(encoding="utf-8") for path in found}
+
+
+def take_in(one: Tried, go_in: Callable[[Tried], None] = merge_here, *more: str) -> Repo:
+    """
+    Keep it and take its folder away, with the plan in it. Gives the person's own folder.
+    """
+    keep_well(one, "--apply", *more)
+    go_in(one)
+    run(one.mine, "try-out", "remove", "--apply")
+    return one.mine
+
+
+def read_last_command(said: str) -> list[str]:
+    """
+    What it gives for taking the new notes away too.
+    """
+    return shlex.split(re.findall(r"^Without .+: home_keeper\.py (.+)$", said, re.MULTILINE)[0])
+
+
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+def test_the_old_note_comes_back_whole_and_its_new_ones_stay(tried: Tried, go_in: Callable[[Tried], None]) -> None:
+    before = list_notes(tried.mine)
+    assert before[SHOP] == OLD
+    mine = take_in(tried, go_in)
+    said = run(mine, "uninstall")
+    assert f"  - {SHOP}, which was split into {TWO}\n" in said
+    assert "\n".join(SEPARATE) in said
+    run(mine, *BACK)
+    assert list_notes(mine) == {**before, PRICES: BIG, LABELS: SMALL}
+
+
+@pytest.mark.parametrize("in_one_go", [False, True])
+def test_the_new_notes_go_too_after_a_yes_to_that(tried: Tried, *, in_one_go: bool) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried)
+    if not in_one_go:
+        run(mine, *BACK)
+        assert SHOP not in run(mine, "uninstall").split("These were split off")[0]
+    command = read_last_command(run(mine, "uninstall"))
+    assert command == [*BACK, PRICES, LABELS]
+    run(mine, *command)
+    assert list_notes(mine) == before
+    run(mine, *command)  # the same command can run twice
+    assert list_notes(mine) == before
+
+
+def test_one_of_the_new_notes_can_go_and_a_link_to_it_is_named(tried: Tried) -> None:
+    mine = take_in(tried)
+    edit(mine, PRICES, "# prices", "# prices\n\nSee labels.md.")
+    said = run(mine, *BACK, LABELS)
+    assert f"  - {PRICES} links to {LABELS}, which goes\n" in said
+    after = list_notes(mine)
+    assert PRICES in after
+    assert LABELS not in after
+
+
+def test_a_new_note_that_changed_since_is_named_with_its_change(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried)
+    edit(mine, LABELS, "Rule 3 about labels", "Rule 3 costs 12 and")
+    said = run(mine, "uninstall")
+    (shown,) = re.findall(rf"^  - {LABELS}\n      changed since: (git diff .+)$", said, re.MULTILINE)
+    changed = mine.run_line(shown).stdout
+    assert "-Rule 3 about labels is useful here.\n+Rule 3 costs 12 and is useful here.\n" in changed
+    run(mine, *BACK)
+    assert "Rule 3 costs 12" in list_notes(mine)[LABELS]
+    run(mine, *BACK, PRICES, LABELS)
+    assert list_notes(mine) == before
+
+
+def test_a_change_in_a_new_note_that_is_not_committed_is_never_lost(tried: Tried) -> None:
+    mine = take_in(tried)
+    mine.write(LABELS, "# Labels\n\nQuite another way.\n")
+    said = run(mine, "uninstall")
+    assert f"      First commit {LABELS}, or put it somewhere else" in said
+    assert read_last_command(said) == [*BACK, PRICES]
+    assert f"{LABELS} would be lost" in refuse(mine, *BACK, PRICES, LABELS)
+
+
+def change_elsewhere(tried: Tried, path: str, old: str, new: str) -> str:
+    """
+    Somebody else changes a note during the try-out, and the person pulls that. Gives the commit.
+    """
+    push_from_elsewhere(tried, path, old, new)
+    tried.mine.git("merge", "-q", "--no-edit", "origin/main")
+    return read(tried.mine, "rev-parse", "origin/main")
+
+
+@pytest.mark.parametrize("go_in", [merge_here, squash_here])
+def test_a_change_of_somebody_else_to_the_old_note_is_shown_and_makes_it_a_choice(
+    tried: Tried, go_in: Callable[[Tried], None]
+) -> None:
+    first = read(tried.mine, "rev-parse", "HEAD")
+    theirs = change_elsewhere(tried, SHOP, "Rule 7 about prices", "Rule 7 costs 12 and")
+    if keep(tried, "--apply").returncode:  # Git can't always tell where that text is now
+        tried.there.git("rm", "-q", "--ignore-unmatch", SHOP)
+        tried.there.write(PRICES, BIG)
+        commit(tried.there, "As the try-out has it")
+    mine = take_in(tried, go_in)
+    said = run(mine, "uninstall")
+    assert (
+        f"  - {SHOP}\n      then: git show {first[:12]}:{SHOP}\n"
+        f"      during the try-out: git show {theirs[:12]}:{SHOP}\n      now:  {TWO}, split off from it\n"
+    ) in said
+    assert "Rule 7 costs 12" in mine.run_line(f"git show {theirs[:12]}:{SHOP}").stdout
+    run(mine, *BACK)
+    assert SHOP not in list_notes(mine)
+    assert f"{SHOP} doesn't come back" in refuse(mine, *BACK, PRICES)
+    command = read_last_command(said)
+    assert command == [*BACK, SHOP, PRICES, LABELS]
+    run(mine, *command)
+    after = list_notes(mine)
+    assert after[SHOP] == OLD
+    assert not {PRICES, LABELS} & after.keys()
+
+
+def test_a_new_note_that_somebody_else_made_too_is_shown_as_well(tried: Tried) -> None:
+    theirs = change_elsewhere(tried, "AGENTS.md", "# Rules", "# The rules")
+    there = tried.mine.at(tried.mine.path.parent / "theirs")
+    there.write(LABELS, "# Labels\n\nOne costs 12.\n")
+    commit(there, "What a label costs")
+    there.git("push", "-q", "origin", "main")
+    tried.mine.git("pull", "-q", "--ff-only", "origin", "main")
+    theirs = read(there, "rev-parse", "HEAD")
+    assert keep(tried, "--apply").returncode == 1
+    tried.there.git("checkout", "--ours", "--", LABELS)
+    commit(tried.there, "As the try-out has it")
+    said = run(take_in(tried), "uninstall")
+    assert f"  - {LABELS}\n      during the try-out: git show {theirs[:12]}:{LABELS}\n" in said
+
+
+def test_without_some_of_its_numbers_it_comes_back_too(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried, merge_here, "--except", "2")
+    run(mine, *BACK, PRICES, LABELS)
+    assert list_notes(mine) == before
+
+
+@pytest.mark.parametrize("is_late", [False, True])
+def test_a_split_that_was_left_out_leaves_nothing_to_choose(tried: Tried, *, is_late: bool) -> None:
+    before = list_notes(tried.mine)
+    if is_late:  # after it was written down
+        keep_well(tried, "--apply")
+    mine = take_in(tried, merge_here, "--except", "1")
+    assert "split off" not in run(mine, "uninstall")
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+@pytest.mark.parametrize("path", [SHOP, "docs/how.md"])
+def test_a_new_note_in_the_place_of_an_old_one_is_shown_first_and_goes_only_by_name(bare_repo: Repo, path: str) -> None:
+    """
+    Of the note that was split itself, and of another one that made room for it.
+    """
+    other = "docs/labels.md"  # the new ones are in one folder
+    moves: dict[str, object] = {"note": "docs/how.md", "do": "move", "to": "docs/ovens.md"}
+    tried = make(bare_repo, moves, {**SPLIT, "to": [path, other]})
+    before = list_notes(tried.mine)
+    first = read(tried.mine, "rev-parse", "HEAD")
+    tried.there.git("mv", "docs/how.md", "docs/ovens.md")
+    commit(tried.there, "1: Name it after what is in it")
+    split(tried.there, {path: BIG, other: SMALL}, "2: Split the note about the shop")
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    assert f"  - {path}\n      then: git show {first[:12]}:{path}\n      now:  {path}" in said
+    run(mine, *BACK)
+    assert list_notes(mine)[path] == BIG
+    run(mine, *BACK, path, other)
+    assert list_notes(mine) == before
+
+
+def test_a_new_note_that_differs_only_in_capitals_goes_only_by_name_and_in_one_go(bare_repo: Repo) -> None:
+    """
+    Many disks have room for only one of the two.
+    """
+    capital, other = "docs/Shop.md", "docs/labels.md"
+    tried = make(bare_repo, {**SPLIT, "to": [capital, other]})
+    before = list_notes(tried.mine)
+    split(tried.there, {capital: BIG, other: SMALL})
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    run(mine, *BACK)
+    assert list_notes(mine)[capital] == BIG
+    run(mine, *read_last_command(said))
+    assert list_notes(mine) == before
+
+
+def test_an_old_note_that_stayed_beside_its_new_ones_leaves_those_to_the_person(bare_repo: Repo) -> None:
+    tried = make(bare_repo, SPLIT)
+    tried.there.write(PRICES, BIG)
+    tried.there.write(LABELS, SMALL)
+    commit(tried.there, "1: Split the note about the shop")
+    mine = take_in(tried)
+    said = run(mine, *BACK)
+    assert "\n".join(SEPARATE) in said
+    after = list_notes(mine)
+    assert {SHOP, PRICES, LABELS} <= after.keys()
+    run(mine, *BACK, PRICES, LABELS)
+    assert list_notes(mine) == {path: text for path, text in after.items() if path not in (PRICES, LABELS)}
+
+
+def test_it_works_on_another_computer_and_says_so_when_git_has_no_earlier_text(tried: Tried) -> None:
+    """
+    One new commit has no trace of how the clean-up itself left a note that the person's own work changed.
+    """
+    before = list_notes(tried.mine)
+    change_elsewhere(tried, "AGENTS.md", "# Rules", "# The rules")
+    before["AGENTS.md"] = before["AGENTS.md"].replace("# Rules", "# The rules")
+    keep_well(tried, "--apply")
+    settings = json.loads((tried.there.path / CONFIG).read_text(encoding="utf-8"))
+    assert settings["try_out"]["split"] == {SHOP: [PRICES, LABELS]}
+    settings["try_out"]["notes"][LABELS] = "1" * 40
+    tried.there.write(CONFIG, json.dumps(settings))
+    squash_here(tried)
+    tried.mine.write(CONFIG, json.dumps(settings))
+    commit(tried.mine, "Another text then")
+    there = tried.mine.at(tried.mine.path.parent / "clone")
+    tried.mine.git("clone", "-q", "--no-local", str(tried.mine.path), str(there.path))
+    said = run(there, "uninstall")
+    assert f"  - {LABELS}\n      changed since. Git doesn't have how it was here. Now: {LABELS}\n" in said
+    run(there, *BACK, PRICES, LABELS)
+    assert {path: text for path, text in list_notes(there).items() if path != "AGENTS.md"} == {
+        path: text for path, text in before.items() if path != "AGENTS.md"
+    }
+
+
+def test_the_record_of_an_older_version_works_as_before(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried)
+    settings = json.loads((mine.path / CONFIG).read_text(encoding="utf-8"))
+    del settings["try_out"]["split"]
+    settings["try_out"]["moved"] = {PRICES: SHOP}
+    mine.write(CONFIG, json.dumps(settings))
+    said = run(mine, "uninstall")
+    assert f"  - {SHOP}, and {PRICES} goes\n" in said
+    assert f"  - {LABELS} goes, because the clean-up made it\n" in said
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_without_a_split_the_record_is_as_an_older_version_knows_it(bare_repo: Repo) -> None:
+    tried = make(bare_repo, {"note": "README.md", "do": "fix"})
+    edit(tried.there, "README.md", "# Bakery", "# The bakery", "1: Name it")
+    keep_well(tried, "--apply")
+    settings = json.loads((tried.there.path / CONFIG).read_text(encoding="utf-8"))
+    assert set(settings["try_out"]) == {"starting_commit", "notes", "moved"}
+    assert "ready to go into main" in keep_well(tried)
+
+
+def test_a_split_that_leads_elsewhere_or_is_damaged_brings_nothing_back(tried: Tried) -> None:
+    mine = take_in(tried)
+    mine.write("../outside.md", "Of somebody else.\n")
+    settings = json.loads((mine.path / CONFIG).read_text(encoding="utf-8"))
+    wrong = [
+        {SHOP: PRICES},
+        {SHOP: [3]},
+        {SHOP: []},
+        {SHOP: ["../outside.md"]},
+        {"../outside.md": [PRICES]},
+        {SHOP: [PRICES, PRICES]},
+        {SHOP: ["docs/nothing.md"]},
+        {SHOP: [PRICES], "README.md": [PRICES]},
+    ]
+    for one in wrong:
+        mine.write(CONFIG, json.dumps({**settings, "try_out": {**settings["try_out"], "split": one}}))
+        assert "remembers of the try-out is damaged.\n" in run(mine, "uninstall"), one
+    assert (mine.path.parent / "outside.md").exists()
+
+
+def test_a_correction_after_it_was_written_down_keeps_the_split(tried: Tried) -> None:
+    keep_well(tried, "--apply")
+    edit(tried.there, LABELS, "Rule 3 about labels", "Rule 3 about the labels", "Put right what the check found")
+    (plan,) = tried.there.path.rglob("plan.json")
+    plan.unlink()
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    assert "\n".join(SEPARATE) in said
+    assert "changed since" not in said
+
+
+def test_a_large_new_note_is_never_taken_for_the_old_one_that_moved(bare_repo: Repo) -> None:
+    """
+    Nearly all of the text is in one of them, so Git would call that a move.
+    """
+    tried = make(bare_repo, SPLIT)
+    small = write_part("labels", 1)
+    split(tried.there, {PRICES: OLD, LABELS: small})
+    mine = take_in(tried)
+    run(mine, *BACK)
+    after = list_notes(mine)
+    assert (after[SHOP], after[PRICES], after[LABELS]) == (OLD, OLD, small)

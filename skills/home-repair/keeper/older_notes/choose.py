@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.git import A_LINK, Notes, git
+from keeper.git import A_LINK, Notes, git, read_contents
 from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.rules import find_links, notes_on_disk, without_ignored
 from keeper.older_notes.during import Change, find_changes_during
@@ -44,17 +44,36 @@ class OldNote(NamedTuple):
     is_in_its_own_way: bool = False  # the new place has to be empty before the old one can be filled
     only_here: tuple[str, ...] = ()  # what would be lost for good, because the last commit doesn't have it
     during: tuple[Change, ...] = ()  # what the project itself did with it while the try-out went on
+    was_split: bool = False
+    parts: tuple[str, ...] = ()  # then, its new notes that are still there
+    is_chosen: bool = False  # the person named it, so it goes also when another note links to it
+
+
+class NewNote(NamedTuple):
+    """
+    One that was split off from an old note. It has text of that, so it stays until the person names it.
+    """
+
+    path: str
+    first: str  # the note that it was split off from
+    here: Found
+    has_changed: bool  # since the clean-up
+    left: str  # Git's id of what it was before that change. Empty when Git doesn't have it here
+    only_here: tuple[str, ...]
+    during: tuple[Change, ...]
 
 
 class OldNotes(NamedTuple):
     commit: str = ""
     back: list[OldNote] = []
     changed: list[OldNote] = []  # the person chooses for each one
+    separate: list[NewNote] = []
     stays: list[str] = []
     broken: list[str] = []  # links to a note that goes
     named: list[str] = []  # lines in other files that name such a note
     why_not: str = ""  # none of them can come back
     unknown: str = ""  # why nobody can tell all that changed during the try-out
+    closed: frozenset[str] = frozenset()  # the paths of those that stay, whatever the person chooses
 
 
 def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
@@ -76,10 +95,20 @@ def find_old_notes(root: Path, chosen: list[str]) -> OldNotes | None:
         return OldNotes(why_not=f"{name} can't be read: {problem.strerror}")
     back = [*judge.back, *choose(judge, chosen)]
     changed = [one for one in judge.changed if one not in back]
+    separate = [one for one in judge.separate if one.path not in name_what_goes(back)]
     back, linked, broken = follow_links(now, judge.start.notes, back)
     named = find_lines_that_name(root, name_what_goes(back), now)
+    stays = [*judge.stays.values(), *linked]
     return OldNotes(
-        record.commit, back, changed, [*judge.stays.values(), *linked], broken, named, unknown=judge.during.unknown
+        record.commit,
+        back,
+        changed,
+        separate,
+        stays,
+        broken,
+        named,
+        unknown=judge.during.unknown,
+        closed=frozenset(judge.stays),
     )
 
 
@@ -96,12 +125,15 @@ class Judge:
         self.during = find_changes_during(root, self.start)
         ids = self.start.ids
         self.gone = [path for path, blob in self.left.items() if not blob and path in ids]
+        self.split = {first: to for first, to in record.split.items() if first in ids}
+        self.parts = {path: first for first, to in self.split.items() for path in to}
         self.instead = self.find_instead()
         # One that moved over another note counts as two that changed, because both have to come back.
         taken = {*ids, *self.instead.values()}
         self.moved = {first: now for now, first in record.moved.items() if first in ids and now not in taken}
         self.back: list[OldNote] = []
         self.changed: list[OldNote] = []
+        self.separate: list[NewNote] = []
         self.stays: dict[str, str] = {}  # what is said about each one, by its path
         self.done: set[str] = set()  # what is back already
 
@@ -124,8 +156,17 @@ class Judge:
             now = self.moved.get(path) or self.instead.get(path) or (path if self.left.get(path) else "")
             if path in self.start.ids:
                 self.judge(*self.settle(path, now))
+            elif now in self.parts:
+                self.judge_part(now)
             elif now:
                 self.judge_new(now)
+        for path in self.split.keys() - self.left.keys():  # it stayed beside its new notes
+            if look_at(self.root, path).kind == NOTHING:
+                self.stays[path] = f"{path}, which the clean-up left as it was: it isn't there any more"
+            else:
+                self.done.add(path)
+        as_planned = [*self.parts]
+        self.separate.sort(key=lambda one: as_planned.index(one.path))
 
     def settle(self, path: str, now: str) -> tuple[OldNote, str]:
         """
@@ -160,7 +201,11 @@ class Judge:
             self.stays[path] = f"{path} can't come back: {put_in_one_line(str(problem))}"
             return
         during = self.during.find(path, now)
-        if is_left and has_room and not during:
+        if path in self.split:
+            there_now = [part for part in self.split[path] if look_at(self.root, part).kind != NOTHING]
+            note = note._replace(was_split=True, parts=tuple(there_now))
+        # A new note of a split can have this place, and that one only goes when the person says so
+        if is_left and has_room and not during and self.parts.keys().isdisjoint((path, now)):
             self.back.append(note)
         else:
             self.changed.append(note._replace(only_here=self.find_only_here(note), during=during))
@@ -180,6 +225,28 @@ class Judge:
                 self.back.append(OldNote("", now, here=here))
         elif here.kind != NOTHING:
             self.stays[now] = f"{now}, which the clean-up made: {here.why or 'it changed since'}"
+
+    def judge_part(self, path: str) -> None:
+        here = look_at(self.root, path)
+        if here.kind == NOTHING:
+            self.done.add(path)
+            return
+        first, left = self.parts[path], self.left[path]
+        if here.kind == CLOSED:
+            self.stays[path] = f"{path}, which was split off from {first}: {here.why}"
+            return
+        is_known = read_contents(self.root, [left], "").get(left) is not None
+        self.separate.append(
+            NewNote(
+                path,
+                first,
+                here,
+                has_changed=not self.is_as_left(path, here, left),
+                left=left if is_known else "",
+                only_here=self.find_only_here(OldNote("", path, here=here)),
+                during=self.during.find(path),
+            )
+        )
 
     def find_kept_out(self, now: str) -> str:
         """
@@ -215,23 +282,37 @@ class Judge:
 
 
 def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
-    found = []
+    """
+    The old ones first, so that each is back before a new one with its text goes.
+    """
+    found: list[OldNote] = []
+    parts: list[NewNote] = []
     for path in dict.fromkeys(chosen):
         if not path:  # which is also where a note that went is now
             raise SetupError("an empty name is no old note. Nothing was changed.")
         if path in judge.done or any(path in (one.path, one.now) for one in judge.back):
             continue
         note = next((one for one in judge.changed if path in (one.path, one.now)), None)
-        if not note:
+        part = next((one for one in judge.separate if path == one.path), None)
+        named = note or part
+        if not named:
             why = judge.stays.get(path, "")
             raise SetupError(f"{path} is no old note that can come back{why and f': {why}'}. Nothing was changed.")
-        if note.only_here:
+        if named.only_here:
             raise SetupError(
-                f"{name_files(note.only_here)} would be lost, because the last commit doesn't have it as it is now."
+                f"{name_files(named.only_here)} would be lost, because the last commit doesn't have it as it is now."
                 " Commit it first, or put it somewhere else. Nothing was changed."
             )
-        found.append(note)
-    return found
+        if note:
+            found.append(note)
+        elif part:
+            parts.append(part)
+    is_back = {*judge.done, *(one.path for one in [*judge.back, *found])}
+    for part in parts:
+        if part.first not in is_back:
+            why = judge.stays.get(part.first, f"{part.first} doesn't come back unless it is named too")
+            raise SetupError(f"{part.path} can't go, because it has text of an old note: {why}. Nothing was changed.")
+    return [*found, *(OldNote("", one.path, here=one.here, is_chosen=True) for one in parts)]
 
 
 def name_what_goes(back: list[OldNote]) -> set[str]:
@@ -247,7 +328,7 @@ def follow_links(now: Notes, old: Notes, back: list[OldNote]) -> tuple[list[OldN
         going = name_what_goes(back)
         left = {path: text for path, text in now.items() if path not in going}
         links = find_links({**left, **{one.path: old.get(one.path, "") for one in back if one.path}})
-        used = [one for one in back if not one.path and links.get(one.now)]
+        used = [one for one in back if not one.path and not one.is_chosen and links.get(one.now)]
         if not used:
             lines = [
                 f"{note} links to {path}, which goes" for path in sorted(going) for note in sorted(links.get(path, ()))

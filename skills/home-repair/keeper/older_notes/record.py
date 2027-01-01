@@ -22,6 +22,7 @@ class Record(NamedTuple):
     commit: str  # that the try-out began from
     left: dict[str, str]  # Git's id of each note as the clean-up left it, and "" where it left none
     moved: dict[str, str]  # the path that a note had before, by the one that it got
+    split: dict[str, list[str]]  # the new notes of each one that was split. An older version knew of none
 
 
 def read_record(root: Path) -> Record | None:
@@ -56,7 +57,7 @@ def check_record(root: Path, given: object) -> Record | None:
         return None
     damaged = SetupError(f"what {CONFIG} remembers of the try-out is damaged")
     try:
-        commit, left, moved = read_group("try_out", given).values()
+        commit, left, moved, split = read_group("try_out", given).values()
     except SetupError:
         raise damaged from None
     if not commit:
@@ -66,14 +67,21 @@ def check_record(root: Path, given: object) -> Record | None:
         raise damaged
     if not all(isinstance(first, str) and left.get(path) for path, first in moved.items()):
         raise damaged
-    if len({*moved.values()}) < len(moved) or not all(map(is_own_note, {*left, *moved.values()})):
+    if not all(isinstance(to, list) and to for to in split.values()):
+        raise damaged
+    parts = [path for to in split.values() for path in to]
+    if not all(isinstance(path, str) and left.get(path) for path in parts):
+        raise damaged
+    if len({*parts}) < len(parts) or {*parts} & {*moved}:
+        raise damaged
+    if len({*moved.values()}) < len(moved) or not all(map(is_own_note, {*left, *moved.values(), *split})):
         raise damaged
     if not find_commit(root, commit):
         raise SetupError(
             f"Git doesn't have the commit with them here, {commit[:12]}. Another computer or the Git server can still"
             " have it, for example in a branch that starts with before-home-keeper-"
         )
-    return Record(commit, left, moved)
+    return Record(commit, left, moved, split)
 
 
 def is_own_note(path: str) -> bool:

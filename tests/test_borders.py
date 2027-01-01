@@ -186,6 +186,8 @@ MAY_ALSO_IMPORT = {
     "try_outs.record": {
         "note_files.commit_files",
         "note_files.moves",
+        "note_files.splits",
+        "try_outs.splits",
         "try_out_place",
         "try_outs.kept",
         "try_outs.numbers",

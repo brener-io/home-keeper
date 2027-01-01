@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import shlex
 
-from keeper.older_notes.choose import OldNote, OldNotes
+from keeper.older_notes.choose import NewNote, OldNote, OldNotes
 from keeper.older_notes.during import Change
 from keeper.older_notes.places import NOTHING
-from keeper.wording import name_files, print_some
+from keeper.wording import join_words, name_files, print_some
 
 
 def tell_old_notes(old: OldNotes, how: str) -> None:
@@ -27,7 +27,7 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
         print("These files name a note that goes then, and aren't changed:")
         print_some(old.named, how)
     if old.changed:
-        print("Old notes that changed in the project during the try-out, or since the clean-up.")
+        print("Old notes that changed in the project during the try-out or since, or whose place a new note has.")
         print("Each one stays as it is now, unless the person chooses then:")
     for one in old.changed:
         print(f"  - {one.path}")
@@ -36,15 +36,41 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
             print(f"      during the try-out: {name_change(change)}")
         print(f"      now:  {name_now(one)}")
         if one.only_here:
-            print(f"      First commit {name_files(one.only_here)}, or put it somewhere else: nothing else has it")
+            print(say_what_to_commit(one.only_here))
+    for first in dict.fromkeys(one.first for one in old.separate):
+        print(f"These were split off from {first}. They have its text too, and stay unless the person wants them gone:")
+        for part in old.separate:
+            if part.first == first:
+                tell_new_note(part)
     if old.stays:
         print("Old notes that are left alone:")
         print_some(old.stays, how)
 
 
+def tell_new_note(note: NewNote) -> None:
+    print(f"  - {note.path}")
+    if note.has_changed and note.left:
+        print(f"      changed since: git diff {note.left[:12]} -- {shlex.quote(note.path)}")
+    elif note.has_changed:
+        print(f"      changed since. Git doesn't have how it was here. Now: {note.path}")
+    for change in note.during:
+        print(f"      during the try-out: {name_change(change)}")
+    if note.only_here:
+        print(say_what_to_commit(note.only_here))
+
+
+def say_what_to_commit(paths: tuple[str, ...]) -> str:
+    return f"      First commit {name_files(paths)}, or put it somewhere else: nothing else has it"
+
+
 def name_way_back(note: OldNote) -> str:
+    if note.is_chosen and not note.path:
+        return f"{note.now} goes too"
     if not note.path:
         return f"{note.now} goes, because the clean-up made it"
+    if not note.now and note.was_split:
+        into = f"was split into {join_words(note.parts)}" if note.parts else "the clean-up split"
+        return f"{note.path}, which {into}"
     if not note.now:
         return f"{note.path}, which the clean-up took away"
     return f"{note.path}, as it was then" if note.now == note.path else f"{note.path}, and {note.now} goes"
@@ -67,6 +93,8 @@ def name_now(note: OldNote) -> str:
         places.append(note.path if note.now == note.path else f"{note.path}, which is something else by now")
     if note.here.kind != NOTHING:
         places.append(f"{note.now}, where the clean-up put it. That one goes")
+    if separate := [path for path in note.parts if path not in (note.path, note.now)]:
+        places.append(f"{join_words(separate)}, split off from it")
     return ". And ".join(places) or "it isn't there any more"
 
 
@@ -77,6 +105,19 @@ def tell_choices(old: OldNotes, command: str) -> None:
         print(
             f"With the old one of a note that changed: {command} --apply --old-notes {shlex.quote(old.changed[0].path)}"
         )
+    if names := name_what_can_go(old):
+        print(f"Without the new notes of a split too: {command} --apply --old-notes {' '.join(names)}")
+
+
+def name_what_can_go(old: OldNotes) -> list[str]:
+    """
+    The new notes of each split, after the old one where that has to be named as well. Nothing that is refused.
+    """
+    asked = {one.path: one for one in old.changed}
+    stuck = {one.path for one in old.changed if one.only_here} | old.closed
+    going = [one for one in old.separate if not one.only_here and one.first not in stuck]
+    firsts = dict.fromkeys(one.first for one in going if one.first in asked)
+    return [shlex.quote(path) for path in (*firsts, *(one.path for one in going))]
 
 
 def tell_that_they_can_still_come(old: OldNotes | None, command: str) -> None:
