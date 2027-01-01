@@ -326,8 +326,10 @@ def find_unnamed_version(start_file: Path) -> str:
     """
     (version,) = VERSION_LINE.findall(start_file.read_text(encoding="utf-8"))
     ask = "import json; from keeper.abilities.new_in import NEW_IN; print(json.dumps(sorted(NEW_IN)))"
+    # Without -B, the Python of macOS would answer from what it compiled for the list that was here a moment ago: it
+    # keeps that outside the folder, and only looks at the time in seconds and the size.
     done = subprocess.run(
-        [sys.executable, "-c", ask], cwd=start_file.parent, capture_output=True, encoding="utf-8", check=True
+        [sys.executable, "-B", "-c", ask], cwd=start_file.parent, capture_output=True, encoding="utf-8", check=True
     )
     named = json.loads(done.stdout)
     if named and named[-1] == int(version):
