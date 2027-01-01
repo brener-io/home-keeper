@@ -132,7 +132,8 @@ def add_to_own_hook(root: Path, path: Path, hook: GitHook, goes_into_own: bool) 
         print(f"This repo already has a {hook.name} hook, so I left it alone: {path}")
     if not reason:
         return True
-    print(f"home-keeper can't put its line in there by itself, because {reason}. This is the line:")
+    print(f"home-keeper can't put its line in there by itself, because {reason}.")
+    print("This is the line. It goes in by hand, only after the person's yes to that file:")
     print(f"  {hook.lines[0]}")
     return False
 
@@ -146,7 +147,7 @@ def explain_own_hook_stays(root: Path, path: Path) -> str:
     place = path.resolve()
     if find_shared_git_folder(root) not in place.parents:
         if root.resolve() not in place.parents:
-            return "it isn't only this project's"
+            return "it isn't only this project's: other projects use it too, and would get the line"
         if is_any_left_out_by_git(root, [str(path)]):
             return "a hook manager makes that file, and the line belongs in the file of that manager that is in Git"
     return explain_not_changeable(path)

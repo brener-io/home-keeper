@@ -151,6 +151,7 @@ def test_where_it_can_not_go_in_by_itself_it_says_why_and_shows_the_line(
         assert hook.read_bytes() == own.encode()
         assert reason in said
         assert "home_keeper.py check --staged; done" in said
+        assert "only after the person's yes to that file" in said
         assert "--into-own-hooks" not in said
 
 
@@ -174,7 +175,8 @@ def test_a_hook_that_other_projects_use_too_stays(bare_repo: Repo) -> None:
     bare_repo.git("config", "core.hooksPath", str(shared))
     said = install(bare_repo, *YES)
     assert (shared / "pre-commit").read_text(encoding="utf-8") == OWN
-    assert "it isn't only this project's" in said
+    assert "other projects use it too" in said
+    assert "only after the person's yes to that file" in said
 
 
 @NEEDS_LINKS
