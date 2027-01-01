@@ -299,13 +299,14 @@ def leave_an_older_script(repo: Repo, script: str | None) -> None:
 @pytest.fixture
 def own_hook(repo: Repo, names: Path) -> Repo:
     """
-    A repo with a commit-msg hook of its own, which got the line that install prints.
+    A repo with a commit-msg hook of its own, which got the check after a yes.
     """
+    hook = repo.path / ".git/hooks/commit-msg"
     repo.write(".git/hooks/commit-msg", "#!/bin/sh\n")
-    printed = repo.keeper("install", ".").stdout
-    line = next(line.strip() for line in printed.splitlines() if "--message" in line)
-    repo.write(".git/hooks/commit-msg", f"#!/bin/sh\n{line}\n")
-    (repo.path / ".git/hooks/commit-msg").chmod(0o755)
+    hook.chmod(0o755)
+    done = repo.keeper("install", ".", "--into-own-hooks", "commit-msg")
+    assert done.returncode == 0, done.stderr
+    assert "check --message" in hook.read_text(encoding="utf-8")
     return repo
 
 
