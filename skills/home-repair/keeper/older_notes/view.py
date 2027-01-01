@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import shlex
 
-from keeper.older_notes.choose import NewNote, OldNote, OldNotes
+from keeper.older_notes.choose import NewNote, OldNote, OldNotes, name_with_needs
 from keeper.older_notes.during import Change
 from keeper.older_notes.places import NOTHING
 from keeper.wording import join_words, name_files, print_some
@@ -37,6 +37,8 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
         print(f"      now:  {name_now(one)}")
         if one.only_here:
             print(say_what_to_commit(one.only_here))
+        if one.needs:
+            print(f"      only together with {join_words(one.needs)}, because a new note of that has its place")
     for first in dict.fromkeys(one.first for one in old.separate):
         print(f"These were split off from {first}. They have its text too, and stay unless the person wants them gone:")
         for part in old.separate:
@@ -101,22 +103,33 @@ def name_now(note: OldNote) -> str:
 def tell_choices(old: OldNotes, command: str) -> None:
     if old.back:
         print(f"After a yes to that and one to the old notes too: {command} --apply --old-notes")
-    if old.changed:
-        print(
-            f"With the old one of a note that changed: {command} --apply --old-notes {shlex.quote(old.changed[0].path)}"
-        )
+    if names := name_first_choice(old):
+        print(f"With the old one of a note that changed: {command} --apply --old-notes {' '.join(names)}")
     if names := name_what_can_go(old):
         print(f"Without the new notes of a split too: {command} --apply --old-notes {' '.join(names)}")
 
 
-def name_what_can_go(old: OldNotes) -> list[str]:
+def name_first_choice(old: OldNotes) -> list[str]:
     """
-    The new notes of each split, after the old one where that has to be named as well. Nothing that is refused.
+    The first one that changed, after those that have to come back with it. Not one that is refused because of those.
     """
     asked = {one.path: one for one in old.changed}
-    stuck = {one.path for one in old.changed if one.only_here} | old.closed
+    for one in old.changed:
+        names = name_with_needs(one, asked)
+        if not one.needs or not any(asked[path].only_here for path in names):
+            return [shlex.quote(path) for path in names]
+    return []
+
+
+def name_what_can_go(old: OldNotes) -> list[str]:
+    """
+    The new notes of each split, after the old ones that have to be named as well. Nothing that is refused.
+    """
+    asked = {one.path: one for one in old.changed}
+    needed = {path: name_with_needs(one, asked) for path, one in asked.items()}
+    stuck = {path for path, names in needed.items() if any(asked[name].only_here for name in names)} | old.closed
     going = [one for one in old.separate if not one.only_here and one.first not in stuck]
-    firsts = dict.fromkeys(one.first for one in going if one.first in asked)
+    firsts = dict.fromkeys(path for one in going for path in needed.get(one.first, ()))
     return [shlex.quote(path) for path in (*firsts, *(one.path for one in going))]
 
 
