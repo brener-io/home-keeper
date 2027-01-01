@@ -339,6 +339,100 @@ def test_a_branch_from_before_the_starting_point_changed_only_what_it_changed_it
     assert said.count("      during the try-out: ") == 1
 
 
+def take_back_and_in_again(tried: Tried, *, beside: bool) -> str:
+    """
+    A commit takes the try-out out again, somebody changes a price, and another commit brings it back. Gives the one
+    with the price.
+    """
+    mine = take_in(tried, squash_here)
+    for commit_in in read(mine, "rev-parse", "HEAD", "HEAD^").splitlines():
+        mine.git("revert", "--no-edit", commit_in)
+    out = read(mine, "rev-parse", "HEAD")
+    if beside:
+        mine.git("switch", "-q", "-c", "again")
+        mine.git("revert", "--no-edit", out)
+        mine.git("switch", "-q", "main")
+    edit(mine, "docs/old.md", "This is finished.", "A cake costs 12.")
+    theirs = read(mine, "rev-parse", "HEAD")
+    how = ("merge", "--no-edit", "again") if beside else ("revert", "--no-edit", out)
+    assert mine.run("git", *how).returncode == 1
+    mine.git("rm", "-q", "docs/old.md")
+    mine.git("commit", "-q", "--no-verify", "--no-edit")
+    return theirs
+
+
+@pytest.mark.parametrize("beside", [False, True])
+def test_a_new_price_from_while_the_try_out_was_taken_back_is_a_choice(tried: Tried, *, beside: bool) -> None:
+    theirs = take_back_and_in_again(tried, beside=beside)
+    said = run(tried.mine, "uninstall")
+    assert f"      during the try-out: git show {theirs[:12]}:docs/old.md\n" in said
+    assert said.count("      during the try-out: ") == 1
+    run(tried.mine, *BACK)
+    after = list_notes(tried.mine)
+    assert "docs/old.md" not in after
+    assert after["docs/how.md"] == HOW.encode()
+
+
+def test_home_keeper_that_went_and_came_back_as_it_was_brings_no_question(tried: Tried) -> None:
+    before = list_notes(tried.mine)
+    mine = take_in(tried)
+    run(mine, "uninstall", "--apply")
+    commit(mine, "Without home-keeper")
+    mine.git("revert", "--no-edit", "HEAD")
+    assert "during the try-out: " not in run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+@pytest.mark.parametrize(
+    ("words", "with_link"),
+    [
+        ("A cake costs 12.", False),
+        ("This is finished.", False),
+        pytest.param("A cake costs 12.", True, marks=NEEDS_LINKS),
+    ],
+)
+def test_one_that_somebody_else_moved_is_shown_in_its_new_place(tried: Tried, words: str, *, with_link: bool) -> None:
+    change_elsewhere(tried, "AGENTS.md", "# Rules", "# The rules")  # which Git can join
+    theirs = tried.mine.at(tried.mine.path.parent / "theirs")
+    theirs.git("mv", "docs/old.md", "docs/prices.md")
+    commit(theirs, "Another place")
+    theirs.write("docs/prices.md", f"# Old\n\n{words}\n")
+    if with_link:
+        (theirs.path / "docs/old.md").symlink_to("prices.md")
+    theirs.git("add", "-A")
+    theirs.git("commit", "-q", "--allow-empty", "--no-verify", "-m", "What it costs")
+    theirs.git("push", "-q", "origin", "main")
+    tried.mine.git("pull", "-q", "--ff-only", "origin", "main")
+    keep(tried, "--apply")
+    tried.there.run("git", "rm", "-q", "-f", "--ignore-unmatch", "docs/old.md", "docs/prices.md")
+    commit(tried.there, "Without it, as the try-out has it")
+    mine = take_in(tried)
+    new = f"git show {read(theirs, 'rev-parse', 'HEAD')[:12]}:docs/prices.md"
+    assert f"      during the try-out: somebody moved it: {new}\n" in run(mine, "uninstall")
+    assert words in mine.run_line(new).stdout
+    run(mine, *BACK)
+    assert "docs/old.md" not in list_notes(mine)
+
+
+def test_another_project_that_came_in_a_folder_brings_no_question(tried: Tried) -> None:
+    """
+    As "git subtree add" does it: its own commits have its files in the root.
+    """
+    before = list_notes(tried.mine)
+    mine = take_in(tried)
+    mine.git("switch", "-q", "--orphan", "other")
+    mine.write("docs/how.md", "# How the other project works\n")
+    mine.write("AGENTS.md", "# The other rules\n")
+    commit(mine, "The other project")
+    mine.git("switch", "-q", "main")
+    mine.git("merge", "-q", "-s", "ours", "--no-commit", "--allow-unrelated-histories", "other")
+    mine.git("read-tree", "--prefix=vendor/other/", "-u", "other")
+    mine.git("commit", "-q", "--no-verify", "-m", "Add the other project")
+    assert "during the try-out" not in run(mine, *BACK)
+    after = list_notes(mine)
+    assert {path: after[path] for path in before} == before
+
+
 def test_it_says_so_when_git_cannot_tell_what_somebody_else_changed(tried: Tried) -> None:
     before = list_notes(tried.mine)
     mine = take_in(tried, squash_here)
