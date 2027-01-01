@@ -116,7 +116,7 @@ def insist_none_is_open(one: TryOut, found: FoundStage, leaves_out: list[int]) -
     Of the numbers of the plan. What is in a branch already is finished first, for the way back.
     """
     still_open = [number for number in found.progress.open if number not in leaves_out]
-    if still_open and not found.part_in and not is_merging(one):
+    if still_open and not found.where and not is_merging(one):
         raise SetupError(
             f"not all of it is done. Still open: {name_numbers(still_open)}. home-setup goes on with that. To keep "
             f"only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}. "
@@ -225,7 +225,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     mine = found.mine
     if found.place:
         print(f"All that you keep of the try-out is in {found.place}.")
-        tell_what_is_open(root, one, found)
+        tell_what_is_open(found)
         if found.stage is not Stage.IN_PROJECT:
             print("But no settings there remember where it began, and the way back needs that.")
             print(
@@ -239,7 +239,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         return 0
     if found.where:
         print(f"{start_sentence(found.where)}.")
-        tell_what_is_open(root, one, found)
+        tell_what_is_open(found)
     if numbers.out:
         print(f"Taken out: {name_numbers([*numbers.out])}.")
     if found.progress.said and not (found.part_in and found.progress.open):  # that was told above

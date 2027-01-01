@@ -5,6 +5,9 @@ How many numbers of its plan a try-out has done, and that it doesn't look finish
 from __future__ import annotations
 
 import json
+import re
+import shlex
+import shutil
 from pathlib import Path
 
 import pytest
@@ -219,3 +222,86 @@ def test_what_is_in_a_branch_too_early_can_be_finished_and_still_says_what_is_op
     assert open_now in first
     merge_here(tried)
     assert read_first(tried).startswith("How far it is: in your project. ")
+
+
+def merge_by_hand(tried: Tried) -> None:
+    """
+    As Git does it by itself: the branch of the person goes forward to the try-out.
+    """
+    tried.mine.git("merge", "-q", "--no-edit", tried.branch)
+
+
+def test_once_it_is_joined_every_screen_still_says_what_is_open(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    assert TWO_OF_FOUR in look(tried)
+    assert TWO_OF_FOUR in keep_well(tried)
+    drawn = read_result(tried)
+    assert "THE RESULT SO FAR ╠" in drawn
+    assert TWO_OF_FOUR in drawn
+    assert "[1] Finish it [2] Remove the separate folder ╚" in drawn
+
+
+def test_once_it_is_joined_a_lost_plan_is_still_named(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    shutil.rmtree(tried.there.path)
+    asked = re.findall(r"Bring it back first: git (.+?)\. After that", look(tried))[0]
+    tried.mine.git(*shlex.split(asked))
+    assert look(tried).count(NO_PLAN) == 1
+    assert keep_well(tried).count(NO_PLAN) == 1
+    assert NO_PLAN in read_result(tried)
+
+
+def test_an_open_number_is_never_called_unknown_once_it_is_joined(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    assert f"{LEAVE_OUT} 3 4. Nothing was changed." in refuse(tried, "--except", "3", "4")
+    said = keep_well(tried, "--apply", "--except", "3", "4")
+    assert "Taken out: 3 and 4.\n" in said
+    assert "It is ready to go into main" in said
+    merge_here(tried)
+    assert "Still open" not in look(tried)
+
+
+def test_once_all_of_it_is_finished_there_is_nothing_left_to_leave_out(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    keep_well(tried, "--apply")
+    merge_here(tried)
+    for applies in ([], ["--apply"]):
+        said = refuse(tried, *applies, "--except", "3", "4")
+        assert "3 and 4 can't be taken out, because that was never done, and the rest is in main already." in said
+
+
+# A second branch with the same work
+
+
+@pytest.mark.parametrize("has_work_of_its_own", [False, True])
+def test_a_copy_of_its_branch_does_not_let_open_numbers_through(tried: Tried, has_work_of_its_own: bool) -> None:
+    go_back_to_the_second_number(tried)
+    tried.mine.git("branch", "backup", tried.branch)
+    if has_work_of_its_own:  # also when the try-out went on in another way since
+        tried.there.git("commit", "-q", "--amend", "-m", "2: Move the plan")
+    assert "home-setup goes on with number 3." in read_first(tried)
+    said = keep_well(tried)
+    assert said.count(TWO_OF_FOUR) == 1
+    assert f"{LEAVE_OUT} 3 4\n" in said
+    assert "keep --apply.\n" not in said
+    assert "[1] Go on [2] Keep only what is done [3] Remove the separate folder ╚" in read_result(tried)
+    assert f"{LEAVE_OUT} 3 4. Nothing was changed." in refuse(tried, "--apply")
+    assert "It is ready to go into main" in keep_well(tried, "--apply", "--except", "3", "4")
+
+
+@pytest.mark.parametrize("how", ["--ff-only", "--no-ff"])
+def test_beside_a_copy_a_branch_that_it_was_joined_into_still_counts(tried: Tried, how: str) -> None:
+    """
+    Also when more was done in the try-out since.
+    """
+    go_back_to_the_second_number(tried)
+    tried.mine.git("branch", "backup", tried.branch)
+    tried.mine.git("merge", "-q", "--no-edit", how, tried.branch)
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
+    commit(tried.there, "3: Name the plan in the index")
+    assert "Work of the try-out is in main already" in read_first(tried)
+    assert "It is ready to go into main" in keep_well(tried, "--apply")

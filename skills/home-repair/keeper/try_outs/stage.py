@@ -57,7 +57,7 @@ class FoundStage(NamedTuple):
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
-    progress: Progress = Progress()  # with nothing in it when all of the try-out is in a branch already
+    progress: Progress = Progress()  # with nothing in it when a part of the try-out is gone
     newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
@@ -106,7 +106,7 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
     place = find_where_it_is(root, one)
     part_in = "" if place else find_where_a_part_is(root, one)
     is_unfinished = bool(place or part_in) and not is_remembered(root, one)
-    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished)
+    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished, progress=find_progress(root, one))
     if place and not is_unfinished:
         return found
     try:
@@ -115,7 +115,6 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.CANNOT_TELL, why=str(problem))
     if place:
         return found._replace(stage=Stage.IN_PROJECT_NOT_FINISHED)
-    found = found._replace(progress=find_progress(root, one))
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
     newer_place = find_newer_on_server(root, one, mine)
