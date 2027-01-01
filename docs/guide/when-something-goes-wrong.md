@@ -200,8 +200,8 @@ The four rules, with your list of private names, use no AI. So they miss things 
 
 ## Still stuck?
 
-Tell us in an [issue](https://github.com/brener-io/home-keeper/issues), a message on the website where HomeKeeper is made. Say
-what you typed and what you saw. Leave out private things. This shows which version you have:
+[Report it](https://github.com/brener-io/home-keeper/issues/new?template=problem.yml) on GitHub, with a free account there.
+Everybody can read it, so leave out your notes, names and passwords. This shows which version you have:
 
 ```sh
 python3 .home-keeper/home_keeper.py version

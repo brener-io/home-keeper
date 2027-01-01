@@ -3,16 +3,15 @@
 [Back to the README](../../README.md)
 
 You pay for your AI helper, and it can only do so much before you reach the limit of your plan. An add-on that quietly uses a part
-of that is no help. And what an AI reads goes to the company that runs it, so you want to know what that is.
+of that is no help. And what an AI reads goes to the company that runs it.
 
-HomeKeeper itself is free. **Everything it does by itself with AI is off until you say yes.** This page says what each part uses,
-and who gets to see what.
+HomeKeeper itself is free. **Everything it does by itself with AI is off until you say yes.**
 
 **A few words first:**
 
 - **AI helper:** a program such as Claude Code or Codex, which reads and changes the files of your project.
 - **Note:** a text file whose name ends in `.md` or `.mdx`, which tells your helper about your project.
-- **Model:** the AI inside such a program. It runs on the computers of a company, and not on yours.
+- **Model:** the AI inside such a program. It runs on the computers of a company.
 - **Plan:** what you pay for your helper. With a subscription, you reach its limit sooner when more AI is used. If you pay for
   what you use, the bill goes up.
 - **Token:** a piece of a word. AI use is counted in tokens. A page of text is several hundred of them.
@@ -30,7 +29,7 @@ These use no AI, and send nothing. A small program on your own computer does the
   themselves](settings-and-commands.md#what-runs-by-itself): with the sweep on, `check --staged` and `read` ask an AI model
 
 Your helper does read what this program says. Mostly that is a few lines. When the program stops a commit, your helper has to give
-one more answer. That is all that these parts use of your plan.
+one more answer.
 
 ## What uses AI
 
@@ -46,8 +45,8 @@ code that your helper wrote. A **handoff** is the short text that one conversati
 | [Trying another model](check-after-each-reply.md#use-another-model) for the sweep. Only when you ask. | Ten sweeps, once | Until it has done them | Ten made-up examples, and nothing of yours |
 | [The skills](../../README.md#five-skills), jobs that you start by name. Only when you ask. | Depends on your project. We didn't measure it. | Until the job is done | [What your helper reads for it](#what-each-skill-reads) |
 
-The figures for a sweep come from our trials, with a few short files. More text costs more. For comparison: 3,000 tokens is about
-four pages of text. In Codex, most of the 15,000 are its own instructions, which it reads again each time. That costs less.
+The figures for a sweep come from our trials, with a few short files. More text costs more. In Codex,
+most of the 15,000 are its own instructions, which it reads again each time. That costs less.
 
 ### What a review uses
 
@@ -57,13 +56,13 @@ tokens in Claude Code, and 447,000 in Codex. Reviews of large changes weren't tr
 
 ## What leaves your computer
 
-HomeKeeper has no website or account that your files go to, so its makers see nothing. What leaves your computer goes through your
-own helper, with your own sign-in, to [the company behind it](#which-company-it-is). That company sees what your helper reads
-anyway. With a part of HomeKeeper switched on, it sees more.
+**HomeKeeper sends no usage reports,** and has no website or account that your files go to, so its makers see nothing. What an AI
+reads goes through your own helper, with your own sign-in, to [the company behind it](#which-company-it-is). That company sees
+what your helper reads anyway. With a part of HomeKeeper switched on, it sees more.
 
 ### Which company it is
 
-You don't need a new account, because each sweep goes through the helper that you use already:
+Each sweep goes through the helper that you use already:
 
 | You use | The model of the sweep | Who sees the text |
 | --- | --- | --- |
@@ -82,7 +81,7 @@ HomeKeeper doesn't notice it, and names OpenAI.
 
 ### What goes along with a sweep
 
-The model needs to know what your project is about. So each sweep sends:
+Each sweep sends:
 
 - **the new text:** new files from start to end, and what was added to notes and settings. That includes a file with passwords, if
   your helper wrote one.
@@ -102,9 +101,22 @@ The model needs to know what your project is about. So each sweep sends:
 
 If you save a handoff in Claude Code and go on in Codex, or the other way round, the second company sees that handoff too.
 
+### If you install with `npx skills`
+
+[That way to install](install.md#pick-one-way) uses a program of another company, Vercel. It tells Vercel which skills you
+install, and for which helper. Everybody can see the totals on Vercel's website, skills.sh. To count nobody twice, Vercel also
+makes a code from your internet address, and [says](https://www.skills.sh/privacy) that it throws it away after the hourly count.
+To install without being counted, type:
+
+```sh
+DISABLE_TELEMETRY=1 npx skills add brener-io/home-keeper
+```
+
+Then you also don't see Vercel's security check of the skills.
+
 ## See what it used in your project
 
-Ask your helper to run this and show you the answer:
+Ask your helper to run this:
 
 ```sh
 python3 .home-keeper/home_keeper.py cost
@@ -126,14 +138,14 @@ You get the last 7 days. For 30 days, put ` --days 30` at the end. It looks like
 **What it doesn't show:** the few lines that your helper reads along with your message, and the skills that you type. For those,
 type `/usage` to Claude Code, or `/status` to Codex. Claude Code throws its records away after 30 days, so older use is missing.
 
-It shows tokens and no money, because the price depends on your plan. To count, it reads the records of your conversations on your
-computer. It prints only numbers, uses no AI and sends nothing.
+It shows no money, because the price depends on your plan. It reads the records of your conversations on your computer, uses no AI
+and sends nothing.
 
-**What HomeKeeper saves you,** because your helper has less to read, nobody has measured yet.
+Nobody has measured yet what HomeKeeper saves you.
 
 ## Is it too much?
 
-Ask your helper to [switch a part off](check-after-each-reply.md#switch-each-one-on-or-off). The free parts go on working. Or use
+Ask your helper to [switch a part off](check-after-each-reply.md#switch-each-one-on-or-off). Or use
 [a smaller model](check-after-each-reply.md#use-another-model) for the sweep.
 
 ## Where to go next
