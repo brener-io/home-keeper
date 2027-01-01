@@ -62,7 +62,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | `try-out plan FILE` | Draws what would happen to each note, from a plan that your AI helper wrote. It makes nothing. `--all` shows every note. |
 | `try-out start` | Starts one. What you haven't committed isn't part of it, and is named. `--plan FILE` keeps that plan in its folder. |
 | `try-out result` | Draws your notes before and after, on one screen. `--all` shows every note. |
-| `try-out compare` | Shows the same in numbers, with how much your AI helper is sent to read. `--all` shows every note. |
+| `try-out compare` | Shows the same in numbers, with how much your AI helper reads at every start. `--all` shows every note. |
 | `try-out keep` | Shows which numbers of the clean-up you can keep, and how far that is. `--apply` makes it ready for your branch, with your newest commits in it. `--except 2 4` leaves those two out. |
 | `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` is for deleting it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
 | `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows the whole of each list. `--apply` removes it. If something in it exists nowhere else, it stays until you add `--lose-changes` too. |

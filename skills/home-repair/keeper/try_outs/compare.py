@@ -16,11 +16,12 @@ from keeper.try_outs.view import COMMAND, tell_there_is_none
 from keeper.wording import count_as, join_words, print_some, say_words, start_sentence
 
 # So that all of it fits on one screen, a long line included
-MOST_ROWS = 5
+MOST_ROWS = 3
 MOST_NAMED = 2
 MOST_LETTERS = 36  # of a path
 
 NOTHING = "nothing that can be counted."
+AT_THE_START = "at the start of every conversation"  # what loads by itself
 OUTSIDE = "Outside the project or in a submodule, so their words aren't counted:"
 
 
@@ -64,8 +65,10 @@ def say_first(comparison: Comparison) -> list[str]:
 def say_better(comparison: Comparison) -> list[str]:
     before, after = comparison.before, comparison.after
     said = []
+    if after.loaded < before.loaded and after.has_rules_for_agents:
+        said.append(f"the AI reads less {AT_THE_START}, {say_sizes(before.loaded, after.loaded)}.")
     if after.sent < before.sent and after.has_rules_for_agents and not comparison.is_little:
-        said.append(f"the AI has less to read, {say_sizes(before, after)}.")
+        said += say_together(comparison, "less to read")
     if after.has_rules_for_agents and not before.has_rules_for_agents:
         said.append("there are rules for agents now.")
     if comparison.now_reached:
@@ -82,13 +85,16 @@ def say_better(comparison: Comparison) -> list[str]:
 def say_not_better(comparison: Comparison) -> list[str]:
     before, after = comparison.before, comparison.after
     said = []
+    if after.loaded > before.loaded:
+        said.append(f"the AI reads more {AT_THE_START}, {say_sizes(before.loaded, after.loaded)}.")
     if not after.has_rules_for_agents:
         still = "no rules for agents any more" if before.has_rules_for_agents else "still no rules for agents"
         said.append(f"there are {still}, so nothing leads the AI to a note.")
     elif comparison.is_little:
-        said.append(f"the AI has about as much to read as before, {say_sizes(before, after)}.")
+        said += say_together(comparison, "about as much to read as before")
     elif after.sent > before.sent:
-        said.append(f"the AI has more to read, {say_sizes(before, after)}.{say_where_it_comes_from(comparison)}")
+        said += say_together(comparison, "more to read")
+        said[-1] += say_where_it_comes_from(comparison)
     left = comparison.no_longer_reached
     if left:
         are, them = ("is", "it") if len(left) == 1 else ("are", "them")
@@ -97,6 +103,17 @@ def say_not_better(comparison: Comparison) -> list[str]:
     if after.wrong > before.wrong:
         said.append(f"more notes break a rule, {after.wrong} now and {before.wrong} before.")
     return said
+
+
+def say_together(comparison: Comparison, how_much: str) -> list[str]:
+    """
+    With the notes that only a link leads to. Without any of those, what is loaded says it all, unless that is the same.
+    """
+    before, after = comparison.before, comparison.after
+    sizes = say_sizes(before.sent, after.sent)
+    if before.sent > before.loaded or after.sent > after.loaded:
+        return [f"with the notes it opens only when needed, the AI has {how_much}, {sizes}."]
+    return [f"the AI has {how_much}, {sizes}."] if before.loaded == after.loaded else []
 
 
 def say_where_it_comes_from(comparison: Comparison) -> str:
@@ -122,8 +139,8 @@ def say_where_it_comes_from(comparison: Comparison) -> str:
     return f" It comes from {join_words(parts)}." if parts else ""
 
 
-def say_sizes(before: Side, after: Side) -> str:
-    return f"{say_words(after.sent)} now and {before.sent:,} before"
+def say_sizes(before: int, after: int) -> str:
+    return f"{say_words(after)} now and {before:,} before"
 
 
 def say_size(notes: list[Note]) -> str:

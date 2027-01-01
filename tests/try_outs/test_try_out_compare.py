@@ -17,6 +17,8 @@ from with_try_outs import find_folder
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nRead docs/plan.md and docs/how.md first.\n"
 NOTHING = "Better: Nothing that can be counted."
+AT_THE_START = "at the start of every conversation"
+WHEN_NEEDED = "With the notes it opens only when needed, the AI has"
 
 
 @pytest.fixture
@@ -259,11 +261,53 @@ def test_it_says_first_when_little_changed(project: Repo, words: int, is_little:
         assert better == NOTHING
         assert (
             not_better
-            == f"Not better: The AI has about as much to read as before, {now:,} words now and {before:,} before."
+            == f"Not better: {WHEN_NEEDED} about as much to read as before, {now:,} words now and {before:,} before."
         )
     else:
-        assert better.startswith(f"Better: The AI has less to read, {now:,} words now and {before:,} before.")
+        assert better.startswith(f"Better: {WHEN_NEEDED} less to read, {now:,} words now and {before:,} before.")
         assert "as much to read" not in not_better
+
+
+def test_it_says_first_how_much_less_is_loaded_in_every_conversation(bare_repo: Repo) -> None:
+    """
+    Rules that were split into notes are the main gain of a clean-up, also when there is no less to read in all.
+    """
+    bare_repo.write("AGENTS.md", "rule " * 2502)
+    bare_repo.commit()
+    there = start(bare_repo)
+    there.write("AGENTS.md", "rule " * 304 + "docs/one.md docs/two.md")
+    there.write("docs/one.md", "one " * 1100)
+    there.write("docs/two.md", "two " * 1400)
+    there.commit()
+    better, not_better = say_first(bare_repo).splitlines()
+    assert better.startswith(f"Better: The AI reads less {AT_THE_START}, 306 words now and 2,502 before. ")
+    assert AT_THE_START not in not_better
+    assert not_better.startswith(f"Not better: {WHEN_NEEDED} more to read, 2,806 words now and 2,502 before. ")
+
+
+def test_it_says_first_when_more_is_loaded_in_every_conversation(project: Repo) -> None:
+    there = start(project)
+    there.write("AGENTS.md", RULES + "rule " * 50)
+    there.write("docs/plan.md", "plan " * 500)
+    there.commit()
+    better, not_better = say_first(project).splitlines()
+    assert AT_THE_START not in better
+    assert f"{WHEN_NEEDED} less to read, 657 words now and 3,107 before." in better
+    assert not_better == f"Not better: The AI reads more {AT_THE_START}, 57 words now and 7 before."
+
+
+def test_when_everything_is_loaded_at_the_start_it_is_said_once(bare_repo: Repo) -> None:
+    bare_repo.write("AGENTS.md", "rule " * 400)
+    bare_repo.commit()
+    there = start(bare_repo)
+    there.write("AGENTS.md", "rule " * 300)
+    there.commit()
+    better = f"Better: The AI reads less {AT_THE_START}, 300 words now and 400 before."
+    assert say_first(bare_repo) == f"{better}\nNot better: Nothing that can be counted."
+    there.write("AGENTS.md", "rule " * 500)
+    there.commit()
+    not_better = f"Not better: The AI reads more {AT_THE_START}, 500 words now and 400 before."
+    assert say_first(bare_repo) == f"{NOTHING}\n{not_better} It comes from longer notes (100 words)."
 
 
 def test_it_is_not_little_when_more_notes_follow_the_rules(project: Repo) -> None:
@@ -287,7 +331,7 @@ def test_it_says_where_it_comes_from_when_the_ai_has_more_to_read(project: Repo)
     there.commit()
     better, not_better = say_first(project).splitlines()
     assert "The AI now finds 1 note that it didn't find before, 40 words." in better
-    assert not_better.startswith("Not better: The AI has more to read, 9,")
+    assert f" {WHEN_NEEDED} more to read, 9," in not_better
     assert " words now and 3,107 before. " in not_better
     came_from = "1 note found now (40 words), 1 new note (70 words) and longer notes (6,0"
     assert f"It comes from {came_from}" in not_better
@@ -297,7 +341,8 @@ def test_with_only_the_setup_nothing_is_better_yet(project: Repo) -> None:
     start(project)
     better, not_better = say_first(project).splitlines()
     assert better == NOTHING
-    assert not_better.startswith("Not better: The AI has about as much to read as before, 3,1")
+    assert not_better.startswith(f"Not better: The AI reads more {AT_THE_START}, ")  # the line that setup adds
+    assert f" {WHEN_NEEDED} about as much to read as before, 3,1" in not_better
 
 
 def test_it_says_what_agents_can_find_now_and_what_they_no_longer_can(project: Repo) -> None:
@@ -340,8 +385,8 @@ def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
     there.write("docs/two.md", "x")
     there.commit()
     better, not_better = say_first(project).splitlines()
-    assert better.startswith("Better: The AI has less to read")
-    assert not_better == "Not better: More notes break a rule, 3 now and 1 before."
+    assert better.startswith(f"Better: {WHEN_NEEDED} less to read")
+    assert not_better.endswith(" More notes break a rule, 3 now and 1 before.")
     assert "docs/two.md: no other note links to it" in compare(project, "--all")
 
 
@@ -351,7 +396,7 @@ def test_it_says_how_many_notes_that_broke_a_rule_are_gone_also_when_little_chan
     there.commit()
     better, not_better = say_first(project).splitlines()
     assert better == "Better: 1 note that broke a rule is gone."
-    assert not_better.startswith("Not better: The AI has about as much to read")
+    assert f"{WHEN_NEEDED} about as much to read" in not_better
 
 
 def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) -> None:
@@ -690,4 +735,5 @@ def test_a_project_without_rules_for_agents_can_be_compared(project: Repo) -> No
     better, not_better = say_first(project).splitlines()
     assert "There are rules for agents now." in better
     assert "The AI now finds 1 note that it didn't find before, 100 words." in better
-    assert not_better.startswith("Not better: The AI has more to read, 102 words now and 0 before. It comes from")
+    assert not_better.startswith(f"Not better: The AI reads more {AT_THE_START}, 2 words now and 0 before.")
+    assert f"{WHEN_NEEDED} more to read, 102 words now and 0 before. It comes from" in not_better

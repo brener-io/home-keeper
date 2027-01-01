@@ -328,7 +328,9 @@ RESULT = """\
 ╔══════════════════════════════════════════════════════════════════════╗
 ║ HOMEKEEPER                                       2 of 2 · THE RESULT ║
 ╠══════════════════════════════════════════════════════════════════════╣
-║ Better: The AI has less to read, 1,500 words now and 5,400 before. 1 ║
+║ Better: The AI reads less at the start of every conversation, 600    ║
+║ words now and 2,400 before. With the notes it opens only when        ║
+║ needed, the AI has less to read, 1,500 words now and 5,400 before. 1 ║
 ║ note that broke a rule is gone. Fewer notes break a rule, 1 now and  ║
 ║ 3 before.                                                            ║
 ║ Not better: Nothing that can be counted.                             ║
@@ -414,11 +416,11 @@ def test_the_result_begins_with_what_is_better_and_what_is_not(project: Repo) ->
     drawn = read(draw_result(project))
     first = "THE RESULT ╠══════════════════════════════════════════════════════════════════════╣ Better: Nothing that"
     assert first in drawn
-    assert drawn.index("Not better: The AI has about as much to read") < drawn.index("BEFORE")
+    assert drawn.index("the AI has about as much to read") < drawn.index("BEFORE")
     there.write("AGENTS.md", "Read PLAN.md and notes-old.md " + "rule " * 2395)
     there.commit()
     drawn = draw_result(project)
-    assert read(drawn).index("Not better: The AI has more to read") < read(drawn).index("BEFORE")
+    assert read(drawn).index("the AI has more to read") < read(drawn).index("BEFORE")
     insist_it_is_straight(drawn, 72)
 
 
