@@ -165,7 +165,7 @@ Can a newer version do more here? You hear it once, at the start of a conversati
 
 ```text
 home-keeper: new since this project was set up:
-- 1: a long note can become a folder of short ones, by subject. 4 notes here are long enough.
+- 1: a long note about several things can become a few short ones in a folder of their own. Notes here that are long enough to look at: 4.
 Type /home-repair to see a plan, which changes nothing before your yes, or "skip new 1" to leave it.
 ```
 

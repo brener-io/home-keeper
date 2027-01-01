@@ -76,6 +76,7 @@ MAY_ALSO_IMPORT = {
     **READ_COMMANDS,
     "privacy.yes": set(),  # private names and the sweep ask it whether something is agreed, and it asks them nothing
     "note_files.rules": set(),
+    "note_files.long_notes": {"note_files.rules"},
     "note_files.reading_map": {"note_files.rules"},
     "note_files.commit_files": {"note_files.reading_map", "note_files.rules"},
     "note_files.moves": {"note_files.commit_files"},
@@ -336,7 +337,7 @@ MAY_ALSO_IMPORT = {
     "change_settings": set(),
     "turn_down": set(),
     "skills": {"agent_hooks.read", "note_files.open_work", "said", "turn_down"},
-    "abilities.new_in": set(),
+    "abilities.new_in": {"note_files.long_notes"},
     "abilities.unasked": {"abilities.new_in", "change_settings", "said", "turn_down"},
     "abilities.unsaid": {"abilities.unasked", "copies.version", "said"},
     "abilities.offers": {"abilities.new_in", "abilities.unasked", "agent_hooks.read", "copies.arrival"},
