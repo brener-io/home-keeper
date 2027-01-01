@@ -12,15 +12,18 @@ from keeper.errors import SetupError
 from keeper.git import find_same_on_server, git
 from keeper.try_out_place import TryOut, find_gone_branches, find_their_folder
 from keeper.try_outs.kept import (
+    find_first_places,
     find_own_branch,
     find_where_a_part_is,
     find_where_it_is,
+    is_joined,
     is_part_of,
     is_remembered,
     is_their_own,
     name_branch,
     read_starting_commit,
 )
+from keeper.try_outs.lost_branch import find_last_commit, say_what_is_lost
 from keeper.try_outs.newest import find_last_merge, is_merging
 from keeper.try_outs.progress import Progress, find_progress
 from keeper.try_outs.record import is_up_to_date
@@ -54,10 +57,12 @@ class FoundStage(NamedTuple):
     mine: str  # the branch that the person is on, as a whole name. It can be empty, or one of the try-out itself
     place: str = ""  # the branch that has all of it, by its name
     part_in: str = ""  # when none has: a branch that has work of it, by its name
+    is_joined: bool = False  # it went into one of those, which isn't just a second branch with the same work
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
-    why: str = ""  # it can't tell
-    progress: Progress = Progress()  # with nothing in it when all of the try-out is in a branch already
+    why: str = ""  # it can't tell, or can't be finished without its branch
+    last: str = ""  # where that branch ended, when it can come back to finish it
+    progress: Progress = Progress()  # with nothing in it when a part of the try-out is gone
     newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
@@ -101,12 +106,21 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
     mine = find_own_branch(find_their_folder(root, one))
     if not one.setup:
         return FoundStage(Stage.STOPPED, mine)
-    if find_gone_branches(root, one):
-        return FoundStage(Stage.PART_GONE, mine)
+    if gone := find_gone_branches(root, one):
+        found = FoundStage(Stage.PART_GONE, mine)
+        return describe_what_is_in(root, one, found) if gone == [one.branch] else found
     place = find_where_it_is(root, one)
     part_in = "" if place else find_where_a_part_is(root, one)
     is_unfinished = bool(place or part_in) and not is_remembered(root, one)
-    found = FoundStage(Stage.IN_PROJECT, mine, place, part_in, is_unfinished)
+    found = FoundStage(
+        Stage.IN_PROJECT,
+        mine,
+        place,
+        part_in,
+        is_joined=bool(place) or is_joined(root, one, part_in),
+        is_unfinished=is_unfinished,
+        progress=find_progress(root, one),
+    )
     if place and not is_unfinished:
         return found
     try:
@@ -115,12 +129,11 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.CANNOT_TELL, why=str(problem))
     if place:
         return found._replace(stage=Stage.IN_PROJECT_NOT_FINISHED)
-    found = found._replace(progress=find_progress(root, one))
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
     newer_place = find_newer_on_server(root, one, mine)
     # What is in a branch already has to be finished first, for the way back. The rest can come after that.
-    if found.progress.open and not (part_in and is_made_ready):
+    if found.progress.open and not (found.is_joined and is_made_ready):
         stage = Stage.NOT_ALL_DONE
     elif not is_made_ready:
         stage = find_stage_before(found.progress)
@@ -128,6 +141,21 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         stage = Stage.NEWER_ON_SERVER if newer_place else find_stage_once_ready(root, one, mine)
     can_leave_out = not part_in and not find_last_merge(root, one)
     return found._replace(stage=stage, can_leave_out=can_leave_out, newer_place=newer_place)
+
+
+def describe_what_is_in(root: Path, one: TryOut, found: FoundStage) -> FoundStage:
+    """
+    Once only its branch is gone. Then a branch of the person can still have its work, as after any clean-up in Git.
+    """
+    part_in = find_where_a_part_is(root, one)
+    if not part_in:
+        return found
+    last = find_last_commit(root, one)
+    place = next((ref for ref in find_first_places(root, one) if last and is_part_of(root, last, ref)), "")
+    found = found._replace(place=name_branch(place), part_in="" if place else part_in, is_joined=True)
+    if is_remembered(root, one):
+        return found
+    return found._replace(is_unfinished=True, last=last, why=say_what_is_lost(one, last))
 
 
 def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:

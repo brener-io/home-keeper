@@ -76,7 +76,7 @@ def find_choices(found: FoundStage, has_numbers: bool, refusal: str) -> Choices:
     last = "Remove the separate folder" if is_in else "Keep nothing"
     if found.stage is Stage.IN_PROJECT:
         return Choices([last])
-    goes_on = found.progress.open and not is_in
+    goes_on = found.progress.open and not found.is_joined
     if refusal:
         return Choices(["Go on" if goes_on else "Decide later", last], f"It can't be kept like this: {refusal}")
     waits = "Your newest work is only half in, and waits for your choice."
