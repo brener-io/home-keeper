@@ -13,6 +13,7 @@ from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
 from keeper.note_files.commit_files import CommitFiles, is_inside
+from keeper.note_files.new_places import find_wrong_places
 from keeper.note_files.rules import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
@@ -244,7 +245,7 @@ class Reader:
             if made.count(place) > 1 or (place in self.files.notes and place not in gone):
                 self.wrong.append(f"{place} would be there twice")
         after = {*self.files.notes} - gone | {*made}
-        self.look_at_capitals({*made}, after)
+        self.wrong += find_wrong_places({*filter(is_place, made)}, after, gone, self.files)
         self.look_at_folders([step for step in steps if step.do is Do.SPLIT], after)
         for step in steps:
             if step.do not in MAKES:
@@ -253,19 +254,6 @@ class Reader:
                     for place in step.to
                     if place not in after or place == step.note
                 ]
-
-    def look_at_capitals(self, made: set[str], after: set[str]) -> None:
-        """
-        On a Mac and on Windows the second of those would be written over the first, and its text would be lost.
-        """
-        alike: dict[str, list[str]] = {}
-        for path in sorted(after):
-            alike.setdefault(path.lower(), []).append(path)
-        self.wrong += [
-            f"{' and '.join(paths)} differ only in capitals, and on many computers that is one file"
-            for paths in alike.values()
-            if len(paths) > 1 and not made.isdisjoint(paths)
-        ]
 
     def look_at_folders(self, splits: list[Step], after: set[str]) -> None:
         """

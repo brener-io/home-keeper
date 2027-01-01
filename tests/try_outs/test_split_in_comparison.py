@@ -144,7 +144,7 @@ def test_a_path_that_the_split_did_not_write_yet_is_no_new_note(project: Repo) -
 
 
 def test_another_note_that_waits_to_be_moved_is_not_shown_as_gone_or_split_off(project: Repo) -> None:
-    move = {"note": "docs/how.md", "do": "move", "to": "docs/ovens.md"}
+    move: dict[str, object] = {"note": "docs/how.md", "do": "move", "to": "docs/ovens.md"}
     there = start(project, {**SPLIT, "to": ["docs/how.md", "docs/labels.md"]}, move)
     split(there, {"docs/labels.md": SMALL})
     said = compare(project, "--all")

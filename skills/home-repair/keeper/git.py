@@ -396,6 +396,19 @@ def name_folder(root: Path) -> str:
     return Path(os.path.relpath(root.resolve(), find_main_folder(root))).as_posix()
 
 
+def find_ignored(root: Path, paths: list[str]) -> list[str]:
+    """
+    Those that Git leaves out of each commit. One after the other, because Git gives no answer at all when it can't
+    tell for one of them.
+    """
+    found = []
+    for path in paths:
+        with suppress(SetupError):  # which is how Git says no
+            git(root, "check-ignore", "--quiet", "--", path)
+            found.append(path)
+    return found
+
+
 def find_empty_tree(root: Path) -> str:
     return git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode().strip()
 
