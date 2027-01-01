@@ -105,6 +105,14 @@ def test_a_long_name_of_a_new_note_is_there_as_a_whole(project: Repo, columns: i
             [SPLIT, {"note": "docs/how.md", "do": "split", "to": NEW}],
             [f"{NEW[1]} would be there twice", f"{NEW[0]} would be there twice"],
         ),
+        (
+            [split("docs/shop/Prices.md", NEW[0])],
+            [f"docs/shop/Prices.md and {NEW[0]} differ only in capitals, and on many computers that is one file"],
+        ),
+        (
+            [split("docs/prices.md", "docs/How.md")],
+            ["docs/How.md and docs/how.md differ only in capitals, and on many computers that is one file"],
+        ),
         ([split(NEW[0], "docs/labels.md")], ["docs/shop.md is split into notes that aren't all in one folder"]),
         ([split(NEW[0], "docs/shop/a/b.md")], ["docs/shop.md is split into notes that aren't all in one folder"]),
         ([split(*FIVE)], ["docs/shop.md is split into five notes or more, without a README.md among them"]),

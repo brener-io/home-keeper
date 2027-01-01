@@ -227,6 +227,7 @@ class Reader:
             if made.count(place) > 1 or (place in self.files.notes and place not in gone):
                 self.wrong.append(f"{place} would be there twice")
         after = {*self.files.notes} - gone | {*made}
+        self.look_at_capitals({*made}, after)
         self.look_at_folders([step for step in steps if step.do is Do.SPLIT], after)
         for step in steps:
             if step.do not in MAKES:
@@ -235,6 +236,19 @@ class Reader:
                     for place in step.to
                     if place not in after or place == step.note
                 ]
+
+    def look_at_capitals(self, made: set[str], after: set[str]) -> None:
+        """
+        On a Mac and on Windows the second of those would be written over the first, and its text would be lost.
+        """
+        alike: dict[str, list[str]] = {}
+        for path in sorted(after):
+            alike.setdefault(path.lower(), []).append(path)
+        self.wrong += [
+            f"{' and '.join(paths)} differ only in capitals, and on many computers that is one file"
+            for paths in alike.values()
+            if len(paths) > 1 and not made.isdisjoint(paths)
+        ]
 
     def look_at_folders(self, splits: list[Step], after: set[str]) -> None:
         """
