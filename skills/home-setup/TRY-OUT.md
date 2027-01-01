@@ -175,7 +175,7 @@ are the folder, the plan and the commits so far.
 | How far it is | Do this |
 | --- | --- |
 | stopped while it was being made | Nobody can go on with it. Offer to remove it, by "Keep nothing" in step 5, and to start again. |
-| a part of it is gone | Say which part: the lines below name it. Offer to remove the rest, by "Keep nothing" in step 5. |
+| a part of it is gone | The line says how to bring it back? Offer that, because the way back needs it, and run this again. Otherwise say which part, from the lines below, and offer to remove the rest, by "Keep nothing" in step 5. |
 | not all of it is done | "Is all of it done?" below. The line says how many numbers are done, and which are open. |
 | made, but maybe not all of it | "Nobody can tell if all of it is done" below |
 | made, and you can choose | "Is all of it done?" below |

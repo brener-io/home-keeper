@@ -5,6 +5,9 @@ How many numbers of its plan a try-out has done, and that it doesn't look finish
 from __future__ import annotations
 
 import json
+import re
+import shlex
+import shutil
 from pathlib import Path
 
 import pytest
@@ -166,6 +169,47 @@ def test_a_number_that_was_left_out_can_be_done_after_all(tried: Tried) -> None:
     assert read_first(tried).startswith("How far it is: ready. ")
 
 
+def test_an_open_number_that_was_left_out_counts_again_once_it_is_done(tried: Tried) -> None:
+    """
+    Nothing was taken out of a note, so there is nothing that git revert can put back.
+    """
+    go_back_to_the_second_number(tried)
+    keep_well(tried, "--apply", "--except", "3", "4")
+    left_out = read(tried.there, "log", "-1", "--format=%H", "--grep=^Take out 3 and 4")
+    assert "nothing to commit" in tried.there.run("git", "revert", "--no-edit", left_out).stdout
+    tried.there.git("rm", "-q", "docs/old.md")
+    commit(tried.there, "4: Remove what is finished")
+    said = keep_well(tried, "--apply")
+    assert "Taken out: 3.\n" in said
+    assert "It is ready to go into main" in said
+
+
+def test_a_link_to_what_an_open_number_would_have_made_is_named_when_that_is_left_out(tried: Tried) -> None:
+    tried.there.git("reset", "-q", "--hard", "HEAD~4")
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
+    commit(tried.there, "3: Name the plan in the index")
+    assert "  - docs/index.md names docs/plan.md\n" in keep(tried, "--apply", "--except", "2", "4").stdout
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md and old.md.\n")
+    commit(tried.there, "3: Name only what is there")
+    said = keep_well(tried, "--apply")
+    assert "names docs/plan.md" not in said
+    assert "It is ready to go into main" in said
+
+
+def test_a_link_that_led_nowhere_before_the_try_out_stops_nothing(tried: Tried) -> None:
+    """
+    The index names how.md, which can also be one in the root. The open number would have made that one.
+    """
+    go_back_to_the_second_number(tried)
+    plan = find_plan(tried)
+    steps = json.loads(plan.read_text(encoding="utf-8"))
+    steps["notes"][2] = {"note": "how.md", "do": "add", "why": "parts"}
+    plan.write_text(json.dumps(steps), encoding="utf-8")
+    said = keep_well(tried, "--apply", "--except", "3", "4")
+    assert "names how.md" not in said
+    assert "It is ready to go into main" in said
+
+
 # Started with an older version, which didn't look at the plan
 
 
@@ -219,3 +263,119 @@ def test_what_is_in_a_branch_too_early_can_be_finished_and_still_says_what_is_op
     assert open_now in first
     merge_here(tried)
     assert read_first(tried).startswith("How far it is: in your project. ")
+
+
+def merge_by_hand(tried: Tried) -> None:
+    """
+    As Git does it by itself: the branch of the person goes forward to the try-out.
+    """
+    tried.mine.git("merge", "-q", "--no-edit", tried.branch)
+
+
+def test_once_it_is_joined_every_screen_still_says_what_is_open(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    assert TWO_OF_FOUR in look(tried)
+    assert TWO_OF_FOUR in keep_well(tried)
+    drawn = read_result(tried)
+    assert "THE RESULT SO FAR ╠" in drawn
+    assert TWO_OF_FOUR in drawn
+    assert "[1] Finish it [2] Remove the separate folder ╚" in drawn
+
+
+def test_once_it_is_joined_a_lost_plan_is_still_named(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    shutil.rmtree(tried.there.path)
+    asked = re.findall(r"Bring it back first: git (.+?)\. After that", look(tried))[0]
+    tried.mine.git(*shlex.split(asked))
+    assert look(tried).count(NO_PLAN) == 1
+    assert keep_well(tried).count(NO_PLAN) == 1
+    assert NO_PLAN in read_result(tried)
+
+
+def test_an_open_number_is_never_called_unknown_once_it_is_joined(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    assert f"{LEAVE_OUT} 3 4. Nothing was changed." in refuse(tried, "--except", "3", "4")
+    said = keep_well(tried, "--apply", "--except", "3", "4")
+    assert "Taken out: 3 and 4.\n" in said
+    assert "It is ready to go into main" in said
+    merge_here(tried)
+    assert "Still open" not in look(tried)
+
+
+def test_once_all_of_it_is_finished_there_is_nothing_left_to_leave_out(tried: Tried) -> None:
+    go_back_to_the_second_number(tried)
+    merge_by_hand(tried)
+    keep_well(tried, "--apply")
+    merge_here(tried)
+    for applies in ([], ["--apply"]):
+        said = refuse(tried, *applies, "--except", "3", "4")
+        assert "3 and 4 can't be taken out, because that was never done, and the rest is in main already." in said
+
+
+# A second branch with the same work
+
+
+@pytest.mark.parametrize("has_work_of_its_own", [False, True])
+def test_a_copy_of_its_branch_does_not_let_open_numbers_through(tried: Tried, has_work_of_its_own: bool) -> None:
+    go_back_to_the_second_number(tried)
+    tried.mine.git("branch", "backup", tried.branch)
+    if has_work_of_its_own:  # also when the try-out went on in another way since
+        tried.there.git("commit", "-q", "--amend", "-m", "2: Move the plan")
+    assert "home-setup goes on with number 3." in read_first(tried)
+    said = keep_well(tried)
+    assert said.count(TWO_OF_FOUR) == 1
+    assert f"{LEAVE_OUT} 3 4\n" in said
+    assert "keep --apply.\n" not in said
+    assert "[1] Go on [2] Keep only what is done [3] Remove the separate folder ╚" in read_result(tried)
+    assert f"{LEAVE_OUT} 3 4. Nothing was changed." in refuse(tried, "--apply")
+    assert "It is ready to go into main" in keep_well(tried, "--apply", "--except", "3", "4")
+
+
+@pytest.mark.parametrize("how", ["--ff-only", "--no-ff"])
+def test_beside_a_copy_a_branch_that_it_was_joined_into_still_counts(tried: Tried, how: str) -> None:
+    """
+    Also when more was done in the try-out since.
+    """
+    go_back_to_the_second_number(tried)
+    tried.mine.git("branch", "backup", tried.branch)
+    tried.mine.git("merge", "-q", "--no-edit", how, tried.branch)
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
+    commit(tried.there, "3: Name the plan in the index")
+    assert "Work of the try-out is in main already" in read_first(tried)
+    assert "It is ready to go into main" in keep_well(tried, "--apply")
+
+
+# One commit for more than one number
+
+
+def do_two_at_once(tried: Tried, message: str) -> None:
+    go_back_to_the_second_number(tried)
+    tried.there.git("rm", "-q", "docs/old.md")
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md and plan.md.\n")
+    commit(tried.there, message)
+
+
+@pytest.mark.parametrize("named", ["3 and 4", "3, 4", "3 & 4", "3+4"])
+def test_a_commit_for_two_numbers_counts_for_both_and_goes_with_both(tried: Tried, named: str) -> None:
+    do_two_at_once(tried, f"{named}: Tidy the index")
+    assert read_first(tried).startswith("How far it is: made, and you can choose. ")
+    assert "  3: Tidy the index\n     4 builds on it: one commit did both\n" in keep_well(tried)
+    said = refuse(tried, "--apply", "--except", "3")
+    assert "3 can't be taken out like this, because this commit isn't for that alone: " in said
+    assert f'"{named}: Tidy the index". Nothing was changed. Take out 4 too, or take 3 out by hand in ' in said
+    assert "Taken out: 3 and 4.\n" in keep_well(tried, "--apply", "--except", "3", "4")
+    assert (tried.there.path / "docs/old.md").exists()
+
+
+@pytest.mark.parametrize("message", ["3-4: Tidy the index", "Numbers 3 and 4: Tidy the index", "3 and 4 are done"])
+def test_work_that_a_commit_names_in_another_way_is_never_said_to_be_out(tried: Tried, message: str) -> None:
+    do_two_at_once(tried, message)
+    said = refuse(tried, "--apply", "--except", "3", "4")
+    assert "3 and 4 can't be taken out like this, because this commit isn't for that alone: " in said
+    assert f'"{message}". Nothing was changed. Take 3 and 4 out by hand in ' in said
+    tried.there.git("revert", "--no-commit", "HEAD")
+    commit(tried.there, "Take out 3 and 4")
+    assert "Taken out: 3 and 4.\n" in keep_well(tried, "--apply")
