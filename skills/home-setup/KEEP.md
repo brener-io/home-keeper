@@ -8,7 +8,8 @@ here and below:
 git fetch; python3 <the script> try-out keep
 ```
 
-It only looks. To "look again" below is the second command by itself. `git fetch` comes along again in two places: with `--apply`, and
+It only looks. When `git fetch` fails, say that you can't see newer work on the server, and ask whether to wait or to go on
+without it. To "look again" below is the second command by itself. `git fetch` comes along again in two places: with `--apply`, and
 after you waited for somebody else, such as for a pull request. `<the script>` and `<folder>` are those of [TRY-OUT.md](TRY-OUT.md).
 
 **In Codex,** read [IN-CODEX.md](IN-CODEX.md) now: it says which commands share one question for permission.
@@ -25,7 +26,7 @@ whole.
 Then run it with the numbers that they named, or without `--except` for all of it:
 
 ```bash
-git fetch; python3 <the script> try-out keep --apply --except 2 4
+git fetch && python3 <the script> try-out keep --apply --except 2 4
 ```
 
 It takes those numbers out, writes in the settings what the way back needs, and brings the person's newest commits in. It

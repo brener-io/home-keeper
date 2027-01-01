@@ -35,12 +35,13 @@ commit without one. It is `${TMPDIR:-/tmp}/<the name of <folder>>`, so that a la
 
 ```bash
 git clone --quiet --branch <branch> <folder> <copy>
-git -C <copy> config user.name "$(git -C <folder> config user.name)"
-git -C <copy> config user.email "$(git -C <folder> config user.email)"
+name=$(git -C <folder> config user.name) && git -C <copy> config user.name "$name"
+email=$(git -C <folder> config user.email) && git -C <copy> config user.email "$email"
 git -C <copy> config core.hooksPath "$(git -C <folder> rev-parse --path-format=absolute --git-path hooks)"
 ```
 
-The last line lets the project's own hooks look at each commit. In those two steps:
+A name or address that isn't set stays that way: Git makes one up, as in `<folder>`. The last line lets the project's own
+hooks look at each commit. In those two steps:
 
 - Read `<copy>` for `<folder>`, and `origin/<starting point>` for the starting point. Your fact list stays beside it, as
   `<copy>-facts.md`.
@@ -51,16 +52,21 @@ The last line lets the project's own hooks look at each commit. In those two ste
 Then one question brings all of it in:
 
 ```bash
-git -C <folder> pull --quiet --ff-only <copy> <branch>
+git -C <folder> fetch --quiet <copy> <branch> &&
+  git -C <folder> merge --quiet --ff-only --no-overwrite-ignore FETCH_HEAD
 ```
 
-**Done when** `git -C <folder> log -1` shows the last commit of `<copy>`. Delete `<copy>` and its fact list then, in the sandbox. Codex can
-ask about that by itself, and that question stays. From step 5 on, the work is in `<folder>`.
+Git stops when a file in `<folder>` is in the way, also one that it ignores. Ask where that one can go, then do it again.
+
+**Done when** `git -C <folder> log -1` shows the last commit of `<copy>`, and `git -C <copy> status --short` shows nothing. Delete
+`<copy>` and its fact list then, in the sandbox. Codex can ask about that by itself, and that question stays. From step 5 on, the work is in `<folder>`.
 
 **Stopped halfway?** Numbers that are done can be in the copy, where `try-out` doesn't see them. So before you tell the person how
-far it is, look at `git -C <copy> log --oneline origin/<branch>..` and `git -C <copy> status --short`. Those numbers count as done: go
-on there with the next one. "Keep only what is done" and "Decide" bring them in first. Is there no copy, or does `<folder>` have
-commits that it lacks, or does `git -C <copy> remote get-url origin` name another folder? Make a new one, with `-2` behind its name.
+far it is, run `git -C <copy> fetch --quiet`, and look at `git -C <copy> log --oneline origin/<branch>..` and
+`git -C <copy> status --short`. Look the same way at `<copy>-2` when there is one. Those numbers count as done: go on there with
+the next one. "Keep only what is done" and "Decide" bring them in first. Is there no copy? Make a new one: what was only in the
+old one is done again. Does `<folder>` have commits that the copy lacks, or does `git -C <copy> remote get-url origin` name another folder?
+Leave that copy, and make a new one with `-2` behind its name.
 
 **A change in `<folder>` after that,** such as a note that Git can't join: write each new text in a temporary folder, then put them
 in place, commit and look again with one command.
@@ -74,5 +80,8 @@ got a yes, and add the last line only when they asked for a commit:
 ```bash
 python3 <the script> install . --into-own-hooks pre-commit &&
   python3 .home-keeper/home_keeper.py hooks codex --write &&
-  git add .home-keeper .codex/hooks.json && git commit -m "<message>"
+  git add .home-keeper .codex/hooks.json &&
+  git commit --only -m "<message>" -- .home-keeper .codex/hooks.json
 ```
+
+`--only` leaves out what the person had put ready for a commit of their own.
