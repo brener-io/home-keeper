@@ -166,9 +166,10 @@ def test_from_a_hook_of_somebody_else_only_its_own_line_goes(project: Repo, comm
     said = install_from_history(project, commit) + put_the_push_check_in(project, commit)
     lines = [line.strip() for line in said.splitlines() if line.startswith("  ") and "home_keeper.py" in line]
     assert lines
-    if any("--into-own-hooks" in line for line in lines):  # since version 16 nobody has to paste them
+    after_a_yes = next((line for line in lines if "--into-own-hooks" in line), "")
+    if after_a_yes:  # since version 16 nobody has to paste them
         lines = []
-        install_from_history(project, commit, "--into-own-hooks")
+        install_from_history(project, commit, *after_a_yes.partition(" . ")[2].split())
     for line, name in zip(dict.fromkeys(lines), ("pre-commit", "commit-msg", "pre-push")):
         start, rest = THEIR_HOOK.split("\n", 1)
         project.write(f".git/hooks/{name}", f"{start}\n{line}\n{rest}")

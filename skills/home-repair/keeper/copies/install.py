@@ -7,10 +7,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from keeper.agent_hooks.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook, put_line_in
+from keeper.agent_hooks.git_hooks import (
+    COMMIT_MSG_HOOK,
+    HOOKS,
+    PRE_COMMIT_HOOK,
+    PRE_PUSH_HOOK,
+    GitHook,
+    put_line_in,
+)
 from keeper.agent_hooks.own_file import explain_not_changeable, replace_whole
 from keeper.copies.in_git import is_any_left_out_by_git, is_any_module_left_out
 from keeper.copies.renew import put_copy
+from keeper.errors import SetupError
 from keeper.git import find_in_git_folder, find_root, find_shared_git_folder
 from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.settings import (
@@ -25,7 +33,7 @@ from keeper.settings import (
     load_config,
 )
 from keeper.try_out_place import refuse_in_try_out
-from keeper.wording import count_note
+from keeper.wording import count_note, join_words
 
 # A project has only the script and not the guide, so this is a page on the web.
 SWITCHES_PAGE = (
@@ -167,7 +175,37 @@ def put_files(root: Path) -> list[str]:
     return said
 
 
-def install(folder: str, leaves_hooks: bool, goes_into_own: bool) -> int:
+def insist_on_names(into_own: list[str]) -> None:
+    """
+    A yes is for one hook, so each that gets a line is named.
+    """
+    possible = [hook.name for hook in HOOKS]
+    if not into_own or not set(into_own) <= set(possible):
+        raise SetupError(
+            f"{INTO_OWN_HOOKS} needs the name of each hook that the person said yes to, out of"
+            f" {join_words(possible)}. Nothing was changed."
+        )
+
+
+def tell_left_alone(left: list[str]) -> None:
+    """
+    The hooks that a line can still go in.
+    """
+    if not left:
+        return
+    print("The check can go in there as one line of its own, and 'uninstall' takes out only that line.")
+    more = ", for each hook apart. Leave out each one without a yes" if len(left) > 1 else ""
+    print(f"Only after the person's yes{more}:")
+    print(f"  {OWN_COMMAND} install . {INTO_OWN_HOOKS} {' '.join(left)}")
+
+
+def install(folder: str, leaves_hooks: bool, into_own: list[str] | None) -> int:
+    """
+    With a list, home-keeper's line also goes into the hooks on it that somebody else wrote.
+    """
+    if into_own is not None:
+        insist_on_names(into_own)
+    named = into_own or []
     root = find_root(folder)
     refuse_in_own_worktree(root)
     if not leaves_hooks:
@@ -179,12 +217,9 @@ def install(folder: str, leaves_hooks: bool, goes_into_own: bool) -> int:
         )
         return 0
     hooks = [PRE_COMMIT_HOOK, COMMIT_MSG_HOOK, *([PRE_PUSH_HOOK] if is_review_on(load_config(root)) else [])]
-    left = [hook for hook in hooks if add_git_hook(root, hook, goes_into_own)]
-    if left:
-        print(
-            "The check can go in there as one line of its own, and 'uninstall' takes out only that line. After a yes:"
-        )
-        print(f"  {OWN_COMMAND} install . {INTO_OWN_HOOKS}")
+    tell_left_alone([hook.name for hook in hooks if add_git_hook(root, hook, hook.name in named)])
+    if PRE_PUSH_HOOK.name in named and PRE_PUSH_HOOK not in hooks:
+        print(f"The {PRE_PUSH_HOOK.name} hook got no line, because review.before_push is off in {CONFIG}.")
     print(f"For what else can run by itself, see 'Switch a part on yourself' in home-keeper's guide: {SWITCHES_PAGE}")
     command = f"{OWN_COMMAND} hooks"
     print(f"Once its switch is on, {command} claude --write adds its hooks. For Codex: {command} codex --write")

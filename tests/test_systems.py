@@ -166,7 +166,7 @@ class Computer:
         for name in HOOKS:
             self.repo.write(f".git/hooks/{name}", "#!/bin/sh\necho the rest >&2\n")
             (self.repo.path / ".git/hooks" / name).chmod(0o755)
-        self.repo.keeper("install", ".", "--into-own-hooks")
+        self.repo.keeper("install", ".", "--into-own-hooks", *HOOKS)
         for name, command in HOOKS.items():
             assert f"home_keeper.py {command}" in (self.repo.path / ".git/hooks" / name).read_text(encoding="utf-8")
 

@@ -283,7 +283,7 @@ def test_updating_keeps_a_commit_hook_you_added_the_check_to(bare_repo: Repo) ->
 
 def test_the_line_for_your_own_hook_lets_a_branch_without_home_keeper_commit(bare_repo: Repo) -> None:
     bare_repo.write(".git/hooks/pre-commit", "#!/bin/sh\n")
-    bare_repo.keeper("install", ".", "--into-own-hooks")
+    bare_repo.keeper("install", ".", "--into-own-hooks", "pre-commit")
     line = (bare_repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8").splitlines()[1]
     bare_repo.git("clean", "-fdq")
     assert bare_repo.run_line(line).returncode == 0
@@ -291,7 +291,7 @@ def test_the_line_for_your_own_hook_lets_a_branch_without_home_keeper_commit(bar
 
 def test_the_line_for_your_own_hook_stops_a_bad_commit(bare_repo: Repo) -> None:
     bare_repo.write(".git/hooks/pre-commit", "#!/bin/sh\n")
-    bare_repo.keeper("install", ".", "--into-own-hooks")
+    bare_repo.keeper("install", ".", "--into-own-hooks", "pre-commit")
     line = (bare_repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8").splitlines()[1]
     bare_repo.configure()
     bare_repo.write("STATUS.md", TOO_LONG)

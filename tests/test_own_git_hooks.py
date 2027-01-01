@@ -13,6 +13,7 @@ from programs import NEEDS_LINKS
 OWN = "#!/bin/sh\necho mine\n"
 OLDER_LINE = "python3 .home-keeper/home_keeper.py check --staged || exit 1"
 TOO_LONG = "word " * 2000
+YES = ("--into-own-hooks", "pre-commit")
 
 
 def write_hook(repo: Repo, text: str = OWN, name: str = "pre-commit") -> Path:
@@ -37,14 +38,14 @@ def test_without_a_yes_it_stays_and_a_short_command_is_shown(bare_repo: Repo) ->
     said = install(bare_repo)
     assert hook.read_bytes() == OWN.encode()
     assert "already has a pre-commit hook" in said
-    assert said.count("python3 .home-keeper/home_keeper.py install . --into-own-hooks") == 1
+    assert said.count("python3 .home-keeper/home_keeper.py install . --into-own-hooks pre-commit\n") == 1
     assert "check --staged" not in said
     assert find_longest_line(said) < 250
 
 
 def test_after_a_yes_the_check_goes_in_as_one_line_and_the_rest_still_runs(bare_repo: Repo) -> None:
     hook = write_hook(bare_repo)
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     first, line, rest = hook.read_text(encoding="utf-8").split("\n", 2)
     assert (first, rest) == ("#!/bin/sh", "echo mine\n")
     assert "home_keeper.py check --staged" in line
@@ -58,11 +59,42 @@ def test_after_a_yes_the_check_goes_in_as_one_line_and_the_rest_still_runs(bare_
     assert bare_repo.try_commit().returncode == 1
 
 
+def test_a_yes_to_one_hook_is_no_yes_to_another_one(bare_repo: Repo) -> None:
+    first, other = write_hook(bare_repo), write_hook(bare_repo, name="commit-msg")
+    said = install(bare_repo)
+    assert "install . --into-own-hooks pre-commit commit-msg\n" in said
+    assert "Leave out each one without a yes" in said
+    said = install(bare_repo, *YES)
+    assert "home_keeper.py check --staged" in first.read_text(encoding="utf-8")
+    assert other.read_bytes() == OWN.encode()
+    assert "install . --into-own-hooks commit-msg\n" in said
+    assert "Leave out" not in said
+
+
+@pytest.mark.parametrize("names", [(), ("pre-comit",), ("pre-commit", "post-merge")])
+def test_without_the_name_of_a_hook_it_is_refused_with_the_names_that_are_possible(
+    bare_repo: Repo, names: tuple[str, ...]
+) -> None:
+    hook = write_hook(bare_repo)
+    done = bare_repo.keeper("install", ".", "--into-own-hooks", *names)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "pre-commit, commit-msg and pre-push" in done.stderr
+    assert hook.read_bytes() == OWN.encode()
+    assert not (bare_repo.path / ".home-keeper").exists()
+
+
+def test_a_yes_to_the_hook_for_a_push_says_when_its_switch_is_off(bare_repo: Repo) -> None:
+    hook = write_hook(bare_repo, name="pre-push")
+    said = install(bare_repo, "--into-own-hooks", "pre-push")
+    assert hook.read_bytes() == OWN.encode()
+    assert "The pre-push hook got no line, because review.before_push is off" in said
+
+
 def test_a_second_time_changes_nothing(bare_repo: Repo) -> None:
     hook = write_hook(bare_repo)
-    install(bare_repo, "--into-own-hooks")
+    install(bare_repo, *YES)
     now = hook.read_bytes()
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     assert hook.read_bytes() == now
     assert "The pre-commit check is already in" in said
     assert "--into-own-hooks" not in said
@@ -71,7 +103,7 @@ def test_a_second_time_changes_nothing(bare_repo: Repo) -> None:
 def test_uninstall_gives_the_hook_back_as_it_was(bare_repo: Repo) -> None:
     own = "#!/bin/sh\necho caf\u00e9\r\nnpm test"  # two kinds of line ends, and none at the end
     hook = write_hook(bare_repo, own)
-    install(bare_repo, "--into-own-hooks")
+    install(bare_repo, *YES)
     assert hook.read_bytes() != own.encode()
     assert bare_repo.keeper("uninstall", "--apply", "--lose-changes").returncode == 0
     assert hook.read_bytes() == own.encode()
@@ -79,7 +111,7 @@ def test_uninstall_gives_the_hook_back_as_it_was(bare_repo: Repo) -> None:
 
 def test_a_hook_without_a_first_line_for_the_shell_gets_it_at_the_top(bare_repo: Repo) -> None:
     hook = write_hook(bare_repo, "echo mine\n")
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     line, rest = hook.read_text(encoding="utf-8").split("\n", 1)
     assert "home_keeper.py check --staged" in line
     assert rest == "echo mine\n"
@@ -93,7 +125,7 @@ def test_an_older_line_is_replaced_only_after_a_yes(bare_repo: Repo) -> None:
     assert hook.read_text(encoding="utf-8") == older
     assert "in an older form that needs python3" in said
     assert "--into-own-hooks" in said
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     lines = hook.read_text(encoding="utf-8").splitlines()
     assert [lines[0], lines[1], lines[3]] == ["#!/bin/sh", "echo first", "npm test"]
     assert "py -3" in lines[2]
@@ -114,7 +146,7 @@ def test_where_it_can_not_go_in_by_itself_it_says_why_and_shows_the_line(
     bare_repo: Repo, own: str, reason: str
 ) -> None:
     hook = write_hook(bare_repo, own)
-    for more in ([], ["--into-own-hooks"]):
+    for more in ((), YES):
         said = install(bare_repo, *more)
         assert hook.read_bytes() == own.encode()
         assert reason in said
@@ -129,7 +161,7 @@ def test_what_a_hook_manager_makes_again_and_again_stays(bare_repo: Repo) -> Non
     bare_repo.git("config", "core.hooksPath", ".husky/_")
     bare_repo.write(".husky/_/.gitignore", "*")
     bare_repo.write(".husky/_/pre-commit", OWN)
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     assert (bare_repo.path / ".husky/_/pre-commit").read_text(encoding="utf-8") == OWN
     assert "a hook manager makes that file" in said
     assert "home_keeper.py check --staged; done" in said
@@ -140,7 +172,7 @@ def test_a_hook_that_other_projects_use_too_stays(bare_repo: Repo) -> None:
     shared.mkdir()
     (shared / "pre-commit").write_text(OWN, encoding="utf-8")
     bare_repo.git("config", "core.hooksPath", str(shared))
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     assert (shared / "pre-commit").read_text(encoding="utf-8") == OWN
     assert "it isn't only this project's" in said
 
@@ -149,12 +181,12 @@ def test_a_hook_that_other_projects_use_too_stays(bare_repo: Repo) -> None:
 def test_a_link_stays_a_link(bare_repo: Repo) -> None:
     bare_repo.write("tools/hook.sh", OWN)
     (bare_repo.path / ".git/hooks/pre-commit").symlink_to("../../tools/hook.sh")
-    said = install(bare_repo, "--into-own-hooks")
+    said = install(bare_repo, *YES)
     assert (bare_repo.path / "tools/hook.sh").read_text(encoding="utf-8") == OWN
     assert "it is no ordinary file" in said
 
 
 def test_the_two_options_about_hooks_do_not_go_together(bare_repo: Repo) -> None:
-    done = bare_repo.keeper("install", ".", "--without-hooks", "--into-own-hooks")
+    done = bare_repo.keeper("install", ".", "--without-hooks", *YES)
     assert done.returncode == 2
     assert not (bare_repo.path / ".home-keeper").exists()

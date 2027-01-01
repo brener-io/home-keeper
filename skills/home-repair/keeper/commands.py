@@ -97,8 +97,8 @@ and out of what agents send to a Git server.
   home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
-                                   --without-hooks it touches no hook. With --into-own-hooks, for after a yes, its
-                                   line also goes into a hook that somebody else wrote
+                                   --without-hooks it touches no hook. --into-own-hooks NAME... is for after a yes
+                                   to each: its line also goes into these hooks that somebody else wrote
   home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
                                    first: --apply is for after their yes to it, and --lose-changes for after a yes
                                    to losing what is nowhere else. It never commits, and skills stay. After a kept
@@ -230,7 +230,11 @@ def main(argv: list[str] | None = None) -> int:
     hooks = installed.add_mutually_exclusive_group()
     hooks.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
     hooks.add_argument(
-        INTO_OWN_HOOKS, action="store_true", dest="goes_into_own", help="after a yes: also into a hook that was there"
+        INTO_OWN_HOOKS,
+        dest="into_own",
+        metavar="NAME",
+        nargs="*",
+        help="after a yes to each: also into these hooks that were there",
     )
     taken_out = commands.add_parser("uninstall", help="show what goes when it is taken out, and change nothing")
     tried_out = commands.add_parser("try-out")
@@ -321,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             return show_version(".", os.environ)
         if args.command == "renew":
             return renew(args.repo, args.replaces_changed)
-        return install(args.repo, args.without_hooks, args.goes_into_own)
+        return install(args.repo, args.without_hooks, args.into_own)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)
         return 2
