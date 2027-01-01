@@ -55,10 +55,15 @@ DEFAULTS: dict[str, Any] = {
     },
     # kept_lists has the lists of open work that the person keeps beside the tickets, so nobody asks about them again.
     # renew_copy lets a newer version take the place of this one without asking each time, so it needs a yes.
+    # asked_up_to is the version up to which setup asked about everything that HomeKeeper can do. turned_down has the
+    # names of the newer abilities that the person said no to.
     "setup": {
         "done": False,
         "skill_sets": [],
         "notice_skills": True,
+        "notice_new": True,
+        "asked_up_to": 0,
+        "turned_down": [],
         "kept_lists": [],
         "renew_copy": False,
     },
@@ -156,6 +161,19 @@ def read_group(group: str, given: object) -> dict[str, Any]:
     return {**defaults, **given}
 
 
+def find_unwritten(root: Path, switches: list[str]) -> list[str]:
+    """
+    Those, such as sweep.at_commit, that the settings of this project don't have, so nobody decided about them.
+    """
+    written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    return [switch for switch in switches if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
+
+
+def is_switch(name: str) -> bool:
+    group, _, setting = name.partition(".")
+    return group in GROUPS and type(DEFAULTS[group].get(setting)) is bool
+
+
 def is_ignored(path: str, config: dict[str, Any]) -> bool:
     return any(fnmatchcase(path, pattern) for pattern in config["ignore"])
 
@@ -164,11 +182,11 @@ def is_on(config: dict[str, Any], rule: str) -> bool:
     return config["mode"] != "off" and config["rules"][rule]
 
 
-def read_committed_config(root: Path) -> dict[str, Any] | None:
+def read_committed_config(root: Path, commit: str = "HEAD") -> dict[str, Any] | None:
     """
-    The settings of the last commit, when it has any that can be read.
+    The settings of the last commit, or of another one, when it has any that can be read.
     """
-    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
+    committed = read_blobs(root, [CONFIG], f"{commit}:").get(CONFIG)
     with suppress(SetupError):
         return None if committed is None else parse_config(committed)
     return None

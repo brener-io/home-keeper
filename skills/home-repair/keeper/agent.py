@@ -121,6 +121,11 @@ def find_skill(root: Path, environment: Mapping[str, str], skill: str) -> str:
     return str(max(kept, key=lambda file: file.stat().st_mtime)) if kept else ""
 
 
+def is_codex_at_work(environment: Mapping[str, str]) -> bool:
+    nearest = find_nearest_agent()
+    return nearest.name == "codex" if nearest else SESSION_OF_A_COMMAND["codex"] in environment
+
+
 def name_command(root: Path, in_codex: bool, environment: Mapping[str, str], skill: str) -> str:
     """
     What the person types to start one of home-keeper's skills. Claude Code puts the plugin's name before it.

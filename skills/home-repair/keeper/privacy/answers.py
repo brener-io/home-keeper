@@ -4,14 +4,13 @@ Takes a yes from the person and carries it out, for names, findings and files.
 
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from keeper.agent import is_run_by_an_agent, is_typed_by_an_agent
+from keeper.change_settings import add_to_settings
 from keeper.errors import SetupError
 from keeper.event import find_project
 from keeper.files import find_shared_folder, read_as_git_does, write_whole
@@ -129,7 +128,7 @@ def make_files_fine(root: Path, files: list[str]) -> str:
     ignored = split_names(git(root, "--literal-pathspecs", *listing, *files))
     shared = {file: text for file, text in said.items() if file not in ignored}
     if shared:
-        add_to_settings(root, "fine_files", shared)
+        add_to_settings(root, {"fine_files": shared})
     for file, text in said.items():
         one = Fine(file, text, mark_lines(root, read_as_git_does(root / file)), file in ignored)
         name = f"{text}-{mark_lines(root, file)[0]}.json"
@@ -146,24 +145,6 @@ def make_files_fine(root: Path, files: list[str]) -> str:
             else ""
         )
     )
-
-
-def add_to_settings(root: Path, name: str, added: dict[str, str]) -> None:
-    """
-    Only this setting is written anew. The rest stays as the person laid it out.
-    """
-    path = root / CONFIG
-    try:
-        text = path.read_bytes().decode()
-        settings = json.loads(text)
-        settings[name] = {**settings.get(name, {}), **added}
-        entry = f'"{name}": ' + json.dumps(settings[name], indent=2, ensure_ascii=False).replace("\n", "\n  ")
-        now = re.compile(rf'"{name}"\s*:\s*{{(?:"(?:[^"\\]|\\.)*"|[^"}}])*}}')
-        rest = text.rstrip()[:-1].rstrip()  # without the last bracket
-        new = now.sub(lambda _: entry, text, 1) if now.search(text) else f"{rest}{',' * (rest != '{')}\n  {entry}\n}}\n"
-        path.write_bytes(new.encode())
-    except (OSError, ValueError) as problem:
-        raise SetupError(f"{CONFIG} can't be changed: {problem}") from None
 
 
 def hold_unsaid(root: Path, config: dict[str, Any], hidden: list[PrivateName]) -> bool:
