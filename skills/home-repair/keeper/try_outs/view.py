@@ -11,7 +11,6 @@ from keeper.git import find_shared_git_folder, git
 from keeper.try_out_place import TryOut, find_gone_branches, find_server_with_copy, find_try_out
 from keeper.try_outs.kept import find_own_branch, is_their_own, name_branch
 from keeper.try_outs.loss import Loss, find_unsaved, has_lost_git
-from keeper.try_outs.progress import find_progress
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.wording import count_as, print_some, put_in_one_line, start_sentence
 
@@ -55,7 +54,7 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     tell_parts(root, one)
     if found.stage is Stage.STOPPED:
         return found
-    tell_what_is_open(root, one, found)
+    tell_what_is_open(found)
     print("home-keeper is set up in it.")
     if server := find_server_with_copy(root, one):
         print(f"The starting point was sent to the Git server {server} too.")
@@ -72,13 +71,15 @@ def tell_about(root: Path, one: TryOut, shows_all: bool = False) -> FoundStage:
     return found
 
 
-def tell_what_is_open(root: Path, one: TryOut, found: FoundStage) -> None:
+def tell_what_is_open(found: FoundStage) -> None:
     """
-    Of a try-out that somebody joined into a branch too early.
+    Of a try-out that somebody joined into a branch too early, or where nobody can tell.
     """
     place = found.place or found.part_in
-    progress = find_progress(root, one) if found.place else found.progress
-    if place and progress.open:
+    progress = found.progress
+    if found.place and progress.why:
+        print(progress.said)
+    if found.is_joined and progress.open:
         print(f"It went into {place} before all its steps were done. {progress.said}")
         print_some([f"{number}: {progress.notes[number - 1]}" for number in progress.open], "")
 
@@ -89,9 +90,11 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
     """
     if found.stage is Stage.STOPPED:
         return f"Remove it, and start again: {COMMAND} remove"
-    if found.stage is Stage.PART_GONE:
-        return f"To take away what is left: {COMMAND} remove"
     where = f"{start_sentence(found.where)}. " if found.where else ""
+    if found.stage is Stage.PART_GONE:
+        where += f"{start_sentence(found.why)}. " if found.why else ""
+        again = f"After that, look again: {COMMAND}"
+        return where + (again if found.last else f"To take away what is left: {COMMAND} remove")
     if found.stage is Stage.IN_PROJECT:
         is_in_theirs = found.place == name_branch(found.mine)
         return where + (
@@ -104,7 +107,7 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
         return f"{where}{put_in_one_line(first)}. After that, look again: {COMMAND}"
     if found.newer_work:
         where += f"{found.newer_work} Before you keep it, bring {name_branch(found.mine)} up to date. "
-    if found.progress.said:
+    if found.progress.said and not found.place:  # then tell_what_is_open says it
         where += f"{found.progress.said} "
     if found.stage is Stage.NOT_ALL_DONE:
         goes_on = f"home-setup goes on with number {found.progress.open[0]}."

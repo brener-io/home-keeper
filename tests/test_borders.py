@@ -182,6 +182,7 @@ MAY_ALSO_IMPORT = {
     "try_outs.numbers": {"note_files.rules", "try_out_place"},
     "try_outs.kept": {"try_out_place", "try_outs.new_commit"},
     "try_outs.new_commit": {"try_out_place"},
+    "try_outs.lost_branch": {"try_out_place", "try_outs.kept"},
     "try_outs.record": {
         "note_files.commit_files",
         "note_files.moves",
@@ -198,7 +199,14 @@ MAY_ALSO_IMPORT = {
     },
     "try_outs.progress": {"note_files.clean_up_plan", "try_out_place", "try_outs.numbers"},
     "try_outs.splits": {"note_files.clean_up_plan", "try_out_place", "try_outs.numbers"},
-    "try_outs.stage": {"try_out_place", "try_outs.kept", "try_outs.newest", "try_outs.progress", "try_outs.record"},
+    "try_outs.stage": {
+        "try_out_place",
+        "try_outs.kept",
+        "try_outs.lost_branch",
+        "try_outs.newest",
+        "try_outs.progress",
+        "try_outs.record",
+    },
     "try_outs.keep": {
         "note_files.commit_files",
         "note_files.rules",
