@@ -25,4 +25,4 @@ What goes in each one:
 - `setup`: the list from step 1 of [SKILL.md](SKILL.md) in `skill_sets`, and `"done": true`. If they turned down the row about
   skills, `"notice_skills": false` too. In `asked_up_to` goes the number after `VERSION =` in
   `.home-keeper/home_keeper.py`, so that later only what is newer gets offered. A copy below 17 doesn't know this setting:
-  leave it out there.
+  leave it out there. A `turned_down` that is there stays as it is: only the person's own "skip new 1" adds to it.

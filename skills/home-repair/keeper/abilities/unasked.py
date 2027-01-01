@@ -13,7 +13,7 @@ from keeper.change_settings import add_to_settings
 from keeper.event import Project
 from keeper.git import is_try_out
 from keeper.said import read_said
-from keeper.settings import CONFIG
+from keeper.settings import CONFIG, find_unwritten, is_switch
 from keeper.turn_down import Subject
 
 SAID_ABOUT_ABILITIES = "abilities.json"  # in the work folder
@@ -30,7 +30,11 @@ def find_unasked(root: Path, config: dict[str, Any]) -> list[tuple[int, Ability]
         for one in some
         if setup["done"] and version > setup["asked_up_to"] and one.name not in setup["turned_down"]
     ]
-    return [] if new and is_try_out(root) else new
+    if not new or is_try_out(root):
+        return []
+    switches = [one.name for _, one in new if is_switch(one.name)]
+    open_switches = find_unwritten(root, switches) if switches else []
+    return [(version, one) for version, one in new if one.name not in switches or one.name in open_switches]
 
 
 def find_waiting(project: Project, _: Mapping[str, str]) -> dict[int, str]:
@@ -43,7 +47,17 @@ def find_waiting(project: Project, _: Mapping[str, str]) -> dict[int, str]:
 
 
 def leave_alone(root: Path, names: list[str]) -> str:
-    add_to_settings(root, {"setup": {"turned_down": names}})
+    """
+    A switch is switched off, which is how setup writes down a no to one.
+    """
+    no: dict[str, Any] = {}
+    for name in names:
+        if is_switch(name):
+            group, _, setting = name.partition(".")
+            no.setdefault(group, {})[setting] = False
+        else:
+            no.setdefault("setup", {}).setdefault("turned_down", []).append(name)
+    add_to_settings(root, no)
     return (
         f"nobody on this project is asked about it again, as the person said: {', '.join(names)}. This is in {CONFIG}"
         " now, to commit with the rest."

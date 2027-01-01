@@ -301,11 +301,15 @@ MAY_ALSO_IMPORT = {
     "skills": {"agent_hooks.read", "note_files.open_work", "said", "turn_down"},
     "abilities.new_in": set(),
     "abilities.unasked": {"abilities.new_in", "change_settings", "said", "turn_down"},
-    "abilities.at_start": {
+    "abilities.offers": {"abilities.new_in", "abilities.unasked", "agent_hooks.read"},
+    "abilities.at_start": {"abilities.offers", "abilities.unasked", "copies.arrival", "said"},
+    "abilities.in_setup": {
         "abilities.new_in",
+        "abilities.offers",
         "abilities.unasked",
-        "agent_hooks.read",
+        "agent_hooks.write",
         "copies.arrival",
+        "copies.state",
         "said",
     },
     "panel": set(),
@@ -378,6 +382,7 @@ MAY_ALSO_IMPORT = {
         "turn_down",
     },
     "commands": {
+        "abilities.in_setup",
         "abilities.unasked",
         "agent_hooks.handoff",
         "agent_hooks.quiet_script",

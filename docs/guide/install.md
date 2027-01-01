@@ -2,11 +2,9 @@
 
 [Back to the front page](../../README.md)
 
-Your AI helper doesn't know HomeKeeper by itself, so you first add it.
-
-What you add is five **skills**. A skill is a written instruction that teaches your helper one job.
-[What each one does](../../README.md#five-skills). A skill starts when you type its name. Only [the
-review](check-after-each-reply.md#before-a-push), which is off until your yes, uses one by itself: `home-best`. Adding them
+Your AI helper doesn't know HomeKeeper yet, so you first add its five **skills**. A skill is a written instruction that
+teaches your helper one job. [What each one does](../../README.md#five-skills). A skill starts when you type its name. Only
+[the review](check-after-each-reply.md#before-a-push), which is off until your yes, uses one by itself: `home-best`. Adding them
 doesn't touch your notes. That starts only when you [set up a project](set-up-a-project.md), and it asks you first.
 
 **A few words first:**
@@ -23,7 +21,7 @@ doesn't touch your notes. That starts only when you [set up a project](set-up-a-
 | **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project. Such a step is called a **commit**. | `git --version` |
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that HomeKeeper runs with | `python3 --version`, or `py -3 --version` on Windows |
-| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept. You also need a free account there. Git has to [know you there too](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
+| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept. You need a free account there, and [Git has to know you](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. If you see a name and a number, such as `Python 3.9.6`, you have it. If not,
 its name in the table leads to the download. On Windows, type `py -3` wherever a command here starts with `python3`, or `python`
@@ -61,7 +59,7 @@ Here the skills come as a **plugin**, a free add-on.
 2. If it asks whether it may add the marketplace, the list that HomeKeeper is on, type `y`. If it asks where you want it,
    "Install for you" is chosen already, and means all your projects: press Enter. Or pick only the project you are in.
 3. Type `/home-keeper:home-setup` to set up the project that is open. Doesn't Claude Code know
-   it? Close it, open it again, and type it once more.
+   it? Close it, open it, and type it again.
 
 Or in a terminal, instead of steps 1 and 2:
 
@@ -83,7 +81,7 @@ claude plugin install home-keeper --marketplace brener-io/home-keeper
 
 ### Another helper, or the files in your project
 
-This puts the skills in the folder of one project, so you do it again for the next one. It needs
+This adds them to one project, so do it again for the next one. It needs
 [Node.js](https://nodejs.org), a free program that brings the command `npx`.
 
 1. In a terminal, type `cd`, a space, and the place of your project's folder, such as `cd ~/my-shop`. Then type:
@@ -99,8 +97,8 @@ This puts the skills in the folder of one project, so you do it again for the ne
 
 ### Only home-check, without skills
 
-For somebody who is used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself. Here it
-does that at each commit. You fill in [the settings](settings-and-commands.md#settings) in a file in your project.
+For somebody used to a terminal. **home-check** is the part of HomeKeeper that looks at new work by itself, here
+at each commit. You fill in [the settings](settings-and-commands.md#settings) yourself.
 
 ```sh
 git clone https://github.com/brener-io/home-keeper
@@ -133,8 +131,7 @@ flowchart TD
 ### The skills
 
 - **Claude Code** updates them after you turn that on once. Type `/plugin`, choose Marketplaces, then home-keeper, then "Turn on
-  auto-update", and start Claude Code again. From then on it gets a new version while you work, for the next
-  conversation.
+  auto-update", and start Claude Code again.
 
   **Isn't "Turn on auto-update" there?** Then Claude Code's own updates are off. Type `/config`, choose "Auto-update
   channel", then "Enable with latest channel", and start it again. Should Claude Code itself stay as it is? Put
@@ -145,7 +142,7 @@ flowchart TD
 If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one. Perhaps [Git
 doesn't know you on GitHub](#let-git-know-you-on-github).
 
-To see which version a project has, and how newer ones get to your computer, type this in the project's folder:
+To see which version a project has, and how newer ones get to you, type in its folder:
 
 ```sh
 python3 .home-keeper/home_keeper.py version
@@ -153,26 +150,38 @@ python3 .home-keeper/home_keeper.py version
 
 ### The copy in your project
 
-`home-setup` asks once for each project if the copy may stay up to date by itself. After your yes, HomeKeeper looks when a
-conversation starts. If your skills are newer, it replaces the copy and says:
+`home-setup` asks once for each project if the copy may stay up to date by itself. After your yes, newer skills replace it
+when a conversation starts, and you read:
 
 ```text
-home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit. Its new files come along with: `git add .home-keeper/home_keeper.py .home-keeper/keeper`.
+home-keeper: The copy of home-keeper in my-shop/.home-keeper is version 5 now. It was version 3. The change is there to commit.
 ```
 
-- **You commit the new copy,** and then the others get it too. Your settings and rules stay.
+- **Commit the new copy,** and the others get it too. Your settings stay.
 - **The new version is tried first.** If it doesn't work, the old one stays.
-- **Did somebody change the copy, or update it already?** Then you hear what to do.
-- **Did you put an older version back?** Then that one stays.
-- **Is it in the way** when you get the work of others from Git? The same message says how to put the old copy back.
+- **Did somebody change the copy?** Then you hear what to do.
+- **Did you put an older version back?** It stays.
 
-Did you say no? Then start the setup again whenever you want a newer copy. Without the skills, go to the folder where you
-downloaded HomeKeeper. Type `git pull`, which gets the newest version, and then `python3 home_keeper.py renew` with your
-project's folder behind it.
+Did you say no? Start the setup again for a newer copy. Without the skills, type `git pull` in the folder
+where you downloaded HomeKeeper, and then `python3 home_keeper.py renew` with your project's folder behind it.
+
+### What is new for your project
+
+Can a newer version do more here? You hear it once, at the start of a conversation:
+
+```text
+home-keeper: new since this project was set up:
+- 1: a long note can become a folder of short ones, by subject. 4 notes here are long enough.
+Type /home-repair to see a plan, which changes nothing before your yes, or "skip new 1" to leave it.
+```
+
+- **Yes?** Type that skill.
+- **No?** Type `skip new 1` as your whole message. Once you commit that, nobody on the project is asked again.
+- **Later?** `home-setup` shows it again, also what you turned down.
 
 ## Where to go next
 
-- [Set up a project](set-up-a-project.md): what the setup asks, and what it changes
+- [Set up a project](set-up-a-project.md)
 - Not sure yet? [Try it first](try-it-first.md)
 - [What it costs](what-it-costs.md), and [what leaves your computer](what-it-costs.md#what-leaves-your-computer)
 - [Take it out again](when-something-goes-wrong.md#take-it-out)

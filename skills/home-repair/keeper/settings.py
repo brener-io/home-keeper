@@ -161,6 +161,19 @@ def read_group(group: str, given: object) -> dict[str, Any]:
     return {**defaults, **given}
 
 
+def find_unwritten(root: Path, switches: list[str]) -> list[str]:
+    """
+    Those, such as sweep.at_commit, that the settings of this project don't have, so nobody decided about them.
+    """
+    written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    return [switch for switch in switches if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
+
+
+def is_switch(name: str) -> bool:
+    group, _, setting = name.partition(".")
+    return group in GROUPS and type(DEFAULTS[group].get(setting)) is bool
+
+
 def is_ignored(path: str, config: dict[str, Any]) -> bool:
     return any(fnmatchcase(path, pattern) for pattern in config["ignore"])
 

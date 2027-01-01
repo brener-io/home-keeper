@@ -2,10 +2,9 @@
 
 [Back to the front page](../../README.md)
 
-You want to change one thing about HomeKeeper, such as how long a note may be. Or you see a command and wonder what it does.
-This page has every one, to look up.
+You want to change one thing, such as how long a note may be. Or you see a command and wonder what it does. Look it up here.
 
-**You don't have to learn any of this.** Setup fills in the settings, and most commands run by themselves. You can also ask your
+**You don't have to learn any of this.** Setup fills in the settings, and most commands run by themselves. You can ask your
 AI helper in your own words: "Let `STATUS.md` have 900 words."
 
 - [Commands](#commands): what you, or your AI helper, can type
@@ -33,7 +32,7 @@ your project: type `cd`, a space and where the folder is, such as `cd ~/my-proje
 python3 .home-keeper/home_keeper.py check
 ```
 
-On Windows, start with `py -3` in the place of `python3`.
+On Windows, start with `py -3` instead of `python3`.
 
 **What is in capitals, you fill in yourself.** `FILE` is the name of a file, and `NUMBER` a number that HomeKeeper gave you.
 Three dots mean that you can give more than one. What is between `[` and `]` can be left out.
@@ -75,8 +74,9 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | --- | --- |
 | `install REPO` | Copies HomeKeeper into the project, with its first settings and Git's hooks. It also adds one line to the rules for your AI helper: leave private details out, if that fits. With `--without-hooks` it adds no hook. |
 | `hooks claude`, `hooks codex` | Shows which hooks Claude Code or Codex still needs for what you switched on |
-| `hooks` | The same, when your AI helper types it: then it knows which one it is. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
+| `hooks` | The same, when your AI helper types it. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
 | `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |
+| `new` | Says [what is new](install.md#what-is-new-for-your-project) for this project, and what you turned down |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in place of an older copy, and nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
 | `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows the whole of each list. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if that one changed since. |

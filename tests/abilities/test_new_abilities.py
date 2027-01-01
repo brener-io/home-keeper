@@ -86,9 +86,9 @@ def hear_messages(repo: Repo) -> None:
     repo.write(".claude/settings.json", json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [hook]}]}}))
 
 
-def find_memory(repo: Repo) -> Path:
+def find_memory(repo: Repo, name: str = "paint") -> Path:
     work = repo.path / ".home-keeper/work"
-    (memory,) = [file for file in work.glob("*.json") if "paint" in file.read_text(encoding="utf-8")]
+    (memory,) = [file for file in work.glob("*.json") if name in file.read_text(encoding="utf-8")]
     return memory
 
 
@@ -548,3 +548,168 @@ def test_an_agent_cannot_say_it_with_a_command(walls: Repo) -> None:
     assert (code, output) == (2, "")
     assert 'Only the person can say this. They type "skip new 1" as their whole message to you' in problem
     assert read_turned_down(walls) == []
+
+
+# What setup gets
+
+NEW, TURNED_DOWN = "new since this project was set up", "turned down, and still there when the person asks for it"
+NEW_SWITCHES = "- switches that are off, and nobody was asked about: "
+SKILLS = f"{IN_THE_PROJECT}/home-repair/home_keeper.py"
+
+
+def ask(repo: Repo, start_file: str = SKILLS) -> dict[str, list[str]]:
+    """
+    What is new here, as setup asks for it: the lines under each heading.
+    """
+    done = start_apart([sys.executable, start_file, "new"], repo.path, repo.env)
+    assert (done.returncode, done.stderr) == (0, "")
+    parts = re.split(r"^home-keeper: ", done.stdout, flags=re.MULTILINE)[1:]
+    return {title: [line.strip() for line in lines] for title, *lines in map(str.splitlines, parts)}
+
+
+def write_every_switch(repo: Repo, **setup: object) -> None:
+    """
+    As setup leaves the settings, with a no to each of the extras.
+    """
+    repo.configure(
+        rules={"on_save": True, "on_commit": True, "names": False},
+        sweep={"after_reply": False, "at_commit": False},
+        handoff={"pick_up": False, "remind": False, "save_by_itself": False},
+        review={"before_push": False},
+        setup={"done": True, "notice_skills": True, "notice_new": True, "renew_copy": False, **setup},
+    )
+
+
+def test_setup_gets_what_is_new_also_when_it_was_said_already(walls: Repo) -> None:
+    hear_messages(walls)
+    start(walls)
+    fill(walls, "glue")
+    bring(walls, 1013, {1012: [make_ability("paint")], 1013: [make_ability("glue"), make_ability("nails")]})
+    assert ask(walls)[NEW] == [
+        *expect(["paint", "glue"]),
+        '- Type /home-repair to see a plan, which changes nothing before your yes, or "skip new 1 and 2" to leave it.',
+        f"{NEW_SWITCHES}rules.names, setup.renew_copy, sweep.after_reply, sweep.at_commit, handoff.pick_up,"
+        " handoff.remind, handoff.save_by_itself and review.before_push",
+    ]
+    assert start(walls) == SILENT
+    say(walls, "skip new 2")
+    assert read_turned_down(walls) == ["glue"]
+
+
+def test_what_was_turned_down_is_named_apart(walls: Repo) -> None:
+    write_every_switch(walls, turned_down=["glue", "paint", "nails"])
+    bring(walls, 1013, {1012: [make_ability("paint")], 1013: [make_ability("nails")]})
+    assert ask(walls) == {
+        NEW: ["- nothing."],
+        TURNED_DOWN: [
+            "- glue. This version doesn't know it.",
+            "- paint, with /home-repair: HomeKeeper can use paint. Here: 1.",
+            "- nails, with /home-repair. It doesn't fit here now.",
+            "- switches that are off: rules.names, setup.renew_copy, sweep.after_reply, sweep.at_commit,"
+            " handoff.pick_up, handoff.remind, handoff.save_by_itself and review.before_push",
+        ],
+    }
+
+
+def test_right_after_setup_nothing_is_new(walls: Repo) -> None:
+    write_every_switch(walls, asked_up_to=1012)
+    assert ask(walls)[NEW] == ["- nothing."]
+    assert start(walls) == SILENT
+
+
+def test_before_setup_is_done_nothing_is_called_new(walls: Repo) -> None:
+    walls.configure()
+    assert ask(walls) == {"new here": ["- setup.done isn't true yet, so setup still asks about everything."]}
+
+
+def test_setup_gets_it_also_where_nobody_wants_to_hear_it_at_a_start(walls: Repo) -> None:
+    set_up(walls, notice_new=False)
+    assert start(walls) == SILENT
+    assert ask(walls)[NEW][:1] == expect(["paint"])
+
+
+def test_without_the_hook_for_messages_a_no_goes_through_a_terminal(walls: Repo) -> None:
+    assert ask(walls)[NEW][1].endswith(
+        "before your yes. To leave it, run this in the project, in a new terminal window that no agent started:"
+        " python3 .home-keeper/home_keeper.py new skip 1"
+    )
+
+
+def test_a_no_waits_until_an_older_copy_is_renewed(shop: Repo) -> None:
+    set_up(shop)
+    fill(shop, "paint")
+    put_skills(shop, 1012, {1012: [make_ability("paint")]})
+    hear_messages(shop)
+    assert ask(shop)[NEW][1].endswith(
+        '"skip new 1" to leave it. A no can be kept once the copy in this project is renewed.'
+    )
+    assert say(shop, "skip new 1") == SILENT
+    assert renew(shop, shop.path / SKILLS).returncode == 0
+    say(shop, "skip new 1")
+    assert read_turned_down(shop) == ["paint"]
+
+
+def test_what_the_skills_here_are_too_old_for_is_not_shown(walls: Repo) -> None:
+    fill(walls, "glue")
+    brought = {1012: [make_ability("paint")], 1013: [make_ability("glue")]}
+    bring(walls, 1013, brought)
+    put_skills(walls, 1012, {1012: brought[1012]})
+    for script in (COPY, SKILLS):
+        assert [line for line in ask(walls, script)[NEW] if "can use" in line] == expect(["paint"])
+
+
+def test_one_that_cannot_look_does_not_hide_the_others(walls: Repo) -> None:
+    bring(walls, 1012, {1012: [make_ability("glue", look="lambda root, config: 1 // 0"), make_ability("paint")]})
+    lines = ask(walls)[NEW]
+    assert lines[0] == expect(["paint"])[0]
+    assert lines[1].startswith("- glue: nobody can see whether it fits here: ")
+
+
+@NEEDS_READ_ONLY
+def test_without_a_place_for_the_number_it_is_shown_without_one(walls: Repo) -> None:
+    work = walls.path / ".home-keeper/work"
+    work.mkdir(exist_ok=True)
+    work.chmod(0o500)
+    lines = ask(walls)[NEW]
+    work.chmod(0o700)
+    assert lines[0] == "- HomeKeeper can use paint. Here: 1."
+    assert lines[1].startswith("- these got no number: ")
+
+
+# A new switch, which is answered in the settings
+
+
+@pytest.fixture
+def gate(shop: Repo) -> Repo:
+    """
+    A project where a later version brought a switch.
+    """
+    set_up(shop)
+    switch = make_ability("review.before_push", "HomeKeeper can have code reviewed", "home-setup", "lambda *_: 1")
+    bring(shop, 1012, {1012: [switch]})
+    return shop
+
+
+def test_setup_gets_a_new_switch_once(gate: Repo) -> None:
+    lines = ask(gate)[NEW]
+    assert len(lines) == 1
+    assert lines[0].startswith(NEW_SWITCHES)
+    assert lines[0].endswith("and review.before_push")
+    assert list_offers(start(gate)) == ["- 1: HomeKeeper can have code reviewed."]
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_what_setup_wrote_down_about_a_switch_is_the_answer(gate: Repo, answer: bool) -> None:
+    gate.configure(setup={"done": True}, review={"before_push": answer})
+    assert start(gate) == SILENT
+
+
+def test_a_no_to_a_switch_is_kept_where_setup_keeps_it(gate: Repo) -> None:
+    start(gate)
+    say(gate, "skip new 1")
+    settings = json.loads((gate.path / ".home-keeper/config.json").read_text(encoding="utf-8"))
+    assert settings["review"] == {"before_push": False}
+    assert read_turned_down(gate) == []
+    find_memory(gate, "review.before_push").unlink()
+    assert start(gate) == SILENT
+    assert "review.before_push" in ask(gate)[TURNED_DOWN][0]

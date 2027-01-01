@@ -25,6 +25,10 @@ _Avoid_: lint
 A group of skills from one maker, used together in a project.
 _Avoid_: framework, plugin
 
+**New ability**:
+Something that a newer version can do for a project, and that nobody there said yes or no to.
+_Avoid_: feature, upgrade, extra
+
 **Exception**:
 A change to the settings that lets through what the rules would have reported before, or lets an agent tidy one more file
 without asking.

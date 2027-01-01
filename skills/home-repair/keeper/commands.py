@@ -12,6 +12,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from keeper.abilities.in_setup import show_new
 from keeper.abilities.unasked import NEW_ABILITIES
 from keeper.agent import TOOLS
 from keeper.agent_hooks.handoff import show_hooks
@@ -87,6 +88,8 @@ and out of what agents send to a Git server.
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
   home_keeper.py skills skip NUMBER...     leave alone what it said about these (never for an agent)
+  home_keeper.py new               what a newer version can do for this project and nobody answered yet, the new
+                                   switches, and what was turned down
   home_keeper.py new skip NUMBER...  ask nobody on this project again about what a newer version can do (never for an
                                    agent)
   home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
@@ -203,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
-    new = commands.add_parser("new").add_subparsers(dest="do", required=True)
+    new = commands.add_parser("new").add_subparsers(dest="do")
     turned_down = new.add_parser("skip", help="nobody here is asked about it again (never for an agent)")
     turned_down.add_argument("number", type=int, nargs="+")
     heard = commands.add_parser("hook")
@@ -298,7 +301,10 @@ def main(argv: list[str] | None = None) -> int:
                 return take_no_in_terminal(root, args.number, os.environ, ABOUT_SKILLS)
             return show_skills(root, os.environ)
         if args.command == "new":
-            return take_no_in_terminal(find_root("."), args.number, os.environ, NEW_ABILITIES)
+            root = find_root(".")
+            if args.do:
+                return take_no_in_terminal(root, args.number, os.environ, NEW_ABILITIES)
+            return show_new(root, os.environ)
         if args.command == "fine":
             return say_fine_in_terminal(find_root("."), args.number, os.environ)
         if args.command == "use-model":
