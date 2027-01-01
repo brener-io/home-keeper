@@ -1,6 +1,6 @@
 # Write the architecture down
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Nobody can say anymore how your whole project fits together, or the page that explains it is out of date. Your AI helper doesn't
 know either. So it changes one part, and breaks another that it had never heard of.

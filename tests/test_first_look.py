@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from conftest import Repo
-from test_guide import FRONT_PAGE, GUIDE
+from test_guide import GUIDE, README
 
 FIRST_LOOK = GUIDE / "first-look.md"
 EIGHTHS = " ▏▎▍▌▋▊▉█"  # a bar is made of these, and each stands for as many eighths as its place here
@@ -98,8 +98,8 @@ def count_notes(project: Repo, start: str) -> list[tuple[str, str]]:
     return [(words, Path(name).name) for words, name in (line.split(maxsplit=1) for line in done.stdout.splitlines())]
 
 
-def test_the_first_text_to_paste_on_the_front_page_is_the_one_of_the_first_look() -> None:
-    assert read_blocks(FRONT_PAGE, "text")[0] == read_blocks(FIRST_LOOK, "text")[0]
+def test_the_first_text_to_paste_in_the_readme_is_the_one_of_the_first_look() -> None:
+    assert read_blocks(README, "text")[0] == read_blocks(FIRST_LOOK, "text")[0]
 
 
 def test_the_screen_is_narrow_and_shows_each_note_on_both_sides() -> None:

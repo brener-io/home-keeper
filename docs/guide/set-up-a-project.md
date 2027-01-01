@@ -1,6 +1,6 @@
 # Set up a project
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 With a new tool, you often can't tell what it will change or do by itself. So HomeKeeper's setup looks at
 your project first. It shows you what it would do, and changes nothing before you say yes.

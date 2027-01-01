@@ -1,6 +1,6 @@
 # Keep private names out
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 You work for a client, or on something that isn't public yet. You mention it once to your AI helper, and the name turns up in
 another project, where people can read it who shouldn't. Taking it out again is hard, because a project keeps its history.

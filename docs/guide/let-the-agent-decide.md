@@ -1,6 +1,6 @@
 # Let the agent decide
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Your AI helper asks: "A queue, or a cron job?" Both let a program do something later, but you have never heard of them. So you
 guess, or you say yes to the first thing on the list. A choice like that is quickly made and hard to undo. A month later nobody

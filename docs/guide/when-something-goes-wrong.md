@@ -1,6 +1,6 @@
 # When something goes wrong
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Is your work held up, is a file gone, or does HomeKeeper, the add-on that keeps your notes tidy, say nothing at all? Look for what
 you notice, and read only that part.

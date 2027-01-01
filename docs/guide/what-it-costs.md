@@ -1,6 +1,6 @@
 # What it costs, and what leaves your computer
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 You pay for your AI helper, and it can only do so much before you reach the limit of your plan. An add-on that quietly uses a part
 of that is no help. And what an AI reads goes to the company that runs it, so you want to know what that is.

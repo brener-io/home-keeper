@@ -1,6 +1,6 @@
 # Try it first
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 You worked on your notes for months, and now a new tool wants to shorten them. What if it throws away the one line that
 you need? So try it on a copy, compare, and then decide.

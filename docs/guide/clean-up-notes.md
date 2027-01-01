@@ -1,6 +1,6 @@
 # Clean up notes
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Your project is full of notes. Some are old, some are wrong, and some say the same thing twice. Your AI helper reads them and
 believes them. You would like to throw half of them away, but you are afraid to lose the one that mattered.

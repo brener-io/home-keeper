@@ -1,6 +1,6 @@
 # Settings and commands
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 You want to change one thing, such as how long a note may be. Or you see a command and wonder what it does. Look it up here.
 

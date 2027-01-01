@@ -1,6 +1,6 @@
 # Take a first look
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Does your project need HomeKeeper? Your AI helper can find out. It counts your notes and shows one screen: how they
 are now, and how they would be. **Nothing is installed, and nothing in your project changes.**

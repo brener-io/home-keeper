@@ -1,6 +1,6 @@
 # The check after each reply
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 You ask your AI helper for something, and it does it. It can also leave things behind: a script that it needed once, a to-do
 list that nobody asked for, or a customer's phone number in a note. And when it says that the work is done, nobody has looked at
