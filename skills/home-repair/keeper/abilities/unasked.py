@@ -5,6 +5,7 @@ Which new abilities nobody answered yet on this project, and the person's no to 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +13,13 @@ from keeper.abilities.new_in import NEW_IN, Ability
 from keeper.change_settings import add_to_settings
 from keeper.event import Project
 from keeper.git import is_try_out
-from keeper.said import read_said
+from keeper.said import keep_said, read_said
 from keeper.settings import CONFIG, find_unwritten, is_switch
 from keeper.turn_down import Subject
 
-SAID_ABOUT_ABILITIES = "abilities.json"  # in the work folder
+# In the work folder
+SAID_ABOUT_ABILITIES = "abilities.json"
+TURNED_DOWN_HERE = "turned-down.json"  # by the person, so that a commit can tell it from what an agent wrote
 
 
 def find_unasked(root: Path, config: dict[str, Any]) -> list[tuple[int, Ability]]:
@@ -58,6 +61,8 @@ def leave_alone(root: Path, names: list[str]) -> str:
         else:
             no.setdefault("setup", {}).setdefault("turned_down", []).append(name)
     add_to_settings(root, no)
+    with suppress(OSError):  # then a commit names it, and the no counts all the same
+        keep_said(root, TURNED_DOWN_HERE, names)
     return (
         f"nobody on this project is asked about it again, as the person said: {', '.join(names)}. This is in {CONFIG}"
         " now, to commit with the rest."

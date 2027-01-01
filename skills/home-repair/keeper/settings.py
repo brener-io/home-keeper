@@ -182,11 +182,11 @@ def is_on(config: dict[str, Any], rule: str) -> bool:
     return config["mode"] != "off" and config["rules"][rule]
 
 
-def read_committed_config(root: Path) -> dict[str, Any] | None:
+def read_committed_config(root: Path, commit: str = "HEAD") -> dict[str, Any] | None:
     """
-    The settings of the last commit, when it has any that can be read.
+    The settings of the last commit, or of another one, when it has any that can be read.
     """
-    committed = read_blobs(root, [CONFIG], "HEAD:").get(CONFIG)
+    committed = read_blobs(root, [CONFIG], f"{commit}:").get(CONFIG)
     with suppress(SetupError):
         return None if committed is None else parse_config(committed)
     return None

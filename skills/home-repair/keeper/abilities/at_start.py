@@ -4,14 +4,15 @@ Tells the person once, when a conversation starts, what this version can do that
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from itertools import islice
 from pathlib import Path
 from typing import Any
 
-from keeper.abilities.offers import A_PLAN, Offer, explain_to_person, find_answers, find_offers
+from keeper.abilities.new_in import Ability
+from keeper.abilities.offers import A_PLAN, Offer, explain_to_person, find_answers, find_offers, keep_startable
 from keeper.abilities.unasked import SAID_ABOUT_ABILITIES, find_unasked
-from keeper.copies.arrival import find_arrived
 from keeper.event import MOST_BYTES, MOST_WAITING, NOTHING, Told
 from keeper.person import explain_terminal
 from keeper.said import forget_damaged, keep_said, read_said
@@ -32,10 +33,8 @@ def notice_abilities(
             return NOTHING
         said = read_said(root, SAID_ABOUT_ABILITIES)
         waiting = [(version, one) for version, one in unasked if one.name not in said]
-        # The skills on this computer do the work, and they can be older than the copy in the project
-        arrived = find_arrived(root, environment) if waiting else []
-        able = [one for version, one in waiting if arrived and version <= arrived[0].version]
-        offers = dict(enumerate(islice(find_offers(root, config, able), MOST_WAITING), len(said) + 1))
+        able = [one for _, one in keep_startable(root, waiting, environment)]
+        offers = dict(enumerate(islice(find_what_can_look(root, config, able), MOST_WAITING), len(said) + 1))
         if not offers:
             return NOTHING
         told = explain_offers(root, offers, environment)
@@ -45,6 +44,17 @@ def notice_abilities(
     except Exception:  # a look can go wrong in any way, and a session never fails because of it
         return NOTHING
     return told
+
+
+def find_what_can_look(root: Path, config: dict[str, Any], abilities: list[Ability]) -> Iterator[Offer]:
+    """
+    Without those whose look goes wrong: they wait until it works, and setup names them.
+    """
+    for ability in abilities:
+        offers: list[Offer] = []
+        with suppress(Exception):  # a look can go wrong in any way, and the others are still said
+            offers += find_offers(root, config, [ability])
+        yield from offers
 
 
 def explain_offers(root: Path, offers: dict[int, Offer], environment: Mapping[str, str]) -> Told:

@@ -17,13 +17,16 @@ import pytest
 from before_the_split import COPY
 from conftest import ROOT, SCRIPT, Repo, read_answer, start_apart
 from newer import VERSION_LINE, install_from, make_version, renew
-from programs import NEEDS_READ_ONLY
+from programs import NEEDS_CLOSED_FILES, NEEDS_READ_ONLY
 from who_says_it import run_under
 from with_skills import IN_THE_PROJECT, SILENT, start
 from with_try_outs import Tried
 
 LIST = "keeper/abilities/new_in.py"
+FOR_BOTH = (IN_THE_PROJECT, ".claude/skills")  # as npx skills leaves them, for Codex and for Claude Code
 OWN_SKILLS = "../home/.claude/skills"  # of the person, for every project
+CLAUDE_PLUGIN = "../home/.claude/plugins/cache/home-keeper/home-keeper/c1/skills"
+CODEX_PLUGIN = "../home/.codex/plugins/cache/home-keeper/home-keeper/local/skills"
 
 
 def make_ability(name: str, sentence: str = "", skill: str = "home-repair", look: str = "") -> str:
@@ -35,17 +38,21 @@ def make_ability(name: str, sentence: str = "", skill: str = "home-repair", look
     return f"Ability({name!r}, {sentence!r}, {skill!r}, {look})"
 
 
-def put_skills(repo: Repo, version: int, brought: dict[int, list[str]], folder: str = IN_THE_PROJECT) -> Path:
+def put_skills(repo: Repo, version: int, brought: dict[int, list[str]], *folders: str) -> Path:
     """
-    That version among the skills on this computer, with what it and the ones before it brought.
+    That version among the skills on this computer, with what it and the ones before it brought. Without a folder they
+    are in the project, for both agents.
     """
-    place = repo.path / folder / "home-repair"
-    shutil.rmtree(place, ignore_errors=True)
-    shutil.copytree(make_version(repo, version).parent, place)
-    text, end, mark = (place / LIST).read_text(encoding="utf-8").rpartition("# from version ")
-    lines = "".join(f"NEW_IN[{number}] = tuple([{', '.join(made)}])\n" for number, made in brought.items())
-    (place / LIST).write_bytes(f"{text}{lines}{end}{mark}".encode())
-    return place / "home_keeper.py"
+    made = make_version(repo, version)
+    text, end, mark = (made.parent / LIST).read_text(encoding="utf-8").rpartition("# from version ")
+    lines = "".join(f"NEW_IN[{number}] = tuple([{', '.join(some)}])\n" for number, some in brought.items())
+    (made.parent / LIST).write_bytes(f"{text}{lines}{end}{mark}".encode())
+    folders = folders or FOR_BOTH
+    for folder in folders:
+        shutil.rmtree(repo.path / folder, ignore_errors=True)
+        shutil.copytree(made.parent, repo.path / folder / "home-repair")
+        repo.write(f"{folder}/home-setup/SKILL.md", "---\nname: home-setup\n---\n")
+    return repo.path / folders[0] / "home-repair/home_keeper.py"
 
 
 def bring(repo: Repo, version: int, brought: dict[int, list[str]]) -> None:
@@ -88,7 +95,7 @@ def hear_messages(repo: Repo) -> None:
 
 def find_memory(repo: Repo, name: str = "paint") -> Path:
     work = repo.path / ".home-keeper/work"
-    (memory,) = [file for file in work.glob("*.json") if name in file.read_text(encoding="utf-8")]
+    (memory,) = [file for file in work.glob("abilities*.json") if name in file.read_text(encoding="utf-8")]
     return memory
 
 
@@ -274,12 +281,92 @@ def test_nothing_is_offered_that_the_skills_here_are_too_old_for(shop: Repo, ver
     brought = {1012: [make_ability("paint")]}
     bring(shop, 1012, brought)
     set_up(shop)
-    shutil.rmtree(shop.path / IN_THE_PROJECT)
+    for folder in FOR_BOTH:
+        shutil.rmtree(shop.path / folder)
     if version:
         put_skills(shop, version, {}, OWN_SKILLS)
     assert start(shop) == SILENT
     put_skills(shop, 1012, brought, OWN_SKILLS)
     assert list_offers(start(shop)) == expect(["paint"])
+
+
+def ask_under(repo: Repo, tool: str) -> tuple[str, str]:
+    """
+    What a session that starts in this tool says, and then what setup gets there.
+    """
+    event = repo.describe("SessionStart", {"session_id": "b", "source": "startup"})
+    _, started, _ = run_under(repo, [tool], sys.executable, COPY, "hook", stdin=event)
+    _, listed, _ = run_under(repo, [tool], sys.executable, COPY, "new")
+    return started, listed
+
+
+@pytest.mark.parametrize(
+    ("tool", "typed", "newer"),
+    [
+        ("claude", ".claude/skills", CLAUDE_PLUGIN),
+        ("claude", OWN_SKILLS, ".claude/skills"),
+        ("claude", CLAUDE_PLUGIN, IN_THE_PROJECT),
+        ("codex", "../home/.codex/skills", CLAUDE_PLUGIN),
+        ("codex", IN_THE_PROJECT, CODEX_PLUGIN),
+        ("codex", "../home/.agents/skills", IN_THE_PROJECT),
+        ("codex", CODEX_PLUGIN, OWN_SKILLS),
+    ],
+)
+def test_only_the_skills_that_the_command_starts_count(shop: Repo, tool: str, typed: str, newer: str) -> None:
+    """
+    Newer ones in another place are no help. Where Codex has two with one name, the person can get the older one.
+    """
+    fill(shop, "paint")
+    brought = {1012: [make_ability("paint")]}
+    install_from(shop, put_skills(shop, 1012, brought, newer))
+    put_skills(shop, 1011, {}, typed)
+    plugin = {"scope": "user", "installPath": str((shop.path / CLAUDE_PLUGIN).parent)}
+    if CLAUDE_PLUGIN in (typed, newer):
+        listed = {"version": 2, "plugins": {"home-keeper@home-keeper": [plugin]}}
+        shop.write("../home/.claude/plugins/installed_plugins.json", json.dumps(listed))
+    set_up(shop)
+    started, listed_then = ask_under(shop, tool)
+    assert started == ""
+    assert "paint" not in listed_then
+    put_skills(shop, 1012, brought, typed)
+    started, listed_then = ask_under(shop, tool)
+    assert "can use paint" in started
+    assert "can use paint" in listed_then
+
+
+@NEEDS_CLOSED_FILES
+def test_a_closed_folder_of_skills_is_passed_over(walls: Repo) -> None:
+    put_skills(walls, 1012, {}, OWN_SKILLS)
+    closed = walls.path / OWN_SKILLS
+    closed.chmod(0)
+    try:
+        assert list_offers(start(walls)) == expect(["paint"])
+    finally:
+        closed.chmod(0o755)
+
+
+def test_a_skill_that_is_not_here_is_not_offered(shop: Repo) -> None:
+    """
+    Somebody can have picked only some of the skills.
+    """
+    set_up(shop)
+    fill(shop, "paint", "glue")
+    bring(shop, 1012, {1012: [make_ability("paint", skill="home-best"), make_ability("glue", skill="home-setup")]})
+    assert list_offers(start(shop)) == expect(["glue"])
+
+
+def test_one_that_cannot_look_does_not_silence_the_others(shop: Repo) -> None:
+    """
+    Once it can look, it is said too.
+    """
+    set_up(shop)
+    fill(shop, "paint", "glue", "nails")
+    broken = make_ability("glue", look="lambda root, config: 1 // (root / 'mended').exists()")
+    bring(shop, 1012, {1012: [make_ability("paint"), broken, make_ability("nails")]})
+    assert list_offers(start(shop)) == expect(["paint", "nails"])
+    assert start(shop) == SILENT
+    shop.write("mended", "x\n")
+    assert list_offers(start(shop)) == ["- 3: HomeKeeper can use glue. Here: 1."]
 
 
 # What can go wrong
@@ -550,6 +637,104 @@ def test_an_agent_cannot_say_it_with_a_command(walls: Repo) -> None:
     assert (code, output) == (2, "")
     assert 'Only the person can say this. They type "skip new 1" as their whole message to you' in problem
     assert read_turned_down(walls) == []
+
+
+# A no that an agent wrote in the settings
+
+BY_HAND = "paint is turned down, and the person didn't say so here"
+NEVER_OFFERED = "what is new up to version 1012 is never offered, because of setup.asked_up_to"
+
+
+def find_exceptions(repo: Repo) -> str:
+    """
+    What a commit of everything here says about the settings.
+    """
+    repo.git("add", "-A")
+    done = start_apart([sys.executable, COPY, "check", "--staged"], repo.path, repo.env)
+    assert done.stderr == ""
+    return "".join(line for line in done.stdout.splitlines() if "new exceptions in the settings" in line)
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [({"turned_down": ["paint"]}, BY_HAND), ({"asked_up_to": 1012}, NEVER_OFFERED)],
+)
+def test_a_commit_names_a_no_that_the_person_did_not_say(walls: Repo, written: dict[str, object], said: str) -> None:
+    walls.commit()
+    set_up(walls, **written)
+    assert find_exceptions(walls) == f"home-keeper: new exceptions in the settings, tell the person: {said}"
+    settings = (walls.path / ".home-keeper/config.json").read_text(encoding="utf-8")
+    set_up(walls)  # only what is staged has it now
+    done = start_apart([sys.executable, COPY, "check", "--staged"], walls.path, walls.env)
+    assert said in done.stdout
+    walls.write(".home-keeper/config.json", settings)
+    walls.commit()
+    assert find_exceptions(walls) == ""
+
+
+def test_it_is_named_too_where_no_rule_is_on(walls: Repo) -> None:
+    off = {"on_save": False, "on_commit": False, "names": False}
+    walls.configure(rules=off, setup={"done": True})
+    walls.commit()
+    walls.configure(rules=off, setup={"done": True, "turned_down": ["paint"]})
+    assert BY_HAND in find_exceptions(walls)
+
+
+def commit_without_settings(repo: Repo) -> None:
+    repo.git("rm", "-q", "--cached", ".home-keeper/config.json")
+    repo.git("commit", "-q", "--no-verify", "-m", "x")
+
+
+def test_the_first_commit_of_the_settings_names_it_too(walls: Repo) -> None:
+    set_up(walls, turned_down=["paint"])
+    commit_without_settings(walls)
+    assert BY_HAND in find_exceptions(walls)
+
+
+@pytest.mark.parametrize("in_a_terminal", [True, False])
+def test_the_persons_own_no_is_no_exception(workshop: Repo, in_a_terminal: bool) -> None:
+    workshop.commit()
+    if in_a_terminal:
+        start_apart([sys.executable, COPY, "new", "skip", "1"], workshop.path, workshop.env)
+    else:
+        say(workshop, "skip new 1")
+    assert read_turned_down(workshop) == ["paint"]
+    assert find_exceptions(workshop) == ""
+    settings = workshop.path / ".home-keeper/config.json"
+    settings.write_text(settings.read_text(encoding="utf-8").replace('"paint"', '"paint", "glue"'), encoding="utf-8")
+    assert find_exceptions(workshop).endswith("tell the person: glue is turned down, and the person didn't say so here")
+
+
+@pytest.mark.parametrize("is_committed", [True, False])
+def test_what_setup_writes_in_a_new_project_is_no_exception(shop: Repo, is_committed: bool) -> None:
+    """
+    Setup can come after a commit of what the install put in.
+    """
+    bring(shop, 1012, {1012: [make_ability("paint")]})
+    shop.configure()
+    shop.commit()
+    if not is_committed:
+        commit_without_settings(shop)
+    set_up(shop, asked_up_to=1012)
+    assert find_exceptions(shop) == ""
+    set_up(shop, asked_up_to=1013)  # no setup asked about that
+    assert "what is new up to version 1013 is never offered" in find_exceptions(shop)
+
+
+def test_a_no_that_a_merge_brings_in_is_no_exception(walls: Repo) -> None:
+    """
+    It was said to somebody else, whose commit would have named it.
+    """
+    walls.commit()
+    walls.git("checkout", "-q", "-b", "attic")
+    set_up(walls, turned_down=["paint"], asked_up_to=1012)
+    walls.commit()
+    walls.git("checkout", "-q", "main")
+    walls.write("more.txt", "x\n")
+    walls.commit()
+    walls.git("merge", "-q", "--no-commit", "--no-ff", "attic")
+    assert read_turned_down(walls) == ["paint"]
+    assert find_exceptions(walls) == ""
 
 
 # What setup gets

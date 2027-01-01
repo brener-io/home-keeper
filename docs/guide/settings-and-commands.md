@@ -257,8 +257,8 @@ this yet](about.md#where-it-was-tried).
 
 ## When an agent changes these settings
 
-An agent is an AI helper. It could get past a rule by changing the settings, and leave the note as it is. A
-change that lets through what a rule would have reported is called an **exception**. When a commit has one, a line tells you:
+An agent, your AI helper, could get past a rule by changing the settings. A change that lets through what a rule would
+have reported, or says no to something new for you, is called an **exception**. When a commit has one, a line tells you:
 
 ```text
 home-keeper: new exceptions in the settings, tell the person: IDEAS.md may sit in the root folder, drafts/* is ignored

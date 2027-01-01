@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from keeper.abilities.unsaid import find_unsaid_answers
 from keeper.errors import SetupError
 from keeper.git import read_blobs
 from keeper.note_files.open_work import find_agreed_lists
@@ -111,23 +112,28 @@ def show_new_exceptions(root: Path, on_disk: dict[str, Any], hidden: list[Privat
     """
     Name them, so that an agent can't quietly excuse itself. The rules use the settings on disk, so both count.
     """
-    before = read_committed_config(root)
-    if before is None:
-        return  # nothing to compare with
-    has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
-    if not (has_rules or is_sweep_on(before) or is_review_on(before) or is_pick_up_on(before)):
-        return
-    found = find_exceptions(before, on_disk)
+    configs, found = [on_disk], []
     staged = read_blobs(root, [CONFIG], ":").get(CONFIG)
     if staged is None:
         found.append(f"{CONFIG} is no longer in git")
     else:
         try:
-            found += find_exceptions(before, parse_config(staged))
+            configs.append(parse_config(staged))
         except SetupError:
             found.append(f"{CONFIG} can't be read as it is staged")
-    if not is_sweep_on(on_disk):  # or the commit waits for the person's yes
-        found += [f"{file} is called fine, and the person didn't say so here" for file in find_unsaid(root)]
+    before = read_committed_config(root)
+    if before is None or not has_a_part_on(before, on_disk):
+        found = []  # nothing to compare with, or nothing that an exception is from
+    else:
+        found += [exception for config in configs for exception in find_exceptions(before, config)]
+        if not is_sweep_on(on_disk):  # or the commit waits for the person's yes
+            found += [f"{file} is called fine, and the person didn't say so here" for file in find_unsaid(root)]
+    found += find_unsaid_answers(root, configs)
     if found:
         named = hide(", ".join(dict.fromkeys(found)), hidden)
         print(f"home-keeper: new exceptions in the settings, tell the person: {named}")
+
+
+def has_a_part_on(before: dict[str, Any], on_disk: dict[str, Any]) -> bool:
+    has_rules = any(is_on(config, rule) for config in (before, on_disk) for rule in config["rules"])
+    return has_rules or is_sweep_on(before) or is_review_on(before) or is_pick_up_on(before)

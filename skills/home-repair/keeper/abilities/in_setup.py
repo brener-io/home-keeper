@@ -10,11 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from keeper.abilities.new_in import NEW_IN, Ability
-from keeper.abilities.offers import Offer, explain_to_person, find_answers, find_offers
+from keeper.abilities.offers import Offer, explain_to_person, find_answers, find_offers, keep_startable
 from keeper.abilities.unasked import SAID_ABOUT_ABILITIES, find_unasked
 from keeper.agent import is_codex_at_work, name_command
 from keeper.agent_hooks.write import find_off
-from keeper.copies.arrival import find_arrived
 from keeper.copies.state import State, look_at_copy
 from keeper.said import keep_said
 from keeper.settings import load_config
@@ -49,10 +48,7 @@ def list_abilities(
     """
     A line for each that fits, with its number, and then what the person types.
     """
-    copy = look_at_copy(root)
-    if copy.state is State.OWN:  # the skills do the work, and they can be older than the copy that runs now
-        arrived = find_arrived(root, environment)
-        abilities = [(version, one) for version, one in abilities if arrived and version <= arrived[0].version]
+    abilities = keep_startable(root, abilities, environment)
     found: list[Offer] = []
     broken: list[str] = []
     for _, ability in abilities:
@@ -69,6 +65,7 @@ def list_abilities(
     offers = {said[offer.ability.name]: offer for offer in found}
     # The copy takes the no, and an older one doesn't know what it is about
     versions = {ability.name: version for version, ability in abilities}
+    copy = look_at_copy(root)
     is_older = copy.state not in (State.OWN, State.LINK) and any(
         versions[offer.ability.name] > copy.version for offer in found
     )
