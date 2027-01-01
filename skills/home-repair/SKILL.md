@@ -109,6 +109,8 @@ records, licences, changelogs, skills, and the notes that belong in the root.
 - **Links:** every link to the old note leads to the right new one, and a link to a heading leads to the note that has that heading
   now. Links in the text that moved start from another folder now, and some lead to a part that is in another new note: put those
   right too.
+- **Text** moves word for word, its numbers too, also where the code has the same number: a split only changes where
+  something is. What is finished or untrue is the one exception.
 - **Its row in the plan** says "split into 6 notes", with their names. Text that goes because it is finished or untrue is named in
   that same row.
 
