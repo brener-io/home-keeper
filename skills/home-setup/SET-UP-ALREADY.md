@@ -98,7 +98,7 @@ With a yes to anything, do all of this in one reply:
    yes, the old copy is as it was: go on with the other points.
 2. **A yes to what is missing:** write the switches that they said yes to into `.home-keeper/config.json`. If the commit check is
    missing, run `python3 .home-keeper/home_keeper.py install .`: started from the copy, it copies nothing, and adds Git's hooks. If
-   somebody else's hook is there, add the line it prints to that hook file. When the copy stayed older, it can stop at a
+   it leaves somebody else's hook alone, do "Set it up" in [OTHER-HOOKS.md](OTHER-HOOKS.md). When the copy stayed older, it can stop at a
    switch that it doesn't know: take that switch out again, and say that it needs the newer copy.
 3. For the working files, fill in `working_files` and `limits` the way [SETTINGS.md](SETTINGS.md) says. For names, do what
    [PRIVATE-NAMES.md](PRIVATE-NAMES.md) says to set up.

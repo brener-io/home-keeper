@@ -153,9 +153,9 @@ The starting point can go to the project's Git server too. That needs **a yes of
    - **Private names in the commits:** nothing goes there before the person says that each one is fine. Show the places and the
      line that they type for it, and ask. Once they typed it, run the command again.
    - **It can be sent:** go on with point 2.
-2. Ask in one message: "Shall I send the starting point to your Git server too?" Say which server, how many commits aren't there
-   yet, that everybody who can read that server can then read them, and that a new branch can start the project's automatic
-   builds. Say what it is for: a way back when this computer breaks. Then wait.
+2. Ask in one message: "Shall I send the starting point to your Git server too?" Say which server, and how many commits go
+   along that aren't there yet. Show each one that the script lists, by its message, and its last line when there are more. Say that
+   everybody who can read that server can then read them, and that a new branch can start the project's automatic builds. Say what it is for: a way back when this computer breaks. Then wait.
 3. After a yes, run the command that it printed, with `--apply`, and give it ten minutes. The project's own checks can run first. If it
    was cut off, run it once more: that is safe, and says whether it is there.
 

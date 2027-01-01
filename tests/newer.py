@@ -65,7 +65,7 @@ def has_skills(commit: str) -> bool:
     return bool(subprocess.run(asked, cwd=ROOT, capture_output=True, check=False).stdout)
 
 
-def install_from_history(repo: Repo, commit: str) -> str:
+def install_from_history(repo: Repo, commit: str, *more: str) -> str:
     """
     Install with the script of that commit, and return what it said.
     """
@@ -78,7 +78,7 @@ def install_from_history(repo: Repo, commit: str) -> str:
                 place.parent.mkdir(parents=True, exist_ok=True)
                 place.write_bytes(content.read())
     start = folder / "skills/home-repair" / SCRIPT.name
-    return install_from(repo, start if start.exists() else folder / SCRIPT.name)
+    return install_from(repo, start if start.exists() else folder / SCRIPT.name, *more)
 
 
 def install_the_one_before_versions(repo: Repo) -> None:
@@ -89,8 +89,8 @@ def install_the_one_before_folders(repo: Repo) -> None:
     install_from_history(repo, BEFORE_FOLDERS)
 
 
-def install_from(repo: Repo, start: Path) -> str:
-    done = repo.run(sys.executable, str(start), "install", ".")
+def install_from(repo: Repo, start: Path, *more: str) -> str:
+    done = repo.run(sys.executable, str(start), "install", ".", *more)
     assert done.returncode == 0, done.stderr
     return done.stdout
 

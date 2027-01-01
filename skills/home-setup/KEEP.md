@@ -46,8 +46,8 @@ say:
   changed is also in another note that the clean-up wrote, still in its old form, and name it if so.
 - **Work that would come along:** ask about that by itself, first: "The try-out began on `feature`. Two unfinished commits of it
   would go into `main` too. Is that fine?" After a no, the person goes to the branch where that work belongs, and you look again
-  from there. The yes counts for the branch that the script names. Does a pull request go into another one? Then look yourself, with
-  `git log <that branch>..<the branch of the try-out>`.
+  from there. "Only before a pull request": leave it out when they merge here. The yes counts for the branch that the script names.
+  Does a pull request go into another one? Then look yourself, with `git log <that branch>..<the branch of the try-out>`.
 - **Files that are only in the person's own folder, or only in `<folder>`:** Git has no copy of them, and
   others would take their place. Ask where each one can go, move it there, and do the same step again.
 - **Their work was merged into it by hand, and nobody can tell any more how the clean-up left a note:** say so, and ask before you
@@ -58,8 +58,8 @@ say:
      "Nobody can tell if all of it is done": say why, name its commits, and ask whether to finish it as it is.
   2. **Settings in their own folder that aren't committed:** ask to commit those, or Git refuses the merge later.
   3. **It says that it is ready to go in:** only step 2 is left. Otherwise no settings there remember where it began: say that
-     their old notes can't be put back in one go until this is done, and ask: "Shall I write that in the try-out? Then it has to go
-     into your branch once more, and I ask you again before that." After the yes, run `--apply`, and go on with step 2. When it was
+     their old notes can't be put back in one go until this is done, and ask: "Shall I make it possible to put your old notes back
+     later? That takes one more merge, and I ask you again before it." After the yes, run `--apply`, and go on with step 2. When it was
      merged as one new commit, or the settings changed since, Git can't join `.home-keeper/config.json`: settle that one yourself,
      with the text of the try-out plus what the person changed in it since.
 - **The Git server has work that their branch doesn't have yet:** this comes before the choice of numbers and before `--apply`,

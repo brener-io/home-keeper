@@ -9,7 +9,8 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.agent_hooks.git_hooks import HOOKS, take_out
+from keeper.agent_hooks.git_hooks import HOOKS, REFUSES_WITHOUT_A_COPY
+from keeper.agent_hooks.line_in_hook import take_lines_out, take_out
 from keeper.agent_hooks.write import HOOK_FILES, open_settings, take_out_hooks, write_settings
 from keeper.copies.install import KEEP_OUT, take_keep_out
 from keeper.copies.state import NEXT, NO_CHANGE
@@ -38,6 +39,12 @@ OWN_NAME = "home-"  # how the name of each of its skills starts
 A_SKILL = "a skill of home-keeper, which stays. Only if the person asks for that too: npx skills remove"
 START_OF_KEEP_OUT = KEEP_OUT.partition(".")[0]
 CHANGED = "somebody changed home-keeper's part, so it stays. Take it out by hand: without home-keeper it can stop"
+DOES_NOTHING = "It does nothing without home-keeper"
+REFUSES = (
+    "Home-keeper's line in it is an old one, which refuses every commit in a project without home-keeper, this one too."
+    " Take that line out by hand"
+)
+NEEDED = "the hook may not run without home-keeper's line, so it stays. Take it out by hand: without home-keeper it"
 
 
 class Step(NamedTuple):
@@ -189,11 +196,14 @@ def find_git_hooks(root: Path) -> tuple[list[Step], list[str], list[Step]]:
     goes, stays, shared = [], [], []
     for file in find_hook_files(root):
         before = read(file)
-        now = take_out(before)
+        now, without = take_out(before), take_lines_out(before)
         place = file.resolve()
         is_git = find_shared_git_folder(root) in place.parents
         if now != before:
-            step = Step(f"{file}: {'only its own line' if now else 'all of it'}", partial(rewrite, file, take_out))
+            what = "only its own line" if now else "all of it"
+            if now and without.has_nothing:
+                what += ", with in its place a ':', which does nothing and keeps the hook whole"
+            step = Step(f"{file}: {what}", partial(rewrite, file, take_out))
             if file.is_symlink():
                 stays.append(f"{file}: it is a link to {place}. Take home-keeper's line out there by hand")
             elif is_git:
@@ -201,9 +211,11 @@ def find_git_hooks(root: Path) -> tuple[list[Step], list[str], list[Step]]:
             elif root in place.parents:
                 goes.append(step)
             else:
-                stays.append(f"{file}: that folder isn't only this project's. It does nothing without home-keeper")
+                is_first = any(line.strip() == REFUSES_WITHOUT_A_COPY for line in before.splitlines())
+                does = REFUSES if is_first else DOES_NOTHING
+                stays.append(f"{file}: that folder isn't only this project's. {does}")
         if "home_keeper.py" in now:
-            stays.append(f"{file}: {CHANGED} a commit or a push")
+            stays.append(f"{file}: {f'{NEEDED} can stop' if without.is_left else CHANGED} a commit or a push")
     return goes, stays, shared
 
 

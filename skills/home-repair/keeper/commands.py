@@ -20,7 +20,7 @@ from keeper.agent_hooks.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.agent_hooks.write import run_hooks
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
 from keeper.copies.about import show_version
-from keeper.copies.install import install
+from keeper.copies.install import INTO_OWN_HOOKS, install
 from keeper.copies.renew import YES_TO_CHANGED, renew
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
@@ -104,7 +104,8 @@ and out of what agents send to a Git server.
   home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
-                                   --without-hooks it touches no hook
+                                   --without-hooks it touches no hook. --into-own-hooks NAME... is for after a yes
+                                   to each: its line also goes into these hooks that somebody else wrote
   home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
                                    first: --apply is for after their yes to it, and --lose-changes for after a yes
                                    to losing what is nowhere else. It never commits, and skills stay. After a kept
@@ -236,7 +237,15 @@ def main(argv: list[str] | None = None) -> int:
     renewed.add_argument(YES_TO_CHANGED, action="store_true", dest="replaces_changed", help="only after a yes to that")
     installed = commands.add_parser("install")
     installed.add_argument("repo")
-    installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    hooks = installed.add_mutually_exclusive_group()
+    hooks.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    hooks.add_argument(
+        INTO_OWN_HOOKS,
+        dest="into_own",
+        metavar="NAME",
+        nargs="*",
+        help="after a yes to each: also into these hooks that were there",
+    )
     taken_out = commands.add_parser("uninstall", help="show what goes when it is taken out, and change nothing")
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
@@ -333,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
             return show_version(".", os.environ)
         if args.command == "renew":
             return renew(args.repo, args.replaces_changed)
-        return install(args.repo, args.without_hooks)
+        return install(args.repo, args.without_hooks, args.into_own)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)
         return 2

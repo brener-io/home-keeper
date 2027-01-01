@@ -24,7 +24,8 @@ from keeper.wording import count_as, name_files, print_some, put_in_one_line
 COMMAND = "home_keeper.py uninstall"
 OTHERS = (
     "Others on the project get this through Git, once it is committed and pushed. A commit check that Git has on their"
-    " computers stays there, and does nothing without home-keeper's folder."
+    " computers stays there, and does nothing without home-keeper's folder. Only its very first line, in a hook of"
+    " their own, refuses every commit then: they take that line out by hand."
 )
 
 
