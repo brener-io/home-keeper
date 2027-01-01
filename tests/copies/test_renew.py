@@ -766,13 +766,14 @@ def test_one_that_waited_waits_again_when_the_copy_was_installed_again_meanwhile
 
 def test_what_a_new_version_can_do_is_off_until_somebody_switches_it_on(bare_repo: Repo) -> None:
     """
-    A setting that the project's file doesn't have counts as it is here. These three are from the beginning.
+    A setting that the project's file doesn't have counts as it is here. The first three are from the beginning, and
+    the last one only tells what is new.
     """
     bare_repo.keeper("install", ".")
     settings = json.loads((bare_repo.path / HOME / "config.json").read_text(encoding="utf-8"))
     on = [f"{group}.{name}" for group, all_of_it in settings.items() if isinstance(all_of_it, dict)
           for name, value in all_of_it.items() if value is True]  # fmt: skip
-    assert on == ["rules.on_save", "rules.on_commit", "setup.notice_skills"]
+    assert on == ["rules.on_save", "rules.on_commit", "setup.notice_skills", "setup.notice_new"]
 
 
 def test_the_copy_is_renewed_in_the_worktree_that_was_named(repo: Repo) -> None:

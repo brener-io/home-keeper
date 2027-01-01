@@ -19,7 +19,7 @@ from keeper.errors import SetupError
 from keeper.git import find_in_git_folder
 from keeper.own_project import refuse_in_own_worktree
 from keeper.records import pick
-from keeper.settings import CONFIG, HOME, OWN_COMMAND, is_in_use, is_review_on, is_saving_on, load_config
+from keeper.settings import HOME, OWN_COMMAND, find_unwritten, is_in_use, is_review_on, is_saving_on, load_config
 from keeper.try_out_place import refuse_in_try_out
 from keeper.wording import join_words, shorten_line, show
 
@@ -45,6 +45,7 @@ NEEDS = {
     "rules.on_save": {"PostToolUse": SAVES},
     "rules.names": {"PreToolUse": COMMANDS, "UserPromptSubmit": ""},
     "setup.notice_skills": {"SessionStart": "", "UserPromptSubmit": ""},
+    "setup.notice_new": {"SessionStart": ""},
     "setup.renew_copy": {"SessionStart": ""},
     "sweep.after_reply": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES},
     "sweep.at_commit": {"Stop": "", "UserPromptSubmit": "", "PostToolUse": SAVES, "PreToolUse": COMMANDS},
@@ -82,6 +83,11 @@ class Need(NamedTuple):
     tools: list[str]  # of the agent, such as Bash. None for an event that isn't about one
 
 
+class Off(NamedTuple):
+    asked: list[str]
+    new: list[str]
+
+
 def find_events(config: dict[str, Any], tool: str) -> dict[str, Need]:
     """
     For each event, the switches that are on and need a hook for it.
@@ -103,20 +109,24 @@ def is_switched_on(config: dict[str, Any], switch: str) -> bool:
     return is_in_use(config) and bool(config[group][name])
 
 
-def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
+def find_off(root: Path, config: dict[str, Any]) -> Off:
     """
     The switches that are off, and apart from those the ones that the settings don't have: nobody was asked about them.
     """
     if not is_in_use(config):
-        return []
+        return Off([], [])
     # The automatic handoff does the work of the other two, so with that on they aren't off for the person.
     done_already = ("handoff.pick_up", "handoff.remind") if is_saving_on(config) else ()
     off = [switch for switch in NEEDS if not is_switched_on(config, switch) and switch not in done_already]
-    written = json.loads((root / CONFIG).read_text(encoding="utf-8"))
-    new = [switch for switch in off if switch.partition(".")[2] not in written.get(switch.partition(".")[0], {})]
+    new = find_unwritten(root, off)
+    return Off([switch for switch in off if switch not in new], new)
+
+
+def explain_off(root: Path, config: dict[str, Any]) -> list[str]:
+    off = find_off(root, config)
     lines = {
-        "switched off": [switch for switch in off if switch not in new],
-        "off, and new since this project was set up, so nobody was asked yet": new,
+        "switched off": off.asked,
+        "off, and new since this project was set up, so nobody was asked yet": off.new,
     }
     return [f"{what}: {join_words(switches)}" for what, switches in lines.items() if switches]
 
@@ -129,10 +139,11 @@ def explain_no_hook(config: dict[str, Any], tool: str) -> dict[str, str]:
     if tool == "codex":
         reasons["rules.on_save"] = "rules.on_save does nothing in Codex, which never says that a note was saved"
     if not config["setup"]["done"]:
-        reasons["setup.notice_skills"] = (
-            f"setup.notice_skills waits: setup.done isn't true in {HOME}/config.json yet. Setup sets it, and then this"
-            " has to run again"
-        )
+        for switch in ("setup.notice_skills", "setup.notice_new"):
+            reasons[switch] = (
+                f"{switch} waits: setup.done isn't true in {HOME}/config.json yet. Setup sets it, and then this has"
+                " to run again"
+            )
     return {switch: reason for switch, reason in reasons.items() if is_switched_on(config, switch)}
 
 

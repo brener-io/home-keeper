@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from keeper.abilities.at_start import notice_abilities
 from keeper.agent import find_skill, is_typed_by_an_agent
 from keeper.copies.renew_at_start import renew_by_itself
 from keeper.errors import SetupError
@@ -60,6 +61,7 @@ def gather(root: Path, config: dict[str, Any], event: dict[str, Any], environmen
             told = add(told, Told(person=NO_SKILL))
         if source in ("startup", "clear"):
             told = add(told, notice_skills(root, config, environment, count_room(told)))
+            told = add(told, notice_abilities(root, config, environment, count_room(told)))
         if source != "compact":
             told = add(told, Told(say_what_waits(root, config, environment, room=count_room(told))))
     return add(told, Told(renewed.agent))

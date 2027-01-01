@@ -17,7 +17,10 @@ from windows import Window
 FILES = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json"}
 SAVES, COMMANDS, WITH_SKILLS = "Write|Edit", "Bash|PowerShell", "Bash|PowerShell|Skill"
 # Every switch off, so that each test names the ones that it is about.
-QUIET: dict[str, dict[str, object]] = {"rules": {"on_save": False}, "setup": {"done": True, "notice_skills": False}}
+QUIET: dict[str, dict[str, object]] = {
+    "rules": {"on_save": False},
+    "setup": {"done": True, "notice_skills": False, "notice_new": False},
+}
 # What home-keeper's own hooks looked like before
 IN_THE_PROJECT = '"$CLAUDE_PROJECT_DIR/.home-keeper/home_keeper.py"'
 FIRST = f"python3 {IN_THE_PROJECT} hook"
@@ -99,11 +102,12 @@ def test_it_says_which_switches_have_their_hooks_only_when_they_have_them(shop: 
 
 
 def test_it_says_why_a_switch_that_is_on_gets_no_hook(shop: Repo) -> None:
-    switch(shop, "rules.on_save", "setup.notice_skills", setup={"done": False, "notice_skills": True})
+    switch(shop, "rules.on_save", setup={"done": False, "notice_skills": True, "notice_new": True})
     in_codex = write(shop, "codex")
     assert "rules.on_save does nothing in Codex" in in_codex
     for said in (in_codex, write(shop)):
-        assert "setup.notice_skills waits: setup.done isn't true in .home-keeper/config.json yet" in said
+        for switch_on in ("setup.notice_skills", "setup.notice_new"):
+            assert f"{switch_on} waits: setup.done isn't true in .home-keeper/config.json yet" in said
     assert "rules.on_save does nothing" not in write(shop)
 
 
@@ -118,6 +122,7 @@ def test_with_home_keeper_off_no_switch_is_said_to_wait(shop: Repo) -> None:
         (["rules.on_save"], {"PostToolUse": SAVES}, None),
         (["rules.names"], *[{"PreToolUse": COMMANDS, "UserPromptSubmit": ""}] * 2),
         (["setup.notice_skills"], *[{"SessionStart": "", "UserPromptSubmit": ""}] * 2),
+        (["setup.notice_new"], *[{"SessionStart": ""}] * 2),
         (["setup.renew_copy"], *[{"SessionStart": ""}] * 2),
         (
             ["sweep.after_reply"],
@@ -475,8 +480,8 @@ def test_what_is_off_is_told_apart_from_what_is_new_in_this_project(shop: Repo) 
     switch(shop, "rules.names", sweep={"after_reply": False}, handoff={"pick_up": False, "remind": False})
     said = fit(shop)
     assert (
-        "switched off: rules.on_save, setup.notice_skills, sweep.after_reply, handoff.pick_up and handoff.remind\n"
-        in said
+        "switched off: rules.on_save, setup.notice_skills, setup.notice_new, sweep.after_reply, handoff.pick_up"
+        " and handoff.remind\n" in said
     )
     assert (
         "off, and new since this project was set up, so nobody was asked yet: setup.renew_copy, sweep.at_commit,"
