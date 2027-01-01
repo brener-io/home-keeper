@@ -92,7 +92,8 @@ python3 <the script> uninstall --apply --old-notes docs/oven.md     # and they c
 
 `--lose-changes` and `--old-notes` go together after a yes to all three.
 
-**In Codex,** ask for permission to run it outside the sandbox: it writes in `.git` and `.codex`, which the sandbox keeps closed.
+**In Codex,** this needs permission, because the sandbox keeps `.git` and `.codex` closed. Ask for this command alone, and read
+[IN-CODEX.md](IN-CODEX.md) for the commands after it.
 
 **It is refused,** by your tool's permissions or by the person: stop at that. Give them the command, with the full path of
 `<the script>`, to run in their own terminal. **It stopped halfway:** pass on the reason. Once that is solved, the same command
