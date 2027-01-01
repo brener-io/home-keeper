@@ -59,7 +59,7 @@ def uninstall(
     elif chosen is not None:
         print("There are no old notes to put back here, because no try-out was kept.")
     if not applies:
-        if is_in or (old and (old.back or old.changed)):
+        if is_in or (old and (old.back or old.changed or old.separate)):
             tell_how(plan, old)
         return 0
     asked = old.back if old and chosen is not None else []

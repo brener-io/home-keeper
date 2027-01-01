@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from keeper.note_files.long_notes import count_long_notes
+
 
 class Ability(NamedTuple):
     """
@@ -28,4 +30,13 @@ class Ability(NamedTuple):
 NEW_IN: dict[int, tuple[Ability, ...]] = {
     17: (),
     18: (),
+    19: (
+        Ability(
+            "split-notes",
+            "a long note about several things can become a few short ones in a folder of their own. Notes here that"
+            " are long enough to look at: {count}",
+            "home-repair",
+            count_long_notes,
+        ),
+    ),
 }

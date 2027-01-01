@@ -27,6 +27,10 @@ python3 <the script> uninstall --all
 the project made of it during the try-out. Read them all, so that you can say in a line how they differ. When the note is gone
 now, look which other note has its text, and whether that one goes back too.
 
+**New notes that were split off from an old one:** the old one comes back whole. The new ones have its text, and stay
+unless the script says "goes" or the person wants that. Read each change that the script gives for one, so that you can say what would
+be lost with it.
+
 **Done when** you have its whole list: what goes, what stays, what is nowhere else, and each old note.
 
 ## 2. Show it and ask
@@ -40,8 +44,8 @@ One message, in plain words, with everything that the script named:
 - That nothing is committed: they can look at the change first.
 
 End with the questions, in this order. Ask about "nowhere else" only when the script lists something under "This is nowhere
-else", and about old notes only when it lists some that can come back or that changed. **Number what you ask 1, 2, 3, without a
-gap:** old notes are number 2 when nothing is nowhere else. Name each thing in them, as the script does:
+else", and about old notes only when it lists some that can come back or that changed, or new notes of a split. **Number what you
+ask 1, 2, 3, without a gap:** old notes are number 2 when nothing is nowhere else. Name each thing in them, as the script does:
 
 ```markdown
 1. **Shall I take home-keeper out of this project?** What the other questions name stays for now.
@@ -53,6 +57,9 @@ gap:** old notes are number 2 when nothing is nowhere else. Name each thing in t
      old one. Which one?]
    - [Somebody changed `docs/prices.md` during the try-out. Then: a cake costs 10. They made it 12. Now: the note is gone. It
      stays gone, unless you want the old one, with 10.]
+   - [`docs/shop.md` comes back whole. `docs/shop/opening.md` and `docs/shop/orders.md` were split off from it and have the
+     same text. In `docs/shop/orders.md` somebody wrote since that orders close at four. They stay, unless you want them gone
+     too. Do they go?]
 ```
 
 Then wait. What they asked for before they saw this list, such as "take it out completely", answers none of the questions.
@@ -65,6 +72,8 @@ Then wait. What they asked for before they saw this list, such as "take it out c
 | "Yes to all", "delete the handoff too", "the old notes too" | A yes to each question that it names |
 | A yes to old notes, without a word about one that changed | That note stays as it is now |
 | They want the old one of a note that changed | Name that note after `--old-notes`. Each one needs its own choice. |
+| A yes to old notes, without a word about the new notes of a split | Those stay |
+| They want new notes of a split gone too | Name each of those after `--old-notes`. The script's line "Without the new notes of a split too" names all that can go now, with the old notes that have to come back for it. Name those old ones in your question. One that isn't in that line has to be committed first. |
 | They want to keep or read something that is nowhere else | Show it or copy it to where they say. Then ask about the rest again. |
 | A yes to old notes and none to "take it out" | Change nothing. Say that the old notes come back only together with taking it out. |
 | No, or nothing clear about "take it out" | Change nothing |

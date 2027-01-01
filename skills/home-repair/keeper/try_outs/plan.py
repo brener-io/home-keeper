@@ -18,7 +18,7 @@ from keeper.settings import LOADED_WITHOUT_A_LINK
 from keeper.try_out_place import find_try_out
 from keeper.try_outs.make import insist_it_can_start
 from keeper.try_outs.view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_about
-from keeper.wording import say_words
+from keeper.wording import join_words, say_words
 
 NOT_NUMBERED = "   "
 AS_IT_IS = "stays as it is"
@@ -145,6 +145,10 @@ def say_what(step: Step) -> str:
         return f"add {name}{f', {step.why}' if step.why else ''}"
     if step.do is Do.FIX:
         return "small corrections"
+    if step.do is Do.SPLIT:
+        folder = shorten_name(name_folder(step.to[0]), MOST_LETTERS)
+        names = join_words(place.rsplit("/", 1)[-1] for place in step.to)  # whole, because the person agrees to them
+        return f"split into {len(step.to)} notes{f' in {folder}' if folder else ''}: {names}"
     if step.do is Do.REMOVE:
         return f"remove{f', {step.why}' if step.why else ''}"
     return f"join with {to}"

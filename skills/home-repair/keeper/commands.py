@@ -278,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="CHANGED",
         nargs="*",
         help="also put the notes from before a try-out back, after a yes to that. Name the ones here that changed since"
-        " and have to come back too",
+        " and have to come back too, and the new notes of a split that have to go",
     )
     handoffs = commands.add_parser("handoff").add_subparsers(dest="do", required=True)
     handoffs.add_parser("place", help="the file in which an agent writes the text of a handoff")

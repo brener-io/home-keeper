@@ -63,8 +63,8 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | `try-out result` | Draws your notes before and after, on one screen. `--all` shows every note. |
 | `try-out compare` | Shows the same in numbers, with how much your AI helper reads at every start. `--all` shows every note. |
 | `try-out keep` | Shows which numbers of the clean-up you can keep, and how far that is. `--apply` makes it ready for your branch, with your newest commits in it. `--except 2 4` leaves those two out. |
-| `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` is for deleting it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
-| `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows the whole of each list. `--apply` removes it. If something in it exists nowhere else, it stays until you add `--lose-changes` too. |
+| `try-out send` | Says what it means to send the starting point, your project as it was, to your Git server. `--apply` sends it. `--delete` deletes it there. `--without-names` says that you have no private names, and `--seconds 900` gives it more time. |
+| `try-out remove` | Shows what would go, and removes nothing yet. `--all` shows whole lists. `--apply` removes it. What exists nowhere else stays until you add `--lose-changes`. |
 
 ### Put it in a project, keep it up to date, and take it out
 
@@ -79,7 +79,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | `new` | Says [what is new](install.md#what-is-new-for-your-project) for this project, and what you turned down |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in place of an older copy, and nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
-| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows whole lists. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if it changed during the try-out or since. |
+| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows whole lists. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if it changed during the try-out or since, or was split off and has to go. |
 
 ### Give your answer
 
@@ -227,9 +227,10 @@ Here [other helpers check finished code](check-after-each-reply.md#before-a-push
 | `setup.turned_down` | The new things you said no to, for everybody on this project | none |
 | `setup.kept_lists` | The lists of open work that you want to keep [beside your tickets](set-up-a-project.md#two-lists-of-work). Take one out to be asked about it again. | none |
 | `setup.renew_copy` | Lets a newer HomeKeeper replace the one here by itself. It needs a hook. | `false` |
-| `try_out.starting_commit` | After a try-out that you kept: the commit that it began from, so that your old notes can come back | none |
-| `try_out.notes` | The notes that it changed, as it left them, to see which ones changed since | none |
+| `try_out.starting_commit` | The commit that a kept try-out began from, so your old notes can come back | none |
+| `try_out.notes` | The notes it changed, as it left them, to see later changes | none |
 | `try_out.moved` | Which notes it moved, and from where | none |
+| `try_out.split` | Which notes it split, and into what | none |
 
 ## Switch a part on yourself
 

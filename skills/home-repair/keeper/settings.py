@@ -68,8 +68,9 @@ DEFAULTS: dict[str, Any] = {
         "renew_copy": False,
     },
     # Written when a try-out is kept: the commit that the person's notes can come back from, Git's id of each note that
-    # the clean-up changed as it left it, or "" where it left none, and the path that a note had before it moved.
-    "try_out": {"starting_commit": "", "notes": {}, "moved": {}},
+    # the clean-up changed as it left it, or "" where it left none, the path that a note had before it moved, and the
+    # new notes of each one that was split.
+    "try_out": {"starting_commit": "", "notes": {}, "moved": {}, "split": {}},
     # Off, because it uses the most tokens. The numbers are for code that isn't pushed, and 0 switches one off.
     "review": {"before_push": False, "after_days": 1, "after_lines": 500},
 }
@@ -138,6 +139,8 @@ def parse_config(text: str) -> dict[str, Any]:
     ids = (tried["starting_commit"], *tried["notes"].values())
     if not all(text == "" or GIT_ID.fullmatch(str(text)) for text in ids):
         raise SetupError("try_out must hold Git's ids of the starting commit and of each note")
+    if not all(isinstance(to, list) and all(isinstance(path, str) for path in to) for to in tried["split"].values()):
+        raise SetupError("try_out.split must give each note a list of its new notes")
     rules_files = [name for name in config["working_files"] if posixpath.basename(str(name)) in LOADED_WITHOUT_A_LINK]
     if rules_files:
         raise SetupError(f"working_files can't hold rules for agents ({', '.join(rules_files)})")

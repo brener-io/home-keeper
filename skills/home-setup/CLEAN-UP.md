@@ -1,6 +1,7 @@
 # Clean up during setup
 
-For a project where a note is over its limit. The person sees one message and gives one yes, for the setup and for this.
+For a project where a note is over its limit, or long and about several things. The person sees one message and gives one
+yes, for the setup and for this.
 
 The work itself is `home-repair`'s: `<this skill's folder>/../home-repair/SKILL.md`. Read it now and follow it, with the
 changes below. Everything it checks still counts, the fresh agent that looks for lost facts included.
@@ -9,9 +10,14 @@ changes below. Everything it checks still counts, the fresh agent that looks for
 
 Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list is a temporary file outside the project.
 
-- **Which notes:** where it says every note, take only the notes that are over their limit, and the notes that their parts
-  would go into. The rest are for `home-repair` later. So is a task list beside the tickets, because the offer in
-  [TASK-LISTS.md](TASK-LISTS.md) comes first.
+- **Which notes:** where it says every note, take only the notes that are over their limit, those that are split, and the
+  notes that their parts would go into. So read each note from about 1,000 words too: one that isn't split and is within its
+  limit stays out of the plan. The rest are for `home-repair` later. So is a task list beside the tickets, because the offer
+  in [TASK-LISTS.md](TASK-LISTS.md) comes first. With no note to change, go on with setup and leave this page out.
+- **A split in the plan of a try-out** is one step, with all its new notes, the front page too. They are in one
+  folder, and none of them is a note that is there already and stays:
+  `{"note": "docs/shop.md", "do": "split", "to": ["docs/shop/prices.md", "docs/shop/labels.md"]}`
+  Does a new note get the place of an old one that moves or goes? Then do the step of that old one before the split.
 - **How small:** aim for three quarters of the limit, so that there is room for new entries.
 - **Open work** without a tracker goes in the list that setup shows for it, not in a new one.
 - **A working file** keeps what is being worked on, what is next and what waits for the person. Finished entries go. A fact
@@ -19,8 +25,8 @@ Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list i
 - **Uncommitted changes, or not level with the remote:** do the setup without the clean-up. Say in your message which notes
   are too big and what has to happen first, and that `home-repair` cleans them up after that.
 
-**Done when** each of these notes that is over its limit has a verdict, and every fact in it is on the fact
-list with a home or a reason.
+**Done when** each note that is over its limit or is split has a verdict, and every fact in it is on the fact list with a
+home or a reason.
 
 ## What you show
 

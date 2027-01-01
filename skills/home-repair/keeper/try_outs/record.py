@@ -12,11 +12,13 @@ from keeper.errors import SetupError
 from keeper.git import QUIETLY, find_commit, git
 from keeper.note_files.commit_files import CommitFiles
 from keeper.note_files.moves import find_moves
+from keeper.note_files.splits import Splits, spell_as_there
 from keeper.paths import is_note
 from keeper.settings import CONFIG, HOME
 from keeper.try_out_place import TryOut
 from keeper.try_outs.kept import find_start, read_what_is_remembered
 from keeper.try_outs.numbers import read_edits
+from keeper.try_outs.splits import find_splits
 
 
 def record_try_out(root: Path, one: TryOut) -> None:
@@ -24,7 +26,8 @@ def record_try_out(root: Path, one: TryOut) -> None:
     First before the person's newest work comes in, because from then on a note can hold that too. And again after each
     correction in the try-out.
     """
-    record = describe_notes(root, one)
+    # An older version refuses a setting that it doesn't know, so without a split there is none
+    record = {name: value for name, value in describe_notes(root, one).items() if value or name != "split"}
     file = one.folder / CONFIG
     settings = json.loads(file.read_text(encoding="utf-8"))
     if settings.get("try_out") != record:
@@ -50,12 +53,25 @@ def describe_notes(root: Path, one: TryOut) -> dict[str, Any]:
         for path in sorted({*old.ids, *left})
         if is_of_the_project(path) and old.ids.get(path, "") != left.get(path, "")
     }
+    # The plan goes with the folder of the try-out, so what was split has to be in here
+    splits = keep_what_was_made({**known["split"], **spell_as_there(find_splits(root, one), old, new)}, notes)
+    parts = {path for to in splits.values() for path in to}
     moved: dict[str, str] = {}
     # One that is known can have changed too much by now to be found again. Some that are found are the person's own.
-    for path, first in (*known["moved"].items(), *find_moves(old, new).items()):
+    for path, first in (*known["moved"].items(), *find_moves(old, new, splits).items()):
+        if path in parts or first in splits:
+            continue
         if notes.get(path) and first in notes and path not in moved and first not in moved.values():
             moved[path] = first
-    return {"starting_commit": start, "notes": notes, "moved": dict(sorted(moved.items()))}
+    return {"starting_commit": start, "notes": notes, "moved": dict(sorted(moved.items())), "split": splits}
+
+
+def keep_what_was_made(splits: Splits, notes: dict[str, str]) -> Splits:
+    """
+    The new notes that the clean-up left. None of them is there once the split was taken out again.
+    """
+    made = {note: [path for path in to if notes.get(path)] for note, to in sorted(splits.items())}
+    return {note: to for note, to in made.items() if to}
 
 
 def is_of_the_project(path: str) -> bool:

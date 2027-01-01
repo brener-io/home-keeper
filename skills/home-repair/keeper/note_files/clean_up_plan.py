@@ -7,24 +7,29 @@ from __future__ import annotations
 import json
 import posixpath
 import unicodedata
+from collections.abc import Collection
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from keeper.errors import SetupError
 from keeper.note_files.commit_files import CommitFiles, is_inside
+from keeper.note_files.new_places import find_wrong_places
 from keeper.note_files.rules import Problems, find_problems
 from keeper.paths import ON_A_DRIVE, is_note
 from keeper.settings import parse_config
 from keeper.wording import count_note, say_words, shorten_line
 
 MOST_SAID = 20  # reasons in one refusal
+FRONT_PAGE = "readme.md"  # in any case
+NEEDS_A_FRONT_PAGE = 5  # new notes of one split, the front page too
 
 
 class Do(Enum):
     SHORTEN = "shorten"
     MOVE = "move"
     JOIN = "join"
+    SPLIT = "split"
     REMOVE = "remove"
     FIX = "fix"
     ADD = "add"
@@ -36,10 +41,12 @@ MAY_HAVE = {
     Do.SHORTEN: {"words", "to"},
     Do.MOVE: {"words", "to"},
     Do.JOIN: {"to"},
+    Do.SPLIT: {"to"},
     Do.REMOVE: {"why"},
     Do.ADD: {"why"},
 }
-MUST_HAVE = {Do.SHORTEN: {"words"}, Do.MOVE: {"to"}, Do.JOIN: {"to"}}
+MUST_HAVE = {Do.SHORTEN: {"words"}, Do.MOVE: {"to"}, Do.JOIN: {"to"}, Do.SPLIT: {"to"}}
+MAKES = (Do.MOVE, Do.SPLIT)  # the notes in its "to". For the others those have to be there
 WHY = {
     Do.REMOVE: {"finished": "it's finished", "untrue": "it's no longer true", "copy": "it's written elsewhere"},
     Do.ADD: {
@@ -97,8 +104,40 @@ def read_plan(file: Path, files: CommitFiles) -> Plan:
 
 def read_numbered_notes(file: Path) -> list[str]:
     """
-    The note of each step that has a number, in a plan that the person said yes to. It isn't compared with the
-    notes again, because those have changed since, and another version can have other rules.
+    The note of each step that has a number, in a plan that the person said yes to.
+    """
+    return [shorten_line(f"{one.get('note')}") for one in read_numbered_steps(file)]
+
+
+def read_agreed_splits(file: Path) -> dict[int, tuple[str, list[str]]]:
+    """
+    Each note that such a plan splits, with the paths of its new notes, by its number.
+    """
+    return {
+        number: (f"{one.get('note')}", [f"{path}" for path in one["to"]])
+        for number, one in enumerate(read_numbered_steps(file), 1)
+        if one["do"] == Do.SPLIT.value and isinstance(one.get("to"), list)
+    }
+
+
+def read_planned_places(file: Path, numbers: Collection[int]) -> set[str]:
+    """
+    Where these numbers of the plan would put a note. Empty when the plan can't be read, which is said elsewhere.
+    """
+    try:
+        steps = read_numbered_steps(file)
+    except SetupError:
+        return set()
+    going = [step for number, step in enumerate(steps, 1) if number in numbers]
+    places = [step.get("note") if step["do"] == Do.ADD.value else step.get("to") for step in going]
+    return {
+        place for some in places for place in (some if isinstance(some, list) else [some]) if isinstance(place, str)
+    }
+
+
+def read_numbered_steps(file: Path) -> list[dict[str, Any]]:
+    """
+    It isn't compared with the notes again, because those have changed since, and another version can have other rules.
     """
     said = read_json(file)
     steps = said.get("notes") if isinstance(said, dict) else None
@@ -107,7 +146,7 @@ def read_numbered_notes(file: Path) -> list[str]:
     unknown = [f"{one.get('do')}" for one in steps if one.get("do") not in [do.value for do in Do]]
     if unknown:
         raise SetupError(f"the plan has a step that this version doesn't know: {shorten_line(unknown[0])}")
-    return [shorten_line(f"{one.get('note')}") for one in steps if one["do"] != Do.LEAVE.value]
+    return [one for one in steps if one["do"] != Do.LEAVE.value]
 
 
 def read_json(file: Path) -> object:
@@ -135,12 +174,14 @@ class Reader:
         return self.known.get(unicodedata.normalize("NFC", path), path)
 
     def read_step(self, place: int, said: object) -> Step | None:
-        before = len(self.wrong)
+        """
+        Also one that is wrong, as far as it can be understood, so that it can still be compared with the others.
+        """
         step = self.understand(f"step {place}", said)
-        if step and len(self.wrong) == before:
-            self.number += step.do is not Do.LEAVE
-            return step._replace(number=0 if step.do is Do.LEAVE else self.number)
-        return None
+        if not step or step.do is Do.LEAVE:
+            return step
+        self.number += 1
+        return step._replace(number=self.number)
 
     def understand(self, where: str, said: object) -> Step | None:
         if not isinstance(said, dict) or not isinstance(said.get("note"), str):
@@ -178,6 +219,8 @@ class Reader:
             is_loose = is_place(note) and (self.files.root / note).is_file()
             why = "isn't committed, so it is no part of a try-out" if is_loose else "isn't there"
             self.wrong.append(f"{where} {why}")
+        elif do is Do.SPLIT and note in self.files.links:
+            self.wrong.append(f"{where} is only a link to another note, so it can't be split")
 
     def read_words(self, where: str, note: str, words: object) -> int | None:
         now = count_note(self.files.notes.get(note, ""))
@@ -192,10 +235,12 @@ class Reader:
 
     def read_places(self, where: str, do: Do, to: object) -> list[str]:
         places = [to] if isinstance(to, str) else to if isinstance(to, list) and do is not Do.MOVE else []
-        if not places or not all(isinstance(place, str) and is_place(place) for place in places):
+        fitting = [self.find(place) for place in places if isinstance(place, str) and is_place(place)]
+        if not places or len(fitting) < len(places):
             self.wrong.append(f'{where} must have in "to" the whole path of a note, from the root of this project')
-            return []
-        return list(map(self.find, places))
+        if do is Do.SPLIT and len(places) == 1:
+            self.wrong.append(f"{where} is split into 1 note, and that takes two or more")
+        return fitting
 
     def read_why(self, where: str, do: Do, why: object) -> str:
         known = WHY[do]
@@ -210,23 +255,39 @@ class Reader:
         """
         named = [step.note for step in steps]
         self.wrong += [f"{note} has more than one step" for note in sorted(set(named)) if named.count(note) > 1]
-        gone = {step.note for step in steps if step.do in (Do.MOVE, Do.JOIN, Do.REMOVE)}
-        made = [place for step in steps for place in (step.to if step.do is Do.MOVE else [step.note] * is_new(step))]
+        gone = {step.note for step in steps if step.do in (Do.MOVE, Do.JOIN, Do.SPLIT, Do.REMOVE)}
+        made = [place for step in steps for place in (step.to if step.do in MAKES else [step.note] * self.is_new(step))]
         for place in sorted(set(made)):
             if made.count(place) > 1 or (place in self.files.notes and place not in gone):
                 self.wrong.append(f"{place} would be there twice")
         after = {*self.files.notes} - gone | {*made}
+        self.wrong += find_wrong_places({*filter(is_place, made)}, after, gone, self.files)
+        self.look_at_folders([step for step in steps if step.do is Do.SPLIT], after)
         for step in steps:
-            if step.do is not Do.MOVE:
+            if step.do not in MAKES:
                 self.wrong += [
                     f"{step.note} goes into {place}, which isn't there after this plan"
                     for place in step.to
                     if place not in after or place == step.note
                 ]
 
+    def look_at_folders(self, splits: list[Step], after: set[str]) -> None:
+        """
+        A front page that is there already, and stays, is as good as a new one.
+        """
+        with_front_page = {posixpath.dirname(path) for path in after if posixpath.basename(path).lower() == FRONT_PAGE}
+        for step in splits:
+            folders = {*map(posixpath.dirname, step.to)}
+            if len(folders) > 1:
+                self.wrong.append(f"{step.note} is split into notes that aren't all in one folder")
+            if len(step.to) >= NEEDS_A_FRONT_PAGE and folders.isdisjoint(with_front_page):
+                self.wrong.append(f"{step.note} is split into five notes or more, without a README.md among them")
 
-def is_new(step: Step) -> bool:
-    return step.do is Do.ADD
+    def is_new(self, step: Step) -> bool:
+        """
+        One that is there already has its reason by now.
+        """
+        return step.do is Do.ADD and step.note not in self.files.notes
 
 
 def is_place(path: str) -> bool:

@@ -9,9 +9,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.note_files.clean_up_plan import Do, read_json, read_numbered_notes
+from keeper.note_files.clean_up_plan import read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.splits import OpenSplit, find_open_splits
 from keeper.wording import join_words, put_in_one_line, start_sentence
 
 
@@ -20,6 +21,7 @@ class Progress(NamedTuple):
     done: tuple[int, ...] = ()
     left_out: tuple[int, ...] = ()  # on purpose. A commit of the try-out says so
     why: str = ""  # nobody can tell, because of its plan
+    begun: tuple[OpenSplit, ...] = ()  # each split that is half done
 
     @property
     def planned(self) -> int:
@@ -42,40 +44,41 @@ class Progress(NamedTuple):
         out = f" Left out: {name_numbers(left_out)}." if left_out else ""
         return (
             f"Numbers of the plan that are done: {len(done)} of {self.planned}.{out} "
-            f"Still open: {name_numbers(self.open)}."
+            f"Still open: {name_numbers(self.open)}.{self.say_what_is_missing(self.open)}"
         )
+
+    def say_what_is_missing(self, numbers: Collection[int]) -> str:
+        """
+        To go on after a sentence about these numbers.
+        """
+        said = ""
+        for number, missing, as_it_was, is_still_there, written_over in self.begun:
+            if number in numbers and missing:
+                said += f" Number {number} has no {join_words(missing)} yet."
+            if number in numbers and as_it_was:
+                so = "is as it was" if len(as_it_was) == 1 else "are as they were"
+                said += f" Number {number} isn't done while {join_words(as_it_was)} {so}."
+            if number in numbers and is_still_there:
+                said += f" Number {number} isn't done while {is_still_there} is still there."
+            if number in numbers:
+                for path, other in written_over:
+                    said += f" Number {number} took the place of {path} before number {other} was done."
+        return said
 
 
 def find_progress(root: Path, one: TryOut) -> Progress:
     """
     Also when a branch of the person has all of it already, for as long as its own branch and its folder are there.
     """
-    numbers = read_numbers(root, one)
-    done, left_out = tuple(numbers.kept), tuple(numbers.out)
+    numbers, begun = read_numbers(root, one), tuple(find_open_splits(root, one))
+    half = {split.number for split in begun}
+    done, left_out = tuple(number for number in numbers.kept if number not in half), tuple(numbers.out)
     if not one.plan.is_file():
         return Progress((), done, left_out, "there is no plan to compare it with")
     try:
-        return Progress(tuple(read_numbered_notes(one.plan)), done, left_out)
+        return Progress(tuple(read_numbered_notes(one.plan)), done, left_out, begun=begun)
     except SetupError as problem:
         return Progress((), done, left_out, put_in_one_line(f"{problem}"))
-
-
-def find_planned_places(one: TryOut, numbers: Collection[int]) -> set[str]:
-    """
-    Where these numbers of the plan would put a note. Empty when the plan can't be read, which is said elsewhere.
-    """
-    try:
-        read_numbered_notes(one.plan)
-        said = read_json(one.plan)
-    except SetupError:
-        return set()
-    steps = said["notes"] if isinstance(said, dict) else []
-    numbered = enumerate((step for step in steps if step["do"] != Do.LEAVE.value), 1)
-    going = [step for number, step in numbered if number in numbers]
-    places = [step.get("note") if step["do"] == Do.ADD.value else step.get("to") for step in going]
-    return {
-        place for some in places for place in (some if isinstance(some, list) else [some]) if isinstance(place, str)
-    }
 
 
 def name_numbers(numbers: list[int]) -> str:

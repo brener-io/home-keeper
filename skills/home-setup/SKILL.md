@@ -95,8 +95,8 @@ set's files counts, because those links are no longer seen.
 skill set's lists and tickets, rules for agents, changelogs and decision records are something else. A working file without a
 limit gets one of 700 words.
 
-**Too big.** If any note is over its limit, the new limits included, read [CLEAN-UP.md](CLEAN-UP.md) now. It adds a plan
-to what you show in step 2, and the same yes carries it out.
+**Too big.** If any note is over its limit, the new limits included, or has about 1,000 words or more, read
+[CLEAN-UP.md](CLEAN-UP.md) now. It can add a plan to what you show in step 2, and the same yes carries it out.
 
 **The rules for agents.** They are in `AGENTS.md` or `CLAUDE.md`, and setup adds lines to them. Read
 [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) now if one of these holds: the file is a link to one outside this repo, it has

@@ -18,7 +18,7 @@ from keeper.try_out_place import TryOut, find_try_out
 from keeper.try_outs.compare import explain, insist_both_are_there, say_first
 from keeper.try_outs.keep import insist_it_can_be_kept
 from keeper.try_outs.make import insist_it_can_go
-from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.splits import find_splits
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.try_outs.view import MOST_ON_A_SCREEN, SHOW_ALL, say_not_shown, tell_there_is_none
 from keeper.wording import say_words
@@ -38,7 +38,7 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
         tell_there_is_none()
         return 0
     insist_both_are_there(root, one)
-    comparison = compare(root, one.starting_ref, one.branch_ref)
+    comparison = compare(root, one.starting_ref, one.branch_ref, find_splits(root, one))
     ranked = rank_changes(comparison)
     shown = ranked if shows_all else ranked[:MOST_ON_A_SCREEN]
     parts: list[Halves | Section] = []
@@ -50,7 +50,7 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     reason = say_why_it_stays(root, one)
     choices = Choices(["Decide later"])
     if not reason:
-        choices = find_choices(found, bool(read_numbers(root, one).kept), say_why_not_kept(one, found))
+        choices = find_choices(found, bool(found.progress.done), say_why_not_kept(one, found))
     offered = [*choices.offered]
     if len(shown) < len(ranked):
         changes = sum(bool(change.kinds) for change in ranked[len(shown) :])
@@ -82,7 +82,8 @@ def find_choices(found: FoundStage, has_numbers: bool, refusal: str) -> Choices:
     waits = "Your newest work is only half in, and waits for your choice."
     why = waits if found.stage is Stage.WAITS_FOR_CHOICE else ""
     if goes_on:
-        return Choices(["Go on", *([] if why or not has_numbers else ["Keep only what is done"]), last], why)
+        can_keep = has_numbers and found.can_leave_out_what_is_open and not why
+        return Choices(["Go on", *(["Keep only what is done"] if can_keep else []), last], why)
     if is_in or not has_numbers:
         return Choices(["Finish it" if is_in else "Keep all", last], why)
     if found.can_leave_out:
@@ -109,15 +110,28 @@ def rank_changes(comparison: Comparison) -> list[NoteChange]:
     Of every note that the settings don't leave alone, the biggest change first. One that didn't change has no kinds.
     """
     before, after = comparison.before.words, comparison.after.words
-    changed = [change for change in comparison.changes if change.path in after or change.old_path in before]
-    known = {change.path for change in changed}
+    changed = [
+        change
+        for change in comparison.changes
+        if change.old_path in before or not after.keys().isdisjoint([change.path, *find_parts(change)])
+    ]
+    known = {path for change in changed for path in (change.path, *find_parts(change))}
     same = [NoteChange(path, (), words, words, path) for path, words in after.items() if path not in known]
     return [*changed, *sorted(same, key=lambda one: (-(one.after or 0), one.path))]
+
+
+def find_parts(change: NoteChange) -> list[str]:
+    """
+    The new notes of one that was split, as far as they are written, and without one that has its own path.
+    """
+    parts = change.split.parts if change.split else []
+    return [part.path for part in parts if part.is_written and part.path != change.path]
 
 
 def make_rows(project: str, comparison: Comparison, shown: list[NoteChange]) -> list[Row]:
     before = {change.old_path: "" for change in shown}
     after = {change.path: name_kind(change) for change in shown}
+    after.update({path: "split off" for change in shown for path in find_parts(change)})
     left, right = grow(project, comparison.before, before), grow(project, comparison.after, after)
     return [Row(*pair) for pair in zip_longest(left, right)]
 

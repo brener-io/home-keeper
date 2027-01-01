@@ -183,7 +183,7 @@ def test_a_number_that_another_page_repeats_is_the_one_in_the_script(
 
 def test_the_first_look_names_each_note_that_may_stay_in_the_main_folder(bare_repo: Repo) -> None:
     text = (PAGE.parent / "first-look.md").read_text(encoding="utf-8")
-    _, _, may_stay = text.partition("These may stay: ")
+    _, _, may_stay = text.partition("These may stay, never split: ")
     named, _, _ = may_stay.partition(", and files")
     assert sorted(CODE.findall(named)) == sorted(read_first_settings(bare_repo)["root_allow"])
 
