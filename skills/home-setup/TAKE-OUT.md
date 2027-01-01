@@ -27,8 +27,8 @@ python3 <the script> uninstall --all
 the project made of it during the try-out. Read them all, so that you can say in a line how they differ. When the note is gone
 now, look which other note has its text, and whether that one goes back too.
 
-**New notes that were split off from an old one:** the old one comes back whole, and the new ones have the same text. They
-stay until the person says that they go too. Read each change that the script gives for one, so that you can say what would
+**New notes that were split off from an old one:** the old one comes back whole. The new ones have its text, and stay
+unless the script says "goes" or the person wants that. Read each change that the script gives for one, so that you can say what would
 be lost with it.
 
 **Done when** you have its whole list: what goes, what stays, what is nowhere else, and each old note.

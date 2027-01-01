@@ -9,7 +9,7 @@ import shlex
 from keeper.older_notes.choose import NewNote, OldNote, OldNotes, name_with_needs
 from keeper.older_notes.during import Change
 from keeper.older_notes.places import NOTHING
-from keeper.wording import join_words, name_files, print_some
+from keeper.wording import MOST_SHOWN, join_words, name_files, print_some
 
 
 def tell_old_notes(old: OldNotes, how: str) -> None:
@@ -17,7 +17,7 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
         print(f"The old notes, from before the try-out, can't come back: {old.why_not}.")
     if old.back:
         print(f"Old notes, from before the try-out (commit {old.commit[:12]}). Only after a yes of its own:")
-        print_some([name_way_back(one) for one in old.back], how)
+        tell_way_back(old.back, how)
         if old.unknown:
             print(f"What changed in them during the try-out can't all be told: {old.unknown}.")
     if old.broken:
@@ -47,6 +47,18 @@ def tell_old_notes(old: OldNotes, how: str) -> None:
     if old.stays:
         print("Old notes that are left alone:")
         print_some(old.stays, how)
+
+
+def tell_way_back(back: list[OldNote], how: str) -> None:
+    """
+    Also of a long list, each note that goes is named before a yes: one can be a part of an old note that was split,
+    when nothing remembers that.
+    """
+    print_some([name_way_back(one) for one in back], how)
+    hidden = [one.now for one in back[MOST_SHOWN:] if one.now not in ("", one.path)] if how else []
+    if hidden:
+        print("Among those that aren't shown, each of these goes:")
+        print_some([f"{path} goes" for path in hidden], "")
 
 
 def tell_new_note(note: NewNote) -> None:

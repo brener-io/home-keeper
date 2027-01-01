@@ -251,6 +251,32 @@ def take_in_with_a_note_in_the_place_of_another(project: Repo) -> tuple[dict[str
     return before, mine
 
 
+def test_without_the_plan_each_new_note_is_named_as_one_that_goes_however_long_the_list_is(bare_repo: Repo) -> None:
+    """
+    Nothing remembers then that it was a split, and the new notes go with the yes to the old ones.
+    """
+    moves = {f"docs/a/{number}.md": f"docs/b/{number}.md" for number in range(30)}
+    for path in moves:
+        bare_repo.write(path, write_part(path, 30))
+    tried = make(bare_repo, SPLIT, *(dict[str, object](note=path, do="move", to=to) for path, to in moves.items()))
+    before = list_notes(tried.mine)
+    split(tried.there, {PRICES: BIG, LABELS: SMALL})
+    (tried.there.path / "docs/b").mkdir()
+    for path, to in moves.items():
+        tried.there.git("mv", path, to)
+    commit(tried.there, "2: Put the cakes in one folder")
+    (tried.there.path / ".home-keeper/work/try-out/plan.json").unlink()
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    assert "more. To see all of them: home_keeper.py uninstall --all" in said
+    named = [line for line in said.splitlines() if line.startswith("  - ") and line.endswith((" goes", "made it"))]
+    going = [path for path in list_notes(mine) if path not in before]
+    assert {PRICES, LABELS} <= {*going}
+    assert [path for path in going if sum(f" {path} goes" in line for line in named) != 1] == []
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
 def test_an_old_note_never_goes_over_a_new_one_of_a_split_that_stays_split(bare_repo: Repo) -> None:
     """
     Or the text of that split would be nowhere.
