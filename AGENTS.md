@@ -63,7 +63,11 @@ Sent to build one ticket, or sending somebody? Read `docs/agents/building-a-tick
 
 ### Domain docs
 
-`docs/agents/domain.md` covers `GLOSSARY.md` and decision records in `docs/adr/`.
+`docs/agents/domain.md` covers `GLOSSARY.md` and `docs/adr/`.
+
+### Use
+
+How many people use HomeKeeper? Read `docs/agents/usage-numbers.md`.
 
 ## Before a commit
 
@@ -80,9 +84,9 @@ Everything reaches `main` through a pull request, small things too. Opening one 
 once the required checks passed on exactly that commit and what a review rightly found is repaired: never past a failed
 check, never with `--admin`.
 
-Join all the work, then mark it ready. From then on `Own machines` runs the checks and every test on
-both Pythons, after each push. Other projects use those machines, so keep it a draft while you push often. Nothing
-started? It is a draft, or conflicts with `main`. GitHub cancels a job that waited 24 hours: `gh run rerun <number>`.
+Join all the work, then mark it ready. Then `Own machines` runs the checks and every test on
+both Pythons, after each push. Other projects use those machines: push often only as a draft. Nothing
+started? It's a draft, or conflicts with `main`. GitHub cancels a job that waited 24 hours: `gh run rerun <number>`.
 
 `gh workflow run boxes.yml --ref <branch>` tests a branch, but the pull request ignores it.
 
