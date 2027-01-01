@@ -58,7 +58,7 @@ def refuse(repo: Repo, *args: str) -> str:
 
 
 def list_notes(repo: Repo) -> dict[str, str]:
-    found = (path for path in repo.path.rglob("*.md") if ".git" not in path.parts)
+    found = (path for path in repo.path.rglob("*.md") if path.is_file() and ".git" not in path.parts)
     return {path.relative_to(repo.path).as_posix(): path.read_text(encoding="utf-8") for path in found}
 
 
@@ -231,6 +231,134 @@ def test_a_new_note_in_the_place_of_an_old_one_is_shown_first_and_goes_only_by_n
     assert list_notes(mine) == before
 
 
+HOW, OVENS, NEXT_TO_IT = "docs/how.md", "docs/ovens.md", "docs/labels.md"
+SINCE = "# Shop\n\nWe sell bread.\n"
+
+
+def take_in_with_a_note_in_the_place_of_another(project: Repo) -> tuple[dict[str, str], Repo]:
+    """
+    One note moved, and a new note of a split has its place. Since then somebody wrote another note about the shop.
+    Gives the notes from before all that, too.
+    """
+    tried = make(project, {"note": HOW, "do": "move", "to": OVENS}, {**SPLIT, "to": [HOW, NEXT_TO_IT]})
+    before = list_notes(tried.mine)
+    tried.there.git("mv", HOW, OVENS)
+    commit(tried.there, "1: Name it after what is in it")
+    split(tried.there, {HOW: BIG, NEXT_TO_IT: SMALL}, "2: Split the note about the shop")
+    mine = take_in(tried)
+    mine.write(SHOP, SINCE)
+    commit(mine, "A new page about the shop")
+    return before, mine
+
+
+def test_without_the_plan_each_new_note_is_named_as_one_that_goes_however_long_the_list_is(bare_repo: Repo) -> None:
+    """
+    Nothing remembers then that it was a split, and the new notes go with the yes to the old ones.
+    """
+    moves = {f"docs/a/{number}.md": f"docs/b/{number}.md" for number in range(30)}
+    for path in moves:
+        bare_repo.write(path, write_part(path, 30))
+    tried = make(bare_repo, SPLIT, *(dict[str, object](note=path, do="move", to=to) for path, to in moves.items()))
+    before = list_notes(tried.mine)
+    split(tried.there, {PRICES: BIG, LABELS: SMALL})
+    (tried.there.path / "docs/b").mkdir()
+    for path, to in moves.items():
+        tried.there.git("mv", path, to)
+    commit(tried.there, "2: Put the cakes in one folder")
+    (tried.there.path / ".home-keeper/work/try-out/plan.json").unlink()
+    mine = take_in(tried)
+    said = run(mine, "uninstall")
+    assert "more. To see all of them: home_keeper.py uninstall --all" in said
+    named = [line for line in said.splitlines() if line.startswith("  - ") and line.endswith((" goes", "made it"))]
+    going = [path for path in list_notes(mine) if path not in before]
+    assert {PRICES, LABELS} <= {*going}
+    assert [path for path in going if sum(f" {path} goes" in line for line in named) != 1] == []
+    run(mine, *BACK)
+    assert list_notes(mine) == before
+
+
+def test_an_old_note_never_goes_over_a_new_one_of_a_split_that_stays_split(bare_repo: Repo) -> None:
+    """
+    Or the text of that split would be nowhere.
+    """
+    before, mine = take_in_with_a_note_in_the_place_of_another(bare_repo)
+    said = refuse(mine, *BACK, HOW)
+    assert f"{HOW} can't come back, because what has its place now has text of an old note: {SHOP} doesn't" in said
+    said = run(mine, "uninstall")
+    assert f"      only together with {SHOP}, because a new note of that has its place\n" in said
+    (shown,) = re.findall(r"^With the old one of a note that changed: home_keeper\.py (.+)$", said, re.MULTILINE)
+    assert shlex.split(shown) == [*BACK, SHOP, HOW]
+    run(mine, *shlex.split(shown))
+    assert list_notes(mine) == {**before, NEXT_TO_IT: SMALL}
+
+
+def test_a_new_note_that_a_disk_takes_for_an_old_one_that_moved_is_not_written_over(bare_repo: Repo) -> None:
+    """
+    Many disks have room for only one of docs/how.md and docs/How.md. Nobody named it, so it has to stay.
+    """
+    capital = "docs/How.md"
+    tried = make(bare_repo, {"note": HOW, "do": "move", "to": OVENS}, {**SPLIT, "to": [capital, NEXT_TO_IT]})
+    tried.there.git("mv", HOW, OVENS)
+    commit(tried.there, "1: Name it after what is in it")
+    split(tried.there, {capital: BIG, NEXT_TO_IT: SMALL}, "2: Split the note about the shop")
+    mine = take_in(tried)
+    mine.write(SHOP, SINCE)
+    commit(mine, "A new page about the shop")
+    has_room_for_both = not (mine.path / HOW).exists()
+    run(mine, *BACK)
+    assert list_notes(mine)[capital] == BIG
+    if not has_room_for_both:
+        assert HOW in refuse(mine, *BACK, HOW)
+        run(mine, *BACK, HOW, SHOP)
+        after = list_notes(mine)
+        assert (after[SHOP], after[HOW]) == (OLD, write_part("ovens", 30))
+        assert capital not in after
+
+
+def test_an_old_note_that_can_not_come_back_keeps_out_the_one_whose_place_its_new_note_has(bare_repo: Repo) -> None:
+    _, mine = take_in_with_a_note_in_the_place_of_another(bare_repo)
+    (mine.path / SHOP).unlink()
+    mine.write(f"{SHOP}/today.txt", "We are open.\n")
+    commit(mine, "A folder instead")
+    said = run(mine, "uninstall")
+    closed = f"{SHOP} can't come back: {SHOP} is a folder now"
+    assert f"  - {HOW}, whose place a new note of {SHOP} has: {closed}\n" in said
+    assert "--old-notes docs" not in said
+    assert closed in refuse(mine, *BACK, HOW)
+
+
+def test_notes_that_were_split_into_each_others_places_come_back_together(bare_repo: Repo) -> None:
+    """
+    And never one of the two without the other.
+    """
+    days, hours = "docs/how/days.md", "docs/how/hours.md"
+    tried = make(bare_repo, {**SPLIT, "to": [HOW, NEXT_TO_IT]}, {"note": HOW, "do": "split", "to": [days, hours]})
+    before = list_notes(tried.mine)
+    for path, text in {days: write_part("ovens", 15), hours: write_part("ovens", 30)}.items():
+        tried.there.write(path, text)
+    tried.there.git("rm", "-q", HOW)
+    commit(tried.there, "2: Split the note about the ovens")
+    split(tried.there, {HOW: BIG, NEXT_TO_IT: SMALL})
+    mine = take_in(tried)
+    mine.write(SHOP, SINCE)
+    commit(mine, "A new page about the shop")
+    assert f"{HOW} can't come back" in refuse(mine, *BACK, HOW, days, hours)
+    assert f"{HOW} doesn't come back unless it is named too" in refuse(mine, *BACK, days)
+    command = read_last_command(run(mine, "uninstall"))
+    assert command == [*BACK, SHOP, HOW, days, hours, NEXT_TO_IT]
+    run(mine, *command)
+    assert list_notes(mine) == before
+
+
+def test_no_command_names_an_old_note_that_waits_for_work_to_be_committed(bare_repo: Repo) -> None:
+    _, mine = take_in_with_a_note_in_the_place_of_another(bare_repo)
+    mine.write(SHOP, f"{SINCE}And cake.\n")
+    said = run(mine, "uninstall")
+    assert f"      First commit {SHOP}, or put it somewhere else" in said
+    assert not [line for line in said.splitlines() if "--old-notes" in line and HOW in line]
+    assert f"{SHOP} would be lost" in refuse(mine, *BACK, SHOP, HOW)
+
+
 def test_a_new_note_that_differs_only_in_capitals_goes_only_by_name_and_in_one_go(bare_repo: Repo) -> None:
     """
     Many disks have room for only one of the two.
@@ -247,12 +375,39 @@ def test_a_new_note_that_differs_only_in_capitals_goes_only_by_name_and_in_one_g
     assert list_notes(mine) == before
 
 
-def test_an_old_note_that_stayed_beside_its_new_ones_leaves_those_to_the_person(bare_repo: Repo) -> None:
-    tried = make(bare_repo, SPLIT)
+def take_in_with_the_old_note_beside_its_new_ones(project: Repo) -> Repo:
+    """
+    With this version such a split isn't done, so it isn't kept. An older one kept it.
+    """
+    tried = make(project, SPLIT)
     tried.there.write(PRICES, BIG)
     tried.there.write(LABELS, SMALL)
     commit(tried.there, "1: Split the note about the shop")
-    mine = take_in(tried)
+    (plan,) = tried.there.path.rglob("plan.json")
+    plan.unlink()
+    keep_well(tried, "--apply")
+    settings = json.loads((tried.there.path / CONFIG).read_text(encoding="utf-8"))
+    settings["try_out"]["split"] = {SHOP: [PRICES, LABELS]}
+    tried.there.write(CONFIG, json.dumps(settings))
+    commit(tried.there, "Remember the split")
+    return take_in(tried)
+
+
+def test_the_new_notes_stay_when_the_old_one_stayed_too_but_has_another_text_by_now(bare_repo: Repo) -> None:
+    mine = take_in_with_the_old_note_beside_its_new_ones(bare_repo)
+    mine.write(SHOP, SINCE)
+    commit(mine, "A new page about the shop")
+    assert f"{SHOP} doesn't come back unless it is named too" in refuse(mine, *BACK, PRICES, LABELS)
+    command = read_last_command(run(mine, "uninstall"))
+    assert command == [*BACK, SHOP, PRICES, LABELS]
+    run(mine, *command)
+    after = list_notes(mine)
+    assert after[SHOP] == OLD
+    assert not {PRICES, LABELS} & after.keys()
+
+
+def test_an_old_note_that_stayed_beside_its_new_ones_leaves_those_to_the_person(bare_repo: Repo) -> None:
+    mine = take_in_with_the_old_note_beside_its_new_ones(bare_repo)
     said = run(mine, *BACK)
     assert "\n".join(SEPARATE) in said
     after = list_notes(mine)

@@ -93,6 +93,52 @@ def test_with_half_a_split_and_nothing_else_there_is_nothing_done_to_keep(bare_r
     assert "[1] Go on [2] Keep nothing ╚" in run(bare_repo, "result")
 
 
+HOW, OTHER = "docs/how.md", "docs/labels.md"
+MOVE: dict[str, object] = {"note": HOW, "do": "move", "to": "docs/ovens.md"}
+
+
+def test_a_new_note_with_the_path_of_the_old_one_is_there_only_once_it_was_written(bare_repo: Repo) -> None:
+    write_notes(bare_repo)
+    there = start(bare_repo, {**SPLIT, "to": ["docs/shop.md", OTHER]})
+    there.write(OTHER, SMALL)
+    commit(there, "1: The labels")
+    waits = "0 of 1. Still open: 1. Number 1 isn't done while docs/shop.md is as it was."
+    assert waits in run(bare_repo)
+    assert waits in run(bare_repo, "result")
+    assert waits in run(bare_repo, "keep")
+    assert "Number 1 isn't done while docs/shop.md is as it was." in refuse(bare_repo, "--apply")
+    there.write("docs/shop.md", BIG)
+    commit(there, "1: The prices")
+    assert run(bare_repo).startswith("How far it is: made, and you can choose. ")
+
+
+def test_another_old_note_that_waits_to_be_moved_is_not_taken_for_a_new_one(bare_repo: Repo) -> None:
+    """
+    Or the text about the prices would be nowhere once the move is left out.
+    """
+    write_notes(bare_repo)
+    there = start(bare_repo, {**SPLIT, "to": [HOW, OTHER]}, MOVE)
+    split(there, {OTHER: SMALL})
+    assert f"Still open: 1 and 2. Number 1 isn't done while {HOW} is as it was." in run(bare_repo)
+    said = refuse(bare_repo, "--apply", "--except", "2")
+    assert f"Still open: 1. Number 1 isn't done while {HOW} is as it was." in said
+    assert "--except 1 2. Nothing was changed." in said
+    run(bare_repo, "keep", "--apply", "--except", "1", "2")
+    assert (there.path / "docs/shop.md").read_text(encoding="utf-8") == f"{BIG}\n{SMALL}"
+
+
+def test_an_old_note_that_is_still_there_beside_its_new_ones_is_not_split_yet(bare_repo: Repo) -> None:
+    write_notes(bare_repo)
+    there = start(bare_repo, SPLIT)
+    there.write(PRICES, BIG)
+    there.write(LABELS, SMALL)
+    commit(there, "1: The new notes")
+    assert "Still open: 1. Number 1 isn't done while docs/shop.md is as it was." in run(bare_repo)
+    there.git("rm", "-q", "docs/shop.md")
+    commit(there, "1: And the old one goes")
+    assert "Still open" not in run(bare_repo)
+
+
 def test_several_missing_notes_are_all_named_and_an_accent_can_be_written_in_another_way(bare_repo: Repo) -> None:
     write_notes(bare_repo)
     to = ["docs/shop/cafe\u0301.md", LABELS, "docs/shop/opening.md"]

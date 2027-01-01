@@ -324,7 +324,8 @@ MAY_ALSO_IMPORT = {
     "skills": {"agent_hooks.read", "note_files.open_work"},
     "panel": set(),
     "note_files.tree": set(),
-    "note_files.clean_up_plan": {"note_files.commit_files", "note_files.rules"},
+    "note_files.new_places": {"note_files.commit_files"},
+    "note_files.clean_up_plan": {"note_files.commit_files", "note_files.new_places", "note_files.rules"},
     "try_outs.plan": {
         "copies.install",
         "note_files.clean_up_plan",

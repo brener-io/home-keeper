@@ -5,6 +5,7 @@ Decides which notes from before a kept try-out can come back, and which ones the
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -46,6 +47,7 @@ class OldNote(NamedTuple):
     during: tuple[Change, ...] = ()  # what the project itself did with it while the try-out went on
     was_split: bool = False
     parts: tuple[str, ...] = ()  # then, its new notes that are still there
+    needs: tuple[str, ...] = ()  # other old notes that have to be back first, because what it goes over has their text
     is_chosen: bool = False  # the person named it, so it goes also when another note links to it
 
 
@@ -161,12 +163,25 @@ class Judge:
             elif now:
                 self.judge_new(now)
         for path in self.split.keys() - self.left.keys():  # it stayed beside its new notes
-            if look_at(self.root, path).kind == NOTHING:
-                self.stays[path] = f"{path}, which the clean-up left as it was: it isn't there any more"
-            else:
-                self.done.add(path)
+            self.judge(self.settle(path, path)[0], self.start.ids[path])
         as_planned = [*self.parts]
         self.separate.sort(key=lambda one: as_planned.index(one.path))
+        self.look_at_needs()
+
+    def look_at_needs(self) -> None:
+        """
+        Only now it is known which old notes are back, or come back without being named. One that can't come back keeps
+        those out that would go over its new notes.
+        """
+        is_back = {*self.done, *(one.path for one in self.back)}
+        self.changed = [
+            one._replace(needs=tuple(first for first in one.needs if first not in is_back)) for one in self.changed
+        ]
+        while stuck := [one for one in self.changed if not self.stays.keys().isdisjoint(one.needs)]:
+            for one in stuck:
+                first = next(first for first in one.needs if first in self.stays)
+                self.stays[one.path] = f"{one.path}, whose place a new note of {first} has: {self.stays[first]}"
+            self.changed = [one for one in self.changed if one not in stuck]
 
     def settle(self, path: str, now: str) -> tuple[OldNote, str]:
         """
@@ -205,10 +220,13 @@ class Judge:
             there_now = [part for part in self.split[path] if look_at(self.root, part).kind != NOTHING]
             note = note._replace(was_split=True, parts=tuple(there_now))
         # A new note of a split can have this place, and that one only goes when the person says so
-        if is_left and has_room and not during and self.parts.keys().isdisjoint((path, now)):
+        over = [one for one in (path, now, self.instead.get(path, "")) if one in self.parts]
+        if is_left and has_room and not during and not over:
             self.back.append(note)
-        else:
-            self.changed.append(note._replace(only_here=self.find_only_here(note), during=during))
+            return
+        needs = {self.parts[one] for one in over if look_at(self.root, one).kind != NOTHING} - {path}
+        only_here = self.find_only_here(note)
+        self.changed.append(note._replace(only_here=only_here, during=during, needs=tuple(sorted(needs))))
 
     def judge_new(self, now: str) -> None:
         """
@@ -308,11 +326,47 @@ def choose(judge: Judge, chosen: list[str]) -> list[OldNote]:
         elif part:
             parts.append(part)
     is_back = {*judge.done, *(one.path for one in [*judge.back, *found])}
+    for note in found:
+        for first in note.needs:
+            if first not in is_back:
+                raise SetupError(
+                    f"{note.path} can't come back, because what has its place now has text of an old note: {first}"
+                    " doesn't come back unless it is named too. Nothing was changed."
+                )
     for part in parts:
         if part.first not in is_back:
             why = judge.stays.get(part.first, f"{part.first} doesn't come back unless it is named too")
             raise SetupError(f"{part.path} can't go, because it has text of an old note: {why}. Nothing was changed.")
-    return [*found, *(OldNote("", one.path, here=one.here, is_chosen=True) for one in parts)]
+    return [*sort_by_needs(found), *(OldNote("", one.path, here=one.here, is_chosen=True) for one in parts)]
+
+
+def sort_by_needs(notes: list[OldNote]) -> list[OldNote]:
+    """
+    Each one after those that it needs, also when they need others. Of two that need each other, any can be first.
+    """
+    by_path = {one.path: one for one in notes}
+    ordered: dict[str, OldNote] = {}
+    for one in notes:
+        ordered.update({path: by_path[path] for path in name_with_needs(one, by_path) if path not in ordered})
+    return [*ordered.values()]
+
+
+def name_with_needs(note: OldNote, known: Mapping[str, OldNote]) -> list[str]:
+    """
+    All the old notes that have to be named to get this one, itself last.
+    """
+    found: list[str] = []
+    seen = {note.path}
+
+    def add(one: OldNote) -> None:
+        for first in one.needs:
+            if first in known and first not in seen:
+                seen.add(first)
+                add(known[first])
+        found.append(one.path)
+
+    add(note)
+    return found
 
 
 def name_what_goes(back: list[OldNote]) -> set[str]:

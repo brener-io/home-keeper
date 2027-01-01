@@ -123,9 +123,10 @@ def rank_changes(comparison: Comparison) -> list[NoteChange]:
 
 def find_parts(change: NoteChange) -> list[str]:
     """
-    The new notes of one that was split, without one that has its own path.
+    The new notes of one that was split, as far as they are written, and without one that has its own path.
     """
-    return [part.path for part in change.split.parts if part.path != change.path] if change.split else []
+    parts = change.split.parts if change.split else []
+    return [part.path for part in parts if part.is_written and part.path != change.path]
 
 
 def make_rows(project: str, comparison: Comparison, shown: list[NoteChange]) -> list[Row]:

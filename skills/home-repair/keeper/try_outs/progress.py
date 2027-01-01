@@ -12,7 +12,7 @@ from keeper.errors import SetupError
 from keeper.note_files.clean_up_plan import Do, read_json, read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
-from keeper.try_outs.splits import find_missing_notes
+from keeper.try_outs.splits import OpenSplit, find_open_splits
 from keeper.wording import join_words, put_in_one_line, start_sentence
 
 
@@ -21,7 +21,7 @@ class Progress(NamedTuple):
     done: tuple[int, ...] = ()
     left_out: tuple[int, ...] = ()  # on purpose. A commit of the try-out says so
     why: str = ""  # nobody can tell, because of its plan
-    begun: tuple[tuple[int, tuple[str, ...]], ...] = ()  # each split that is open, with the new notes it has to make
+    begun: tuple[OpenSplit, ...] = ()  # each split that is half done
 
     @property
     def planned(self) -> int:
@@ -51,18 +51,23 @@ class Progress(NamedTuple):
         """
         To go on after a sentence about these numbers.
         """
-        return "".join(
-            f" Number {number} has no {join_words(paths)} yet." for number, paths in self.begun if number in numbers
-        )
+        said = ""
+        for number, missing, as_it_was in self.begun:
+            if number in numbers and missing:
+                said += f" Number {number} has no {join_words(missing)} yet."
+            if number in numbers and as_it_was:
+                so = "is as it was" if len(as_it_was) == 1 else "are as they were"
+                said += f" Number {number} isn't done while {join_words(as_it_was)} {so}."
+        return said
 
 
 def find_progress(root: Path, one: TryOut) -> Progress:
     """
     Also when a branch of the person has all of it already, for as long as its own branch and its folder are there.
     """
-    numbers, missing = read_numbers(root, one), find_missing_notes(root, one)
-    done, left_out = tuple(number for number in numbers.kept if number not in missing), tuple(numbers.out)
-    begun = tuple((number, tuple(paths)) for number, paths in missing.items())
+    numbers, begun = read_numbers(root, one), tuple(find_open_splits(root, one))
+    half = {split.number for split in begun}
+    done, left_out = tuple(number for number in numbers.kept if number not in half), tuple(numbers.out)
     if not one.plan.is_file():
         return Progress((), done, left_out, "there is no plan to compare it with")
     try:

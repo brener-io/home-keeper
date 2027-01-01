@@ -8,7 +8,7 @@ from enum import Enum
 from typing import NamedTuple
 
 from keeper.note_files.commit_files import CommitFiles
-from keeper.note_files.splits import Split, look_at_split
+from keeper.note_files.splits import Split, list_written, look_at_split
 from keeper.wording import count_note
 
 
@@ -41,7 +41,8 @@ def find_changes(
     """
     before, after = ({path: count_note(text) for path, text in files.own_notes.items()} for files in (old, new))
     splits = splits or {}
-    parts = {path for to in splits.values() for path in to}  # one can take the place of a note that went
+    # One can take the place of a note that went
+    parts = {path for to in list_written(splits, old, new).values() for path in to}
     changes = [
         NoteChange(path, (Kind.LINK if path in new.links else Kind.GONE,), before[path], None, path)
         for path in before.keys() - (after.keys() - parts) - set(came_from.values()) - splits.keys()

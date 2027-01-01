@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 from programs import NEEDS_LINKS
-from with_try_outs import commit, find_folder
+from with_try_outs import commit, find_folder, read
 
 NEW = ["docs/shop/prices.md", "docs/shop/labels.md"]
 SPLIT: dict[str, object] = {"note": "docs/shop.md", "do": "split", "to": NEW}
@@ -130,6 +130,113 @@ def test_a_split_that_does_not_fit_is_refused_with_the_reason(
     project: Repo, steps: list[dict[str, object]], reasons: list[str]
 ) -> None:
     assert refuse(project, *steps) == reasons
+
+
+MOVE: dict[str, object] = {"note": "docs/how.md", "do": "move"}
+ACCENT, SAME_ACCENT = "caf\u00e9", "cafe\u0301"  # one letter, and a letter with its accent after it
+ONE_FOLDER = "and on many computers that is one folder"
+
+
+@pytest.mark.parametrize(
+    ("steps", "reasons"),
+    [
+        (
+            [split("docs/how.md/a.md", "docs/how.md/b.md")],
+            [f"docs/how.md/{name}.md can't be made, because docs/how.md is a file and no folder" for name in "ab"],
+        ),
+        (
+            [split("docs/shop.md/a.md", "docs/shop.md/b.md")],
+            [f"docs/shop.md/{name}.md can't be made, because docs/shop.md is a file and no folder" for name in "ab"],
+        ),
+        (
+            [split("docs/a.md", "docs/b.md"), {**MOVE, "to": "docs/a.md/how.md"}],
+            ["docs/a.md/how.md can't be made, because docs/a.md is a file and no folder"],
+        ),
+        (
+            [split("docs/a.md", "docs/Labels.md"), {**MOVE, "to": "docs/labels.md/how.md"}],
+            ["docs/labels.md/how.md can't be made, because docs/Labels.md is a file and no folder"],
+        ),
+        (
+            [{**MOVE, "to": "README.md/how.md"}],
+            ["README.md/how.md can't be made, because README.md is a file and no folder"],
+        ),
+        ([{**MOVE, "to": "old.md"}], ["old.md can't be made, because that is a folder"]),
+        (
+            [split(f"docs/{ACCENT}.md", f"docs/{SAME_ACCENT}.md")],
+            [
+                f"docs/{SAME_ACCENT}.md and docs/{ACCENT}.md differ only in how an accent is written, and on many "
+                "computers that is one file"
+            ],
+        ),
+        (
+            [split("Docs/prices.md", "Docs/labels.md")],
+            [f"Docs/ and docs/ differ only in capitals, {ONE_FOLDER}"],
+        ),
+        ([{**MOVE, "to": "OLD.md/how.md"}], [f"OLD.md/ and old.md/ differ only in capitals, {ONE_FOLDER}"]),
+        (
+            [split(f"{SAME_ACCENT}/prices.md", f"{SAME_ACCENT}/labels.md")],
+            [f"{SAME_ACCENT}/ and {ACCENT}/ differ only in how an accent is written, {ONE_FOLDER}"],
+        ),
+        (
+            [split("private/prices.md", "private/labels.md")],
+            [
+                f"Git ignores private/{name}.md in this project, so it would never be committed"
+                for name in ("labels", "prices")
+            ],
+        ),
+        (
+            [{**MOVE, "to": "private/how.md"}],
+            ["Git ignores private/how.md in this project, so it would never be committed"],
+        ),
+        (
+            [split(".home-keeper/prices.md", ".home-keeper/labels.md")],
+            [
+                f".home-keeper/{name}.md is in a folder that isn't for notes of this project"
+                for name in ("labels", "prices")
+            ],
+        ),
+        (
+            [{**MOVE, "to": ".Home-Keeper/how.md"}],
+            [".Home-Keeper/how.md is in a folder that isn't for notes of this project"],
+        ),
+        ([{**MOVE, "to": ".git/how.md"}], [".git/how.md is in a folder that isn't for notes of this project"]),
+    ],
+)
+def test_a_place_where_no_note_can_be_made_is_refused_also_for_one_that_moves(
+    project: Repo, steps: list[dict[str, object]], reasons: list[str]
+) -> None:
+    project.write(f"{ACCENT}/menu.txt", "Coffee\n")
+    project.write("old.md/menu.txt", "Tea\n")
+    project.write(".gitignore", "private/\n.home-keeper/work/\n")
+    project.commit()
+    assert refuse(project, *steps) == reasons
+
+
+def test_a_folder_can_get_other_capitals_when_all_that_is_in_it_goes_there(project: Repo) -> None:
+    project.write("Shop/prices.md", "# Prices\n")
+    project.write("README.md", "See Shop/prices.md\n")
+    project.commit()
+    assert "1 move to shop/ " in read_right(
+        draw(project, {"note": "Shop/prices.md", "do": "move", "to": "shop/prices.md"})
+    )
+
+
+def test_no_note_can_be_made_in_another_project(project: Repo) -> None:
+    commit_there = read(project, "rev-parse", "HEAD")
+    project.git("update-index", "--add", "--cacheinfo", f"160000,{commit_there},other")
+    project.git("commit", "-q", "-m", "Add a submodule")
+    assert refuse(project, {**MOVE, "to": "other/how.md"}) == [
+        "other/how.md can't be made, because other is another project"
+    ]
+
+
+def test_a_note_in_a_folder_that_git_ignores_can_keep_its_path(project: Repo) -> None:
+    project.write(".gitignore", "docs/\n")
+    project.git("add", ".gitignore")
+    project.git("commit", "-q", "-m", "Ignore the folder from now on")
+    assert refuse(project, split("docs/shop.md", "docs/prices.md")) == [
+        "Git ignores docs/prices.md in this project, so it would never be committed"
+    ]
 
 
 @pytest.mark.parametrize("do", [{"do": "remove"}, {"do": "move", "to": "docs/ways.md"}])

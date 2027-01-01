@@ -21,13 +21,15 @@ SAYS_SOMETHING = re.compile(r"\w")  # the mark of a heading, a list or a table d
 class Part(NamedTuple):
     path: str
     is_there: bool
-    words: int | None  # none for a link, and for one that isn't there
+    is_written: bool  # by the split. A path that was there before has another text then
+    words: int | None  # none for a link, and for one that isn't written
 
 
 class Split(NamedTuple):
     parts: list[Part]
     lost: list[str]  # each piece of the old text that is in no new note
     is_still_there: bool  # the old note as well, and it isn't one of the new ones
+    as_it_was: list[str]  # what the split didn't touch yet: a new note in the place of another one, and the old note
 
     @property
     def words(self) -> int:
@@ -52,10 +54,29 @@ def spell_as_there(splits: Splits, old: CommitFiles, new: CommitFiles) -> Splits
 
 
 def look_at_split(old: CommitFiles, new: CommitFiles, note: str, to: list[str]) -> Split:
-    texts = {path: new.own_notes[path] for path in to if path in new.own_notes}
-    parts = [Part(path, path in new.notes, count_note(texts[path]) if path in texts else None) for path in to]
-    is_still_there = note in new.own_notes and note not in to
-    return Split(parts, find_lost(old.own_notes[note], [*texts.values()]), is_still_there)
+    written = list_written({note: to}, old, new)[note]
+    texts = {path: new.own_notes[path] for path in written if path in new.own_notes}
+    parts = [
+        Part(path, path in new.notes, path in written, count_note(texts[path]) if path in texts else None)
+        for path in to
+    ]
+    as_it_was = [path for path in dict.fromkeys((*to, note)) if path in new.notes and is_same(path, old, new)]
+    lost = [] if note in as_it_was else find_lost(old.own_notes[note], [*texts.values()])
+    return Split(parts, lost, note in new.own_notes and note not in to, as_it_was)
+
+
+def list_written(splits: Splits, old: CommitFiles, new: CommitFiles) -> Splits:
+    """
+    Without the new notes that the split still has to write. In the place of one can be another note, which waits to be
+    moved.
+    """
+    return {
+        note: [path for path in to if path in new.notes and not is_same(path, old, new)] for note, to in splits.items()
+    }
+
+
+def is_same(path: str, old: CommitFiles, new: CommitFiles) -> bool:
+    return old.ids.get(path) == new.ids[path]
 
 
 def find_lost(before: str, after: list[str]) -> list[str]:
