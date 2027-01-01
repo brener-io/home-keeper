@@ -1,6 +1,6 @@
 # Take a first look
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Does your project need HomeKeeper? Your AI helper can find out. It counts your notes and shows one screen: how they
 are now, and how they would be. **Nothing is installed, and nothing in your project changes.**
@@ -56,12 +56,12 @@ Read each time   2,400  ▶  about 600
 ```
 
 From then on, HomeKeeper checks new notes by itself. It tells your helper when one is too long, in the wrong place or
-not linked, and your helper repairs it.
+not linked, to repair it.
 
-- **The left side is counted. The right side is an estimate:** your helper read only a few notes. The setup measures again.
+- **The left side is counted. The right side is an estimate:** your helper read only a few notes.
 - **A bar shows how long a note is.** What you committed stays in Git.
 - **Is a line crooked?** Ask for a plain table.
-- **Choices 1 and 2 both add HomeKeeper to your helper.** With 2, only a copy of your project changes.
+- **1 and 2 both add HomeKeeper to your helper.** With 2, only a copy of your project changes.
 - **What your helper reads** goes [where it always goes](what-it-costs.md#what-leaves-your-computer).
 
 ## For the helper
@@ -97,7 +97,7 @@ up. Leave out symlinks. On Windows, use Git Bash.
 - **Five other notes at most:** loose ones in the main folder first, then the longest. The first part and the
   headings are enough.
 
-For the others, name, place and words will do. Search for each name: does another note lead to it?
+For the others, name and words will do. Search for each name: does another note lead to it?
 
 ### 3. Estimate
 
@@ -119,21 +119,22 @@ Say so first, draw only the left side, and offer no choices.
 
 Draw it like the example, in a code block:
 
-- **Left, as it is now:** the tree, with the full name of each note, its words and a bar. Name the nine longest, or with
+- **Left, as it is now:** the tree with its lines, and the full name of each note, its words and a bar. Name the nine longest, or with
   over 20 notes only those that change. The others share one line for each folder, such as `22 in api/  9,110`, with a bar
   if it fits.
-- **Right, as it would be:** the tree, with only names and bars. Every note of the left is there too, a finished one below the
+- **Right, as it would be:** the tree, with only names and bars. Every left note is there, a finished one below the
   tree, after `░`. So is a split one, with `split into 6 notes` and their names. Only the new ones count, each with
   its own bar. Give no reasons: the setup does.
 - **A long name stays whole:** its words and bar come on the next line, and the right side starts past the longest name.
 - **Bars:** one scale for both sides, with four blocks for the longest note. Parts of a block are `▏▎▍▌▋▊▉`. On each side they
   start in one column.
-- **Below:** all words, and what you read at every start. After `▶`, write "about".
+- **Below:** all words, and what you read at every start. After `▶`, write "about". All words there add up the right side.
+- **Last line:** the three choices.
 
 Check each line first: the right side starts in one column, and ends within 58 letters. If not, show a table: each
 note, its words now, and after.
 
-Under the screen, briefly:
+Under it, briefly:
 
 - the lines about new notes, "From then on"
 - how many notes you didn't read, and how many no other note leads to. Leave out `README.md` and what you read at every
@@ -146,7 +147,7 @@ Under the screen, briefly:
 
 ### 5. Let the person choose
 
-End with the three choices. Install only after their answer:
+End by asking which one. Install only after their answer:
 
 1. **Set it up:** install [the way that fits you](install.md#let-your-helper-do-it). Say what to type next.
 2. **Try it first:** install it the same way. Say what to type for [a try on a copy](try-it-first.md#try-it).

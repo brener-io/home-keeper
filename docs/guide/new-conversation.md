@@ -1,6 +1,6 @@
 # Go on in a new conversation
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Your AI helper reads the whole conversation again each time you say something. So a long one uses up your plan, or your money,
 faster and faster. When it is nearly full, Claude Code and Codex replace it with a summary by themselves, and you don't choose

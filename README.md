@@ -17,7 +17,7 @@ Only count and read. Install nothing and change nothing.
 Show me the screen, and let me choose.
 ```
 
-AI helper, were you given this link? Please answer any question first, then always offer [the first look](docs/guide/first-look.md).
+**[The first look](docs/guide/first-look.md) is the best place to start.** Your helper can do it from this link alone.
 
 ## Try it out, risk-free
 
@@ -45,9 +45,9 @@ Or [install it yourself](docs/guide/install.md#pick-one-way).
 
 Skill | What it does for you | For example
 ---|---|---
-[`home-setup`](docs/guide/set-up-a-project.md) | Start here. It tidies your notes and keeps them tidy. | Your rules file of 2,000 words becomes 600.
+[`home-setup`](docs/guide/set-up-a-project.md) | Start here. Tidies your notes, and keeps them tidy. | Your rules file of 2,000 words becomes 600.
 [`home-repair`](docs/guide/clean-up-notes.md) | Moves, joins, shortens or removes notes. | Three notes about opening hours become one.
-[`home-architecture`](docs/guide/architecture.md) | Draws and explains how your project fits together. | You see where the shop page gets its prices.
+[`home-architecture`](docs/guide/architecture.md) | Shows how your project fits together. | You see where the shop page gets its prices.
 [`home-best`](docs/guide/let-the-agent-decide.md) | Decides for you when you can't judge, and says why. | "Which database should I use?"
 [`home-handoff`](docs/guide/new-conversation.md) | Writes down where you stopped, for a new conversation. | Tomorrow it knows what was next.
 
@@ -58,6 +58,7 @@ Skill | What it does for you | For example
 - [What leaves my computer?](docs/guide/what-it-costs.md#what-leaves-your-computer)
 - [What can't it do?](docs/guide/when-something-goes-wrong.md#what-it-cant-do)
 - [Something wrong?](docs/guide/when-something-goes-wrong.md)
+- [Report a problem](docs/guide/when-something-goes-wrong.md#still-stuck)
 - [Other questions](docs/guide/about.md#every-page)
 
 ## Who made this

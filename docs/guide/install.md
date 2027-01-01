@@ -1,6 +1,6 @@
 # Install HomeKeeper
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Your AI helper doesn't know HomeKeeper yet, so you first add its five **skills**. A skill is a written instruction that
 teaches your helper one job. [What each one does](../../README.md#five-skills). A skill starts when you type its name. Only
@@ -33,7 +33,7 @@ Not sure? Take the first one. Use only one way for each helper: with two you get
 
 ### Let your helper do it
 
-Copy the text from [the front page](../../README.md#set-it-up) and paste it into your helper. It picks the way that fits, and
+Copy the text from [the README](../../README.md#set-it-up) and paste it into your helper. It picks the way that fits, and
 says what to type. It may first ask if it can run a command, or have you run it.
 
 **For the helper:** are you Claude Code or Codex? Then run the terminal commands under your own name below. `npx` is for other

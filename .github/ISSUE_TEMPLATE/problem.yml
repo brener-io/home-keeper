@@ -1,0 +1,45 @@
+name: Something went wrong
+description: HomeKeeper did something wrong, or didn't do what its guide says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read what you write here, also without an account.** So leave these out:
+
+        - the text of your notes, and your code
+        - names of people, customers and projects, also where they are part of a folder or file name
+        - your list of private names
+        - passwords and keys
+
+        Write `my-project` or `a name` in their place. Look at pictures of your screen too before you add one.
+
+        Can private things get out because of a mistake in HomeKeeper? Then don't write it here. [Tell us where only we can read it](https://github.com/brener-io/home-keeper/security/advisories/new).
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+      description: What you typed, and where. For example in Claude Code, in Codex or in a terminal.
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What did you see?
+      description: The message of HomeKeeper, without private things.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: input
+    id: version
+    attributes:
+      label: Which version do you have?
+      description: "Type this in a terminal, in the folder of your project: python3 .home-keeper/home_keeper.py version"
+  - type: input
+    id: computer
+    attributes:
+      label: Which computer and AI helper?
+      placeholder: Mac, Claude Code
