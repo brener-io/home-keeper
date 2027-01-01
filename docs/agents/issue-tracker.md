@@ -21,4 +21,4 @@ Specs and tickets for this repo are GitHub issues. Use the `gh` CLI, which finds
 "Fetch the relevant ticket" means read it as above.
 
 `ready-for-agent` marks a spec or ticket the owner has agreed.
-Keep private details and other projects out of issues, because this repo may go public.
+Keep private details and other projects out of issues, because this repo is public.

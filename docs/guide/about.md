@@ -1,6 +1,6 @@
 # About HomeKeeper
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 After a few weeks of work with an AI helper, a project is full of notes, and nobody knows which ones are still true. Your helper
 believes them all. HomeKeeper is there to stop that.

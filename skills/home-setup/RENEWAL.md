@@ -20,9 +20,15 @@ say how newer versions get to this computer:
 | Nothing about it | "**Newer versions can't arrive by themselves here,** because I don't find home-keeper among the skills on this computer." |
 
 With more than one of these, give the point for each. The person takes the steps in Claude Code's screens and settings: leave
-those settings as they are. For Claude Code, add that nothing is shown when fetching fails. If
-`GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/brener-io/home-keeper` fails, add that this computer has to remember a
-sign-in for it: `gh auth login`, then `gh auth setup-git`.
+those settings as they are. For Claude Code, add that nothing is shown when fetching fails.
+
+Then run `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/brener-io/home-keeper`. **In Codex,** ask for permission to run
+it outside the sandbox, which keeps the network closed. If it fails, add what Git said. The project is public, so this address
+needs no sign-in. `git ls-remote --get-url https://github.com/brener-io/home-keeper` shows the address that Git uses here:
+
+- **The same one:** this computer couldn't reach GitHub just now.
+- **Another one,** such as `git@github.com:brener-io/home-keeper`: a setting of Git here changes it, and that address needs a
+  sign-in, such as an SSH key that GitHub knows.
 
 ## Ask
 

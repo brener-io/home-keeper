@@ -1,6 +1,6 @@
 # How it works
 
-[Back to the front page](../../README.md)
+[Back to the README](../../README.md)
 
 Your AI helper forgets everything between conversations, so it relies on notes in your project. It writes them quickly, and
 nobody tidies up. No single note looks like a mistake, so nobody stops it. A few weeks later the notes are long, some are no

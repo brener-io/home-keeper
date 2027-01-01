@@ -1,5 +1,5 @@
 """
-The front page and the guide behind it, read the way a visitor would click through them.
+The README and the guide behind it, read the way a visitor would click through them.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 from conftest import ROOT
 
-FRONT_PAGE = ROOT / "README.md"
+README = ROOT / "README.md"
 GUIDE = ROOT / "docs/guide"
-PAGES = [FRONT_PAGE, *sorted(GUIDE.rglob("*.md"))]
+PAGES = [README, *sorted(GUIDE.rglob("*.md"))]
 BLOCK = re.compile(r"^ *```.*?^ *```", re.DOTALL | re.MULTILINE)
 # No page has a link or a picture in HTML now. It is here because one that isn't seen is never reported.
 LINK = re.compile(r"\]\(([^)\s]+)|(?:href|src)=\"([^\"\s]+)")
@@ -80,6 +80,6 @@ def test_each_of_three_headings_with_the_same_words_has_a_link_of_its_own(tmp_pa
     assert find_broken_links(page) == ["#what-it-costs-3"]
 
 
-def test_every_page_of_the_guide_can_be_reached_from_the_front_page() -> None:
+def test_every_page_of_the_guide_can_be_reached_from_the_readme() -> None:
     assert GUIDE.is_dir()
-    assert sorted(set(PAGES) - set(walk_from(FRONT_PAGE))) == []
+    assert sorted(set(PAGES) - set(walk_from(README))) == []
