@@ -80,6 +80,13 @@ class FoundStage(NamedTuple):
         return self.stage in (Stage.NOT_ALL_DONE, Stage.PLAN_UNKNOWN, Stage.MADE)
 
     @property
+    def can_leave_out_what_is_open(self) -> bool:
+        """
+        That is always so for a number without a commit. A split that is half done has one.
+        """
+        return self.can_leave_out or not self.progress.begun
+
+    @property
     def where(self) -> str:
         """
         For the person, as the start of a sentence. Empty when no branch has any of it.

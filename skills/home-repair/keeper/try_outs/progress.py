@@ -12,6 +12,7 @@ from keeper.errors import SetupError
 from keeper.note_files.clean_up_plan import Do, read_json, read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.splits import find_missing_notes
 from keeper.wording import join_words, put_in_one_line, start_sentence
 
 
@@ -20,6 +21,7 @@ class Progress(NamedTuple):
     done: tuple[int, ...] = ()
     left_out: tuple[int, ...] = ()  # on purpose. A commit of the try-out says so
     why: str = ""  # nobody can tell, because of its plan
+    begun: tuple[tuple[int, tuple[str, ...]], ...] = ()  # each split that is open, with the new notes it has to make
 
     @property
     def planned(self) -> int:
@@ -42,7 +44,15 @@ class Progress(NamedTuple):
         out = f" Left out: {name_numbers(left_out)}." if left_out else ""
         return (
             f"Numbers of the plan that are done: {len(done)} of {self.planned}.{out} "
-            f"Still open: {name_numbers(self.open)}."
+            f"Still open: {name_numbers(self.open)}.{self.say_what_is_missing(self.open)}"
+        )
+
+    def say_what_is_missing(self, numbers: Collection[int]) -> str:
+        """
+        To go on after a sentence about these numbers.
+        """
+        return "".join(
+            f" Number {number} has no {join_words(paths)} yet." for number, paths in self.begun if number in numbers
         )
 
 
@@ -50,12 +60,13 @@ def find_progress(root: Path, one: TryOut) -> Progress:
     """
     Also when a branch of the person has all of it already, for as long as its own branch and its folder are there.
     """
-    numbers = read_numbers(root, one)
-    done, left_out = tuple(numbers.kept), tuple(numbers.out)
+    numbers, missing = read_numbers(root, one), find_missing_notes(root, one)
+    done, left_out = tuple(number for number in numbers.kept if number not in missing), tuple(numbers.out)
+    begun = tuple((number, tuple(paths)) for number, paths in missing.items())
     if not one.plan.is_file():
         return Progress((), done, left_out, "there is no plan to compare it with")
     try:
-        return Progress(tuple(read_numbered_notes(one.plan)), done, left_out)
+        return Progress(tuple(read_numbered_notes(one.plan)), done, left_out, begun=begun)
     except SetupError as problem:
         return Progress((), done, left_out, put_in_one_line(f"{problem}"))
 

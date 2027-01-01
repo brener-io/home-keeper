@@ -4,56 +4,18 @@ A note that is split into several, in the comparison of a try-out: with its new 
 
 from __future__ import annotations
 
-import json
 import shlex
 
 import pytest
 from conftest import Repo
-from with_try_outs import commit, find_folder
-
-PRICES, LABELS = "docs/shop/prices.md", "docs/shop/labels.md"
-
-
-def write_part(about: str, lines: int) -> str:
-    """
-    Seven words in each line, and two in the title.
-    """
-    return f"# {about}\n\n" + "".join(f"Rule {number} about {about} is useful here.\n" for number in range(lines))
-
-
-BIG, SMALL = write_part("prices", 100), write_part("labels", 20)
-SPLIT: dict[str, object] = {"note": "docs/shop.md", "do": "split", "to": [PRICES, LABELS]}
+from with_splits import BIG, LABELS, PRICES, SMALL, SPLIT, split, start, write_notes, write_part
+from with_try_outs import commit
 
 
 @pytest.fixture
 def project(bare_repo: Repo) -> Repo:
-    """
-    With one note about two things. Most of it is about the first.
-    """
-    bare_repo.write("AGENTS.md", "# Rules\n\nSee README.md, docs/shop.md and docs/how.md.\n")
-    bare_repo.write("README.md", "# Bakery\n")
-    bare_repo.write("docs/shop.md", BIG + "\n" + SMALL)
-    bare_repo.write("docs/how.md", write_part("ovens", 30))
-    bare_repo.commit()
+    write_notes(bare_repo)
     return bare_repo
-
-
-def start(project: Repo, *steps: dict[str, object]) -> Repo:
-    """
-    The separate folder of a try-out with this plan.
-    """
-    plan = project.path.parent / "plan.json"
-    plan.write_text(json.dumps({"notes": [*steps]}), encoding="utf-8")
-    done = project.keeper("try-out", "start", "--plan", str(plan))
-    assert (done.returncode, done.stderr) == (0, "")
-    return project.at(find_folder(project))
-
-
-def split(there: Repo, notes: dict[str, str], message: str = "1: Split the note about the shop") -> None:
-    there.git("rm", "-q", "docs/shop.md")
-    for path, text in notes.items():
-        there.write(path, text)
-    commit(there, message)
 
 
 def compare(repo: Repo, *more: str) -> str:

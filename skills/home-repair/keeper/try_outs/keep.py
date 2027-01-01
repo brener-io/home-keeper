@@ -68,7 +68,7 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
         # So the same command can run twice
         still_in = [number for number in sorted({*numbers.kept, *still_open}) if number in leaves_out]
         if still_in:
-            insist_they_can_go(found, still_in, applies)
+            insist_they_can_go(found, still_in, numbers, applies)
         if applies:
             insist_none_is_open(one, found, leaves_out)
         # Asked by itself, because a merge can also be half done when all of it is in their branch already
@@ -117,10 +117,14 @@ def insist_none_is_open(one: TryOut, found: FoundStage, leaves_out: list[int]) -
     """
     still_open = [number for number in found.progress.open if number not in leaves_out]
     if still_open and not found.is_joined and not is_merging(one):
+        less = (
+            f" To keep only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}."
+            if found.can_leave_out_what_is_open
+            else ""
+        )
         raise SetupError(
-            f"not all of it is done. Still open: {name_numbers(still_open)}. home-setup goes on with that. To keep "
-            f"only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}. "
-            "Nothing was changed."
+            f"not all of it is done. Still open: {name_numbers(still_open)}."
+            f"{found.progress.say_what_is_missing(still_open)} home-setup goes on with that.{less} Nothing was changed."
         )
 
 
@@ -128,17 +132,17 @@ def say_how_to_leave_out(numbers: list[int]) -> str:
     return f"{KEEP} --apply --except {' '.join(f'{number}' for number in sorted({*numbers}))}"
 
 
-def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> None:
-    made = [number for number in numbers if number not in found.progress.open]
+def insist_they_can_go(found: FoundStage, going: list[int], numbers: Numbers, applies: bool) -> None:
+    made = [number for number in going if number in numbers.kept]
     if found.stage is Stage.IN_PROJECT and not made:
         raise SetupError(
-            f"{name_numbers(numbers)} can't be taken out, because that was never done, and the rest is in "
+            f"{name_numbers(going)} can't be taken out, because that was never done, and the rest is in "
             f"{found.place} already. Nothing was changed."
         )
     if not applies:
         raise SetupError(
             "--except only counts together with --apply, after the person's yes: "
-            f"{say_how_to_leave_out(numbers)}. Nothing was changed."
+            f"{say_how_to_leave_out(going)}. Nothing was changed."
         )
     if not made:
         return
@@ -299,9 +303,8 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
             return 0
         if found.progress.open and not found.is_joined:
             leave_out = say_how_to_leave_out(found.progress.open)
-            print(
-                f"home-setup goes on with what is open. To keep only what is done, after the person's yes: {leave_out}"
-            )
+            less = f" To keep only what is done, after the person's yes: {leave_out}"
+            print(f"home-setup goes on with what is open.{less if found.can_leave_out_what_is_open else ''}")
             return 0
         less = " To leave numbers out, add them, such as --except 2 4" if found.can_leave_out and numbers.kept else ""
         print(f"After the person's yes: {KEEP} --apply.{less}")
