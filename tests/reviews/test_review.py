@@ -914,10 +914,13 @@ def test_somebody_elses_push_hook_stays_and_still_gets_its_input(shed: Repo) -> 
     hook = shed.path / ".git/hooks/pre-push"
     shed.write(".git/hooks/pre-push", "#!/bin/sh\ncat > seen.txt\n")
     hook.chmod(0o755)
-    told = shed.keeper("install", str(shed.path)).stdout
+    shed.keeper("install", str(shed.path))
     assert hook.read_text(encoding="utf-8") == "#!/bin/sh\ncat > seen.txt\n"
-    line = next(line.strip() for line in told.splitlines() if "check --push" in line)
-    shed.write(".git/hooks/pre-push", f"#!/bin/sh\n{line}\ncat > seen.txt\n")
+    done = shed.keeper("install", str(shed.path), "--into-own-hooks", "pre-push")
+    assert done.returncode == 0, done.stderr
+    first, line, rest = hook.read_text(encoding="utf-8").split("\n", 2)
+    assert (first, rest) == ("#!/bin/sh", "cat > seen.txt\n")
+    assert "check --push" in line
     write_code(shed, "shelf.py", 12)
     shed.commit()
     assert "12 changed lines of code" in push(shed, "origin", "shelf")

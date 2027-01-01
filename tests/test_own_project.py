@@ -142,7 +142,7 @@ def test_in_the_main_folder_install_leaves_a_hook_that_is_there(own: Repo, there
     done = own.keeper("install", ".")
     assert done.returncode == 0, done.stderr
     assert hook.read_bytes() == there.encode()
-    assert "put this line" in done.stdout or "Add this line" in done.stdout
+    assert "It goes in by hand, only after the person's yes to that file:" in done.stdout
 
 
 def test_in_the_main_folder_a_hook_stays_also_while_the_skill_is_being_moved(own: Repo) -> None:
