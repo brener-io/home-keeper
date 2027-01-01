@@ -8,17 +8,21 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.note_files.clean_up_plan import count_numbers
+from keeper.note_files.clean_up_plan import read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
 from keeper.wording import join_words, put_in_one_line, start_sentence
 
 
 class Progress(NamedTuple):
-    planned: int = 0
+    notes: tuple[str, ...] = ()  # of each number of the plan, from 1 on
     done: tuple[int, ...] = ()
     left_out: tuple[int, ...] = ()  # on purpose. A commit of the try-out says so
     why: str = ""  # nobody can tell, because of its plan
+
+    @property
+    def planned(self) -> int:
+        return len(self.notes)
 
     @property
     def open(self) -> list[int]:
@@ -48,11 +52,11 @@ def find_progress(root: Path, one: TryOut) -> Progress:
     numbers = read_numbers(root, one)
     done, left_out = tuple(numbers.kept), tuple(numbers.out)
     if not one.plan.is_file():
-        return Progress(0, done, left_out, "there is no plan to compare it with")
+        return Progress((), done, left_out, "there is no plan to compare it with")
     try:
-        return Progress(count_numbers(one.plan), done, left_out)
+        return Progress(tuple(read_numbered_notes(one.plan)), done, left_out)
     except SetupError as problem:
-        return Progress(0, done, left_out, put_in_one_line(f"{problem}"))
+        return Progress((), done, left_out, put_in_one_line(f"{problem}"))
 
 
 def name_numbers(numbers: list[int]) -> str:

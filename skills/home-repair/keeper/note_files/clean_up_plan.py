@@ -95,10 +95,10 @@ def read_plan(file: Path, files: CommitFiles) -> Plan:
     return Plan(steps, files.count_notes(config), problems)
 
 
-def count_numbers(file: Path) -> int:
+def read_numbered_notes(file: Path) -> list[str]:
     """
-    How many steps have one, in a plan that the person said yes to. It isn't compared with the notes again, because
-    those have changed since, and another version can have other rules.
+    The note of each step that has a number, in a plan that the person said yes to. It isn't compared with the
+    notes again, because those have changed since, and another version can have other rules.
     """
     said = read_json(file)
     steps = said.get("notes") if isinstance(said, dict) else None
@@ -107,7 +107,7 @@ def count_numbers(file: Path) -> int:
     unknown = [f"{one.get('do')}" for one in steps if one.get("do") not in [do.value for do in Do]]
     if unknown:
         raise SetupError(f"the plan has a step that this version doesn't know: {shorten_line(unknown[0])}")
-    return sum(one["do"] != Do.LEAVE.value for one in steps)
+    return [shorten_line(f"{one.get('note')}") for one in steps if one["do"] != Do.LEAVE.value]
 
 
 def read_json(file: Path) -> object:

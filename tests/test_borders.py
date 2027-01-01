@@ -174,15 +174,10 @@ MAY_ALSO_IMPORT = {
         "try_out_place",
         "try_outs.kept",
         "try_outs.loss",
-        "try_outs.numbers",
+        "try_outs.progress",
         "try_outs.stage",
     },
-    "try_outs.numbers": {
-        "note_files.clean_up_plan",
-        "note_files.commit_files",
-        "note_files.rules",
-        "try_out_place",
-    },
+    "try_outs.numbers": {"note_files.rules", "try_out_place"},
     "try_outs.kept": {"try_out_place", "try_outs.new_commit"},
     "try_outs.new_commit": {"try_out_place"},
     "try_outs.record": {

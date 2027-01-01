@@ -152,12 +152,12 @@ def test_one_that_was_joined_before_all_its_steps_were_done_is_named_as_that(
     halfway: Tried, go_in: Callable[[Tried], None]
 ) -> None:
     go_in(halfway)
-    said = "It went into main before all its steps were done. Still open, by the numbers of its plan:\n"
-    named = f"{said}  - 2: docs/two.md\n  - 3: docs/three.md\n"
+    said = "It went into main before all its steps were done. Numbers of the plan that are done: "
+    named = f"{said}1 of 3. Still open: 2 and 3.\n  - 2: docs/two.md\n  - 3: docs/three.md\n"
     assert named in ask(halfway.mine, "try-out")
     assert named in keep_well(halfway)
     do_number(halfway, 2, "two")
-    assert f"{said}  - 3: docs/three.md\n" in ask(halfway.mine, "try-out")
+    assert f"{said}2 of 3. Still open: 3.\n  - 3: docs/three.md\n" in ask(halfway.mine, "try-out")
     do_number(halfway, 3, "three")
     assert "Still open" not in ask(halfway.mine, "try-out")
     start = read(halfway.mine, "rev-parse", "HEAD~1" if go_in is squash_here else "HEAD^1")

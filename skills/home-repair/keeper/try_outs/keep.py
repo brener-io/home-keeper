@@ -242,7 +242,7 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         tell_what_is_open(root, one, found)
     if numbers.out:
         print(f"Taken out: {name_numbers([*numbers.out])}.")
-    if found.progress.said:
+    if found.progress.said and not (found.part_in and found.progress.open):  # that was told above
         print(found.progress.said)
     if found.stage is Stage.WAITS_FOR_CHOICE:
         tell_conflicts(root, one)

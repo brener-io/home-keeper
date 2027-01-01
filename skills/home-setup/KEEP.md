@@ -29,6 +29,8 @@ It takes those numbers out, writes in the settings what the way back needs, and 
 changes only the try-out. It ends with exit code 1 when it did its part and something has to be done before it can go on. What it can
 say:
 
+- **"Not all of it is done":** nothing was changed. Name the open numbers, and ask: "Shall I do these too, or keep only what is
+  done?" To do them, go on in step 3 of [TRY-OUT.md](TRY-OUT.md). To keep only what is done, run the command that it printed.
 - **A number can't be taken out like this:** nothing was changed. Tell the person which number touched the same lines, and ask
   which they want: leave that one out too, or you take this one out by hand, the way it says.
 - **They want a number back after all:** `git revert --no-edit` the commit that says "Take out", in `<folder>`. What that commit
