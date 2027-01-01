@@ -30,6 +30,7 @@ from keeper.try_outs.newest import (
     is_merging,
 )
 from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, read_numbers
+from keeper.try_outs.progress import name_numbers
 from keeper.try_outs.record import record_try_out
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none
@@ -57,15 +58,19 @@ def keep_try_out(root: Path, applies: bool, leaves_out: list[int]) -> int:
             raise SetupError(f"a part of the try-out is gone, so it can't be kept. What is left: {COMMAND}")
         insist_it_can_go_in(one, found)
         numbers = read_numbers(root, one)
-        unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out}]
+        still_open = found.progress.open
+        unknown = [f"{number}" for number in leaves_out if number not in {*numbers.kept, *numbers.out, *still_open}]
         if unknown:
             raise SetupError(f"the clean-up has no number {join_words(unknown)}. Nothing was changed.")
         is_done = found.stage is Stage.IN_PROJECT
         if not is_done:
             insist_it_can_be_read(one, found)
-        still_in = [number for number in numbers.kept if number in leaves_out]  # so the same command can run twice
+        # So the same command can run twice
+        still_in = [number for number in sorted({*numbers.kept, *still_open}) if number in leaves_out]
         if still_in:
             insist_they_can_go(found, still_in, applies)
+        if applies:
+            insist_none_is_open(one, found, leaves_out)
         # Asked by itself, because a merge can also be half done when all of it is in their branch already
         if applies and not is_merging(one) and not is_done:
             make_ready(root, one, found.mine, still_in, numbers)
@@ -106,13 +111,33 @@ def insist_it_can_be_read(one: TryOut, found: FoundStage) -> None:
         raise SetupError(found.why)
 
 
+def insist_none_is_open(one: TryOut, found: FoundStage, leaves_out: list[int]) -> None:
+    """
+    Of the numbers of the plan. What is in a branch already is finished first, for the way back.
+    """
+    still_open = [number for number in found.progress.open if number not in leaves_out]
+    if still_open and not found.part_in and not is_merging(one):
+        raise SetupError(
+            f"not all of it is done. Still open: {name_numbers(still_open)}. home-setup goes on with that. To keep "
+            f"only what is done, after the person's yes: {say_how_to_leave_out(still_open + leaves_out)}. "
+            "Nothing was changed."
+        )
+
+
+def say_how_to_leave_out(numbers: list[int]) -> str:
+    return f"{KEEP} --apply --except {' '.join(f'{number}' for number in sorted({*numbers}))}"
+
+
 def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> None:
-    named = join_words([f"{number}" for number in numbers])
     if not applies:
         raise SetupError(
-            f"--except only counts together with --apply, after the person's yes: {KEEP} --apply --except "
-            f"{' '.join(f'{number}' for number in numbers)}. Nothing was changed."
+            "--except only counts together with --apply, after the person's yes: "
+            f"{say_how_to_leave_out(numbers)}. Nothing was changed."
         )
+    made = [number for number in numbers if number not in found.progress.open]
+    if not made:
+        return
+    named = name_numbers(made)
     place = found.place or found.part_in
     if place:
         what = "all of it is" if found.place else "work of the try-out is already"
@@ -125,7 +150,7 @@ def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> 
 
 
 def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
-    insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept[number]])
+    insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept.get(number, [])])
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
@@ -172,11 +197,13 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
     """
     All of them in one commit, so that no number can be half gone.
     """
-    commits = sorted((commit for number in leaves_out for commit in numbers.kept[number]), key=lambda one: -one.place)
-    named = join_words([f"{number}" for number in leaves_out])
+    made = (commit for number in leaves_out for commit in numbers.kept.get(number, []))  # an open one has none
+    commits = sorted(made, key=lambda one: -one.place)
+    named = name_numbers(leaves_out)
     before = find_commit(one.folder, "HEAD")
     try:
-        git(one.folder, *FOLLOWING, "revert", "--no-commit", *(commit.commit for commit in commits))
+        if commits:
+            git(one.folder, *FOLLOWING, "revert", "--no-commit", *(commit.commit for commit in commits))
         git(one.folder, *FOLLOWING, "commit", "--quiet", "--allow-empty", "-m", f"Take out {named}")
     except (SetupError, KeyboardInterrupt) as problem:
         paths = split_names(git(one.folder, "diff", "--name-only", "--diff-filter=U", "-z"))
@@ -212,7 +239,9 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
     if found.where:
         print(f"{start_sentence(found.where)}.")
     if numbers.out:
-        print(f"Taken out: {join_words([f'{number}' for number in numbers.out])}.")
+        print(f"Taken out: {name_numbers([*numbers.out])}.")
+    if found.progress.said:
+        print(found.progress.said)
     if found.stage is Stage.WAITS_FOR_CHOICE:
         tell_conflicts(root, one)
         return int(applies)
@@ -224,20 +253,26 @@ def tell_stage(root: Path, one: TryOut, numbers: Numbers, found: FoundStage, app
         print_some(broken, "")
     if found.stage is Stage.CANNOT_TELL:  # since their newest work came in
         raise SetupError(found.why)
-    if found.stage is not Stage.MADE and found.can_leave_out and numbers.kept:
+    if not found.is_first_choice and found.can_leave_out and numbers.kept:
         tell_numbers(root, numbers)
         print(f"To leave numbers out after all: {KEEP} --apply --except 2 4")
     if found.stage is Stage.PARTS_TAKEN_OUT:
         if not tell_newer_on_server(root, found):
             print(f"Then go on: {KEEP} --apply")
         return int(applies)
-    if found.stage is Stage.MADE:
+    if found.is_first_choice:
         tell_numbers(root, numbers)
         print(f"It goes into {name_branch(mine)}.")
         tell_what_comes_along(root, one, mine)
         tell_uncommitted(root)
         tell_files_in_the_way(root, mine, one.branch_ref)
         if tell_newer_on_server(root, found):
+            return 0
+        if found.progress.open and not found.part_in:
+            leave_out = say_how_to_leave_out(found.progress.open)
+            print(
+                f"home-setup goes on with what is open. To keep only what is done, after the person's yes: {leave_out}"
+            )
             return 0
         less = " To leave numbers out, add them, such as --except 2 4" if found.can_leave_out and numbers.kept else ""
         print(f"After the person's yes: {KEEP} --apply.{less}")

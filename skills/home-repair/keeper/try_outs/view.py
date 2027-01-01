@@ -91,7 +91,12 @@ def say_how_to_go_on(root: Path, one: TryOut, found: FoundStage) -> str:
         return f"{where}{put_in_one_line(first)}. After that, look again: {COMMAND}"
     if found.newer_work:
         where += f"{found.newer_work} Before you keep it, bring {name_branch(found.mine)} up to date. "
-    if found.stage is Stage.MADE:
+    if found.progress.said:
+        where += f"{found.progress.said} "
+    if found.stage is Stage.NOT_ALL_DONE:
+        goes_on = f"home-setup goes on with number {found.progress.open[0]}."
+        return f"{where}{goes_on} To see what there is so far: {COMMAND} result"
+    if found.is_first_choice:
         return f"{where}To see it and choose: {COMMAND} result"
     if found.stage is Stage.MADE_READY:
         return f"{where}The rest shows from a branch of your own. Go to one, and then: {COMMAND} keep"

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from programs import LIMIT, find_sh, run_apart
 from stand_in import StandIn
-from with_try_outs import HOW, PLAN, Tried, commit, find_folder
+from with_try_outs import HOW, PLAN, STEPS, Tried, commit, find_folder
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills/home-repair/home_keeper.py"  # not a link to it, which is a text file on some computers
@@ -247,8 +247,8 @@ def shop(repo: Repo) -> Repo:
 @pytest.fixture
 def tried(bare_repo: Repo) -> Tried:
     """
-    A try-out of which the clean-up is done. Number 2 has two commits, 3 links to where it put the plan, and 4 stands
-    alone.
+    A try-out with every number of its plan done. Number 2 has two commits, 3 links to where it put the plan, and 4
+    stands alone.
     """
     mine = bare_repo
     mine.write("AGENTS.md", "# Rules\n\nThe plan is in PLAN.md, and the rest in docs/how.md.\n")
@@ -257,8 +257,11 @@ def tried(bare_repo: Repo) -> Tried:
     mine.write("docs/old.md", "# Old\n\nThis is finished.\n")
     mine.write("docs/index.md", "# Index\n\nSee how.md and old.md.\n")
     mine.commit()
-    done = mine.keeper("try-out", "start")
+    plan = mine.path.parent / "plan.json"
+    plan.write_text(json.dumps({"notes": STEPS}), encoding="utf-8")
+    done = mine.keeper("try-out", "start", "--plan", str(plan))
     assert (done.returncode, done.stderr) == (0, "")
+    plan.unlink()
     folder = find_folder(mine)
     there = mine.at(folder)
     there.write("docs/how.md", HOW.replace("Way 19 goes like this.\n", ""))

@@ -444,6 +444,15 @@ SAID = {
         warns=True,
     ),
     "WAITS_FOR_CHOICE": Said("waits for your choice", "keep", ALL_OR_NOTHING, "Your newest work isn't in yet"),
+    "NOT_ALL_DONE": Said(
+        "not all of it is done",
+        "result",
+        ["Go on", "Keep only what is done", "Keep nothing"],
+        "To keep only what is done",
+    ),
+    "PLAN_UNKNOWN": Said(
+        "made, but maybe not all of it", "result", KEEP_OR_NOT, "so nobody can tell if all of it is done"
+    ),
     "MADE": Said("made, and you can choose", "result", KEEP_OR_NOT, "To leave numbers out, add them"),
     "PARTS_TAKEN_OUT": Said("parts taken out, not ready yet", "keep", KEEP_OR_NOT, "Taken out: 2.\n"),
     "MADE_READY": Said("made ready", "keep", NOT_NOW, "you are not on a branch of your own"),
@@ -474,6 +483,14 @@ def go_through_every_stage(tried: Tried) -> Generator[str]:
     mine.git("update-ref", mark, "HEAD")  # where it is until the setup is in
     yield "STOPPED"
     mine.git("update-ref", mark, setup)
+    tip = read(there, "rev-parse", "HEAD")
+    there.git("reset", "-q", "--hard", "HEAD~3")
+    yield "NOT_ALL_DONE"
+    there.git("reset", "-q", "--hard", tip)
+    plan = there.path / ".home-keeper/work/try-out/plan.json"
+    kept_plan = plan.rename(mine.path.parent / "plan.json")
+    yield "PLAN_UNKNOWN"
+    kept_plan.rename(plan)
     yield "MADE"
     mine.git("branch", "-q", "-D", tried.starting_point)
     yield "PART_GONE"
@@ -532,12 +549,15 @@ def test_at_every_stage_every_command_says_the_same(tried: Tried) -> None:
         kept = keep(tried)
         assert said.keep in kept.stdout + kept.stderr, stage
         # What is offered isn't refused, and what is refused isn't offered
-        is_offered = bool({"Keep all", "Finish it", "Remove the separate folder"} & {*said.choices})
+        is_offered = bool(
+            {"Keep all", "Keep only what is done", "Finish it", "Remove the separate folder"} & {*said.choices}
+        )
         assert (stage, kept.returncode == 0) == (stage, is_offered)
         # The command that goes on isn't refused either, unless the line says what comes first
         is_refused = kept.returncode != 0 and said.goes_on == "keep"
         assert (stage, is_refused) == (stage, "a branch of your own" in first)
-        assert (stage, "--except" in kept.stdout) == (stage, "Keep all except..." in said.choices)
+        leaves_out = bool({"Keep all except...", "Keep only what is done"} & {*said.choices})
+        assert (stage, "--except" in kept.stdout) == (stage, leaves_out)
         assert (stage, "going back isn't ready yet" in remove(tried)) == (stage, said.warns)
     assert seen == set(SAID)
 

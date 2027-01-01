@@ -42,13 +42,13 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     ranked = rank_changes(comparison)
     shown = ranked if shows_all else ranked[:MOST_ON_A_SCREEN]
     parts: list[Halves | Section] = []
-    warnings = warn(comparison)
-    if warnings:
-        parts.append(Section("", [Line(text=text) for text in warnings]))
+    found = find_stage(root, one)
+    first = [*filter(None, [found.progress.said]), *warn(comparison)]
+    if first:
+        parts.append(Section("", [Line(text=text) for text in first]))
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
-    found = find_stage(root, one)
     choices = Choices(["Decide later"])
     if not reason:
         choices = find_choices(found, bool(read_numbers(root, one).kept), say_why_not_kept(one, found))
@@ -64,7 +64,8 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     parts.append(Section("YOUR WAY BACK", draw_way_back(reason, found)))
     if choices.why:
         parts.append(Section("", [Line(text=choices.why)]))
-    print(draw_panel("2 of 2 · THE RESULT", parts, offered, columns))
+    title = "THE RESULT SO FAR" if found.progress.open else "THE RESULT"
+    print(draw_panel(f"2 of 2 · {title}", parts, offered, columns))
     return 0
 
 
@@ -76,10 +77,13 @@ def find_choices(found: FoundStage, has_numbers: bool, refusal: str) -> Choices:
     last = "Remove the separate folder" if is_in else "Keep nothing"
     if found.stage is Stage.IN_PROJECT:
         return Choices([last])
+    goes_on = found.progress.open and not is_in
     if refusal:
-        return Choices(["Decide later", last], f"It can't be kept like this: {refusal}")
+        return Choices(["Go on" if goes_on else "Decide later", last], f"It can't be kept like this: {refusal}")
     waits = "Your newest work is only half in, and waits for your choice."
     why = waits if found.stage is Stage.WAITS_FOR_CHOICE else ""
+    if goes_on:
+        return Choices(["Go on", *([] if why or not has_numbers else ["Keep only what is done"]), last], why)
     if is_in or not has_numbers:
         return Choices(["Finish it" if is_in else "Keep all", last], why)
     if found.can_leave_out:

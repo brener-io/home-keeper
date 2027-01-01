@@ -22,7 +22,7 @@ from keeper.try_outs.kept import (
     read_starting_commit,
 )
 from keeper.try_outs.newest import find_last_merge, is_merging
-from keeper.try_outs.numbers import read_numbers
+from keeper.try_outs.progress import Progress, find_progress
 from keeper.try_outs.record import is_up_to_date
 
 
@@ -38,6 +38,8 @@ class Stage(Enum):
     CANNOT_TELL = "can't tell"  # its settings can't be read
     IN_PROJECT_NOT_FINISHED = "in your project, not finished"  # no settings there know its beginning, for the way back
     WAITS_FOR_CHOICE = "waits for your choice"  # bringing in the person's newest work is half done
+    NOT_ALL_DONE = "not all of it is done"  # numbers of its plan are open
+    PLAN_UNKNOWN = "made, but maybe not all of it"  # it has no plan, or one that can't be read
     MADE = "made, and you can choose"
     PARTS_TAKEN_OUT = "parts taken out, not ready yet"
     MADE_READY = "made ready"  # more than this only shows from a branch of the person's own
@@ -55,6 +57,7 @@ class FoundStage(NamedTuple):
     is_unfinished: bool = False  # one of those has it, and no settings there remember where it began
     can_leave_out: bool = False  # whether a number of the clean-up can still be taken out
     why: str = ""  # it can't tell
+    progress: Progress = Progress()  # with nothing in it when all of the try-out is in a branch already
     newer_place: str = ""  # the branch on the Git server that has work that theirs doesn't, by its name
 
     @property
@@ -63,6 +66,13 @@ class FoundStage(NamedTuple):
         Its setup is in, and both of its branches are there.
         """
         return self.stage not in (Stage.STOPPED, Stage.PART_GONE)
+
+    @property
+    def is_first_choice(self) -> bool:
+        """
+        The person didn't choose yet what to keep of it.
+        """
+        return self.stage in (Stage.NOT_ALL_DONE, Stage.PLAN_UNKNOWN, Stage.MADE)
 
     @property
     def where(self) -> str:
@@ -105,11 +115,15 @@ def find_stage(root: Path, one: TryOut) -> FoundStage:
         return found._replace(stage=Stage.CANNOT_TELL, why=str(problem))
     if place:
         return found._replace(stage=Stage.IN_PROJECT_NOT_FINISHED)
+    found = found._replace(progress=find_progress(root, one))
     if is_merging(one):
         return found._replace(stage=Stage.WAITS_FOR_CHOICE)
     newer_place = find_newer_on_server(root, one, mine)
-    if not is_made_ready:
-        stage = find_stage_before(root, one)
+    # What is in a branch already has to be finished first, for the way back. The rest can come after that.
+    if found.progress.open and not (part_in and is_made_ready):
+        stage = Stage.NOT_ALL_DONE
+    elif not is_made_ready:
+        stage = find_stage_before(found.progress)
     else:
         stage = Stage.NEWER_ON_SERVER if newer_place else find_stage_once_ready(root, one, mine)
     can_leave_out = not part_in and not find_last_merge(root, one)
@@ -129,8 +143,10 @@ def find_newer_on_server(root: Path, one: TryOut, mine: str) -> str:
     return name_branch(place) if newer - {*git(root, *made_here).split()} else ""
 
 
-def find_stage_before(root: Path, one: TryOut) -> Stage:
-    return Stage.PARTS_TAKEN_OUT if read_numbers(root, one).out else Stage.MADE
+def find_stage_before(progress: Progress) -> Stage:
+    if progress.left_out:
+        return Stage.PARTS_TAKEN_OUT
+    return Stage.PLAN_UNKNOWN if progress.why else Stage.MADE
 
 
 def find_stage_once_ready(root: Path, one: TryOut, mine: str) -> Stage:

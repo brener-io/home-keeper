@@ -188,7 +188,8 @@ MAY_ALSO_IMPORT = {
         "try_out_place",
         "try_outs.kept",
     },
-    "try_outs.stage": {"try_out_place", "try_outs.kept", "try_outs.newest", "try_outs.numbers", "try_outs.record"},
+    "try_outs.progress": {"note_files.clean_up_plan", "try_out_place", "try_outs.numbers"},
+    "try_outs.stage": {"try_out_place", "try_outs.kept", "try_outs.newest", "try_outs.progress", "try_outs.record"},
     "try_outs.keep": {
         "note_files.commit_files",
         "note_files.rules",
@@ -198,6 +199,7 @@ MAY_ALSO_IMPORT = {
         "try_outs.make",
         "try_outs.newest",
         "try_outs.numbers",
+        "try_outs.progress",
         "try_outs.record",
         "try_outs.stage",
         "try_outs.view",

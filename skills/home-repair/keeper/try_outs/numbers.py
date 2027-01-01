@@ -33,7 +33,7 @@ class Commit(NamedTuple):
 
 class Numbers(NamedTuple):
     kept: dict[int, list[Commit]]  # what the clean-up still holds, the oldest commit first
-    out: dict[int, list[Commit]]  # what was taken back, and isn't in it again
+    out: dict[int, list[Commit]]  # what was taken back, or left out before it was made, and isn't in it again
 
 
 def read_numbers(root: Path, one: TryOut) -> Numbers:
@@ -54,11 +54,10 @@ def read_numbers(root: Path, one: TryOut) -> Numbers:
             continue
         moved, goes_out = read_taken_out(said)
         source, target = (kept, out) if goes_out else (out, kept)
-        for number in moved & source.keys():
-            target[number] = sorted([*target.get(number, []), *source.pop(number)], key=lambda one: one.place)
-    return Numbers(
-        dict(sorted(kept.items())), {number: commits for number, commits in sorted(out.items()) if number not in kept}
-    )
+        for number in moved if goes_out else moved & source.keys():
+            target[number] = sorted([*target.get(number, []), *source.pop(number, [])], key=lambda one: one.place)
+    kept = {number: commits for number, commits in sorted(kept.items()) if commits}
+    return Numbers(kept, {number: commits for number, commits in sorted(out.items()) if number not in kept})
 
 
 def read_taken_out(said: str) -> tuple[set[int], bool]:

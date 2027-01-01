@@ -133,6 +133,9 @@ Then wait. What the answer does:
 - **Remove the separate folder:** a branch has work of it already, and keeps that. Go on in [KEEP.md](KEEP.md), at step 3.
 - **The screen starts with "Decide later":** it can't be kept or finished now, and the screen says what has to be done first. Offer
   to do that, and show the screen again when it is done.
+- **Go on:** the screen says "The result so far", because numbers of the plan are open. Go on in step 3 with the first one.
+- **Keep only what is done:** follow [KEEP.md](KEEP.md), with every open number after `--except`. Name those first, and say that they
+  count as left out from then on.
 - **A question:** answer it from the notes themselves, and ask again.
 - **Keep all, or all except some numbers:** follow [KEEP.md](KEEP.md) from here on.
 
@@ -173,6 +176,8 @@ are the folder, the plan and the commits so far.
 | --- | --- |
 | stopped while it was being made | Nobody can go on with it. Offer to remove it, by "Keep nothing" in step 5, and to start again. |
 | a part of it is gone | Say which part: the lines below name it. Offer to remove the rest, by "Keep nothing" in step 5. |
+| not all of it is done | "Is all of it done?" below. The line says how many numbers are done, and which are open. |
+| made, but maybe not all of it | "Nobody can tell if all of it is done" below |
 | made, and you can choose | "Is all of it done?" below |
 | parts taken out, not ready yet | Step 1 of [KEEP.md](KEEP.md) |
 | made ready | Ask the person to go to their own branch, and run this again there: the rest only shows from that one. |
@@ -188,14 +193,18 @@ are the folder, the plan and the commits so far.
 Two things that the line can add come first. **Something about the folder:** the line says how to put that right, so offer that, and run
 this again. **Work of the try-out is in a branch already:** do "All of it is in a branch, or a part" in step 1 of [KEEP.md](KEEP.md).
 
-**Is all of it done?** Compare the numbers of the commits with those of the plan. Without a plan nobody can go on with it, so offer
-the same as for one that was stopped. Otherwise say in two or three lines what it is, from which day, what is done and what isn't, and
-ask which one they want:
+**Is all of it done?** The line knows the numbers of the plan. Look yourself whether the `Setup:` commit is there. Say in two or three
+lines what it is, from which day, what is done and what isn't, and ask which one they want:
 
 - **Go on,** only if a number or the `Setup:` commit is missing: go on in step 3 with the first one that is, from the plan and
   `facts.md` beside it. Work that isn't committed there can be half of a number, or something the person wrote: look before you
   change it. When all of it is done, go on with step 4.
+- **Keep only what is done,** while numbers are open: do steps 4 and 5 for what is there.
 - **Decide:** with everything done, do steps 4 and 5.
 - **Remove it:** do "Keep nothing" from step 5.
+
+**Nobody can tell if all of it is done:** its plan is gone, or can't be read. Say so, with the reason from the line. Nobody can go on
+with it, but what is there can be fine: name its commits, and ask whether they want to look at it and decide, with steps 4 and 5, or
+remove it.
 
 Ask about the copy on the Git server only when no number has its commit yet. Later the person has answered it already.
