@@ -21,17 +21,11 @@ doesn't touch your notes. Only [setting up a project](set-up-a-project.md) does,
 | **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project, called a **commit**. | `git --version` |
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | The free program that runs HomeKeeper | `python3 --version`, or `py -3 --version` on Windows |
-| **Access** | HomeKeeper is still private. Its owner lets you in on GitHub, the website where it is kept. You need a free account there, and [Git has to know you](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. If you see a number, such as `Python 3.9.6`, you have it. If not,
 its name leads to the download. On Windows, type `py -3` in the place of `python3`, or `python` if there is no `py`.
 
 Only Python can wait: the setup looks for it, and offers to install it.
-
-### Let Git know you on GitHub
-
-Do this once. Install [GitHub's own free program](https://cli.github.com), `gh`. In a terminal, type `gh auth login`, and
-then `gh auth setup-git`.
 
 ## Pick one way
 
@@ -138,7 +132,7 @@ flowchart TD
 - **Codex** does it by itself, when you first open it after a restart of your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder.
 
-If Claude Code or Codex can't fetch a new version, it doesn't tell you.
+If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one.
 
 To see which version a project has, and how newer ones get to you, type in its folder:
 
