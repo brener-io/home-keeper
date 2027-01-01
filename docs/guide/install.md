@@ -23,18 +23,12 @@ doesn't touch your notes. That starts only when you [set up a project](set-up-a-
 | **[Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex)** | Your AI helper. HomeKeeper was [tried with these two](about.md#where-it-was-tried). | You can open it |
 | **[Git](https://git-scm.com/downloads)** | A free program that remembers every saved step of your project. Such a step is called a **commit**. | `git --version` |
 | **[Python](https://www.python.org/downloads/) 3.9 or newer** | A free program that HomeKeeper runs with | `python3 --version`, or `py -3 --version` on Windows |
-| **Access** | HomeKeeper is still private. Its owner has to let you in on GitHub, the website where it is kept. You also need a free account there. Git has to [know you there too](#let-git-know-you-on-github). | [Its page](https://github.com/brener-io/home-keeper) opens |
 
 Type the commands in the last column in a terminal. If you see a name and a number, such as `Python 3.9.6`, you have it. If not,
 its name in the table leads to the download. On Windows, type `py -3` wherever a command here starts with `python3`, or `python`
 if there is no `py`.
 
 Only Python can wait: the setup looks for it, and offers to install it.
-
-### Let Git know you on GitHub
-
-You do this once. Install [GitHub's own free program](https://cli.github.com), `gh`. In a terminal, type `gh auth login`, and
-then `gh auth setup-git`.
 
 ## Pick one way
 
@@ -142,8 +136,7 @@ flowchart TD
 - **Codex** does it by itself, when you open it for the first time after you restarted your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder, and press Enter.
 
-If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one. Perhaps [Git
-doesn't know you on GitHub](#let-git-know-you-on-github).
+If Claude Code or Codex can't fetch a new version, it doesn't tell you, and you keep the old one.
 
 To see which version a project has, and how newer ones get to your computer, type this in the project's folder:
 
