@@ -67,7 +67,7 @@ After your yes, your project gets:
 - **The files that are missing:** `AGENTS.md` if you have no rules yet, and a one-line `CLAUDE.md` for Claude Code, which
   doesn't read `AGENTS.md` by itself. Without tickets or a list of ideas, also `docs/ideas.md`.
 
-**Are some notes too long?** Then the plan says how to shorten them, and the same yes covers it. All of the setup then goes on a
+**Are some notes too long?** Then the plan shortens or splits them, and the same yes covers it. All of the setup then goes on a
 **branch**, a version of the project beside the main one, so you can read it first. When it is good, ask your helper to merge
 it, which makes it the real one. A second helper, starting fresh, looks for facts that got lost. For other messy notes, type
 [`home-repair`](clean-up-notes.md) afterwards.
