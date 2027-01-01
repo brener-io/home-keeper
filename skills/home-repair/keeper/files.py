@@ -33,6 +33,7 @@ KEPT_PARTS = ("fine", "cleaned", "handoffs", TEXTS)
 OWN_FILES = {
     ".": (
         ".gitignore",
+        "abilities.json",
         "ahead",
         "handing-over",
         "models.json",

@@ -32,6 +32,7 @@ STALE = "(stale info)"  # what Git says when a branch isn't as we said it is
 # ten minutes.
 LONGEST = 540
 LONGEST_LOOK = 60  # to ask one address what it has
+MOST_COMMITS = 10  # that are named, of those that go along
 MOST_LINES = 10  # of what Git says when it fails, and as many of the project's hook
 # Only this one branch goes, whatever the person's own settings add to a push.
 PUSH = ("push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no")
@@ -93,14 +94,16 @@ def send_starting_point(root: Path, applies: bool, has_no_names: bool, seconds: 
     known = ("--not", f"--remotes={server.name}") if server.is_known else ()
     listed = git(root, "rev-list", "--reverse", one.starting_ref, *known)
     commits = listed.decode().split()
-    if not applies:
-        tell_what_it_means(one, server, len(commits))
+    names, no_names = [], ""
     try:
         names = read_private(root)
     except NoNames as reason:
-        names = []
+        no_names = f"{reason}"
+    if not applies:
+        tell_what_it_means(one, server, len(commits), name_commits(root, one, known, names))
+    if no_names:
         if not has_no_names:
-            print(f"Private names weren't looked for: {reason}.")
+            print(f"Private names weren't looked for: {no_names}.")
             print("Nothing was sent. Agents: ask the person first which names must stay out of this project.")
             print(f"Only when they say that there are none: {SEND} --without-names")
             return 1 if applies else 0
@@ -200,7 +203,15 @@ def tell_where_it_is_missing(root: Path, one: TryOut, server: Server, seconds: i
     return True
 
 
-def tell_what_it_means(one: TryOut, server: Server, commits: int) -> None:
+def name_commits(root: Path, one: TryOut, known: tuple[str, ...], names: list[PrivateName]) -> list[str]:
+    """
+    The newest of those that go along, each by the first line of its message.
+    """
+    asked = ("log", f"-{MOST_COMMITS}", "--no-show-signature", "--format=%h %s", one.starting_ref, *known)
+    return [hide(line, names) for line in git(root, *asked).decode(errors="replace").splitlines()]
+
+
+def tell_what_it_means(one: TryOut, server: Server, commits: int, newest: list[str]) -> None:
     print("The starting point can go to the Git server too, so that it is still there when this computer breaks.")
     print(f"  server: {server}")
     print(f"  branch: {one.starting_point}")
@@ -211,6 +222,12 @@ def tell_what_it_means(one: TryOut, server: Server, commits: int) -> None:
             f"  commits that aren't there yet: {commits}, which is all of them. This computer can't know what is there"
         )
         print("  already, because Git doesn't push to the address that it fetches from.")
+    for line in newest:
+        print(f"    - {line}")
+    if commits > MOST_COMMITS:
+        but = f" --not --remotes={shlex.quote(server.name)}" if server.is_known else ""
+        every = f"git log --oneline {one.starting_point}{but}"
+        print(f"    - and {commits - MOST_COMMITS} more. To see all of them: {every}")
     print("Others who can read that server can then read those commits, also those that nobody has seen yet.")
     print("A new branch there can start the project's own automatic builds.")
     print("Work that isn't committed isn't in it.")

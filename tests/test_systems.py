@@ -161,16 +161,14 @@ class Computer:
 
     def add_lines_to_hooks_of_its_own(self) -> None:
         """
-        Hooks that somebody else wrote, which get the lines that install prints for them.
+        Hooks that somebody else wrote, which get the lines that install puts in after a yes.
         """
-        for name in ("pre-commit", "commit-msg", "pre-push"):
-            self.repo.write(f".git/hooks/{name}", "#!/bin/sh\n")
-        printed = self.repo.keeper("install", ".").stdout
+        for name in HOOKS:
+            self.repo.write(f".git/hooks/{name}", "#!/bin/sh\necho the rest >&2\n")
+            (self.repo.path / ".git/hooks" / name).chmod(0o755)
+        self.repo.keeper("install", ".", "--into-own-hooks", *HOOKS)
         for name, command in HOOKS.items():
-            line = next(line.strip() for line in printed.splitlines() if f"home_keeper.py {command}" in line)
-            hook = self.repo.path / ".git/hooks" / name
-            hook.write_text(f"#!/bin/sh\n{line}\necho the rest >&2\n", encoding="utf-8")
-            hook.chmod(0o755)
+            assert f"home_keeper.py {command}" in (self.repo.path / ".git/hooks" / name).read_text(encoding="utf-8")
 
 
 HOOKS = {"pre-commit": "check --staged", "commit-msg": "check --message", "pre-push": "check --push"}
@@ -331,15 +329,6 @@ def test_an_older_hook_that_is_not_renewed_still_works(repo: Repo, names: Path) 
     done = repo.run("git", "commit", "--allow-empty", "-m", "For Blue Heron")
     assert done.returncode == 1
     assert "the name on line 2 of the list" in done.stdout + done.stderr
-
-
-def test_an_older_line_in_the_hook_of_somebody_else_stays_and_the_new_one_is_printed(bare_repo: Repo) -> None:
-    mine = "#!/bin/sh\npython3 .home-keeper/home_keeper.py check --staged || exit 1\nnpm test\n"
-    bare_repo.write(".git/hooks/pre-commit", mine)
-    told = bare_repo.keeper("install", ".").stdout
-    assert (bare_repo.path / ".git/hooks/pre-commit").read_text(encoding="utf-8") == mine
-    assert "put this line in place of" in told
-    assert any("check --staged" in line and "py -3" in line for line in told.splitlines())
 
 
 # Paths of Windows

@@ -122,8 +122,8 @@ everything, so each of them does this once, and so do you on a second computer:
 
 **The switches are shared.** What you switched on is on for everybody, also when it uses their AI plan. So tell them.
 
-**Set up long ago?** Type `home-setup` again. It offers to renew what is older and to add what is missing. An extra that you
-turned down doesn't come back.
+**Set up long ago?** Type `home-setup` again. It offers what is missing, older or
+[new](install.md#what-is-new-for-your-project). An extra that you turned down doesn't come back.
 
 The rest of this page is for later. Where it tells you to change a setting, you can ask your helper to do that.
 

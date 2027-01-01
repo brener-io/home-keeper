@@ -31,8 +31,8 @@ applies:
 - **`handoff.remind` is on already:** add that this takes the place of the reminder, so the line that tells them to type
   `/home-handoff` goes.
 - **There are old handoff hooks:** add **"You already have hooks for this:"** and every `Old hook` line, each as one plain
-  sentence with its number: its file, when it runs, what it does, what else it does, and how to switch it off. Where nobody can
-  tell what they do, put those of one file together in one sentence, with their numbers, and ask what they are for. Say that
+  sentence: its file, when it runs, what it does, what else it does, and how to switch it off. Where nobody can tell what they do,
+  put those of one file together in one sentence: how many there are and when they run. Ask what they are for. Say that
   with this on, one session can get two handoffs. Where the line says that its script can stay quiet, say that you ask about
   that one after the setup, and in Codex once the hooks are trusted. The others they switch off themselves.
 - **The script was refused, or couldn't look in a file:** ask "Do you have a hook of your own that keeps or gives a summary of

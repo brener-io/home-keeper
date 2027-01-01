@@ -31,8 +31,8 @@ Only after a yes to the message above. If you asked in other words, that yes doe
 
 1. Switch on `review.before_push`, the way [HOOKS.md](HOOKS.md) says.
 2. Then run `python3 .home-keeper/home_keeper.py install .`, also when it ran before. With the switch on, it adds the `pre-push` hook
-   file, which reminds a person who pushes by hand. For somebody else's hook, add the line it prints. With a hook manager, that is the manager's own file,
-   such as `.husky/pre-push`.
+   file, which reminds a person who pushes by hand. Did it leave somebody else's hook alone? Do "Set it up" in
+   [OTHER-HOOKS.md](OTHER-HOOKS.md).
 3. Tell them that it starts with your next push, so you haven't seen it work yet.
 4. If this setup offers the third extra too, go on with it in this same reply: open [RENEWAL.md](RENEWAL.md) first,
    because only that file has its message, and end with it. If not, go on with step 6 of [SKILL.md](SKILL.md).

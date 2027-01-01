@@ -22,8 +22,7 @@ Only count and read. Install nothing and change nothing.
 Show me the screen, and let me choose.
 ```
 
-Your helper may ask to open that page or run a command. The page opens only if you
-[have access](install.md#what-you-need).
+Your helper may ask to open that page or run a command.
 
 ## What you get
 

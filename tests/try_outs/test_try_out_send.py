@@ -100,6 +100,44 @@ def test_the_question_says_where_it_goes_how_much_who_can_read_it_and_what_it_ca
     assert list_branches(server) == ["main"]
 
 
+def test_the_question_names_the_commits_that_go_along_and_nobody_has_seen(project: Repo) -> None:
+    """
+    The newest first, each by its first line. A private name in one is hidden, as in every other message.
+    """
+    for message in ("Write down the opening hours", "Call Blue Heron back\n\nBefore Friday."):
+        project.git("commit", "-q", "--allow-empty", "-m", message)
+    restart(project)
+    said = send(project).stdout
+    newest = project.run("git", "rev-parse", "--short", "HEAD").stdout.strip()
+    _, _, after = said.partition("commits that aren't there yet: 4, as far as this computer knows\n")
+    lines = after.splitlines()
+    assert lines[0] == f"    - {newest} Call *** back"
+    assert lines[1].endswith(" Write down the opening hours")
+    assert [line.startswith("    - ") for line in lines[:5]] == [True, True, True, True, False]
+    assert "Blue Heron" not in said
+    assert "Before Friday" not in said
+
+
+def test_of_many_commits_the_question_names_the_newest_and_how_to_see_the_rest(project: Repo) -> None:
+    for number in range(20):
+        project.git("commit", "-q", "--allow-empty", "-m", f"Step {number}")
+    restart(project)
+    said = send(project).stdout
+    assert "commits that aren't there yet: 22," in said
+    assert " Step 19\n" in said
+    assert " Step 10\n" in said
+    assert " Step 9\n" not in said
+    (command,) = re.findall(r"- and 12 more\. To see all of them: (git log .*)", said)
+    assert len(project.run(*command.split()).stdout.splitlines()) == 22
+
+
+def test_when_every_commit_is_there_already_none_is_named(project: Repo) -> None:
+    project.git("push", "-q")
+    said = send(project).stdout
+    assert "commits that aren't there yet: 0," in said
+    assert "    - " not in said
+
+
 def test_a_project_without_a_git_server_gets_no_question(bare_repo: Repo) -> None:
     bare_repo.write("AGENTS.md", "# Rules\n")
     bare_repo.commit()

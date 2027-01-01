@@ -12,13 +12,15 @@ import shutil
 import sys
 from pathlib import Path
 
+from keeper.abilities.in_setup import show_new
+from keeper.abilities.unasked import NEW_ABILITIES
 from keeper.agent import TOOLS
 from keeper.agent_hooks.handoff import show_hooks
 from keeper.agent_hooks.quiet_script import make_quiet, show_quiet, undo_quiet
 from keeper.agent_hooks.write import run_hooks
 from keeper.check import check, check_commit, check_message_of_commit, list_notes
 from keeper.copies.about import show_version
-from keeper.copies.install import install
+from keeper.copies.install import INTO_OWN_HOOKS, install
 from keeper.copies.renew import YES_TO_CHANGED, renew
 from keeper.errors import SetupError
 from keeper.git import find_root, refuse_when_sent_elsewhere
@@ -35,7 +37,7 @@ from keeper.privacy.background import read_for_a_commit
 from keeper.privacy.yes import FILE, FINDING
 from keeper.removal.take_out import uninstall
 from keeper.reviews.before_push import look_at_push_by_hand, run_review
-from keeper.skills import show_skills, skip_in_terminal
+from keeper.skills import ABOUT_SKILLS, show_skills
 from keeper.try_outs.compare import compare_try_out
 from keeper.try_outs.keep import keep_try_out
 from keeper.try_outs.make import remove_try_out, start_try_out
@@ -43,6 +45,7 @@ from keeper.try_outs.plan import plan_try_out
 from keeper.try_outs.result import show_result
 from keeper.try_outs.send import LONGEST, delete_sent_copy, send_starting_point
 from keeper.try_outs.view import show_try_out
+from keeper.turn_down import take_no_in_terminal
 
 HELP = """
 home-keeper: stops a repo's markdown and agent files from bloating, and keeps private names out of commits
@@ -62,11 +65,11 @@ and out of what agents send to a Git server.
   home_keeper.py undo [NUMBER...]  the copies, or put one back
   home_keeper.py hook              what an agent's tool tells: a file it just saved (PostToolUse), a command it is
                                    about to run (PreToolUse, for private names), the person's next message
-                                   (UserPromptSubmit, for their "fine 2", "skip skills 1" or "use model 1", the
-                                   sweep, the handoff, the reminder to make one and a review that they start), the end
-                                   of a reply (Stop, for the sweep and the handoff), and a session that starts
+                                   (UserPromptSubmit, for their "fine 2", "skip skills 1", "skip new 1" or "use model
+                                   1", the sweep, the handoff, the reminder to make one and a review that they start),
+                                   the end of a reply (Stop, for the sweep and the handoff), and a session that starts
                                    (SessionStart, for a newer copy, the handoff, the offer to make one, what changed
-                                   about the skills, and code that nobody reviewed)
+                                   about the skills, what a newer version can do, and code that nobody reviewed)
   home_keeper.py hook --wake       the same for a Stop hook that can wake the agent, for what may be private
   home_keeper.py hook --save       for a second hook on Stop and on PostToolUse, which the agent waits for: it asks the
                                    agent to save a handoff when the session is nearly full, and once more at 90%
@@ -85,6 +88,10 @@ and out of what agents send to a Git server.
   home_keeper.py handoff let-go NUMBER...  delete one that home-keeper asked about (never for an agent)
   home_keeper.py skills            which skill sets are here, and which skill that an installed one needs isn't
   home_keeper.py skills skip NUMBER...     leave alone what it said about these (never for an agent)
+  home_keeper.py new               what a newer version can do for this project and nobody answered yet, the new
+                                   switches, and what was turned down
+  home_keeper.py new skip NUMBER...  ask nobody on this project again about what a newer version can do (never for an
+                                   agent)
   home_keeper.py review            how to review the code that waits, for the agent. With "done" it is marked as
                                    reviewed, and "status" only says what waits and which skill would review it
   home_keeper.py check --push      one line when code goes out that nobody reviewed (git pre-push, never refuses)
@@ -97,7 +104,8 @@ and out of what agents send to a Git server.
   home_keeper.py renew REPO        put this version in the place of the older copy in REPO, and change nothing else.
                                    One that somebody changed stays, unless --replace-changed says otherwise
   home_keeper.py install REPO      set REPO up: a copy, or a newer one, the first settings and Git's hooks. With
-                                   --without-hooks it touches no hook
+                                   --without-hooks it touches no hook. --into-own-hooks NAME... is for after a yes
+                                   to each: its line also goes into these hooks that somebody else wrote
   home_keeper.py uninstall         what goes when home-keeper is taken out of this project. Show the person that list
                                    first: --apply is for after their yes to it, and --lose-changes for after a yes
                                    to losing what is nowhere else. It never commits, and skills stay. After a kept
@@ -199,6 +207,9 @@ def main(argv: list[str] | None = None) -> int:
     skills = commands.add_parser("skills").add_subparsers(dest="do")
     skipped = skills.add_parser("skip", help="leave alone what home-keeper said about a skill (never for an agent)")
     skipped.add_argument("number", type=int, nargs="+")
+    new = commands.add_parser("new").add_subparsers(dest="do")
+    turned_down = new.add_parser("skip", help="nobody here is asked about it again (never for an agent)")
+    turned_down.add_argument("number", type=int, nargs="+")
     heard = commands.add_parser("hook")
     heard.add_argument("--wake", action="store_true")
     heard.add_argument("--save", action="store_true")
@@ -226,7 +237,15 @@ def main(argv: list[str] | None = None) -> int:
     renewed.add_argument(YES_TO_CHANGED, action="store_true", dest="replaces_changed", help="only after a yes to that")
     installed = commands.add_parser("install")
     installed.add_argument("repo")
-    installed.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    hooks = installed.add_mutually_exclusive_group()
+    hooks.add_argument("--without-hooks", action="store_true", help="copy the script and the settings, and no more")
+    hooks.add_argument(
+        INTO_OWN_HOOKS,
+        dest="into_own",
+        metavar="NAME",
+        nargs="*",
+        help="after a yes to each: also into these hooks that were there",
+    )
     taken_out = commands.add_parser("uninstall", help="show what goes when it is taken out, and change nothing")
     tried_out = commands.add_parser("try-out")
     tried_out.add_argument("--all", action="store_true", help="the whole of each list")
@@ -287,7 +306,14 @@ def main(argv: list[str] | None = None) -> int:
             return show_reading_map(find_root("."))
         if args.command == "skills":
             root = find_root(".")
-            return skip_in_terminal(root, args.number, os.environ) if args.do else show_skills(root, os.environ)
+            if args.do:
+                return take_no_in_terminal(root, args.number, os.environ, ABOUT_SKILLS)
+            return show_skills(root, os.environ)
+        if args.command == "new":
+            root = find_root(".")
+            if args.do:
+                return take_no_in_terminal(root, args.number, os.environ, NEW_ABILITIES)
+            return show_new(root, os.environ)
         if args.command == "fine":
             return say_fine_in_terminal(find_root("."), args.number, os.environ)
         if args.command == "use-model":
@@ -316,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
             return show_version(".", os.environ)
         if args.command == "renew":
             return renew(args.repo, args.replaces_changed)
-        return install(args.repo, args.without_hooks)
+        return install(args.repo, args.without_hooks, args.into_own)
     except SetupError as problem:
         print(f"home-keeper: {problem}", file=sys.stderr)
         return 2

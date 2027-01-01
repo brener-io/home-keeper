@@ -212,8 +212,8 @@ Finish steps 3 and 4 first. The extras' files stay closed until then.
    settings that aren't filled in yet. Points 3 to 8 fill them in, and nothing is set up without them.
    - The line about private details that it adds to the rules for agents belongs to the yes to "Is this right?", also when
      they have no names to keep out.
-   - Did it print a line for you to add? [OTHER-HOOKS.md](OTHER-HOOKS.md) says what to do with one for a hook file, and
-     [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) with one for the rules for agents.
+   - Did it leave a hook alone? Do "Set it up" in [OTHER-HOOKS.md](OTHER-HOOKS.md). Did it print a line for the rules for
+     agents? [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md) says what to do with that.
    - If they turned down the look at each commit, delete the hooks that this just made, unless private names are on, which
      need both.
 3. Read [SETTINGS.md](SETTINGS.md) now, and change `.home-keeper/config.json` the way it says. That sets `setup.done` too.

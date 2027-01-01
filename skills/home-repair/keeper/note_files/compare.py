@@ -56,6 +56,9 @@ class Comparison(NamedTuple):
     # Both by the path that a note has now
     now_reached: list[Note]  # was there before, and agents are only sent to it now
     no_longer_reached: list[Note]  # is still there. Its text is the old one, so what they no longer read
+    # Note by note, because in a total a note that is gone would hide a new one
+    now_right: list[str]  # is still there, and no longer breaks a rule that it broke
+    now_wrong: list[str]  # breaks a rule that it didn't break before, or is new and breaks one
 
     @property
     def is_little(self) -> bool:
@@ -87,14 +90,25 @@ def compare(root: Path, before: str, after: str, splits: Splits) -> Comparison:
     came_from = find_moves(old, new, list_written(splits, old, new))
     went_to = {first: path for path, first in came_from.items()}
     old_side, new_side = look_at(old, config), look_at(new, config)
+    changes = find_changes(old, new, came_from, splits)
+    gone = {change.path for change in changes if Kind.GONE in change.kinds}
     no_longer_reached = {path: note for note, path in find_unread(old_side.reached, went_to, new, new_side.reached)}
     return Comparison(
         before=old_side,
         after=new_side,
-        changes=find_changes(old, new, came_from, splits),
+        changes=changes,
         now_reached=[note for note, _ in find_unread(new_side.reached, came_from, old, old_side.reached)],
         no_longer_reached=[note._replace(path=path) for path, note in no_longer_reached.items()],
+        now_right=[path for path in find_only_here(old_side.problems, went_to, new_side.problems) if path not in gone],
+        now_wrong=find_only_here(new_side.problems, came_from, old_side.problems),
     )
+
+
+def find_only_here(problems: Problems, moved: dict[str, str], there: Problems) -> list[str]:
+    """
+    The notes that break a rule on this side, and not that same rule on the other side, where their path can be another.
+    """
+    return sorted({path for rule, path in problems if (rule, moved.get(path, path)) not in there})
 
 
 def find_unread(

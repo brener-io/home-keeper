@@ -847,6 +847,7 @@ def test_a_pull_request_is_compared_with_the_branch_on_the_git_server(tried: Tri
     named = said.split("would come along into origin/main:\n")[1]
     assert "My own work" in named
     assert "Move the plan" not in named
+    assert "only before a pull request" in named, "a merge here sends nothing"
 
 
 @pytest.mark.parametrize("go_in", [merge_here, squash_here])

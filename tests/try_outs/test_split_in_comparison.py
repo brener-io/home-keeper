@@ -24,6 +24,13 @@ def compare(repo: Repo, *more: str) -> str:
     return done.stdout
 
 
+def read_result(repo: Repo) -> str:
+    """
+    The drawn screen as one line, because it wraps a long sentence.
+    """
+    return " ".join(repo.keeper("try-out", "result").stdout.replace("║", " ").split())
+
+
 def read_rows(output: str) -> list[str]:
     """
     Of the table with the notes, from its first row on.
@@ -67,7 +74,7 @@ def test_a_new_note_that_is_not_there_is_named_and_the_split_is_not_done(project
     ]
     assert f":{LABELS}" not in said
     assert f"{LABELS}." in compare(project)
-    assert "1 new note of a split isn't there" in project.keeper("try-out", "result").stdout
+    assert read_result(project).count("1 new note of a split isn't there") == 1
 
 
 def test_text_that_is_in_none_of_the_new_notes_is_shown_as_gone(project: Repo) -> None:
@@ -82,10 +89,11 @@ def test_text_that_is_in_none_of_the_new_notes_is_shown_as_gone(project: Repo) -
     labels = SMALL.replace("# labels", "## labels") + "\nSomething else that nobody said.\n"
     split(there, {PRICES: BIG.replace("here.\n", "here. "), LABELS: labels})
     said = compare(project, "--all")
-    assert "\n6 words of what was split are in none of the new notes.\n" in said
+    (worse,) = [line for line in said.splitlines() if line.startswith("Not better: ")]
+    assert "6 words of what was split are in none of the new notes." in worse
     assert f"In none of the new notes of docs/shop.md:\n  - {gone.rstrip('.')}\n\n" in said
     assert "6 words of what was split are in none of the new notes." in compare(project)
-    assert "in none of the new notes" in " ".join(project.keeper("try-out", "result").stdout.replace("║", " ").split())
+    assert "in none of the new notes" in read_result(project)
 
 
 def test_with_all_text_in_the_new_notes_nothing_is_said_to_be_gone(project: Repo) -> None:
