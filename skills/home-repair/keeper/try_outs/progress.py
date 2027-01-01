@@ -4,11 +4,12 @@ How many numbers of its plan a try-out has done, and which are still open.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.note_files.clean_up_plan import read_numbered_notes
+from keeper.note_files.clean_up_plan import Do, read_json, read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
 from keeper.wording import join_words, put_in_one_line, start_sentence
@@ -57,6 +58,24 @@ def find_progress(root: Path, one: TryOut) -> Progress:
         return Progress(tuple(read_numbered_notes(one.plan)), done, left_out)
     except SetupError as problem:
         return Progress((), done, left_out, put_in_one_line(f"{problem}"))
+
+
+def find_planned_places(one: TryOut, numbers: Collection[int]) -> set[str]:
+    """
+    Where these numbers of the plan would put a note. Empty when the plan can't be read, which is said elsewhere.
+    """
+    try:
+        read_numbered_notes(one.plan)
+        said = read_json(one.plan)
+    except SetupError:
+        return set()
+    steps = said["notes"] if isinstance(said, dict) else []
+    numbered = enumerate((step for step in steps if step["do"] != Do.LEAVE.value), 1)
+    going = [step for number, step in numbered if number in numbers]
+    places = [step.get("note") if step["do"] == Do.ADD.value else step.get("to") for step in going]
+    return {
+        place for some in places for place in (some if isinstance(some, list) else [some]) if isinstance(place, str)
+    }
 
 
 def name_numbers(numbers: list[int]) -> str:

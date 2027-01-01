@@ -30,7 +30,7 @@ from keeper.try_outs.newest import (
     is_merging,
 )
 from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, find_shared, read_numbers
-from keeper.try_outs.progress import name_numbers
+from keeper.try_outs.progress import find_planned_places, name_numbers
 from keeper.try_outs.record import record_try_out
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
 from keeper.try_outs.view import COMMAND, say_how_to_make_it_again, tell_there_is_none, tell_what_is_open
@@ -387,13 +387,19 @@ def find_broken_links(root: Path, one: TryOut, numbers: Numbers) -> list[str]:
     """
     A check doesn't see these, because they lead to a note that isn't there.
     """
-    taken = [commit for commits in numbers.out.values() for commit in commits]
-    if not taken:
+    if not numbers.out:
         return []
     files = CommitFiles(root, one.branch_ref)
     links = find_links(files.own_notes)
-    gone = sorted(find_placed(taken) - files.ids.keys())
-    return [f"{note} names {place}" for place in gone for note in sorted(links.get(place, ()))]
+    gone = find_placed([commit for commits in numbers.out.values() for commit in commits])
+    never_made = find_planned_places(one, numbers.out) - gone
+    # A link that led nowhere before the try-out is no fault of what was left out
+    before = find_links(CommitFiles(root, one.setup).own_notes) if never_made else {}
+    return [
+        f"{note} names {place}"
+        for place in sorted((gone | never_made) - files.ids.keys())
+        for note in sorted(links.get(place, set()) - (before.get(place, set()) if place in never_made else set()))
+    ]
 
 
 def name_note(path: str, first: str) -> str:

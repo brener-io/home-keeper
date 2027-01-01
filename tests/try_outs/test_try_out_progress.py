@@ -175,10 +175,38 @@ def test_an_open_number_that_was_left_out_counts_again_once_it_is_done(tried: Tr
     """
     go_back_to_the_second_number(tried)
     keep_well(tried, "--apply", "--except", "3", "4")
+    left_out = read(tried.there, "log", "-1", "--format=%H", "--grep=^Take out 3 and 4")
+    assert "nothing to commit" in tried.there.run("git", "revert", "--no-edit", left_out).stdout
     tried.there.git("rm", "-q", "docs/old.md")
     commit(tried.there, "4: Remove what is finished")
     said = keep_well(tried, "--apply")
     assert "Taken out: 3.\n" in said
+    assert "It is ready to go into main" in said
+
+
+def test_a_link_to_what_an_open_number_would_have_made_is_named_when_that_is_left_out(tried: Tried) -> None:
+    tried.there.git("reset", "-q", "--hard", "HEAD~4")
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md, old.md and plan.md.\n")
+    commit(tried.there, "3: Name the plan in the index")
+    assert "  - docs/index.md names docs/plan.md\n" in keep(tried, "--apply", "--except", "2", "4").stdout
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md and old.md.\n")
+    commit(tried.there, "3: Name only what is there")
+    said = keep_well(tried, "--apply")
+    assert "names docs/plan.md" not in said
+    assert "It is ready to go into main" in said
+
+
+def test_a_link_that_led_nowhere_before_the_try_out_stops_nothing(tried: Tried) -> None:
+    """
+    The index names how.md, which can also be one in the root. The open number would have made that one.
+    """
+    go_back_to_the_second_number(tried)
+    plan = find_plan(tried)
+    steps = json.loads(plan.read_text(encoding="utf-8"))
+    steps["notes"][2] = {"note": "how.md", "do": "add", "why": "parts"}
+    plan.write_text(json.dumps(steps), encoding="utf-8")
+    said = keep_well(tried, "--apply", "--except", "3", "4")
+    assert "names how.md" not in said
     assert "It is ready to go into main" in said
 
 
