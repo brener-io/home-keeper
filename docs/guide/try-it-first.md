@@ -45,7 +45,7 @@ gone, and your project is as it was. It asks about a copy on your Git server fir
 
 **Keep all of it.** Your helper asks before each step:
 
-1. May it bring your newest commits into the separate folder? If you changed the same lines, you choose which ones stay.
+1. May it bring your newest commits, and your colleagues', into the separate folder? If the same lines changed, you choose.
 2. May it **merge** it, which puts the new notes in your own folder? Or it sends the branch to the server, and a
    colleague joins it there.
 3. May the separate folder go?
@@ -55,7 +55,7 @@ gone, and your project is as it was. It asks about a copy on your Git server fir
 one, your helper says so.
 
 **Did somebody already join it by hand, with Git?** Type the same as at the start. Your helper finds it, names the open
-steps, and finishes it after your yes. Only then can your old notes come back in one go.
+steps, and finishes it after your yes, with one more merge. Only then can your old notes come back in one go.
 
 ## Go back later
 
@@ -86,7 +86,8 @@ You first see what goes and what stays, then up to three questions. Nothing chan
 
 - **Take HomeKeeper out?** Its folder and its checks go. Your notes and your own checks stay as they are now.
 - **May this be deleted too?** Only if HomeKeeper's folder has something that is nowhere else.
-- **Put your old notes back?** They come back as they were at the starting point. Notes that the clean-up made go away.
+- **Put your old notes back?** They come back as they were at the starting point. Notes that the clean-up made go
+  away, unless they changed since.
 
 **Did you change a note since, or did it change during the try-out?** Then you see each version. The note
 stays as it is now, unless you choose the old one. Notes that you wrote later stay too.
@@ -96,6 +97,5 @@ too](when-something-goes-wrong.md#take-it-out).
 
 ## What nobody tried yet
 
-Nobody tried this on Windows, with a real pull request, or with a Git server on the internet. Our tests finish a try-out that was
-joined by hand, but no helper has done it yet. In Codex the rest worked, with a folder as the server and about
-12 questions for permission.
+Nobody tried this on Windows, with a real pull request, or with a Git server on the internet. The rest worked in
+Claude Code and in Codex, with a folder as the server. Codex asked for permission 17 times in one trial and 45 in another.
