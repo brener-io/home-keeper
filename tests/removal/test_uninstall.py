@@ -207,6 +207,61 @@ def test_a_git_hook_that_somebody_changed_stays_with_a_word_about_it(project: Re
     assert not (project.path / ".git/hooks/commit-msg").exists()
 
 
+@pytest.mark.parametrize(
+    ("own", "left"),
+    [
+        ("if true; then\n  LINE\nfi\n", "if true; then\n  :\nfi\n"),
+        ("if true\nthen # the notes\n  # look\n\n  LINE\n  # done\nfi\n", None),
+        ("if false; then\n  echo no\nelse\n  LINE\nfi\n", None),
+        ("if false; then\n  LINE\nelif true; then\n  LINE\nelse\n  LINE\nfi\n", None),
+        ("for one in 1 2; do\n  LINE\ndone\n", None),
+        ("while\n  LINE\ndo\n  break\ndone\n", None),
+        ("check() {\n  LINE\n}\ncheck\n", None),
+        ("(\n  LINE\n)\n", None),
+        ("if true; then\r\n  LINE\r\nfi\r\n", "if true; then\r\n  :\r\nfi\r\n"),
+        ("true &&\nLINE\n", None),
+        ("false || \\\n  LINE\n", None),
+        ("if true; then\n  LINE\n  LINE\nfi\n", "if true; then\n  :\nfi\n"),
+        ("if true; then\n  echo first\n  LINE\nfi\n", "if true; then\n  echo first\nfi\n"),
+        ("case one in\n  one)\n    LINE\n    ;;\nesac\n", "case one in\n  one)\n    ;;\nesac\n"),
+    ],
+)
+def test_a_hook_still_runs_without_a_line_that_stood_alone_in_a_block(
+    project: Repo, own: str, left: str | None
+) -> None:
+    """
+    An empty block is an error for the shell, and then every commit is refused.
+    """
+    put_in(project)
+    hook = project.path / ".git/hooks/pre-commit"
+    line = "python3 .home-keeper/home_keeper.py check --staged || exit 1"
+    hook.write_bytes(f"#!/bin/sh\n{own.replace('LINE', line)}echo ran\n".encode())
+    said = uninstall(project, "--apply", "--lose-changes")
+    now = hook.read_bytes().decode()
+    assert "home_keeper.py" not in now
+    assert ("in its place a ':', which does nothing" in said) == (":" in now)
+    if left is not None:
+        assert now == f"#!/bin/sh\n{left}echo ran\n"
+    if "\r" not in own:  # no shell reads those line ends, also before home-keeper came
+        project.write("docs/plan.md", "Paint the gate.\n")
+        done = project.try_commit()
+        assert done.returncode == 0, done.stderr
+        assert "ran" in done.stdout + done.stderr
+        assert "rror" not in done.stderr
+
+
+def test_a_line_that_belongs_to_the_command_before_it_stays_with_a_word_about_it(project: Repo) -> None:
+    put_in(project)
+    hook = project.path / ".git/hooks/pre-commit"
+    own = "#!/bin/sh\necho \\\npython3 .home-keeper/home_keeper.py check --staged || exit 1\n"
+    hook.write_text(own, encoding="utf-8")
+    said = uninstall(project)
+    assert f"{hook}: the hook may not run without home-keeper's line, so it stays" in said
+    assert f"{hook}: somebody changed" not in said
+    uninstall(project, "--apply", "--lose-changes")
+    assert hook.read_text(encoding="utf-8") == own
+
+
 def test_a_hook_manager_keeps_its_file_without_the_line(project: Repo) -> None:
     project.git("config", "core.hooksPath", ".husky/_")
     line = say_line(keep_with_their_hooks(project))

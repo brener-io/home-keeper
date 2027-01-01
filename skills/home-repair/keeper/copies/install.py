@@ -16,8 +16,8 @@ from keeper.agent_hooks.git_hooks import (
     PRE_PUSH_HOOK,
     SAY_REFUSED,
     GitHook,
-    put_line_in,
 )
+from keeper.agent_hooks.line_in_hook import put_line_in
 from keeper.agent_hooks.own_file import explain_not_changeable, replace_whole
 from keeper.copies.in_git import is_any_left_out_by_git, is_any_module_left_out
 from keeper.copies.renew import put_copy

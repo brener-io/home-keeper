@@ -94,7 +94,8 @@ takes out the rest. **An old note "would be lost":** the version of now is in no
 Run `python3 <the script> uninstall --all` again, and `git status`. Then say in a few lines:
 
 - what is gone, and which old notes are back
-- what stays, and what they have to do about it by hand, if anything
+- what stays, and what they have to do about it by hand, if anything. A Git hook that still has home-keeper's line: offer to take
+  it out, with `:` in its place where the shell needs a command, and make a commit to see that the hook still runs.
 - what is nowhere else and still there: where it is, and that you delete it after a yes. End with that question if they didn't
   answer it.
 - old notes that they said nothing about: that those can come back until this change is committed

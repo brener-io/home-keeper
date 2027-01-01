@@ -166,9 +166,11 @@ MAY_ALSO_IMPORT = {
     "copies.changes": {"note_files.cleanup"},
     "copies.renew": {"copies.about", "copies.changes", "copies.in_git", "copies.trial"},
     "agent_hooks.git_hooks": set(),
+    "agent_hooks.line_in_hook": {"agent_hooks.git_hooks"},
     "own_project": set(),
     "copies.install": {
         "agent_hooks.git_hooks",
+        "agent_hooks.line_in_hook",
         "agent_hooks.own_file",
         "copies.in_git",
         "copies.renew",
@@ -256,6 +258,7 @@ MAY_ALSO_IMPORT = {
     "removal.loss": {"copies.changes", "handoffs.kept", "note_files.cleanup"},
     "removal.plan": {
         "agent_hooks.git_hooks",
+        "agent_hooks.line_in_hook",
         "agent_hooks.write",
         "copies.install",
         "model_use.yes",
