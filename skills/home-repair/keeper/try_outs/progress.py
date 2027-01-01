@@ -52,12 +52,15 @@ class Progress(NamedTuple):
         To go on after a sentence about these numbers.
         """
         said = ""
-        for number, missing, as_it_was in self.begun:
+        for number, missing, as_it_was, written_over in self.begun:
             if number in numbers and missing:
                 said += f" Number {number} has no {join_words(missing)} yet."
             if number in numbers and as_it_was:
                 so = "is as it was" if len(as_it_was) == 1 else "are as they were"
                 said += f" Number {number} isn't done while {join_words(as_it_was)} {so}."
+            if number in numbers:
+                for path, other in written_over:
+                    said += f" Number {number} took the place of {path} before number {other} was done."
         return said
 
 

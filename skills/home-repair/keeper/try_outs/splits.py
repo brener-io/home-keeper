@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from keeper.errors import SetupError
 from keeper.git import git, split_names
-from keeper.note_files.clean_up_plan import read_agreed_splits
+from keeper.note_files.clean_up_plan import read_agreed_splits, read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
 
@@ -19,6 +19,7 @@ class OpenSplit(NamedTuple):
     number: int
     missing: list[str]  # new notes that aren't there
     as_it_was: list[str]  # what the split didn't touch yet: a new note in the place of another one, and the old note
+    written_over: list[tuple[str, int]]  # another old note, and its number, which isn't done
 
 
 def find_splits(root: Path, one: TryOut) -> dict[str, list[str]]:
@@ -33,6 +34,12 @@ def find_open_splits(root: Path, one: TryOut) -> list[OpenSplit]:
     splits = find_numbered_splits(root, one)
     if not splits:
         return []
+    done = read_numbers(root, one).kept
+    waiting = {
+        unicodedata.normalize("NFC", note): number
+        for number, note in enumerate(read_numbered_notes(one.plan), 1)
+        if number not in done
+    }
     now, *before = (read_ids(root, commit) for commit in (one.branch_ref, one.starting_ref, one.setup))
     found = []
     for number, (note, to) in splits.items():
@@ -41,8 +48,11 @@ def find_open_splits(root: Path, one: TryOut) -> list[OpenSplit]:
         as_it_was = [
             path for path, name in names.items() if name in now and any(now[name] == ids.get(name) for ids in before)
         ]
-        found.append(OpenSplit(number, missing, as_it_was))
-    return [split for split in found if split.missing or split.as_it_was]
+        written_over = [
+            (path, waiting[names[path]]) for path in to if names[path] in waiting and path not in (*missing, *as_it_was)
+        ]
+        found.append(OpenSplit(number, missing, as_it_was, written_over))
+    return [split for split in found if split.missing or split.as_it_was or split.written_over]
 
 
 def read_ids(root: Path, commit: str) -> dict[str, str]:

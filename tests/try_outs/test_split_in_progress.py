@@ -127,6 +127,37 @@ def test_another_old_note_that_waits_to_be_moved_is_not_taken_for_a_new_one(bare
     assert (there.path / "docs/shop.md").read_text(encoding="utf-8") == f"{BIG}\n{SMALL}"
 
 
+@pytest.mark.parametrize("step", [MOVE, {"note": HOW, "do": "remove", "why": "finished"}])
+def test_a_split_that_wrote_over_another_old_note_is_open_until_the_step_of_that_one_is_done(
+    bare_repo: Repo, step: dict[str, object]
+) -> None:
+    """
+    Or its text would be nowhere once that step is left out.
+    """
+    write_notes(bare_repo)
+    before = (bare_repo.path / HOW).read_text(encoding="utf-8")
+    there = start(bare_repo, {**SPLIT, "to": [HOW, OTHER]}, step)
+    split(there, {HOW: BIG, OTHER: SMALL})
+    over = f"Number 1 took the place of {HOW} before number 2 was done."
+    assert f"Still open: 1 and 2. {over}" in run(bare_repo)
+    said = refuse(bare_repo, "--apply", "--except", "2")
+    assert f"Still open: 1. {over}" in said
+    assert "--except 1 2. Nothing was changed." in said
+    run(bare_repo, "keep", "--apply", "--except", "1", "2")
+    assert (there.path / HOW).read_text(encoding="utf-8") == before
+    assert (there.path / "docs/shop.md").read_text(encoding="utf-8") == f"{BIG}\n{SMALL}"
+
+
+def test_a_split_that_wrote_over_another_old_note_is_done_once_that_one_has_its_new_place(bare_repo: Repo) -> None:
+    write_notes(bare_repo)
+    before = (bare_repo.path / HOW).read_text(encoding="utf-8")
+    there = start(bare_repo, {**SPLIT, "to": [HOW, OTHER]}, MOVE)
+    split(there, {HOW: BIG, OTHER: SMALL})
+    there.write(f"{MOVE['to']}", before)
+    commit(there, "2: Name it after what is in it")
+    assert run(bare_repo).startswith("How far it is: made, and you can choose. ")
+
+
 def test_an_old_note_that_is_still_there_beside_its_new_ones_is_not_split_yet(bare_repo: Repo) -> None:
     write_notes(bare_repo)
     there = start(bare_repo, SPLIT)
