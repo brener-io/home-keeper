@@ -56,7 +56,10 @@ def tell_what_comes_along(root: Path, one: TryOut, mine: str) -> None:
     for others, names in places.items():
         print(f"This isn't the try-out's own, and would come along into {' and '.join(names)}:")
         print_some(list(others), "")
-        print("It needs a yes of its own, before the one for the try-out.")
+        if name_branch(mine) in names:
+            print("It needs a yes of its own, before the one for the try-out.")
+        else:
+            print("It needs a yes of its own, but only before a pull request: a merge here sends nothing.")
 
 
 def find_what_comes_along(root: Path, one: TryOut, place: str) -> list[str]:

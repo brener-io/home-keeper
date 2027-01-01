@@ -99,6 +99,8 @@ Run `python3 <the script> uninstall --all` again, and `git status`. Then say in 
 - what is nowhere else and still there: where it is, and that you delete it after a yes. End with that question if they didn't
   answer it.
 - old notes that they said nothing about: that those can come back until this change is committed
+- each note of the clean-up that stays beside an old one with the same text: name both, say what only the newer one has, and ask
+  which of them may go
 
 **A note or another file that names a note that went:** the script listed these, the other files with the line. Read each line and
 say what it does: a script that opens that note fails from now on. Show how you would put each one right, and do it after their
