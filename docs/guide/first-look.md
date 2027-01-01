@@ -98,7 +98,7 @@ up. Leave out symlinks. On Windows, use Git Bash.
 - **Five other notes at most:** loose ones in the main folder first, then the longest. The first part and the
   headings are enough.
 
-For the others, name, place and words will do. Search for each name to see if another note leads to it.
+For the others, name, place and words will do. Search for each name: does another note lead to it?
 
 ### 3. Estimate
 
@@ -114,7 +114,7 @@ For the others, name, place and words will do. Search for each name to see if an
 Notes about one subject share a folder in `docs/`. Decision records stay whole.
 
 **They don't need HomeKeeper** if every note is within its limit, in its place, reached by a link, and none is split.
-Then say so first, draw only the left side, and offer no choices.
+Say so first, draw only the left side, and offer no choices.
 
 ### 4. Show the screen
 
@@ -139,15 +139,16 @@ Under the screen, briefly:
 - the lines about new notes, "From then on"
 - how many notes you didn't read, and how many no other note leads to. Leave out `README.md` and what you read at every
   start.
+- with a split: your helper reads only what it needs
 - how many words belong to other tools
-- that connected tools (MCP servers) can take more room than notes, also with HomeKeeper. In Claude Code, `/context`
-  shows it. In Codex, `/mcp` lists them.
+- that connected tools (MCP servers) can take more room than notes, also with HomeKeeper. See `/context` in
+  Claude Code, `/mcp` in Codex.
 - without Git: that HomeKeeper needs it, and the setup can start it
 
 ### 5. Let the person choose
 
-End with the three choices, and wait. Install only after their answer:
+End with the three choices. Install only after their answer:
 
-1. **Set it up:** install [the way that fits you](install.md#let-your-helper-do-it). Then say what to type next.
-2. **Try it first:** install it the same way. Then say what to type for [a try on a copy](try-it-first.md#try-it).
+1. **Set it up:** install [the way that fits you](install.md#let-your-helper-do-it). Say what to type next.
+2. **Try it first:** install it the same way. Say what to type for [a try on a copy](try-it-first.md#try-it).
 3. **Leave it:** nothing stays behind.

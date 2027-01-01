@@ -14,7 +14,8 @@ Do its steps 1 to 3 as part of step 1 of setup. They only read. Your fact list i
   notes that their parts would go into. So read each note from about 1,000 words too: one that isn't split and is within its
   limit stays out of the plan. The rest are for `home-repair` later. So is a task list beside the tickets, because the offer
   in [TASK-LISTS.md](TASK-LISTS.md) comes first. With no note to change, go on with setup and leave this page out.
-- **A split in the plan of a try-out** is one step, with all its new notes, the front page too:
+- **A split in the plan of a try-out** is one step, with all its new notes, the front page too. They are in one
+  folder, and none of them is a note that is there already and stays:
   `{"note": "docs/shop.md", "do": "split", "to": ["docs/shop/prices.md", "docs/shop/labels.md"]}`
 - **How small:** aim for three quarters of the limit, so that there is room for new entries.
 - **Open work** without a tracker goes in the list that setup shows for it, not in a new one.

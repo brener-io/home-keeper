@@ -29,6 +29,7 @@ Then write the plan as JSON in a temporary file outside the project, beside your
   {"note": "PLAN.md", "do": "move", "to": "docs/plan.md", "words": 900},
   {"note": "README.md", "do": "fix"},
   {"note": "old.md", "do": "join", "to": "docs/how.md"},
+  {"note": "docs/shop.md", "do": "split", "to": ["docs/shop/prices.md", "docs/shop/labels.md"]},
   {"note": "AGENTS.md", "do": "shorten", "words": 600, "to": ["docs/how.md"]},
   {"note": "notes-old.md", "do": "remove", "why": "finished"},
   {"note": "docs/ideas.md", "do": "add", "why": "ideas"},
