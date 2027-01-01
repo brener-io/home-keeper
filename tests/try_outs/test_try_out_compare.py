@@ -16,6 +16,7 @@ from with_try_outs import find_folder
 
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 RULES = "# Rules\n\nRead docs/plan.md and docs/how.md first.\n"
+NOTHING = "Better: Nothing that can be counted."
 
 
 @pytest.fixture
@@ -252,9 +253,17 @@ def test_it_says_first_when_little_changed(project: Repo, words: int, is_little:
     there = start(project)
     before = 3125
     change_plan(there, words)
-    said = say_first(project)
-    assert f"{before - 3000 + words:,} words" in said
-    assert ("Little changed" in said) == is_little
+    better, not_better = say_first(project).splitlines()
+    now = before - 3000 + words
+    if is_little:
+        assert better == NOTHING
+        assert (
+            not_better
+            == f"Not better: The AI has about as much to read as before, {now:,} words now and {before:,} before."
+        )
+    else:
+        assert better.startswith(f"Better: The AI has less to read, {now:,} words now and {before:,} before.")
+        assert "as much to read" not in not_better
 
 
 def test_it_is_not_little_when_more_notes_follow_the_rules(project: Repo) -> None:
@@ -263,22 +272,32 @@ def test_it_is_not_little_when_more_notes_follow_the_rules(project: Repo) -> Non
     there.commit()
     said = compare(project)
     assert read_rows(said)["Notes that follow the rules"] == ["3 of 4", "4 of 4"]
-    assert "Little changed" not in said
+    assert "Fewer notes break a rule, 0 now and 1 before." in say_first(project).splitlines()[0]
+    assert "as much to read" not in said
 
 
-def test_it_says_first_when_agents_are_sent_to_read_more(project: Repo) -> None:
+def test_it_says_where_it_comes_from_when_the_ai_has_more_to_read(project: Repo) -> None:
+    """
+    A note that nobody found before is good news, and a note that only got longer isn't. So each has its own words.
+    """
     there = start(project)
     change_plan(there, 9000)
-    said = say_first(project)
-    assert said.startswith("Agents are sent to read more than before")
-    assert "Little changed" not in said
+    there.write("docs/how.md", "how " * 100 + "lost.md new.md")
+    there.write("docs/new.md", "new " * 70)
+    there.commit()
+    better, not_better = say_first(project).splitlines()
+    assert "The AI now finds 1 note that it didn't find before, 40 words." in better
+    assert not_better.startswith("Not better: The AI has more to read, 9,")
+    assert " words now and 3,107 before. " in not_better
+    came_from = "1 note found now (40 words), 1 new note (70 words) and longer notes (6,0"
+    assert f"It comes from {came_from}" in not_better
 
 
-def test_with_only_the_setup_little_changed_and_there_is_a_bit_more_to_read(project: Repo) -> None:
+def test_with_only_the_setup_nothing_is_better_yet(project: Repo) -> None:
     start(project)
-    said = say_first(project)
-    assert said.startswith("Little changed")
-    assert "more than before" in said
+    better, not_better = say_first(project).splitlines()
+    assert better == NOTHING
+    assert not_better.startswith("Not better: The AI has about as much to read as before, 3,1")
 
 
 def test_it_says_what_agents_can_find_now_and_what_they_no_longer_can(project: Repo) -> None:
@@ -289,9 +308,9 @@ def test_it_says_what_agents_can_find_now_and_what_they_no_longer_can(project: R
     there.write("AGENTS.md", RULES.replace("docs/plan.md", "docs/deep.md"))
     there.git("mv", "docs/lost.md", "docs/deep.md")
     there.commit()
-    said = compare(project)
-    assert "1 note was there already, but agents weren't sent to it before: 40 words" in said
-    assert "1 note is still there, but agents are no longer sent to it: 3,000 words" in said
+    better, not_better = say_first(project).splitlines()
+    assert "The AI now finds 1 note that it didn't find before, 40 words." in better
+    assert "1 note is still there, but the AI no longer finds it, 3,000 words." in not_better
     details = compare(project, "--all")
     assert "  - docs/deep.md\n" in details
     assert "  - docs/plan.md\n" in details
@@ -311,7 +330,7 @@ def test_one_word_is_no_words(project: Repo) -> None:
     there = start(project)
     there.write("AGENTS.md", RULES + "docs/lost.md\n")
     there.commit()
-    assert "weren't sent to it before: 1 word.\n" in compare(project)
+    assert "it didn't find before, 1 word. " in compare(project)
 
 
 def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
@@ -320,7 +339,9 @@ def test_it_says_first_when_more_notes_break_a_rule(project: Repo) -> None:
     there.write("docs/one.md", "x")
     there.write("docs/two.md", "x")
     there.commit()
-    assert say_first(project).startswith("More notes break a rule than before: 3, and it was 1.")
+    better, not_better = say_first(project).splitlines()
+    assert better.startswith("Better: The AI has less to read")
+    assert not_better == "Not better: More notes break a rule, 3 now and 1 before."
     assert "docs/two.md: no other note links to it" in compare(project, "--all")
 
 
@@ -328,14 +349,14 @@ def test_it_says_how_many_notes_that_broke_a_rule_are_gone_also_when_little_chan
     there = start(project)
     there.git("rm", "-q", "docs/lost.md")
     there.commit()
-    first, second = say_first(project).splitlines()[:2]
-    assert first.startswith("Little changed")
-    assert second == "1 note that broke a rule is gone."
+    better, not_better = say_first(project).splitlines()
+    assert better == "Better: 1 note that broke a rule is gone."
+    assert not_better.startswith("Not better: The AI has about as much to read")
 
 
 def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) -> None:
     """
-    Not one that followed the rules, and not one that moved. It stays the second line when more notes break a rule too.
+    Not one that followed the rules, and not one that moved. It is said too when more notes break a rule than before.
     """
     for name in ("old", "older", "moves"):
         project.write(f"docs/{name}.md", f"{name} " * 50)
@@ -346,12 +367,9 @@ def test_only_notes_that_broke_a_rule_and_are_gone_count_as_that(project: Repo) 
     for number in range(4):
         there.write(f"docs/loose-{number}.md", "x")
     there.commit()
-    lines = say_first(project).splitlines()
-    assert lines[0].startswith("Little changed")
-    assert lines[1:3] == [
-        "2 notes that broke a rule are gone.",
-        "More notes break a rule than before: 6, and it was 4.",
-    ]
+    better, not_better = say_first(project).splitlines()
+    assert better == "Better: 2 notes that broke a rule are gone."
+    assert not_better.endswith(" More notes break a rule, 6 now and 4 before.")
 
 
 def test_both_sides_are_judged_by_the_settings_of_the_try_out(project: Repo) -> None:
@@ -664,11 +682,12 @@ def test_a_project_without_rules_for_agents_can_be_compared(project: Repo) -> No
     project.git("rm", "-q", "AGENTS.md")
     project.commit()
     there = start(project)
-    said = say_first(project)
-    assert said.startswith("Little changed")
-    assert "there are no rules for agents" in said
+    better, not_better = say_first(project).splitlines()
+    assert better == NOTHING
+    assert not_better == "Not better: There are still no rules for agents, so nothing leads the AI to a note."
     there.write("AGENTS.md", "Read docs/how.md")
     there.commit()
-    said = say_first(project)
-    assert said.startswith("Agents are sent to read more than before: 102 words, and it was 0.")
-    assert "Before, there were no rules for agents" in said
+    better, not_better = say_first(project).splitlines()
+    assert "There are rules for agents now." in better
+    assert "The AI now finds 1 note that it didn't find before, 100 words." in better
+    assert not_better.startswith("Not better: The AI has more to read, 102 words now and 0 before. It comes from")

@@ -327,7 +327,14 @@ def test_with_many_notes_the_plan_shows_what_changes_most_and_how_to_see_the_res
 RESULT = """\
 ╔══════════════════════════════════════════════════════════════════════╗
 ║ HOMEKEEPER                                       2 of 2 · THE RESULT ║
-╠══════════════════════════════════╤═══════════════════════════════════╣
+╠══════════════════════════════════════════════════════════════════════╣
+║ Better: The AI has less to read, 1,500 words now and 5,400 before. 1 ║
+║ note that broke a rule is gone. Fewer notes break a rule, 1 now and  ║
+║ 3 before.                                                            ║
+║ Not better: Nothing that can be counted.                             ║
+║ There is no plan to compare it with, so nobody can tell if all of it ║
+║ is done.                                                             ║
+╟──────────────────────────────────┬───────────────────────────────────╢
 ║ BEFORE                           │ AFTER                             ║
 ╟──────────────────────────────────┼───────────────────────────────────╢
 ║ your-project/                    │ your-project/                     ║
@@ -393,14 +400,16 @@ def test_drawing_the_result_changes_nothing(project: Repo) -> None:
     assert look(project) == before
 
 
-def test_when_little_changed_the_result_says_so_at_the_top(project: Repo) -> None:
+def test_the_result_begins_with_what_is_better_and_what_is_not(project: Repo) -> None:
     there = start(project)
-    drawn = draw_result(project)
-    assert drawn.index("Little changed") < drawn.index("BEFORE")
+    drawn = read(draw_result(project))
+    first = "THE RESULT ╠══════════════════════════════════════════════════════════════════════╣ Better: Nothing that"
+    assert first in drawn
+    assert drawn.index("Not better: The AI has about as much to read") < drawn.index("BEFORE")
     there.write("AGENTS.md", "Read PLAN.md and notes-old.md " + "rule " * 2395)
     there.commit()
     drawn = draw_result(project)
-    assert read(drawn).index("sent to read more than before") < read(drawn).index("BEFORE")
+    assert read(drawn).index("Not better: The AI has more to read") < read(drawn).index("BEFORE")
     insist_it_is_straight(drawn, 72)
 
 
@@ -427,7 +436,7 @@ def test_the_result_has_the_figures_of_the_comparison(project: Repo) -> None:
     drawn = draw_result(project)
     assert f"  {before} words" in drawn
     assert f"  {after} words" in drawn
-    explained = "1 note was there already, but agents weren't sent to it before: 900 words."
+    explained = "The AI now finds 1 note that it didn't find before, 900 words."
     assert explained in compared
     assert explained in read(drawn)
 

@@ -15,7 +15,7 @@ from keeper.note_files.compare import Comparison, Side, compare
 from keeper.note_files.tree import grow_tree
 from keeper.panel import Bar, Halves, Line, Row, Section, draw_panel
 from keeper.try_out_place import TryOut, find_try_out
-from keeper.try_outs.compare import explain, insist_both_are_there, warn
+from keeper.try_outs.compare import explain, insist_both_are_there, say_first
 from keeper.try_outs.keep import insist_it_can_be_kept
 from keeper.try_outs.make import insist_it_can_go
 from keeper.try_outs.numbers import read_numbers
@@ -43,9 +43,8 @@ def show_result(root: Path, shows_all: bool, columns: int) -> int:
     shown = ranked if shows_all else ranked[:MOST_ON_A_SCREEN]
     parts: list[Halves | Section] = []
     found = find_stage(root, one)
-    first = [*filter(None, [found.progress.said]), *warn(comparison)]
-    if first:
-        parts.append(Section("", [Line(text=text) for text in first]))
+    first = [*say_first(comparison), *filter(None, [found.progress.said])]
+    parts.append(Section("", [Line(text=text) for text in first]))
     project = find_project_folder(find_worktrees(root)[0]).name
     parts.append(Halves("BEFORE", "AFTER", make_rows(project, comparison, shown)))
     reason = say_why_it_stays(root, one)
