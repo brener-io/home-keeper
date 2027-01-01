@@ -79,7 +79,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 | `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |
 | `version` | Says which version you have, and [how newer ones reach you](install.md#how-updates-reach-you) |
 | `renew REPO` | Puts this version in the place of an older copy, and changes nothing else. A copy that somebody changed stays, unless you add `--replace-changed`. |
-| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows the whole of each list. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if that one changed since. |
+| `uninstall` | Shows what goes when you [take HomeKeeper out](when-something-goes-wrong.md#take-it-out), and changes nothing. `--all` shows whole lists. `--apply` does it. `--lose-changes` also deletes what is nowhere else, and `--old-notes` puts back your notes from before a try-out. Name a note behind it if it changed during the try-out or since. |
 
 ### Give your answer
 

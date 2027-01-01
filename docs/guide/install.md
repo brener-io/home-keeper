@@ -133,12 +133,12 @@ flowchart TD
 ### The skills
 
 - **Claude Code** updates them after you turn that on once. Type `/plugin`, choose Marketplaces, then home-keeper, then "Turn on
-  auto-update", and start Claude Code again. From then on it gets a new version while you work, for the next
-  conversation.
+  auto-update", and start Claude Code again. A new version then comes while you work, for the next conversation.
 
-  **Isn't "Turn on auto-update" there?** Then Claude Code's own updates are off. Type `/config`, choose "Auto-update
-  channel", then "Enable with latest channel", and start it again. Should Claude Code itself stay as it is? Put
-  `"FORCE_AUTOUPDATE_PLUGINS": "1"` under `"env"` in `~/.claude/settings.json` instead: only plugins get newer.
+  **Isn't "Turn on auto-update" there?** Claude Code's own updates are off. Type `/config`, choose "Auto-update
+  channel", then "Enable with latest channel", and start it again. Still off? Take out the variable that stops them,
+  such as `DISABLE_AUTOUPDATER`. To update only plugins, put `"FORCE_AUTOUPDATE_PLUGINS": "1"` under `"env"` in
+  `~/.claude/settings.json` instead.
 - **Codex** does it by itself, when you open it for the first time after you restarted your computer.
 - **Added with `npx skills`?** Type `npx skills update` in a terminal, in your project's folder, and press Enter.
 
