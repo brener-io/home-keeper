@@ -29,7 +29,7 @@ from keeper.try_outs.newest import (
     find_shared_notes,
     is_merging,
 )
-from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, read_numbers
+from keeper.try_outs.numbers import Commit, Numbers, find_builders, find_placed, find_shared, read_numbers
 from keeper.try_outs.progress import name_numbers
 from keeper.try_outs.record import record_try_out
 from keeper.try_outs.stage import FoundStage, Stage, find_stage
@@ -156,6 +156,7 @@ def insist_they_can_go(found: FoundStage, numbers: list[int], applies: bool) -> 
 
 def make_ready(root: Path, one: TryOut, mine: str, leaves_out: list[int], numbers: Numbers) -> None:
     insist_it_can_change(one, mine, [commit for number in leaves_out for commit in numbers.kept.get(number, [])])
+    insist_none_is_shared(one, leaves_out, numbers)
     if leaves_out:
         take_out(one, leaves_out, numbers)
         if find_broken_links(root, one, read_numbers(root, one)):
@@ -198,12 +199,33 @@ def insist_nothing_is_overwritten(one: TryOut, mine: str, going: list[Commit]) -
         )
 
 
+def insist_none_is_shared(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
+    """
+    Each number has commits of its own, or it can't be said that it is out.
+    """
+    commit, others = find_shared(numbers, leaves_out)
+    if not commit:
+        return
+    named = name_numbers(leaves_out)
+    first = f"Take out {name_numbers(others)} too, or take" if others else "Take"
+    said = git(one.folder, "log", "-1", "--no-show-signature", '--format=%h "%s"', commit.commit).decode().strip()
+    raise SetupError(
+        f"{named} can't be taken out like this, because this commit isn't for that alone: {said}. Nothing was "
+        f"changed. {first} {say_by_hand(one, named)}"
+    )
+
+
+def say_by_hand(one: TryOut, named: str) -> str:
+    return f'{named} out by hand in {one.folder}, in one commit with the message "Take out {named}".'
+
+
 def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
     """
     All of them in one commit, so that no number can be half gone.
     """
-    made = (commit for number in leaves_out for commit in numbers.kept.get(number, []))  # an open one has none
-    commits = sorted(made, key=lambda one: -one.place)
+    # An open one has none, and two can have the same
+    made = {commit.place: commit for number in leaves_out for commit in numbers.kept.get(number, [])}
+    commits = [made[place] for place in sorted(made, reverse=True)]
     named = name_numbers(leaves_out)
     before = find_commit(one.folder, "HEAD")
     try:
@@ -218,8 +240,8 @@ def take_out(one: TryOut, leaves_out: list[int], numbers: Numbers) -> None:
             raise SetupError(f"{named} can't be taken out: {explain(problem)}. Nothing was changed.") from None
         raise SetupError(
             f"{named} can't be taken out like this, because a later commit changed the same lines of "
-            f"{name_files(paths)}. Nothing was changed. Take out the number that did that too, or take {named} out by "
-            f'hand in {one.folder}, in one commit with the message "Take out {named}".'
+            f"{name_files(paths)}. Nothing was changed. Take out the number that did that too, or take "
+            f"{say_by_hand(one, named)}"
         ) from None
 
 

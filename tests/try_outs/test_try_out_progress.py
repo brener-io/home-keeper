@@ -305,3 +305,36 @@ def test_beside_a_copy_a_branch_that_it_was_joined_into_still_counts(tried: Trie
     commit(tried.there, "3: Name the plan in the index")
     assert "Work of the try-out is in main already" in read_first(tried)
     assert "It is ready to go into main" in keep_well(tried, "--apply")
+
+
+# One commit for more than one number
+
+
+def do_two_at_once(tried: Tried, message: str) -> None:
+    go_back_to_the_second_number(tried)
+    tried.there.git("rm", "-q", "docs/old.md")
+    tried.there.write("docs/index.md", "# Index\n\nSee how.md and plan.md.\n")
+    commit(tried.there, message)
+
+
+@pytest.mark.parametrize("named", ["3 and 4", "3, 4", "3 & 4", "3+4"])
+def test_a_commit_for_two_numbers_counts_for_both_and_goes_with_both(tried: Tried, named: str) -> None:
+    do_two_at_once(tried, f"{named}: Tidy the index")
+    assert read_first(tried).startswith("How far it is: made, and you can choose. ")
+    assert "  3: Tidy the index\n     4 builds on it: one commit did both\n" in keep_well(tried)
+    said = refuse(tried, "--apply", "--except", "3")
+    assert "3 can't be taken out like this, because this commit isn't for that alone: " in said
+    assert f'"{named}: Tidy the index". Nothing was changed. Take out 4 too, or take 3 out by hand in ' in said
+    assert "Taken out: 3 and 4.\n" in keep_well(tried, "--apply", "--except", "3", "4")
+    assert (tried.there.path / "docs/old.md").exists()
+
+
+@pytest.mark.parametrize("message", ["3-4: Tidy the index", "Numbers 3 and 4: Tidy the index", "3 and 4 are done"])
+def test_work_that_a_commit_names_in_another_way_is_never_said_to_be_out(tried: Tried, message: str) -> None:
+    do_two_at_once(tried, message)
+    said = refuse(tried, "--apply", "--except", "3", "4")
+    assert "3 and 4 can't be taken out like this, because this commit isn't for that alone: " in said
+    assert f'"{message}". Nothing was changed. Take 3 and 4 out by hand in ' in said
+    tried.there.git("revert", "--no-commit", "HEAD")
+    commit(tried.there, "Take out 3 and 4")
+    assert "Taken out: 3 and 4.\n" in keep_well(tried, "--apply")

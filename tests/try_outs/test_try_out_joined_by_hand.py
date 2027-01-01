@@ -5,6 +5,8 @@ A try-out that somebody joined into the project with Git, without the command, a
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from collections.abc import Callable
 
 import pytest
@@ -165,3 +167,60 @@ def test_one_that_was_joined_before_all_its_steps_were_done_is_named_as_that(
     ask(halfway.mine, "try-out", "remove", "--apply")
     ask(halfway.mine, "uninstall", "--apply", "--old-notes")
     assert list_changed_notes(halfway.mine, start) == ""
+
+
+# Cleaned up with Git too, as people do once a branch is joined
+
+
+def go_forward(tried: Tried) -> None:
+    tried.mine.git("merge", "-q", "--ff-only", tried.branch)
+
+
+def clean_up_with_git(tried: Tried) -> None:
+    tried.mine.git("worktree", "remove", "--force", str(tried.there.path))
+    tried.mine.git("branch", "-q", "-d", tried.branch)
+
+
+@pytest.mark.parametrize("go_in", [go_forward, merge_by_hand])
+def test_after_a_clean_up_with_git_the_way_back_can_still_be_finished(
+    tried: Tried, go_in: Callable[[Tried], None]
+) -> None:
+    last = read(tried.there, "rev-parse", "HEAD")
+    go_in(tried)
+    clean_up_with_git(tried)
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    first = ask(tried.mine, "try-out").splitlines()[0]
+    assert first.startswith(
+        "How far it is: a part of it is gone. All of it is in main, but going back isn't ready yet. Its branch is gone. "
+        "Bring it back first: git worktree add "
+    )
+    assert "its branch is gone. Bring it back first: git worktree add " in ask(tried.mine, "try-out", "remove")
+    asked = re.findall(r"Bring it back first: git (.+)\. After that, look again: home_keeper.py try-out$", first)[0]
+    tried.mine.git(*shlex.split(asked))
+    assert read(tried.there, "rev-parse", tried.branch) == last
+    assert ask(tried.mine, "try-out").startswith(NOT_FINISHED)
+    finish(tried)
+    clean_up_with_git(tried)
+    first = ask(tried.mine, "try-out").splitlines()[0]
+    assert first.endswith(" All of it is in main. To take away what is left: home_keeper.py try-out remove")
+    assert "  - PLAN.md, and docs/plan.md goes\n" in ask(tried.mine, "uninstall")
+    ask(tried.mine, "uninstall", "--apply", "--old-notes")
+    assert "Way 2 now goes" in (tried.mine.path / "docs/how.md").read_text(encoding="utf-8")
+    assert (tried.mine.path / "PLAN.md").exists()
+
+
+def test_work_of_the_person_is_never_taken_for_the_lost_branch(tried: Tried) -> None:
+    """
+    They went on from the try-out in a branch of their own, and joined that one.
+    """
+    tried.mine.git("switch", "-q", "-c", "my-idea", tried.branch)
+    edit_mine(tried, "docs/how.md", "Way 2 goes", "Way 2 now goes")
+    tried.mine.git("switch", "-q", "main")
+    tried.mine.git("merge", "-q", "--no-ff", "--no-edit", "my-idea")
+    clean_up_with_git(tried)
+    first = ask(tried.mine, "try-out").splitlines()[0]
+    assert "Work of the try-out is in main already, but going back isn't ready yet. Its branch is gone, and " in first
+    assert f"each old note can only be put back by hand, from {tried.starting_point}. " in first
+    assert first.endswith("To take away what is left: home_keeper.py try-out remove")
+    ask(tried.mine, "try-out", "remove", "--apply", "--lose-changes")
+    assert tried.starting_point in list_branches(tried.mine)
