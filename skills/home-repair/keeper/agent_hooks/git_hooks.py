@@ -88,6 +88,8 @@ grep -qs "check --push" {HOME}/home_keeper.py || exit 0
 python3 {HOME}/home_keeper.py check --push
 exit 0
 """
+# The very first line for somebody else's hook. It didn't look if home-keeper is there, so without it no commit works.
+REFUSES_WITHOUT_A_COPY = f"python3 {HOME}/home_keeper.py check --staged || exit 1"
 
 
 class GitHook(NamedTuple):
@@ -109,7 +111,7 @@ PRE_COMMIT_HOOK = GitHook(
         ADD_TO_HOOK,
         f"[ ! -f {HOME}/home_keeper.py ] || ({CHECK_COMMIT}; {REFUSE}) || exit 1",
         f"[ ! -f {HOME}/home_keeper.py ] || python3 {HOME}/home_keeper.py check --staged || exit 1",
-        f"python3 {HOME}/home_keeper.py check --staged || exit 1",
+        REFUSES_WITHOUT_A_COPY,
     ),
 )
 COMMIT_MSG_HOOK = GitHook(

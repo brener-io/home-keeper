@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from keeper.agent_hooks.git_hooks import HOOKS
+from keeper.agent_hooks.git_hooks import HOOKS, REFUSES_WITHOUT_A_COPY
 from keeper.agent_hooks.line_in_hook import take_lines_out, take_out
 from keeper.agent_hooks.write import HOOK_FILES, open_settings, take_out_hooks, write_settings
 from keeper.copies.install import KEEP_OUT, take_keep_out
@@ -39,6 +39,11 @@ OWN_NAME = "home-"  # how the name of each of its skills starts
 A_SKILL = "a skill of home-keeper, which stays. Only if the person asks for that too: npx skills remove"
 START_OF_KEEP_OUT = KEEP_OUT.partition(".")[0]
 CHANGED = "somebody changed home-keeper's part, so it stays. Take it out by hand: without home-keeper it can stop"
+DOES_NOTHING = "It does nothing without home-keeper"
+REFUSES = (
+    "Home-keeper's line in it is an old one, which refuses every commit in a project without home-keeper, this one too."
+    " Take that line out by hand"
+)
 NEEDED = "the hook may not run without home-keeper's line, so it stays. Take it out by hand: without home-keeper it"
 
 
@@ -206,7 +211,9 @@ def find_git_hooks(root: Path) -> tuple[list[Step], list[str], list[Step]]:
             elif root in place.parents:
                 goes.append(step)
             else:
-                stays.append(f"{file}: that folder isn't only this project's. It does nothing without home-keeper")
+                is_first = any(line.strip() == REFUSES_WITHOUT_A_COPY for line in before.splitlines())
+                does = REFUSES if is_first else DOES_NOTHING
+                stays.append(f"{file}: that folder isn't only this project's. {does}")
         if "home_keeper.py" in now:
             stays.append(f"{file}: {f'{NEEDED} can stop' if without.is_left else CHANGED} a commit or a push")
     return goes, stays, shared

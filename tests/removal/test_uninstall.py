@@ -299,6 +299,33 @@ def test_hooks_in_a_folder_that_other_projects_use_stay(project: Repo) -> None:
     assert not (project.path / ".home-keeper").exists()
 
 
+@pytest.mark.parametrize(
+    ("line", "refuses"),
+    [
+        ("python3 .home-keeper/home_keeper.py check --staged || exit 1", True),
+        (
+            "[ ! -f .home-keeper/home_keeper.py ] || python3 .home-keeper/home_keeper.py check --staged || exit 1",
+            False,
+        ),
+    ],
+)
+def test_an_old_line_in_a_shared_folder_says_what_it_does_without_home_keeper(
+    project: Repo, line: str, refuses: bool
+) -> None:
+    shared = project.path.parent / "everybody"
+    shared.mkdir()
+    hook = shared / "pre-commit"
+    hook.write_text(f"{THEIR_HOOK}{line}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    keep(project, "install", ".")
+    project.git("config", "core.hooksPath", str(shared))
+    said = uninstall(project, "--apply", "--lose-changes")
+    assert ("does nothing without home-keeper" in said) is not refuses
+    assert ("refuses every commit in a project without home-keeper, this one too" in said) is refuses
+    project.write("docs/plan.md", "Paint the window.\n")
+    assert (project.try_commit().returncode != 0) is refuses
+
+
 def test_the_line_in_the_rules_goes_and_what_came_after_it_stays(project: Repo) -> None:
     put_in(project)
     rules = project.path / "AGENTS.md"
