@@ -18,5 +18,10 @@ Add a line under the table: somebody else's hook is there, or a hook manager, an
 
 ## Set it up
 
-`install` leaves such a hook as it is, and prints a line. Add that line to that hook file, near the top. If they turned down
-the look at each commit, leave the file as it was.
+If they turned down the look at each commit, leave the hook file as it was. Otherwise `install` says one of these:
+
+- **A command with `--into-own-hooks`:** run it when the person said yes to a line in that hook file, in the plan or in your
+  question. It adds one line, and keeps the rest of the hook.
+- **Why it can't, with the line itself:** put that line in yourself, near the top of the hook file that Git copies. In a hook that
+  isn't a shell script, let it start the same command in its own language. Ask first when somebody changed home-keeper's line.
+  The person has nothing to paste: show them what you changed.

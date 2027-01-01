@@ -332,8 +332,6 @@ RESULT = """\
 ║ note that broke a rule is gone. Fewer notes break a rule, 1 now and  ║
 ║ 3 before.                                                            ║
 ║ Not better: Nothing that can be counted.                             ║
-║ There is no plan to compare it with, so nobody can tell if all of it ║
-║ is done.                                                             ║
 ╟──────────────────────────────────┬───────────────────────────────────╢
 ║ BEFORE                           │ AFTER                             ║
 ╟──────────────────────────────────┼───────────────────────────────────╢

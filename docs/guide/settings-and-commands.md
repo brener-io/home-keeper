@@ -73,7 +73,7 @@ in front: `python3 ~/home-keeper/home_keeper.py try-out`. `list`, `reading-map` 
 
 | Command | What it does |
 | --- | --- |
-| `install REPO` | Copies HomeKeeper into the project, with its first settings and Git's hooks. It also adds one line to the rules for your AI helper: leave private details out, if that fits. With `--without-hooks` it adds no hook. |
+| `install REPO` | Copies HomeKeeper into the project, with first settings, Git's hooks and, if it fits, one rule for your AI helper: leave private details out. `--without-hooks` adds no hook. `--into-own-hooks` also adds a line to yours. |
 | `hooks claude`, `hooks codex` | Shows which hooks Claude Code or Codex still needs for what you switched on |
 | `hooks` | The same, when your AI helper types it: then it knows which one it is. With `--write` at the end, each of these three [adds the hooks](#switch-a-part-on-yourself). |
 | `skills` | Says which skill sets are here, groups of skills from one maker, and which skill is missing that another one needs |

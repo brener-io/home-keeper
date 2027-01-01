@@ -7,10 +7,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from keeper.agent_hooks.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook
+from keeper.agent_hooks.git_hooks import COMMIT_MSG_HOOK, PRE_COMMIT_HOOK, PRE_PUSH_HOOK, GitHook, put_line_in
+from keeper.agent_hooks.own_file import explain_not_changeable, replace_whole
 from keeper.copies.in_git import is_any_left_out_by_git, is_any_module_left_out
 from keeper.copies.renew import put_copy
-from keeper.git import find_in_git_folder, find_root
+from keeper.git import find_in_git_folder, find_root, find_shared_git_folder
 from keeper.own_project import is_own_project, refuse_in_own_worktree
 from keeper.settings import (
     CONFIG,
@@ -31,6 +32,7 @@ SWITCHES_PAGE = (
     "https://github.com/brener-io/home-keeper/blob/main/docs/guide/settings-and-commands.md#switch-a-part-on-yourself"
 )
 
+INTO_OWN_HOOKS = "--into-own-hooks"
 KEEP_OUT = "Only write down what this project needs. Leave out personal details and other projects, and ask if unsure."
 
 
@@ -86,7 +88,10 @@ def take_keep_out(text: str) -> str:
     return "".join([*lines[:start], *lines[at + 1 :]])
 
 
-def add_git_hook(root: Path, hook: GitHook) -> None:
+def add_git_hook(root: Path, hook: GitHook, goes_into_own: bool) -> bool:
+    """
+    Whether it was left out of a hook that somebody else wrote, and could still go in after a yes.
+    """
     name = hook.name
     path = find_in_git_folder(root, f"hooks/{name}")
     now = path.read_text(encoding="utf-8", errors="replace") if path.exists() else None
@@ -96,19 +101,47 @@ def add_git_hook(root: Path, hook: GitHook) -> None:
     if now is not None and not may_replace:
         if f"$python {HOME}/home_keeper.py {hook.command}" in now:
             print(f"The {name} check is already in {path}")
-            return
-        if f"home_keeper.py {hook.command}" in now:
-            print(f"The {name} check is already in {path}, in an older form that needs python3.")
-            print("To let it find another Python, put this line in place of the one that has home_keeper.py in it:")
-        else:
-            print(f"This repo already has a {name} hook, so I left it alone.")
-            print(f"Add this line near the top of {path}, above any line that starts with exec:")
-        print(f"  {hook.lines[0]}")
-        return
+            return False
+        return add_to_own_hook(root, path, hook, goes_into_own)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(hook.scripts[0].encode())  # as it is: sh stops at a "\r"
     path.chmod(0o755)
     print(f"{'Renewed' if now else 'Added'} the {name} check: {path}")
+    return False
+
+
+def add_to_own_hook(root: Path, path: Path, hook: GitHook, goes_into_own: bool) -> bool:
+    before = path.read_bytes()
+    added = put_line_in(before, hook)
+    reason = added.reason or explain_own_hook_stays(root, path)
+    if goes_into_own and not reason:
+        replace_whole(path, before, added.text)
+        print(f"{added.said}: {path}")
+        return False
+    if added.is_older:
+        print(f"The {hook.name} check is already in {path}, in an older form that needs python3.")
+    else:
+        print(f"This repo already has a {hook.name} hook, so I left it alone: {path}")
+    if not reason:
+        return True
+    print(f"home-keeper can't put its line in there by itself, because {reason}. This is the line:")
+    print(f"  {hook.lines[0]}")
+    return False
+
+
+def explain_own_hook_stays(root: Path, path: Path) -> str:
+    """
+    Nothing when a line can go in and 'uninstall' can take it out again.
+    """
+    if is_own_project(root):
+        return "this is its own project, where everybody at work shares that hook"
+    place = path.resolve()
+    if find_shared_git_folder(root) not in place.parents:
+        if root.resolve() not in place.parents:
+            return "it isn't only this project's"
+        if is_any_left_out_by_git(root, [str(path)]):
+            return "a hook manager makes that file, and the line belongs in the file of that manager that is in Git"
+    return explain_not_changeable(path)
 
 
 def explain_commit(root: Path) -> list[str]:
@@ -134,7 +167,7 @@ def put_files(root: Path) -> list[str]:
     return said
 
 
-def install(folder: str, leaves_hooks: bool) -> int:
+def install(folder: str, leaves_hooks: bool, goes_into_own: bool) -> int:
     root = find_root(folder)
     refuse_in_own_worktree(root)
     if not leaves_hooks:
@@ -145,13 +178,16 @@ def install(folder: str, leaves_hooks: bool) -> int:
             "No hook was added, in Git or for Claude Code and Codex. Installing again without that option adds Git's."
         )
         return 0
-    add_git_hook(root, PRE_COMMIT_HOOK)
-    add_git_hook(root, COMMIT_MSG_HOOK)
-    if is_review_on(load_config(root)):
-        add_git_hook(root, PRE_PUSH_HOOK)
+    hooks = [PRE_COMMIT_HOOK, COMMIT_MSG_HOOK, *([PRE_PUSH_HOOK] if is_review_on(load_config(root)) else [])]
+    left = [hook for hook in hooks if add_git_hook(root, hook, goes_into_own)]
+    if left:
+        print(
+            "The check can go in there as one line of its own, and 'uninstall' takes out only that line. After a yes:"
+        )
+        print(f"  {OWN_COMMAND} install . {INTO_OWN_HOOKS}")
     print(f"For what else can run by itself, see 'Switch a part on yourself' in home-keeper's guide: {SWITCHES_PAGE}")
-    hooks = f"{OWN_COMMAND} hooks"
-    print(f"Once its switch is on, {hooks} claude --write adds its hooks. For Codex: {hooks} codex --write")
+    command = f"{OWN_COMMAND} hooks"
+    print(f"Once its switch is on, {command} claude --write adds its hooks. For Codex: {command} codex --write")
     if not load_config(root)["setup"]["done"]:
         print(f"Agents: this was the first part of home-setup. Fill in {CONFIG} and add the hooks before you reply.")
     return 0

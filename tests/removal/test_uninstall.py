@@ -166,6 +166,9 @@ def test_from_a_hook_of_somebody_else_only_its_own_line_goes(project: Repo, comm
     said = install_from_history(project, commit) + put_the_push_check_in(project, commit)
     lines = [line.strip() for line in said.splitlines() if line.startswith("  ") and "home_keeper.py" in line]
     assert lines
+    if any("--into-own-hooks" in line for line in lines):  # since version 16 nobody has to paste them
+        lines = []
+        install_from_history(project, commit, "--into-own-hooks")
     for line, name in zip(dict.fromkeys(lines), ("pre-commit", "commit-msg", "pre-push")):
         start, rest = THEIR_HOOK.split("\n", 1)
         project.write(f".git/hooks/{name}", f"{start}\n{line}\n{rest}")
@@ -219,6 +222,7 @@ def test_a_hook_manager_keeps_its_file_without_the_line(project: Repo) -> None:
 
 
 def keep_with_their_hooks(repo: Repo) -> str:
+    repo.write(".husky/_/.gitignore", "*")
     repo.write(".husky/_/pre-commit", THEIR_HOOK)
     return keep(repo, "install", ".")
 

@@ -90,6 +90,9 @@ exit 0
 """
 
 
+SHELLS = ("sh", "bash", "dash", "ksh", "zsh")  # that understand the line
+
+
 class GitHook(NamedTuple):
     """
     Every form that it ever had, today's first. A new form goes in front, and the one before stays: projects have it.
@@ -134,6 +137,37 @@ PRE_PUSH_HOOK = GitHook(
     ),
 )
 HOOKS = (PRE_COMMIT_HOOK, COMMIT_MSG_HOOK, PRE_PUSH_HOOK)
+
+
+class WithLine(NamedTuple):
+    text: bytes
+    said: str
+    is_older: bool  # a line of home-keeper was there already
+    reason: str  # why it can't be done, or nothing
+
+
+def put_line_in(text: bytes, hook: GitHook) -> WithLine:
+    """
+    Somebody else's hook with today's line in it: in place of an older one, or else before anything that can stop the
+    hook. Nothing else changes, so that `take_out` gives back the same hook.
+    """
+    lines = text.splitlines(keepends=True)
+    new = hook.lines[0].encode()
+    if f"home_keeper.py {hook.command}".encode() in text:
+        older = {line.encode() for line in hook.lines[1:]}
+        if not any(line.strip() in older for line in lines):
+            return WithLine(text, "", True, "somebody changed home-keeper's line in it")
+        now = b"".join(line.replace(line.strip(), new) if line.strip() in older else line for line in lines)
+        return WithLine(now, f"Renewed the {hook.name} check in the hook that was there", True, "")
+    has_first = text.startswith(b"#!")
+    words = lines[0][2:].decode(errors="replace").split() if has_first else ["sh"]  # Git starts such a hook with sh
+    if b"\0" in text or not any(word.rpartition("/")[2] in SHELLS for word in words):
+        return WithLine(text, "", False, "it isn't a shell script")
+    at = 1 if has_first else 0
+    first = [line if line.endswith(b"\n") else line + b"\n" for line in lines[:at]]
+    where = "second" if has_first else "first"
+    said = f"Added the {hook.name} check to the hook that was there, as its {where} line"
+    return WithLine(b"".join([*first, new + b"\n", *lines[at:]]), said, False, "")
 
 
 def take_out(text: str) -> str:
