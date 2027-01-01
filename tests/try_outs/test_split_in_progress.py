@@ -170,6 +170,77 @@ def test_an_old_note_that_is_still_there_beside_its_new_ones_is_not_split_yet(ba
     assert "Still open" not in run(bare_repo)
 
 
+def test_an_old_note_that_was_changed_and_is_still_there_is_not_split_yet(bare_repo: Repo) -> None:
+    write_notes(bare_repo)
+    there = start(bare_repo, SPLIT)
+    there.write(PRICES, BIG)
+    there.write(LABELS, SMALL)
+    there.write("docs/shop.md", f"{BIG}\n{SMALL}\nSee the folder shop.\n")
+    commit(there, "1: The new notes")
+    assert "Still open: 1. Number 1 isn't done while docs/shop.md is still there." in run(bare_repo)
+    assert "Number 1 isn't done while docs/shop.md is still there." in refuse(bare_repo, "--apply")
+    there.git("rm", "-q", "docs/shop.md")
+    commit(there, "1: And the old one goes")
+    assert "Still open" not in run(bare_repo)
+
+
+def test_an_old_note_that_came_back_with_the_newest_work_keeps_nobody_waiting(bare_repo: Repo) -> None:
+    """
+    The split took it out, and the person chose to have their own changed one beside the new notes.
+    """
+    write_notes(bare_repo)
+    there = start(bare_repo, SPLIT)
+    split(there, {PRICES: BIG, LABELS: SMALL})
+    mine = f"{BIG}\n{SMALL}\nMine.\n"
+    bare_repo.write("docs/shop.md", mine)
+    bare_repo.commit()
+    assert there.run("git", "merge", "-q", "--no-edit", "main").returncode == 1
+    there.write("docs/shop.md", mine)
+    commit(there, "Bring in the newest work")
+    assert "Still open" not in run(bare_repo)
+
+
+INTO: dict[str, object] = {"note": HOW, "do": "split", "to": ["docs/ovens/heat.md", "docs/ovens/clean.md"]}
+
+
+def test_a_split_that_wrote_over_a_note_that_is_half_split_is_open_too(bare_repo: Repo) -> None:
+    """
+    Or it is open only after the other one was left out, and its text is nowhere by then.
+    """
+    write_notes(bare_repo)
+    before = (bare_repo.path / HOW).read_text(encoding="utf-8")
+    there = start(bare_repo, {**SPLIT, "to": [HOW, OTHER]}, INTO)
+    split(there, {HOW: BIG, OTHER: SMALL})
+    there.write("docs/ovens/heat.md", before)
+    commit(there, "2: The first half")
+    over = f"Number 1 took the place of {HOW} before number 2 was done."
+    said = run(bare_repo)
+    assert f"0 of 2. Still open: 1 and 2. {over} Number 2 has no docs/ovens/clean.md yet." in said
+    assert f"{HOW} is still there" not in said
+    assert "--except 1 2. Nothing was changed." in refuse(bare_repo, "--apply", "--except", "2")
+    there.write("docs/ovens/clean.md", "# Clean\n")
+    commit(there, "2: The other half")
+    assert run(bare_repo).startswith("How far it is: made, and you can choose. ")
+
+
+def test_a_split_waits_for_one_that_waits_for_another(bare_repo: Repo) -> None:
+    write_notes(bare_repo)
+    bare_repo.write("docs/third.md", "# Third\n")
+    bare_repo.commit()
+    onward = {**INTO, "to": ["docs/third.md", "docs/clean.md"]}
+    there = start(
+        bare_repo, {**SPLIT, "to": [HOW, OTHER]}, onward, {"note": "docs/third.md", "do": "move", "to": "docs/last.md"}
+    )
+    split(there, {HOW: BIG, OTHER: SMALL})
+    there.write("docs/third.md", "# Heat\n")
+    there.write("docs/clean.md", "# Clean\n")
+    commit(there, "2: Split the note about the ovens")
+    said = run(bare_repo)
+    assert "0 of 3. Still open: 1, 2 and 3." in said
+    assert f"Number 1 took the place of {HOW} before number 2 was done." in said
+    assert "Number 2 took the place of docs/third.md before number 3 was done." in said
+
+
 def test_several_missing_notes_are_all_named_and_an_accent_can_be_written_in_another_way(bare_repo: Repo) -> None:
     write_notes(bare_repo)
     to = ["docs/shop/cafe\u0301.md", LABELS, "docs/shop/opening.md"]

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import posixpath
 import unicodedata
+from collections.abc import Collection
 from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -116,6 +117,21 @@ def read_agreed_splits(file: Path) -> dict[int, tuple[str, list[str]]]:
         number: (f"{one.get('note')}", [f"{path}" for path in one["to"]])
         for number, one in enumerate(read_numbered_steps(file), 1)
         if one["do"] == Do.SPLIT.value and isinstance(one.get("to"), list)
+    }
+
+
+def read_planned_places(file: Path, numbers: Collection[int]) -> set[str]:
+    """
+    Where these numbers of the plan would put a note. Empty when the plan can't be read, which is said elsewhere.
+    """
+    try:
+        steps = read_numbered_steps(file)
+    except SetupError:
+        return set()
+    going = [step for number, step in enumerate(steps, 1) if number in numbers]
+    places = [step.get("note") if step["do"] == Do.ADD.value else step.get("to") for step in going]
+    return {
+        place for some in places for place in (some if isinstance(some, list) else [some]) if isinstance(place, str)
     }
 
 

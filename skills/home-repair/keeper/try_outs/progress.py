@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from keeper.errors import SetupError
-from keeper.note_files.clean_up_plan import Do, read_json, read_numbered_notes
+from keeper.note_files.clean_up_plan import read_numbered_notes
 from keeper.try_out_place import TryOut
 from keeper.try_outs.numbers import read_numbers
 from keeper.try_outs.splits import OpenSplit, find_open_splits
@@ -52,12 +52,14 @@ class Progress(NamedTuple):
         To go on after a sentence about these numbers.
         """
         said = ""
-        for number, missing, as_it_was, written_over in self.begun:
+        for number, missing, as_it_was, is_still_there, written_over in self.begun:
             if number in numbers and missing:
                 said += f" Number {number} has no {join_words(missing)} yet."
             if number in numbers and as_it_was:
                 so = "is as it was" if len(as_it_was) == 1 else "are as they were"
                 said += f" Number {number} isn't done while {join_words(as_it_was)} {so}."
+            if number in numbers and is_still_there:
+                said += f" Number {number} isn't done while {is_still_there} is still there."
             if number in numbers:
                 for path, other in written_over:
                     said += f" Number {number} took the place of {path} before number {other} was done."
@@ -77,24 +79,6 @@ def find_progress(root: Path, one: TryOut) -> Progress:
         return Progress(tuple(read_numbered_notes(one.plan)), done, left_out, begun=begun)
     except SetupError as problem:
         return Progress((), done, left_out, put_in_one_line(f"{problem}"))
-
-
-def find_planned_places(one: TryOut, numbers: Collection[int]) -> set[str]:
-    """
-    Where these numbers of the plan would put a note. Empty when the plan can't be read, which is said elsewhere.
-    """
-    try:
-        read_numbered_notes(one.plan)
-        said = read_json(one.plan)
-    except SetupError:
-        return set()
-    steps = said["notes"] if isinstance(said, dict) else []
-    numbered = enumerate((step for step in steps if step["do"] != Do.LEAVE.value), 1)
-    going = [step for number, step in numbered if number in numbers]
-    places = [step.get("note") if step["do"] == Do.ADD.value else step.get("to") for step in going]
-    return {
-        place for some in places for place in (some if isinstance(some, list) else [some]) if isinstance(place, str)
-    }
 
 
 def name_numbers(numbers: list[int]) -> str:
