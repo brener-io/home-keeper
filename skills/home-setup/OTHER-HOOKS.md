@@ -26,10 +26,12 @@ plan counts for the files that it named. Ask about any other file now: say its p
 uses that hook. That is everybody on the project when Git copies the file, and each project on this computer that uses a shared
 folder. Until that yes the file stays as it is, and the person hears that the check is off there.
 
-Then `install` says one of these:
+Then `install` says one or two of these:
 
 - **A command with `--into-own-hooks` and the names of hooks:** it is only for after the yes. Leave out each hook without one, and
   run it for the others. It adds one line to each, and keeps the rest of the hook.
 - **Why it can't, with the line itself:** after the yes, put that line in yourself, near the top of the hook file that Git copies.
   In a hook that isn't a shell script, let it start the same command in its own language. Somebody changed home-keeper's line?
   Say so in the question. The person has nothing to paste: show them what you changed.
+- **"Git ignores that hook", with a `chmod` command:** the hook is switched off, maybe on purpose. Say what the hook does, and
+  ask whether all of it may be switched on. After that yes, run the command and `install` again. Otherwise the check is off.

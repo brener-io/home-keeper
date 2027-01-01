@@ -54,6 +54,9 @@ NEEDS_LINKS = pytest.mark.skipif(not can_link(), reason="This user can't make li
 NEEDS_ONE_SPELLING = pytest.mark.skipif(
     not ignores_capitals(), reason="Capitals make another file here: unproven what happens where they don't"
 )
+NEEDS_MARK = pytest.mark.skipif(
+    WINDOWS, reason="No file is marked as executable here, and Git runs every hook, so nothing is left open"
+)
 NEEDS_ANY_NAME = pytest.mark.skipif(WINDOWS, reason="No folder can have this name here, so nothing is left open")
 NEEDS_LONG_PATHS = pytest.mark.skipif(WINDOWS, reason="A path can't be this long here, so nothing is left open")
 

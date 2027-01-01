@@ -4,11 +4,13 @@ Tests for a Git hook that somebody wrote before home-keeper came, and how the ch
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 from conftest import Repo
-from programs import NEEDS_LINKS
+from programs import NEEDS_LINKS, NEEDS_MARK
 
 OWN = "#!/bin/sh\necho mine\n"
 OLDER_LINE = "python3 .home-keeper/home_keeper.py check --staged || exit 1"
@@ -88,6 +90,34 @@ def test_a_yes_to_the_hook_for_a_push_says_when_its_switch_is_off(bare_repo: Rep
     said = install(bare_repo, "--into-own-hooks", "pre-push")
     assert hook.read_bytes() == OWN.encode()
     assert "The pre-push hook got no line, because review.before_push is off" in said
+
+
+@NEEDS_MARK
+def test_a_hook_that_git_ignores_stays_and_the_person_hears_how_to_switch_it_on(bare_repo: Repo) -> None:
+    hook = write_hook(bare_repo)
+    hook.chmod(0o644)
+    said = install(bare_repo, *YES)
+    assert hook.read_bytes() == OWN.encode()
+    assert not os.access(hook, os.X_OK)
+    assert "Git ignores that hook" in said
+    assert "--into-own-hooks" not in said
+    command = next(line for line in said.splitlines() if line.startswith("  chmod +x "))
+    subprocess.run(command, shell=True, check=True)  # noqa: S602  what the person would type
+    assert "Git ignores" not in install(bare_repo, *YES)
+    bare_repo.configure()
+    bare_repo.write("STATUS.md", TOO_LONG)
+    assert bare_repo.try_commit().returncode == 1
+
+
+@NEEDS_MARK
+def test_a_hook_that_has_the_line_and_is_switched_off_since_is_no_check(bare_repo: Repo) -> None:
+    hook = write_hook(bare_repo)
+    install(bare_repo, *YES)
+    hook.chmod(0o644)
+    said = install(bare_repo)
+    assert "The pre-commit check is already in" in said
+    assert "Git ignores that hook" in said
+    assert not os.access(hook, os.X_OK)
 
 
 def test_a_second_time_changes_nothing(bare_repo: Repo) -> None:

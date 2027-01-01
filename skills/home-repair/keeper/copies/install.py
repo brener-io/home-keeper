@@ -5,6 +5,8 @@ Sets a project up: a copy of home-keeper, its first settings, a line in the rule
 from __future__ import annotations
 
 import json
+import os
+import shlex
 from pathlib import Path
 
 from keeper.agent_hooks.git_hooks import (
@@ -109,6 +111,8 @@ def add_git_hook(root: Path, hook: GitHook, goes_into_own: bool) -> bool:
     if now is not None and not may_replace:
         if f"$python {HOME}/home_keeper.py {hook.command}" in now:
             print(f"The {name} check is already in {path}")
+            if is_ignored_by_git(path):
+                explain_switched_off(path)
             return False
         return add_to_own_hook(root, path, hook, goes_into_own)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -122,7 +126,8 @@ def add_to_own_hook(root: Path, path: Path, hook: GitHook, goes_into_own: bool) 
     before = path.read_bytes()
     added = put_line_in(before, hook)
     reason = added.reason or explain_own_hook_stays(root, path)
-    if goes_into_own and not reason:
+    is_off = is_ignored_by_git(path)
+    if goes_into_own and not reason and not is_off:
         replace_whole(path, before, added.text)
         print(f"{added.said}: {path}")
         return False
@@ -130,12 +135,27 @@ def add_to_own_hook(root: Path, path: Path, hook: GitHook, goes_into_own: bool) 
         print(f"The {hook.name} check is already in {path}, in an older form that needs python3.")
     else:
         print(f"This repo already has a {hook.name} hook, so I left it alone: {path}")
-    if not reason:
-        return True
-    print(f"home-keeper can't put its line in there by itself, because {reason}.")
-    print("This is the line. It goes in by hand, only after the person's yes to that file:")
-    print(f"  {hook.lines[0]}")
-    return False
+    if reason:
+        print(f"home-keeper can't put its line in there by itself, because {reason}.")
+        print("This is the line. It goes in by hand, only after the person's yes to that file:")
+        print(f"  {hook.lines[0]}")
+    if is_off:
+        explain_switched_off(path)
+    return not reason and not is_off
+
+
+def is_ignored_by_git(hook: Path) -> bool:
+    """
+    Git asks the system the same. Windows has no such mark: every file can run there, and Git runs each hook.
+    """
+    return not os.access(hook, os.X_OK)
+
+
+def explain_switched_off(hook: Path) -> None:
+    print("Git ignores that hook, because it isn't marked as executable: nothing in it runs, and no line in it would.")
+    print("Somebody can have switched it off on purpose. After the person's yes, this switches on all that is in it:")
+    print(f"  chmod +x {shlex.quote(str(hook))}")
+    print("Then install again.")
 
 
 def explain_own_hook_stays(root: Path, path: Path) -> str:
