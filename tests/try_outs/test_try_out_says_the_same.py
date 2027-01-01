@@ -27,6 +27,8 @@ from with_try_outs import (
     squash_here,
 )
 
+NO_PLAN = "There is no plan to compare it with, so nobody can tell if all of it is done."
+
 
 def look(tried: Tried, where: Repo | None = None) -> str:
     done = (where or tried.mine).keeper("try-out")
@@ -124,6 +126,13 @@ def follow(tried: Tried, first: str, where: Repo | None = None) -> None:
     (where or tried.mine).git(*shlex.split(command))
 
 
+def lose_the_plan_too(before: str) -> str:
+    """
+    The first line from before, once the folder is made again. The plan isn't in Git, so it doesn't come back with it.
+    """
+    return before.replace("is: ready.", f"is: ready. {NO_PLAN}")
+
+
 def break_the_settings(tried: Tried) -> None:
     tried.there.write(".home-keeper/config.json", "{")
     commit(tried.there, "2: Break the settings")
@@ -140,7 +149,7 @@ def test_without_its_folder_the_first_line_says_how_to_bring_it_back(
     assert "Its folder is gone. Bring it back first: git worktree add --force " in first
     assert first.endswith(" After that, look again: home_keeper.py try-out")
     follow(tried, first)
-    assert read_first(tried) == before
+    assert read_first(tried) == lose_the_plan_too(before)
 
 
 def test_when_another_branch_is_open_in_its_folder_the_first_line_says_how_to_go_back(tried: Tried) -> None:
@@ -163,7 +172,7 @@ def test_when_its_folder_is_another_project_now_the_first_line_says_so(tried: Tr
     assert "Its folder is another project now. Move that away, and make it again: git worktree add " in first
     shutil.rmtree(tried.there.path)
     follow(tried, first)
-    assert read_first(tried) == before
+    assert read_first(tried) == lose_the_plan_too(before)
 
 
 def test_when_it_cannot_tell_it_still_says_which_branch_has_it(tried: Tried) -> None:
