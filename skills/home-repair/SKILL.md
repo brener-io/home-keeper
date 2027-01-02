@@ -6,10 +6,10 @@ disable-model-invocation: true
 
 # Repair a repo's notes
 
-Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
-`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
-question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
-out of your reply.
+Before anything else, run `cat .home-keeper/config.json; echo looked` in the project. "No such file" is a normal answer, and the
+`echo` keeps it from showing up as failed. If there is no such file, or `setup.done` isn't `true` in it, read
+`<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one question first. If there is no `OFFER.md`,
+this skill was installed alone and is complete: go straight on, and leave setup out of your reply.
 
 Leave the repo with few notes that are short, true and easy to find. The person decides what goes; you do the reading.
 
@@ -19,6 +19,8 @@ person the line.
 ## 1. List
 
 Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes, stop and say so.
+Are they all in `.home-keeper/`? Then it is most likely HomeKeeper's own update. Say that in one line, and ask: "Shall I
+commit it and go on?" After a yes, commit only that folder and carry on here.
 Run the repo's own checks and note what already fails, so you can tell later what you broke. Say which ones you couldn't
 run, and why.
 
@@ -111,8 +113,8 @@ records, licences, changelogs, skills, and the notes that belong in the root.
   right too. The words of a link say what it opens now.
 - **Text** moves word for word, its numbers too, also where the code has the same number: a split only changes where
   something is. What is finished or untrue is the one exception.
-- **Its row in the plan** says "split into 6 notes", the front page counted, with their names. Text that goes because it is finished or untrue is named in
-  that same row.
+- **Its row in the plan** says "split into 6 notes", the front page counted, with their names. Every line that goes is named in
+  that same row, an opening line too.
 
 ### The fact list
 
