@@ -1,16 +1,20 @@
 # Keep the try-out
 
 The person chose to keep all of it, or all of it except some numbers. The order is fixed, and the script reads from Git how far it
-is. So start each step, and each later session, with this, from the person's own folder. Without a Git server, leave out the first
-line:
+is. So begin with this look, and each later session too, from the person's own folder. Without a Git server, leave out `git fetch`
+here and below:
 
 ```bash
-git fetch
-python3 <the script> try-out keep
+git fetch; python3 <the script> try-out keep
 ```
 
-It only looks. `<the script>`, `<folder>` and the rule about permission in Codex are those of [TRY-OUT.md](TRY-OUT.md). Five
-things need a yes of their own, each after you said what it does: bringing their branch up to date, making it ready, the
+It only looks. When `git fetch` fails, say that you can't see newer work on the server, and ask whether to wait or to go on
+without it. To "look again" below is the second command by itself. `git fetch` comes along again in two places: with `--apply`, and
+after you waited for somebody else, such as for a pull request. `<the script>` and `<folder>` are those of [TRY-OUT.md](TRY-OUT.md).
+
+**In Codex,** read [IN-CODEX.md](IN-CODEX.md) now: it says which commands share one question for permission.
+
+Five things need a yes of their own, each after you said what it does: bringing their branch up to date, making it ready, the
 merge or the pull request, the removal, and the other questions of setup. Work that isn't the try-out's own needs one more.
 
 ## 1. Make it ready
@@ -22,7 +26,7 @@ whole.
 Then run it with the numbers that they named, or without `--except` for all of it:
 
 ```bash
-python3 <the script> try-out keep --apply --except 2 4
+git fetch && python3 <the script> try-out keep --apply --except 2 4
 ```
 
 It takes those numbers out, writes in the settings what the way back needs, and brings the person's newest commits in. It
@@ -93,9 +97,9 @@ requests. Say which way that is, and ask for exactly that one:
   and ask the person when you can't see it. While it is open, the try-out waits, and nothing else of setup is done: say that
   starting setup again goes on from here, and stop. Any way of merging it is fine, also as one new commit: the script recognises that too.
 
-**Is it in?** Look again. When it isn't in the person's own branch yet, ask to bring that one up to date. Right after the yes, look
-once more, and run the command that it prints then. **Done when** it says "All that you keep of the try-out is in" with the
-person's own branch.
+**Is it in?** Look again, after a pull request with `git fetch`. When it isn't in the person's own branch yet, ask to bring that one
+up to date. Right after the yes, look once more, and run the command that it prints then. **Done when** it says "All that you keep of
+the try-out is in" with the person's own branch.
 
 Was it merged, and does the script say that it isn't in? It says so whenever it isn't sure: after a conflict that was settled on
 the server, when Git cut a line again that the try-out had put back, or when `.gitattributes` or a setting of Git joins notes in

@@ -106,7 +106,7 @@ If you save a handoff in Claude Code and go on in Codex, or the other way round,
 [That way to install](install.md#pick-one-way) uses a program of another company, Vercel. It tells Vercel which skills you
 install, and for which helper. Everybody can see the totals on Vercel's website, skills.sh. To count nobody twice, Vercel also
 makes a code from your internet address, and [says](https://www.skills.sh/privacy) that it throws it away after the hourly count.
-To install without being counted, type:
+To install uncounted, on Mac or Linux:
 
 ```sh
 DISABLE_TELEMETRY=1 npx skills add brener-io/home-keeper
