@@ -98,4 +98,4 @@ too](when-something-goes-wrong.md#take-it-out).
 ## What nobody tried yet
 
 Nobody tried this on Windows, with a real pull request, or with a Git server on the internet. The rest worked in
-Claude Code and in Codex, with a folder as the server. Codex asked for permission 17 times in one trial and 45 in another.
+Claude Code and in Codex, with a folder as the server. Codex asked for permission 6 times in one trial and 11 in another.
