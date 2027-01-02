@@ -28,9 +28,10 @@ each answer of the person with its question. **After it,** open this page again 
 their own settings, even in one folder. In a folder that only holds repos, or with no Git repo at all, read
 [MISSING.md](MISSING.md).
 
-**Python.** Every command below needs Python 3.9 or newer. Run `python3 --version; python --version; py -3 --version`, and take
-the first that prints such a version. All three count: on Windows, `python3` can be only a pointer to a shop. Type that one
-wherever you read `python3`. With none, follow [MISSING.md](MISSING.md) first.
+**Python.** Every command below needs Python 3.9 or newer. Run
+`python3 --version; python --version; py -3 --version; echo looked`, and take the first that prints such a version. All three
+count: on Windows, `python3` can be only a pointer to a shop. Type that one wherever you read `python3`. With none,
+follow [MISSING.md](MISSING.md) first.
 
 **The script.** `home_keeper.py` comes with the `home-repair` skill, in the folder next to the one that this file is in. You
 opened this file by a path: put `home-repair/home_keeper.py` in place of `home-setup/SKILL.md` at its end. With this file in
@@ -39,8 +40,8 @@ everywhere below, also when the project has a copy in `.home-keeper`: that one c
 `ls` on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, read
 [MISSING.md](MISSING.md).
 
-**What is set up already.** Open `.home-keeper/config.json` by its path. A search such as `rg --files` skips hidden folders, so
-it can't tell you that there is none:
+**What is set up already.** In the project's top folder, run `cat .home-keeper/config.json; echo looked`. "No such file" is a
+normal answer: not set up yet. The `echo` keeps that from showing up as failed. A search such as `rg --files` can't tell you: it skips hidden folders.
 
 | Settings file | Do this |
 | --- | --- |
@@ -62,13 +63,13 @@ the person said already which one they want:
 - **Try it first:** follow [TRY-OUT.md](TRY-OUT.md) from here on. It says which parts of this file it needs.
 
 **The commit check.** It goes in two **hook files**. `git rev-parse --git-path hooks/pre-commit` says where the first one is,
-and the same with `hooks/commit-msg` the other:
+and the same with `hooks/commit-msg` the other. Put `; echo looked` behind the command that opens them:
 
 - `pre-commit` looks at the files in the commit. It is on when it holds `home_keeper.py check --staged`.
 - `commit-msg` looks for private names in the message. It is on when it holds `home_keeper.py check --message`.
 
-If `git config core.hooksPath` prints a folder, or one of these files is there already, read [OTHER-HOOKS.md](OTHER-HOOKS.md)
-now. It says which files to use, and what to add in steps 2 and 3.
+If `git config core.hooksPath; echo looked` prints a folder, or one of these files is there already, read
+[OTHER-HOOKS.md](OTHER-HOOKS.md) now. It says which files to use, and what to add in steps 2 and 3.
 
 **The skill sets.** A skill set is a group of skills from one maker. Run `python3 <the script> skills`. It looks only at what
 the project shares with everyone who works on it, and prints the list for `setup.skill_sets`. Take it as it is:

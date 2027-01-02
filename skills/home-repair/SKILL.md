@@ -6,10 +6,10 @@ disable-model-invocation: true
 
 # Repair a repo's notes
 
-Before anything else, open `.home-keeper/config.json` in the project by its path. If it isn't there, or
-`setup.done` isn't `true` in it, read `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one
-question first. If there is no `OFFER.md`, this skill was installed alone and is complete: go straight on, and leave setup
-out of your reply.
+Before anything else, run `cat .home-keeper/config.json; echo looked` in the project's top folder. "No such file" is a normal
+answer, and the `echo` keeps it from showing up as failed. If there is no such file, or `setup.done` isn't `true` in it, read
+`<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one question first. If there is no `OFFER.md`,
+this skill was installed alone and is complete: go straight on, and leave setup out of your reply.
 
 Leave the repo with few notes that are short, true and easy to find. The person decides what goes; you do the reading.
 
@@ -18,7 +18,9 @@ person the line.
 
 ## 1. List
 
-Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes, stop and say so.
+Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes outside `.home-keeper/`,
+stop and say so. Those inside it are mostly HomeKeeper's own update: go straight on to the plan, which has a line for them.
+
 Run the repo's own checks and note what already fails, so you can tell later what you broke. Say which ones you couldn't
 run, and why.
 
@@ -110,9 +112,10 @@ records, licences, changelogs, skills, and the notes that belong in the root.
   now. Links in the text that moved start from another folder now, and some lead to a part that is in another new note: put those
   right too. The words of a link say what it opens now.
 - **Text** moves word for word, its numbers too, also where the code has the same number: a split only changes where
-  something is. What is finished or untrue is the one exception.
-- **Its row in the plan** says "split into 6 notes", the front page counted, with their names. Text that goes because it is finished or untrue is named in
-  that same row.
+  something is. What may go is finished or untrue text, and an opening line that
+  only introduced the old note.
+- **Its row in the plan** says "split into 6 notes", the front page counted, with their names. Every line that goes is named in
+  that same row, an opening line too.
 
 ### The fact list
 
@@ -150,6 +153,8 @@ row that loses text first, whatever its verdict. Under it, show:
 - anything broken outside the notes, and links from outside the repo that will break. Report these and leave them alone.
 - whether to set up home-keeper at the end, so it stays tidy. It adds one line to `AGENTS.md`, asking agents to keep
   personal details and other projects out.
+- uncommitted changes in `.home-keeper/`, if there are any: what they are, such as "HomeKeeper updated itself to version 19",
+  each change in `config.json` by itself, and that they get a commit of their own first. A yes to any number covers it.
 
 With more than about 10 rows that change something, offer them in batches, each a pull request of its own:
 
@@ -168,6 +173,9 @@ split, cut, delete. Moving comes first, with `git mv`, so git still shows each n
 the text it came from. A merged note goes in the same commit that merges it, and a split one in the commit that makes its new
 notes. If a fact's new home can't be edited yet, leave the fact where it is and tell the person it is waiting. The same goes for
 private text that is moving to another project: it leaves this repo once the person says it has arrived.
+
+HomeKeeper's own update, if the plan had a line for it, is the first commit on the first branch. `git add .home-keeper` and then
+`git commit -m "<message>" -- .home-keeper` bring its new files along and nothing else. Start the branches after it from there.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:
