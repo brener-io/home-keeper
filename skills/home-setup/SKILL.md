@@ -40,8 +40,8 @@ everywhere below, also when the project has a copy in `.home-keeper`: that one c
 `ls` on that path, because `rg` leaves out folders that start with a dot. If `ls` doesn't find it, read
 [MISSING.md](MISSING.md).
 
-**What is set up already.** Run `cat .home-keeper/config.json; echo looked`. "No such file" is a normal answer: not set up yet.
-The `echo` keeps that from showing up as failed. A search such as `rg --files` can't tell you: it skips hidden folders.
+**What is set up already.** In the project's top folder, run `cat .home-keeper/config.json; echo looked`. "No such file" is a
+normal answer: not set up yet. The `echo` keeps that from showing up as failed. A search such as `rg --files` can't tell you: it skips hidden folders.
 
 | Settings file | Do this |
 | --- | --- |
@@ -63,7 +63,7 @@ the person said already which one they want:
 - **Try it first:** follow [TRY-OUT.md](TRY-OUT.md) from here on. It says which parts of this file it needs.
 
 **The commit check.** It goes in two **hook files**. `git rev-parse --git-path hooks/pre-commit` says where the first one is,
-and the same with `hooks/commit-msg` the other:
+and the same with `hooks/commit-msg` the other. Put `; echo looked` behind the command that opens them:
 
 - `pre-commit` looks at the files in the commit. It is on when it holds `home_keeper.py check --staged`.
 - `commit-msg` looks for private names in the message. It is on when it holds `home_keeper.py check --message`.

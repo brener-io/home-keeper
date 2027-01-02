@@ -8,7 +8,7 @@ comment that you are about to send, in Claude Code and Codex.
 
 ## The list on this computer
 
-`git config --type=path --get home-keeper.names` prints its place. Look only whether that file is there:
+`git config --type=path --get home-keeper.names; echo looked` prints its place. Look only whether that file is there:
 
 | The list is | What you saw |
 | --- | --- |

@@ -6,8 +6,8 @@ disable-model-invocation: true
 
 # Repair a repo's notes
 
-Before anything else, run `cat .home-keeper/config.json; echo looked` in the project. "No such file" is a normal answer, and the
-`echo` keeps it from showing up as failed. If there is no such file, or `setup.done` isn't `true` in it, read
+Before anything else, run `cat .home-keeper/config.json; echo looked` in the project's top folder. "No such file" is a normal
+answer, and the `echo` keeps it from showing up as failed. If there is no such file, or `setup.done` isn't `true` in it, read
 `<this skill's folder>/../home-setup/OFFER.md` right away and ask the person its one question first. If there is no `OFFER.md`,
 this skill was installed alone and is complete: go straight on, and leave setup out of your reply.
 
@@ -19,8 +19,13 @@ person the line.
 ## 1. List
 
 Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes, stop and say so.
-Are they all in `.home-keeper/`? Then it is most likely HomeKeeper's own update. Say that in one line, and ask: "Shall I
-commit it and go on?" After a yes, commit only that folder and carry on here.
+
+Are they all in `.home-keeper/home_keeper.py` and `.home-keeper/keeper/`? That is HomeKeeper's own update. Read the repo's rules
+for agents first. Then say it in one line, and ask: "Shall I commit it on `<branch>` and go on?" If `.home-keeper/config.json`
+changed too, say in the question what changed in it. After a yes, run `git add .home-keeper` and
+`git commit -m "<message>" -- .home-keeper`, which brings the new files along and nothing else. Being that one commit ahead of the
+remote is fine.
+
 Run the repo's own checks and note what already fails, so you can tell later what you broke. Say which ones you couldn't
 run, and why.
 
@@ -112,7 +117,8 @@ records, licences, changelogs, skills, and the notes that belong in the root.
   now. Links in the text that moved start from another folder now, and some lead to a part that is in another new note: put those
   right too. The words of a link say what it opens now.
 - **Text** moves word for word, its numbers too, also where the code has the same number: a split only changes where
-  something is. What is finished or untrue is the one exception.
+  something is. What may go is finished or untrue text, and an opening line that
+  only introduced the old note.
 - **Its row in the plan** says "split into 6 notes", the front page counted, with their names. Every line that goes is named in
   that same row, an opening line too.
 
