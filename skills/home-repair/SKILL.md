@@ -18,13 +18,8 @@ person the line.
 
 ## 1. List
 
-Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes, stop and say so.
-
-Are they all in `.home-keeper/home_keeper.py` and `.home-keeper/keeper/`? That is HomeKeeper's own update. Read the repo's rules
-for agents first. Then say it in one line, and ask: "Shall I commit it on `<branch>` and go on?" If `.home-keeper/config.json`
-changed too, say in the question what changed in it. After a yes, run `git add .home-keeper` and
-`git commit -m "<message>" -- .home-keeper`, which brings the new files along and nothing else. Being that one commit ahead of the
-remote is fine.
+Start from a clean working tree, level with its remote if it has one. If there are uncommitted changes outside `.home-keeper/`,
+stop and say so. Those inside it are mostly HomeKeeper's own update: go straight on to the plan, which has a line for them.
 
 Run the repo's own checks and note what already fails, so you can tell later what you broke. Say which ones you couldn't
 run, and why.
@@ -158,6 +153,8 @@ row that loses text first, whatever its verdict. Under it, show:
 - anything broken outside the notes, and links from outside the repo that will break. Report these and leave them alone.
 - whether to set up home-keeper at the end, so it stays tidy. It adds one line to `AGENTS.md`, asking agents to keep
   personal details and other projects out.
+- uncommitted changes in `.home-keeper/`, if there are any: what they are, such as "HomeKeeper updated itself to version 19",
+  each change in `config.json` by itself, and that they get a commit of their own first. A yes to any number covers it.
 
 With more than about 10 rows that change something, offer them in batches, each a pull request of its own:
 
@@ -176,6 +173,9 @@ split, cut, delete. Moving comes first, with `git mv`, so git still shows each n
 the text it came from. A merged note goes in the same commit that merges it, and a split one in the commit that makes its new
 notes. If a fact's new home can't be edited yet, leave the fact where it is and tell the person it is waiting. The same goes for
 private text that is moving to another project: it leaves this repo once the person says it has arrived.
+
+HomeKeeper's own update, if the plan had a line for it, is the first commit on the first branch. `git add .home-keeper` and then
+`git commit -m "<message>" -- .home-keeper` bring its new files along and nothing else. Start the branches after it from there.
 
 Before each commit, search the whole repo, code and settings included, for the old name of every note you touched, and
 point it at the new place in that same commit:
